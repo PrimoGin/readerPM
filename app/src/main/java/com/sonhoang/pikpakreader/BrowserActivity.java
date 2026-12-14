@@ -60,6 +60,8 @@ public class BrowserActivity extends AppCompatActivity implements Gecko.Listener
     private View startPage, bar, navBox;
     private GridLayout speedDial;
 
+    /** Text the app itself just put on the clipboard (not shown back as a "page copied a link" sheet). */
+    private String ownCopy;
     private String currentUrl = "", currentTitle = "", userAgent = "";
     private boolean canGoBack = false, canGoForward = false, fullScreen = false;
     private List<PikPakApi.Share> pageShares = new ArrayList<>();
@@ -199,7 +201,7 @@ public class BrowserActivity extends AppCompatActivity implements Gecko.Listener
             CharSequence t = cm.getPrimaryClip().getItemAt(0).coerceToText(this);
             if (t == null) return;
             String text = t.toString().trim();
-            if (text.equals(ownCopy)) { ownCopy = null; return; }
+            if (text.equals(this.ownCopy)) { this.ownCopy = null; return; }
             String low = text.toLowerCase(Locale.ROOT);
             int k = low.indexOf("magnet:?");
             if (k < 0) k = low.indexOf("ed2k://");
@@ -1135,9 +1137,6 @@ public class BrowserActivity extends AppCompatActivity implements Gecko.Listener
         Toast.makeText(this, "Đang lưu video vào " + DownloadService.folderName(this)
                 + " — xem tiến độ ở thanh thông báo", Toast.LENGTH_LONG).show();
     }
-
-    /** Text the app itself just put on the clipboard (not shown back as a "page copied a link" sheet). */
-    private String ownCopy;
 
     private void copy(String text) {
         ownCopy = text;

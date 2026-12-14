@@ -77,6 +77,18 @@ public class PlayerActivity extends AppCompatActivity {
                 .setAllowCrossProtocolRedirects(true)
                 .setConnectTimeoutMs(20000)
                 .setReadTimeoutMs(30000);
+        String ua = getIntent().getStringExtra("ua");
+        if (ua != null && !ua.isEmpty()) http.setUserAgent(ua);
+        java.util.Map<String, String> hdr = new java.util.HashMap<>();
+        String ref = getIntent().getStringExtra("referer");
+        if (ref != null && !ref.isEmpty()) {
+            hdr.put("Referer", ref);
+            Uri r = Uri.parse(ref);
+            if (r.getScheme() != null && r.getHost() != null) hdr.put("Origin", r.getScheme() + "://" + r.getHost());
+        }
+        String ck = getIntent().getStringExtra("cookie");
+        if (ck != null && !ck.isEmpty()) hdr.put("Cookie", ck);
+        if (!hdr.isEmpty()) http.setDefaultRequestProperties(hdr);
         player = new ExoPlayer.Builder(this)
                 .setMediaSourceFactory(new DefaultMediaSourceFactory(this).setDataSourceFactory(
                         new androidx.media3.datasource.DefaultDataSource.Factory(this, http)))
@@ -104,6 +116,7 @@ public class PlayerActivity extends AppCompatActivity {
 
         MediaItem.Builder item = new MediaItem.Builder().setUri(Uri.parse(url));
         if (url.contains(".m3u8")) item.setMimeType(MimeTypes.APPLICATION_M3U8);
+        else if (url.contains(".mpd")) item.setMimeType(MimeTypes.APPLICATION_MPD);
         if (subUrls != null && !subUrls.isEmpty()) {
             List<MediaItem.SubtitleConfiguration> subs = new ArrayList<>();
             for (int i = 0; i < subUrls.size(); i++) {

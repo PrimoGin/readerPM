@@ -55,6 +55,9 @@ public class BrowserActivity extends AppCompatActivity {
     private WebChromeClient.CustomViewCallback customCallback;
     private final List<PikPakApi.Share> pageShares = new ArrayList<>();
     private String pageCode;
+    /** Video streams seen on the current page (newest first), to hand to the app's player. */
+    private final java.util.LinkedHashSet<String> media = new java.util.LinkedHashSet<>();
+    private TextView playBtn;
 
     @SuppressLint("SetJavaScriptEnabled")
     @Override
@@ -66,6 +69,12 @@ public class BrowserActivity extends AppCompatActivity {
         star = findViewById(R.id.bStar);
         progress = findViewById(R.id.pageProgress);
         banner = findViewById(R.id.banner);
+        playBtn = findViewById(R.id.playInApp);
+        playBtn.setOnClickListener(v -> playInApp());
+        web.addJavascriptInterface(new Object() {
+            @android.webkit.JavascriptInterface
+            public void video(String src) { App.MAIN.post(() -> addMedia(src)); }
+        }, "PikPakReader");
 
         WebSettings s = web.getSettings();
         s.setJavaScriptEnabled(true);
@@ -84,6 +93,8 @@ public class BrowserActivity extends AppCompatActivity {
             @Override
             public WebResourceResponse shouldInterceptRequest(WebView view, WebResourceRequest req) {
                 if (Prefs.adblockOn(BrowserActivity.this) && AdBlock.blocked(req.getUrl())) return AdBlock.empty();
+                String u = req.getUrl().toString();
+                if (isMedia(u)) App.MAIN.post(() -> addMedia(u));
                 return null;
             }
 
@@ -110,6 +121,8 @@ public class BrowserActivity extends AppCompatActivity {
             public void onPageStarted(WebView view, String u, Bitmap favicon) {
                 if (!url.hasFocus()) url.setText(u);
                 banner.setVisibility(View.GONE);
+                media.clear();
+                playBtn.setVisibility(View.GONE);
                 pageShares.clear();
                 pageCode = null;
                 updateStar();
@@ -125,6 +138,12 @@ public class BrowserActivity extends AppCompatActivity {
                             null);
                 }
                 scanPage();
+                // report <video> sources when they start playing (non-blob ones)
+                view.evaluateJavascript("(function(){if(window.__ppr)return;window.__ppr=1;"
+                        + "document.addEventListener('play',function(e){var v=e.target;"
+                        + "if(v&&v.currentSrc&&v.currentSrc.indexOf('blob:')!==0)PikPakReader.video(v.currentSrc);},true);"
+                        + "document.querySelectorAll('video,video source').forEach(function(v){var s=v.currentSrc||v.src;"
+                        + "if(s&&s.indexOf('blob:')!==0&&s.indexOf('http')===0)PikPakReader.video(s);});})()", null);
             }
         });
 
@@ -161,30 +180,14 @@ public class BrowserActivity extends AppCompatActivity {
             }
         });
 
+        // no downloads in this browser: a video link is played in the app instead
         web.setDownloadListener((u, ua, disposition, mime, length) -> {
-            String name = URLUtil.guessFileName(u, disposition, mime);
-            new AlertDialog.Builder(this)
-                    .setTitle("Tải về?")
-                    .setMessage(name + (length > 0 ? "\n" + App.humanSize(length) : ""))
-                    .setPositiveButton("Tải", (d, w) -> {
-                        try {
-                            DownloadManager.Request r = new DownloadManager.Request(Uri.parse(u))
-                                    .setTitle(name)
-                                    .setMimeType(mime)
-                                    .addRequestHeader("User-Agent", ua)
-                                    .setNotificationVisibility(
-                                            DownloadManager.Request.VISIBILITY_VISIBLE_NOTIFY_COMPLETED)
-                                    .setDestinationInExternalPublicDir(Environment.DIRECTORY_DOWNLOADS, name);
-                            String ck = CookieManager.getInstance().getCookie(u);
-                            if (ck != null) r.addRequestHeader("Cookie", ck);
-                            ((DownloadManager) getSystemService(Context.DOWNLOAD_SERVICE)).enqueue(r);
-                            Toast.makeText(this, "Đang tải về thư mục Download", Toast.LENGTH_SHORT).show();
-                        } catch (Exception e) {
-                            Toast.makeText(this, "Không tải được: " + App.errorText(e), Toast.LENGTH_LONG).show();
-                        }
-                    })
-                    .setNegativeButton("Huỷ", null)
-                    .show();
+            if ((mime != null && mime.startsWith("video/")) || isMedia(u)) {
+                addMedia(u);
+                play(u);
+            } else {
+                Toast.makeText(this, "Trình duyệt này không tải file", Toast.LENGTH_SHORT).show();
+            }
         });
 
         url.setOnEditorActionListener((v, actionId, ev) -> {
@@ -220,6 +223,80 @@ public class BrowserActivity extends AppCompatActivity {
                 getWindow().setSoftInputMode(android.view.WindowManager.LayoutParams.SOFT_INPUT_STATE_VISIBLE);
             }
         }
+    }
+
+    // ------------------------------------------------------------------ play page video in the app's player
+
+    static boolean isMedia(String u) {
+        String p = u.toLowerCase(java.util.Locale.ROOT).split("[?#]")[0];
+        if (p.endsWith(".m3u8") || p.endsWith(".mpd")) return true;
+        if (p.endsWith(".mp4") || p.endsWith(".webm") || p.endsWith(".mkv") || p.endsWith(".mov")
+                || p.endsWith(".m4v") || p.endsWith(".flv")) return true;
+        String q = u.toLowerCase(java.util.Locale.ROOT);
+        return q.contains("mime=video") || q.contains(".m3u8?");
+    }
+
+    private void addMedia(String u) {
+        if (u == null || !u.startsWith("http")) return;
+        if (Prefs.adblockOn(this) && AdBlock.blocked(Uri.parse(u))) return;
+        // a playlist makes its own segments/variants redundant
+        if (media.contains(u)) return;
+        java.util.LinkedHashSet<String> next = new java.util.LinkedHashSet<>();
+        next.add(u);
+        next.addAll(media);
+        media.clear();
+        int n = 0;
+        for (String x : next) { if (n++ >= 12) break; media.add(x); }
+        playBtn.setText(media.size() == 1 ? "▶  Phát trong app" : "▶  Phát trong app (" + media.size() + ")");
+        playBtn.setVisibility(View.VISIBLE);
+    }
+
+    private void playInApp() {
+        if (media.isEmpty()) return;
+        // prefer adaptive playlists, they carry the full video
+        List<String> list = new ArrayList<>(media);
+        list.sort((a, b) -> Integer.compare(rank(b), rank(a)));
+        if (list.size() == 1) { play(list.get(0)); return; }
+        String[] labels = new String[list.size()];
+        for (int i = 0; i < labels.length; i++) labels[i] = describe(list.get(i));
+        new AlertDialog.Builder(this)
+                .setTitle("Chọn luồng video")
+                .setItems(labels, (d, w) -> play(list.get(w)))
+                .show();
+    }
+
+    private static int rank(String u) {
+        String p = u.toLowerCase(java.util.Locale.ROOT);
+        if (p.contains("master") && p.contains(".m3u8")) return 3;
+        if (p.contains(".m3u8") || p.contains(".mpd")) return 2;
+        return 1;
+    }
+
+    private static String describe(String u) {
+        Uri x = Uri.parse(u);
+        String last = x.getLastPathSegment() == null ? "" : x.getLastPathSegment();
+        String kind = u.contains(".m3u8") ? "HLS" : u.contains(".mpd") ? "DASH" : "Video";
+        return kind + " · " + x.getHost() + "\n" + (last.length() > 48 ? last.substring(0, 47) + "…" : last);
+    }
+
+    private void play(String u) {
+        web.evaluateJavascript("document.querySelectorAll('video').forEach(function(v){try{v.pause()}catch(e){}})", null);
+        if (customView != null) web.getWebChromeClient().onHideCustomView();
+        String referer = web.getUrl() == null ? "" : web.getUrl();
+        String ua = web.getSettings().getUserAgentString();
+        String cookie = CookieManager.getInstance().getCookie(u);
+        String title = web.getTitle() == null ? "Video" : web.getTitle();
+        String player = Prefs.player(this);
+        if (Prefs.PLAYER_ASK.equals(player) || (!Prefs.PLAYER_VLC.equals(player) && !Prefs.PLAYER_EXO.equals(player))) {
+            player = Prefs.PLAYER_VLC;   // web streams go to a built-in player (they need the page's headers)
+        }
+        Class<?> target = Prefs.PLAYER_EXO.equals(player) ? PlayerActivity.class : VlcPlayerActivity.class;
+        startActivity(new Intent(this, target)
+                .putExtra("url", u)
+                .putExtra("name", title)
+                .putExtra("referer", referer)
+                .putExtra("ua", ua)
+                .putExtra("cookie", cookie));
     }
 
     private void go(String text) {
@@ -344,6 +421,8 @@ public class BrowserActivity extends AppCompatActivity {
         List<JSONObject> bms = Prefs.bookmarks(this);
         List<String> labels = new ArrayList<>();
         labels.add((Prefs.adblockOn(this) ? "✓" : "○") + "  Chặn quảng cáo");
+        labels.add("▶  Phát bằng " + (Prefs.PLAYER_EXO.equals(Prefs.player(this)) ? "VLC" : "ExoPlayer")
+                + " (thử nếu trình kia lỗi)");
         labels.add("↻  Tải lại không dùng cache");
         labels.add("⇱  Mở bằng trình duyệt ngoài");
         for (JSONObject b : bms) labels.add("★  " + b.optString("title"));
@@ -353,15 +432,26 @@ public class BrowserActivity extends AppCompatActivity {
                         Prefs.setAdblockOn(this, !Prefs.adblockOn(this));
                         web.reload();
                     } else if (w == 1) {
+                        if (media.isEmpty()) {
+                            Toast.makeText(this, "Chưa thấy video nào trên trang, hãy bấm phát video trước",
+                                    Toast.LENGTH_SHORT).show();
+                            return;
+                        }
+                        String keep = Prefs.player(this);
+                        Prefs.setPlayer(this, Prefs.PLAYER_EXO.equals(keep) ? Prefs.PLAYER_VLC : Prefs.PLAYER_EXO);
+                        playInApp();
+                        Prefs.setPlayer(this, keep);
+                        return;
+                    } else if (w == 2) {
                         web.clearCache(false);
                         web.reload();
-                    } else if (w == 2) {
+                    } else if (w == 3) {
                         if (web.getUrl() != null) {
                             try { startActivity(new Intent(Intent.ACTION_VIEW, Uri.parse(web.getUrl()))); }
                             catch (Exception ignored) { }
                         }
                     } else {
-                        go(bms.get(w - 3).optString("url"));
+                        go(bms.get(w - 4).optString("url"));
                     }
                 })
                 .show();

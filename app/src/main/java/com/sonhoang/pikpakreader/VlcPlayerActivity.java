@@ -174,7 +174,10 @@ public class VlcPlayerActivity extends AppCompatActivity {
 
         Media media = new Media(libVLC, Uri.parse(url));
         media.setHWDecoderEnabled(true, false);
-        media.addOption(":http-user-agent=" + PikPakApi.USER_AGENT);
+        String ua = getIntent().getStringExtra("ua");
+        media.addOption(":http-user-agent=" + (ua != null && !ua.isEmpty() ? ua : PikPakApi.USER_AGENT));
+        String ref = getIntent().getStringExtra("referer");
+        if (ref != null && !ref.isEmpty()) media.addOption(":http-referrer=" + ref);
         media.addOption(":network-caching=3000");
         mp.setMedia(media);
         media.release();

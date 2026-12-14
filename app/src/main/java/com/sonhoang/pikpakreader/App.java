@@ -19,6 +19,8 @@ public class App extends Application {
     public void onCreate() {
         super.onCreate();
         api(this);
+        AppDirs.migrate(this);
+        AdBlock.init(this);
     }
 
     public static synchronized PikPakApi api(Context ctx) {

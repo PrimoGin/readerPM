@@ -121,6 +121,7 @@ public class MovieActivity extends BaseActivity {
                     .setMessage(v.name + "\n" + App.humanSize(MediaCache.cachedBytes(this, v.id, v.size)) + " trên máy")
                     .setPositiveButton("Xoá", (d, w) -> {
                         MediaCache.remove(this, v.id);
+                        Prefs.removeOffline(this, v.id);
                         toast("Đã xoá bản tạm");
                         App.MAIN.postDelayed(this::renderVersions, 400);
                     })
@@ -384,6 +385,7 @@ public class MovieActivity extends BaseActivity {
                         else if (it.startsWith("⬇")) startTemp(v);
                         else {
                             MediaCache.remove(this, v.id);
+                            Prefs.removeOffline(this, v.id);
                             toast("Đã xoá bản tạm");
                             App.MAIN.postDelayed(this::renderVersions, 400);
                         }
@@ -419,6 +421,19 @@ public class MovieActivity extends BaseActivity {
     private void startTemp(PikPakApi.PFile v) {
         resolve(v, file -> {
             MediaCache.prefetch(this, v.id, file.originalLink(), v.size);
+            try {
+                org.json.JSONObject o = new org.json.JSONObject();
+                o.put("id", v.id);
+                o.put("name", v.name);
+                o.put("size", v.size);
+                o.put("key", entry.key);
+                o.put("code", entry.code == null ? "" : entry.code);
+                o.put("title", meta != null ? meta.displayTitle() : "");
+                o.put("cover", meta != null ? meta.cover : "");
+                o.put("thumb", v.thumbnail == null ? "" : v.thumbnail);
+                o.put("time", System.currentTimeMillis());
+                Prefs.addOffline(this, o);
+            } catch (Exception ignored) { }
             watchTemp(v);
             TextView b = tempButtons.get(v.id);
             if (b != null) b.setText(tempLabel(v));
@@ -430,20 +445,7 @@ public class MovieActivity extends BaseActivity {
     private void playTemp(PikPakApi.PFile v, boolean offline) {
         localOpen = v;
         if (offline) {
-            LocalSubs.attach(this, entry);
-            ArrayList<String> su = new ArrayList<>(), sn = new ArrayList<>();
-            PikPakApi.PFile s = chosenSub != null ? chosenSub : (entry.subs.isEmpty() ? null : entry.subs.get(0));
-            if (s != null && LocalSubs.isLocal(s)) { su.add(s.webContentLink); sn.add(s.name); }
-            String fake = "https://offline.pikpak.local/" + v.id + "/" + Uri.encode(v.name);
-            startActivity(new Intent(this, PlayerActivity.class)
-                    .putExtra("url", fake)
-                    .putExtra("orig", fake)
-                    .putExtra("name", entry.name())
-                    .putExtra("fileId", v.id)
-                    .putExtra("movieKey", entry.key)
-                    .putExtra("resume", Prefs.resumeMs(this, v.id))
-                    .putStringArrayListExtra("subUrls", su)
-                    .putStringArrayListExtra("subNames", sn));
+            PlayerLauncher.playOffline(this, v.id, v.name, entry.name(), entry.key, chosenSub);
             return;
         }
         PlayerLauncher.play(this, entry, v, Prefs.PLAYER_EXO, chosenSub);

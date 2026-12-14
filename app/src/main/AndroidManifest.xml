@@ -63,8 +63,10 @@
             android:theme="@style/Theme.PikPakReader.Fullscreen" />
         <activity android:name=".TextActivity" />
         <activity android:name=".SubtitleSearchActivity" />
+        <activity android:name=".OfflineActivity" android:label="Ngoại tuyến" />
         <activity
             android:name=".BrowserActivity"
+            android:label="Duyệt web"
             android:configChanges="orientation|screenSize|smallestScreenSize|screenLayout|keyboardHidden"
             android:theme="@style/Theme.PikPakReader.NoBar"
             android:windowSoftInputMode="adjustResize" />

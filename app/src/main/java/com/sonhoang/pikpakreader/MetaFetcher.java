@@ -99,7 +99,7 @@ public final class MetaFetcher {
 
     public static synchronized void clearCache(Context c) {
         MEMORY.clear();
-        File dir = new File(c.getFilesDir(), "meta");
+        File dir = AppDirs.sub(c, "meta");
         File[] fs = dir.listFiles();
         if (fs != null) for (File f : fs) //noinspection ResultOfMethodCallIgnored
             f.delete();
@@ -341,9 +341,7 @@ public final class MetaFetcher {
     }
 
     private static File file(Context c, String code) {
-        File dir = new File(c.getFilesDir(), "meta");
-        //noinspection ResultOfMethodCallIgnored
-        dir.mkdirs();
+        File dir = AppDirs.sub(c, "meta");
         return new File(dir, code.replaceAll("[^A-Za-z0-9_-]", "_") + ".json");
     }
 

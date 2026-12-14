@@ -53,6 +53,12 @@ public class LoginActivity extends AppCompatActivity {
         });
     }
 
+    @Override
+    protected void onResume() {
+        super.onResume();
+        NavBar.attach(this, R.id.nav_library, true);
+    }
+
     private void doLogin(String captchaToken) {
         final String u = user.getText().toString().trim();
         final String p = pass.getText().toString();

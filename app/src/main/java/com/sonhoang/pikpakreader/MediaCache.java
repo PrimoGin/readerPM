@@ -42,8 +42,7 @@ public final class MediaCache {
     private static final Map<String, Progress> LISTENERS = Collections.synchronizedMap(new HashMap<>());
 
     static File dir(Context c) {
-        File base = c.getExternalCacheDir() != null ? c.getExternalCacheDir() : c.getCacheDir();
-        return new File(base, "media");
+        return new File(AppDirs.base(c), "media");
     }
 
     /** Null when the cache is switched off in settings. */

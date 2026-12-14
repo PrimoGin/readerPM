@@ -51,4 +51,8 @@
             android:textColor="@color/text2"
             android:visibility="gone" />
     </FrameLayout>
+
+    <include
+        android:id="@+id/navBox"
+        layout="@layout/view_bottom_nav" />
 </LinearLayout>

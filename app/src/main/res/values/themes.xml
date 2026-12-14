@@ -34,6 +34,10 @@
         <item name="android:windowFullscreen">true</item>
     </style>
 
+    <style name="NavIndicator" parent="Widget.Material3.BottomNavigationView.ActiveIndicator">
+        <item name="android:color">#3A3355</item>
+    </style>
+
     <style name="SectionLabel">
         <item name="android:textColor">@color/text2</item>
         <item name="android:textSize">13sp</item>

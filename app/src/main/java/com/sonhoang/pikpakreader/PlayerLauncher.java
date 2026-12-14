@@ -96,6 +96,30 @@ public final class PlayerLauncher {
         });
     }
 
+    /**
+     * Play a video kept on the phone by "Tải tạm" without asking PikPak (works with no signal).
+     * The URL is a placeholder: ExoPlayer reads everything from the cache by file id.
+     */
+    public static void playOffline(android.content.Context c, String fileId, String fileName, String title,
+                                   String movieKey, PikPakApi.PFile sub) {
+        ArrayList<String> su = new ArrayList<>(), sn = new ArrayList<>();
+        if (sub != null && LocalSubs.isLocal(sub)) { su.add(sub.webContentLink); sn.add(sub.name); }
+        else if (sub == null && movieKey != null) {
+            List<PikPakApi.PFile> local = LocalSubs.list(c, movieKey);
+            if (!local.isEmpty()) { su.add(local.get(0).webContentLink); sn.add(local.get(0).name); }
+        }
+        String fake = "https://offline.pikpak.local/" + fileId + "/" + Uri.encode(fileName == null ? "video" : fileName);
+        c.startActivity(new Intent(c, PlayerActivity.class)
+                .putExtra("url", fake)
+                .putExtra("orig", fake)
+                .putExtra("name", title)
+                .putExtra("fileId", fileId)
+                .putExtra("movieKey", movieKey)
+                .putExtra("resume", Prefs.resumeMs(c, fileId))
+                .putStringArrayListExtra("subUrls", su)
+                .putStringArrayListExtra("subNames", sn));
+    }
+
     /** Play a file that already has fresh links (e.g. a copy just saved to the drive). */
     public static void playResolved(BaseActivity act, Library.Entry e, PikPakApi.PFile file, String player,
                                     PikPakApi.PFile sub) {

@@ -172,6 +172,34 @@ public final class Prefs {
         sp(c).edit().putString("recent", a.toString()).apply();
     }
 
+    // ------------------------------------------------------------------ "Ngoại tuyến": videos kept on the phone
+
+    /** Records of "Tải tạm" videos: {id, name, size, key, code, title, cover, shareId, sharePass, time}. */
+    public static List<JSONObject> offline(Context c) {
+        List<JSONObject> out = new ArrayList<>();
+        try {
+            JSONArray a = new JSONArray(sp(c).getString("offline", "[]"));
+            for (int i = 0; i < a.length(); i++) if (a.optJSONObject(i) != null) out.add(a.optJSONObject(i));
+        } catch (JSONException ignored) { }
+        return out;
+    }
+
+    public static void addOffline(Context c, JSONObject o) {
+        String id = o.optString("id");
+        JSONArray a = new JSONArray();
+        a.put(o);
+        for (JSONObject x : offline(c)) if (!id.equals(x.optString("id"))) a.put(x);
+        sp(c).edit().putString("offline", a.toString()).apply();
+    }
+
+    public static void removeOffline(Context c, String id) {
+        JSONArray a = new JSONArray();
+        for (JSONObject x : offline(c)) if (!id.equals(x.optString("id"))) a.put(x);
+        sp(c).edit().putString("offline", a.toString()).apply();
+    }
+
+    public static void clearOffline(Context c) { sp(c).edit().putString("offline", "[]").apply(); }
+
     // ------------------------------------------------------------------ browser bookmarks
 
     public static List<JSONObject> bookmarks(Context c) {

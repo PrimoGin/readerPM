@@ -19,7 +19,7 @@ public final class LocalSubs {
     private LocalSubs() { }
 
     static File dir(Context c, String movieKey) {
-        File d = new File(new File(c.getFilesDir(), "subs"), movieKey.replaceAll("[^A-Za-z0-9_.-]", "_"));
+        File d = new File(AppDirs.sub(c, "subs"), movieKey.replaceAll("[^A-Za-z0-9_.-]", "_"));
         //noinspection ResultOfMethodCallIgnored
         d.mkdirs();
         return d;

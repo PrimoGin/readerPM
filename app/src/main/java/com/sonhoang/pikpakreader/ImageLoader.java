@@ -89,9 +89,7 @@ public final class ImageLoader {
     }
 
     private static byte[] bytes(Context c, String url) throws Exception {
-        File dir = new File(c.getCacheDir(), "img");
-        //noinspection ResultOfMethodCallIgnored
-        dir.mkdirs();
+        File dir = AppDirs.sub(c, "img");
         // PikPak thumbnail links are signed and change every listing: key them without the query
         String cacheKey = url.contains("mypikpak") ? url.split("\\?")[0] : url;
         File f = new File(dir, PikPakApi.md5(cacheKey));

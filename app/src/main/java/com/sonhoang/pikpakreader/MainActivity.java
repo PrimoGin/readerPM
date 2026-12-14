@@ -107,6 +107,7 @@ public class MainActivity extends BaseActivity implements BrowseAdapter.Listener
     @Override
     protected void onResume() {
         super.onResume();
+        if (adapter != null) updateNav();
         if (adapter != null) {
             if ((savedMode && savedRaw.size() != Prefs.savedList(this).size()) || linksMode) load();
             else if (lastFiles != null && share == null && ids.size() == 1) render(lastFiles, false);
@@ -179,6 +180,7 @@ public class MainActivity extends BaseActivity implements BrowseAdapter.Listener
         final int seq = ++loadSeq;
         setTitle(names.get(names.size() - 1));
         renderCrumbs();
+        updateNav();
         message.setVisibility(View.GONE);
 
         if (savedMode) {
@@ -245,21 +247,7 @@ public class MainActivity extends BaseActivity implements BrowseAdapter.Listener
             chips.add("🔖  Danh sách · " + saved,
                     () -> startActivity(new Intent(this, MainActivity.class).putExtra("saved", true)));
             if (temps > 0) chips.add("🗂  Bản lưu tạm · " + temps, this::tempCopiesDialog);
-            chips.add("🌐  Duyệt web", () -> startActivity(new Intent(this, BrowserActivity.class)));
             top.add(chips);
-
-            List<JSONObject> bms = Prefs.bookmarks(this);
-            if (!bms.isEmpty()) {
-                top.add("Trang web");
-                BrowseAdapter.Chips sites = new BrowseAdapter.Chips();
-                for (JSONObject b : bms) {
-                    String t = b.optString("title");
-                    if (t.length() > 28) t = t.substring(0, 27) + "…";
-                    final String u = b.optString("url");
-                    sites.add("🌐  " + t, () -> startActivity(new Intent(this, BrowserActivity.class).putExtra("url", u)));
-                }
-                top.add(sites);
-            }
 
             List<Library.Entry> cont = new ArrayList<>();
             for (JSONObject o : Prefs.recent(this)) {
@@ -281,6 +269,12 @@ public class MainActivity extends BaseActivity implements BrowseAdapter.Listener
         adapter.submit(top, entries, true);
         if (scrollTop) list.scrollToPosition(0);
         if (files.isEmpty() && top.isEmpty()) showMessage("Thư mục trống");
+    }
+
+    /** The bottom bar only shows on the drive's top level (not in folders, share links or lists). */
+    private void updateNav() {
+        boolean top = ids.size() == 1 && !savedMode && !linksMode && share == null;
+        NavBar.attach(this, R.id.nav_library, top);
     }
 
     private void renderCrumbs() {

@@ -34,49 +34,80 @@ public final class SettingsDialog {
     }
 
     private static void cacheDialog(Activity a, Runnable changed) {
-        final java.io.File img = new java.io.File(a.getCacheDir(), "img");
-        final java.io.File meta = new java.io.File(a.getFilesDir(), "meta");
-        final java.io.File subs = new java.io.File(a.getFilesDir(), "subs");
+        final java.io.File img = new java.io.File(AppDirs.base(a), "img");
+        final java.io.File meta = new java.io.File(AppDirs.base(a), "meta");
+        final java.io.File subs = new java.io.File(AppDirs.base(a), "subs");
         final java.io.File webCache = new java.io.File(a.getCacheDir(), "WebView");
         final java.io.File webData = new java.io.File(a.getDataDir(), "app_webview");
-        App.bg(() -> new long[]{size(img), size(meta), size(subs), size(webCache) + size(webData),
-                MediaCache.totalBytes(a)}, s -> {
-            String[] items = {
-                    "Video tạm trên máy · " + App.humanSize(s[4]),
-                    "Ảnh bìa & ảnh thu nhỏ · " + App.humanSize(s[0]),
-                    "Metadata phim · " + App.humanSize(s[1]),
-                    "Phụ đề đã tải · " + App.humanSize(s[2]),
-                    "Dữ liệu duyệt web (cache, cookie, đăng nhập) · " + App.humanSize(s[3]),
-                    "Xoá tất cả ở trên",
-            };
-            new AlertDialog.Builder(a)
+        App.bg(() -> new long[]{MediaCache.totalBytes(a), size(img), size(meta), size(subs),
+                size(webCache) + size(webData)}, s -> {
+            String[] names = {"Video tạm (Ngoại tuyến)", "Ảnh bìa & ảnh thu nhỏ", "Metadata phim",
+                    "Phụ đề đã tải", "Dữ liệu duyệt web (cache, cookie, đăng nhập trang)"};
+            long total = s[0] + s[1] + s[2] + s[3];
+            int pad = Math.round(20 * a.getResources().getDisplayMetrics().density);
+            android.widget.LinearLayout box = new android.widget.LinearLayout(a);
+            box.setOrientation(android.widget.LinearLayout.VERTICAL);
+            box.setPadding(pad, pad / 2, pad, 0);
+            android.widget.TextView path = new android.widget.TextView(a);
+            path.setText("Thư mục: " + AppDirs.display(a) + "\nTổng: " + App.humanSize(total)
+                    + "\n\nĐệm lúc xem video chỉ nằm trong RAM, thoát trình phát là mất.");
+            path.setTextColor(a.getColor(R.color.text2));
+            path.setTextSize(13);
+            path.setTextIsSelectable(true);
+            box.addView(path);
+            final AlertDialog[] dlg = new AlertDialog[1];
+            for (int i = 0; i < names.length; i++) {
+                final int k = i;
+                android.widget.TextView row = new android.widget.TextView(a);
+                row.setText(names[i] + "  ·  " + App.humanSize(s[i]) + "   🗑");
+                row.setTextColor(a.getColor(R.color.text));
+                row.setTextSize(15);
+                row.setPadding(0, pad * 3 / 4, 0, pad * 3 / 4);
+                row.setBackgroundResource(android.R.drawable.list_selector_background);
+                row.setOnClickListener(v -> confirm(a, names[k], k == 4 ? "\nCác trang web sẽ bị đăng xuất."
+                        : k == 3 ? "\nPhụ đề đã tải sẽ phải tìm lại." : "", () -> {
+                    clear(a, k, img, meta, subs);
+                    if (dlg[0] != null) dlg[0].dismiss();
+                    if (changed != null) changed.run();
+                    cacheDialog(a, changed);
+                }));
+                box.addView(row);
+            }
+            android.widget.ScrollView sv = new android.widget.ScrollView(a);
+            sv.addView(box);
+            dlg[0] = new AlertDialog.Builder(a)
                     .setTitle("Bộ nhớ đệm")
-                    .setMessage("Đệm khi xem video chỉ nằm trong RAM và tự xoá khi thoát trình phát. "
-                            + "Dưới đây là dữ liệu tạm được lưu trên máy.")
-                    .setItems(items, (d, w0) -> new AlertDialog.Builder(a)
-                            .setMessage("Xoá \"" + items[w0].replaceAll(" · .*$", "") + "\"?"
-                                    + (w0 == 3 || w0 == 5 ? "\nPhụ đề đã tải sẽ phải tìm lại." : "")
-                                    + (w0 == 4 || w0 == 5 ? "\nCác trang web sẽ bị đăng xuất." : ""))
-                            .setPositiveButton("Xoá", (d2, w2) -> {
-                                int w = w0 - 1;   // index into the old list; -1 = video cache
-                                if (w0 == 0 || w0 == 5) MediaCache.clearAll(a);
-                                if (w == 0 || w == 4) wipe(img);
-                                if (w == 1 || w == 4) MetaFetcher.clearCache(a);
-                                if (w == 2 || w == 4) wipe(subs);
-                                if (w == 3 || w == 4) {
-                                    new android.webkit.WebView(a).clearCache(true);
-                                    android.webkit.CookieManager.getInstance().removeAllCookies(null);
-                                    android.webkit.WebStorage.getInstance().deleteAllData();
-                                }
-                                Toast.makeText(a, "Đã xoá", Toast.LENGTH_SHORT).show();
+                    .setView(sv)
+                    .setPositiveButton("Xoá tất cả bộ nhớ đệm", (d, w) -> confirm(a, "tất cả bộ nhớ đệm",
+                            "\nGồm video tạm, ảnh bìa, metadata, phụ đề đã tải. Dữ liệu duyệt web giữ nguyên.", () -> {
+                                for (int k = 0; k < 4; k++) clear(a, k, img, meta, subs);
                                 if (changed != null) changed.run();
                                 cacheDialog(a, changed);
-                            })
-                            .setNegativeButton("Huỷ", null)
-                            .show())
-                    .setPositiveButton("Đóng", null)
+                            }))
+                    .setNegativeButton("Đóng", null)
                     .show();
         }, e -> Toast.makeText(a, App.errorText(e), Toast.LENGTH_SHORT).show());
+    }
+
+    private static void confirm(Activity a, String what, String extra, Runnable yes) {
+        new AlertDialog.Builder(a)
+                .setMessage("Xoá " + what + "?" + extra)
+                .setPositiveButton("Xoá", (d, w) -> { yes.run(); Toast.makeText(a, "Đã xoá", Toast.LENGTH_SHORT).show(); })
+                .setNegativeButton("Huỷ", null)
+                .show();
+    }
+
+    private static void clear(Activity a, int k, java.io.File img, java.io.File meta, java.io.File subs) {
+        switch (k) {
+            case 0: MediaCache.clearAll(a); Prefs.clearOffline(a); break;
+            case 1: wipe(img); break;
+            case 2: MetaFetcher.clearCache(a); break;
+            case 3: wipe(subs); break;
+            default:
+                new android.webkit.WebView(a).clearCache(true);
+                android.webkit.CookieManager.getInstance().removeAllCookies(null);
+                android.webkit.WebStorage.getInstance().deleteAllData();
+        }
     }
 
     public static void show(Activity a, Runnable changed) {
@@ -87,7 +118,7 @@ public final class SettingsDialog {
                 "Lấy metadata (ảnh bìa, diễn viên…): " + (Prefs.metadataOn(a) ? "Bật" : "Tắt"),
                 "Dịch tiêu đề & tag sang tiếng Việt: " + (Prefs.translateOn(a) ? "Bật" : "Tắt"),
                 "Tên miền JavBus (nguồn dự phòng): " + Prefs.javbusHost(a),
-                "Bộ nhớ đệm & dữ liệu tạm…",
+                "Bộ nhớ đệm (xem & xoá)…",
         };
         new AlertDialog.Builder(a)
                 .setTitle("Cài đặt")

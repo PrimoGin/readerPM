@@ -217,7 +217,10 @@ public final class Ui {
         }
 
         private Runnable closing(Runnable r) {
-            return () -> { if (dialog != null) dialog.dismiss(); if (r != null) r.run(); };
+            return () -> {
+                if (dialog != null && dialog.isShowing()) dialog.dismiss();
+                if (r != null) r.run();
+            };
         }
 
         /** Label may start with an emoji (turned into an icon); one starting with 🗑 is red. */
@@ -247,6 +250,7 @@ public final class Ui {
                     android.graphics.drawable.ClipDrawable.HORIZONTAL);
             row.setBackground(fill);
             android.animation.ValueAnimator[] an = new android.animation.ValueAnimator[1];
+            boolean[] fired = {false};
             Runnable done = closing(r);
             row.setOnTouchListener((v, ev) -> {
                 switch (ev.getActionMasked()) {
@@ -259,9 +263,10 @@ public final class Ui {
                             boolean cancelled;
                             @Override public void onAnimationCancel(android.animation.Animator x) { cancelled = true; }
                             @Override public void onAnimationEnd(android.animation.Animator x) {
-                                if (!cancelled) {
+                                if (!cancelled && !fired[0]) {
+                                    fired[0] = true;
                                     v.performHapticFeedback(android.view.HapticFeedbackConstants.LONG_PRESS);
-                                    done.run();
+                                    v.post(done);
                                 }
                             }
                         });
@@ -461,7 +466,9 @@ public final class Ui {
         cancel.setOnClickListener(v -> d.dismiss());
         box.addView(cancel, new LinearLayout.LayoutParams(-1, -2));
         float[] start = new float[1];
+        boolean[] fired = {false};
         knob.setOnTouchListener((v, ev) -> {
+            if (fired[0]) return true;          // already confirmed: ignore the cancel that follows the dismiss
             float max = track.getWidth() - knob.getWidth() - dp(a, 8);
             switch (ev.getActionMasked()) {
                 case android.view.MotionEvent.ACTION_DOWN:
@@ -476,11 +483,16 @@ public final class Ui {
                 }
                 case android.view.MotionEvent.ACTION_UP:
                 case android.view.MotionEvent.ACTION_CANCEL:
-                    if (knob.getTranslationX() >= max * 0.92f) {
-                        knob.animate().translationX(max).setDuration(80).start();
+                    if (ev.getActionMasked() == android.view.MotionEvent.ACTION_UP
+                            && knob.getTranslationX() >= max * 0.92f) {
+                        fired[0] = true;
+                        knob.setTranslationX(max);
                         v.performHapticFeedback(android.view.HapticFeedbackConstants.LONG_PRESS);
-                        d.dismiss();
-                        yes.run();
+                        // close after this touch is fully handled, then act
+                        v.post(() -> {
+                            if (d.isShowing()) d.dismiss();
+                            yes.run();
+                        });
                     } else {
                         knob.animate().translationX(0).setDuration(220).start();
                         hint.animate().alpha(1f).setDuration(220).start();

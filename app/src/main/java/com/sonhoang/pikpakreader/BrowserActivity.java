@@ -587,7 +587,7 @@ public class BrowserActivity extends AppCompatActivity implements Gecko.Listener
         closeAll.setGravity(Gravity.CENTER);
         closeAll.setPadding(0, dp(14), 0, dp(18));
         closeAll.setOnClickListener(v -> Ui.slideConfirm(this, "Đóng tất cả " + tabs.size() + " thẻ?", null,
-                "Trượt để đóng hết", () -> { d.dismiss(); closeAllTabs(); }));
+                "Trượt để đóng hết", () -> { if (d.isShowing()) d.dismiss(); closeAllTabs(); }));
         root.addView(closeAll);
         d.setContentView(root);
         d.show();

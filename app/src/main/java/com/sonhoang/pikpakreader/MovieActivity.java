@@ -355,6 +355,7 @@ public class MovieActivity extends BaseActivity {
         opts.addAll(entry.subs);
         List<String> labels = new ArrayList<>();
         for (PikPakApi.PFile p : opts) labels.add(p.name);
+        labels.add("🐱  Tìm trên SubtitleCat (có tiếng Việt)…");
         labels.add("🔍  Tìm phụ đề trên Subtitle Nexus…");
         boolean hasLocal = false;
         for (PikPakApi.PFile p : entry.subs) if (LocalSubs.isLocal(p)) hasLocal = true;
@@ -366,6 +367,14 @@ public class MovieActivity extends BaseActivity {
                     if (w < opts.size()) {
                         chosenSub = opts.get(w);
                     } else if (w == opts.size()) {
+                        String c = Prefs.metaCode(this, entry);
+                        SubCat.pick(this, c != null ? c : entry.name(), entry.key, id -> {
+                            LocalSubs.attach(this, entry);
+                            for (PikPakApi.PFile s : entry.subs) if (s.id.equals(id)) chosenSub = s;
+                            renderVersions();
+                        });
+                        return;
+                    } else if (w == opts.size() + 1) {
                         searchSubtitles();
                         return;
                     } else if (canDelete) {

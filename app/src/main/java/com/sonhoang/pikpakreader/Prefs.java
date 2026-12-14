@@ -67,6 +67,15 @@ public final class Prefs {
         sp(c).edit().putString("javbus_host", h).apply();
     }
 
+    public static boolean pipOn(Context c) { return sp(c).getBoolean("pip", true); }
+    public static void setPipOn(Context c, boolean v) { sp(c).edit().putBoolean("pip", v).apply(); }
+
+    public static long lengthMs(Context c, String fileId) { return sp(c).getLong("len_" + fileId, 0); }
+
+    /** Key of the movie whose "Đang xem dở" bar was closed (comes back for another movie). */
+    public static String resumeBarHidden(Context c) { return sp(c).getString("resume_bar_hidden", ""); }
+    public static void setResumeBarHidden(Context c, String key) { sp(c).edit().putString("resume_bar_hidden", key).apply(); }
+
     public static boolean gridMode(Context c) { return sp(c).getBoolean("grid", true); }
     public static void setGridMode(Context c, boolean v) { sp(c).edit().putBoolean("grid", v).apply(); }
 

@@ -27,16 +27,21 @@ public class OfflineActivity extends AppCompatActivity {
 
     private final List<JSONObject> items = new ArrayList<>();
     private RecyclerView list;
-    private TextView summary, empty;
+    private TextView summary, transfersChip;
+    /** Videos hidden while their "Hoàn tác" snackbar is showing; deleted when it goes away. */
+    private final java.util.Set<String> pendingDelete = new java.util.HashSet<>();
 
     @Override
     protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
         setContentView(R.layout.activity_offline);
+        setSupportActionBar(findViewById(R.id.toolbar));
         setTitle("Ngoại tuyến");
         list = findViewById(R.id.list);
         summary = findViewById(R.id.summary);
-        empty = findViewById(R.id.empty);
+        transfersChip = findViewById(R.id.transfersChip);
+        transfersChip.setOnClickListener(v -> Transfers.show(this));
+        if (getIntent().getBooleanExtra("transfers", false)) list.post(() -> Transfers.show(this));
         list.setLayoutManager(new LinearLayoutManager(this));
         list.setAdapter(new Adapter());
     }
@@ -47,6 +52,12 @@ public class OfflineActivity extends AppCompatActivity {
         NavBar.attach(this, R.id.nav_offline, true);
         reload();
         handler.postDelayed(tick, 1500);
+    }
+
+    @Override
+    protected void onNewIntent(android.content.Intent intent) {
+        super.onNewIntent(intent);
+        if (intent.getBooleanExtra("transfers", false)) Transfers.show(this);
     }
 
     @Override
@@ -62,6 +73,7 @@ public class OfflineActivity extends AppCompatActivity {
             boolean any = false;
             for (JSONObject o : items) if (MediaCache.isRunning(o.optString("id"))) any = true;
             if (any) list.getAdapter().notifyDataSetChanged();
+            updateTransfersChip();
             handler.postDelayed(this, 1500);
         }
     };
@@ -71,14 +83,23 @@ public class OfflineActivity extends AppCompatActivity {
         long total = 0;
         for (JSONObject o : Prefs.offline(this)) {
             String id = o.optString("id");
+            if (pendingDelete.contains(id)) continue;
             long have = MediaCache.cachedBytes(this, id, o.optLong("size"));
             if (have == 0 && !MediaCache.isRunning(id)) { Prefs.removeOffline(this, id); continue; }
             total += have;
             items.add(o);
         }
         list.getAdapter().notifyDataSetChanged();
-        empty.setVisibility(items.isEmpty() ? View.VISIBLE : View.GONE);
+        if (items.isEmpty()) {
+            Ui.empty(this, "☁", "Xem phim khi không có sóng",
+                    "Mở một phim trong Thư viện, bấm Tải tạm ở bản muốn xem. Phim tải xong nằm ở đây, xem không cần mạng, xem xong xoá được.",
+                    "Mở thư viện", () -> NavBar.go(this, R.id.nav_library));
+        } else {
+            Ui.empty(this, null, null, null, null, null);
+        }
+        summary.setVisibility(items.isEmpty() ? View.GONE : View.VISIBLE);
         summary.setText(items.isEmpty() ? "" : items.size() + " video · " + App.humanSize(total) + " trên máy");
+        updateTransfersChip();
     }
 
     private void open(JSONObject o) {
@@ -104,44 +125,63 @@ public class OfflineActivity extends AppCompatActivity {
                 .show();
     }
 
+    private void updateTransfersChip() {
+        int n = Transfers.activeCount();
+        transfersChip.setVisibility(n > 0 ? View.VISIBLE : View.GONE);
+        transfersChip.setText("⬇  Đang tải · " + n + "  ›");
+    }
+
     /** Long press: save as a normal file in the download folder, or delete. */
     private void itemMenu(JSONObject o) {
         String id = o.optString("id");
         long size = o.optLong("size");
         boolean full = size > 0 && MediaCache.cachedBytes(this, id, size) >= size;
-        List<String> items = new ArrayList<>();
-        if (full) items.add("💾  Lưu ra thư mục " + DownloadService.folderName(this));
-        items.add("📂  Mở thư mục tải về");
-        items.add("🗑  Xoá khỏi máy");
-        new AlertDialog.Builder(this)
-                .setTitle(o.optString("name"))
-                .setItems(items.toArray(new String[0]), (d, w) -> {
-                    String it = items.get(w);
-                    if (it.startsWith("💾")) {
-                        DownloadService.enqueueCached(this, id, o.optString("name"), size);
-                        Toast.makeText(this, "Đang lưu ra " + DownloadService.folderName(this)
-                                + " (không cần mạng, xem tiến độ ở thanh thông báo)", Toast.LENGTH_LONG).show();
-                    } else if (it.startsWith("📂")) {
-                        FolderPickActivity.openFolder(this);
-                    } else delete(o);
-                })
-                .show();
+        String code = o.optString("code");
+        String cover = o.optString("cover");
+        Ui.Sheet sheet = new Ui.Sheet(this).header(code.isEmpty() ? Library.stripExt(o.optString("name")) : code,
+                App.humanSize(size) + (full ? " · xem được offline" : ""),
+                cover.isEmpty() ? o.optString("thumb") : cover, cover.isEmpty() ? ImageLoader.FULL : ImageLoader.POSTER);
+        sheet.add("▶  Phát", () -> open(o));
+        if (full) sheet.add("💾  Lưu ra thư mục " + DownloadService.folderName(this), () -> {
+            DownloadService.enqueueCached(this, id, o.optString("name"), size);
+            Ui.snack(this, "Đang lưu ra " + DownloadService.folderName(this), "Xem tiến độ", () -> Transfers.show(this));
+        });
+        if (MediaCache.isRunning(id)) sheet.add("⏹  Dừng tải tạm", () -> { MediaCache.cancel(id); reload(); });
+        sheet.add("📂  Mở thư mục tải về", () -> FolderPickActivity.openFolder(this));
+        sheet.add("🗑  Xoá khỏi máy", () -> delete(o));
+        sheet.show();
     }
 
+    /** Hides the video at once; it is really deleted when the "Hoàn tác" snackbar goes away. */
     private void delete(JSONObject o) {
-        new AlertDialog.Builder(this)
-                .setMessage("Xoá \"" + o.optString("name") + "\" khỏi máy?")
-                .setPositiveButton("Xoá", (d, w) -> {
-                    MediaCache.remove(this, o.optString("id"));
-                    Prefs.removeOffline(this, o.optString("id"));
-                    handler.postDelayed(this::reload, 400);
-                })
-                .setNegativeButton("Huỷ", null)
-                .show();
+        String id = o.optString("id");
+        pendingDelete.add(id);
+        MediaCache.cancel(id);
+        reload();
+        Ui.undoable(this, "Đã xoá " + (o.optString("code").isEmpty() ? o.optString("name") : o.optString("code")),
+                () -> { pendingDelete.remove(id); reload(); },
+                () -> {
+                    pendingDelete.remove(id);
+                    MediaCache.remove(this, id);
+                    Prefs.removeOffline(this, id);
+                });
+    }
+
+    @Override
+    protected void onStop() {
+        super.onStop();
+        // leaving the screen before the snackbar timed out: finish those deletions now
+        for (String id : new ArrayList<>(pendingDelete)) {
+            MediaCache.remove(this, id);
+            Prefs.removeOffline(this, id);
+        }
+        pendingDelete.clear();
     }
 
     @Override
     public boolean onCreateOptionsMenu(Menu menu) {
+        menu.add(0, 4, 0, "Tải về & tiến độ");
+        menu.add(0, 5, 0, "Dung lượng");
         menu.add(0, 3, 0, "Mở thư mục tải về");
         menu.add(0, 1, 0, "Xoá tất cả video trên máy");
         menu.add(0, 2, 1, "Cài đặt");
@@ -156,7 +196,7 @@ public class OfflineActivity extends AppCompatActivity {
                     .setPositiveButton("Xoá hết", (d, w) -> {
                         MediaCache.clearAll(this);
                         Prefs.clearOffline(this);
-                        Toast.makeText(this, "Đã xoá", Toast.LENGTH_SHORT).show();
+                        Ui.snack(this, "Đã xoá tất cả video tạm");
                         reload();
                     })
                     .setNegativeButton("Huỷ", null)
@@ -165,6 +205,8 @@ public class OfflineActivity extends AppCompatActivity {
         }
         if (item.getItemId() == 2) { SettingsDialog.show(this, this::reload); return true; }
         if (item.getItemId() == 3) { FolderPickActivity.openFolder(this); return true; }
+        if (item.getItemId() == 4) { Transfers.show(this); return true; }
+        if (item.getItemId() == 5) { StorageDialog.show(this); return true; }
         return super.onOptionsItemSelected(item);
     }
 

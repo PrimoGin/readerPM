@@ -27,7 +27,10 @@ public class BrowseAdapter extends RecyclerView.Adapter<RecyclerView.ViewHolder>
         void onEntryLong(Library.Entry e);
     }
 
-    private static final int HEADER = 0, ROW = 1, CARD = 2, MOVIE_ROW = 3, TILE = 4, SHELF = 5, CHIPS = 6;
+    private static final int HEADER = 0, ROW = 1, CARD = 2, MOVIE_ROW = 3, TILE = 4, SHELF = 5, CHIPS = 6, SKEL_CARD = 7, SKEL_ROW = 8;
+
+    /** Placeholder shown while a folder loads. */
+    private static final Object SKELETON = new Object();
 
     /** Horizontal row of posters (e.g. "Tiếp tục xem"). */
     public static class Shelf {
@@ -40,6 +43,8 @@ public class BrowseAdapter extends RecyclerView.Adapter<RecyclerView.ViewHolder>
     public static class Chips {
         public final List<String> labels = new ArrayList<>();
         public final List<Runnable> actions = new ArrayList<>();
+        /** Index of the highlighted chip (filters), -1 for plain shortcuts. */
+        public int selected = -1;
         public Chips add(String label, Runnable r) { labels.add(label); actions.add(r); return this; }
     }
 
@@ -86,6 +91,37 @@ public class BrowseAdapter extends RecyclerView.Adapter<RecyclerView.ViewHolder>
         notifyDataSetChanged();
     }
 
+    /** Grey pulsing cards until the real listing arrives. */
+    public void showSkeleton(int n) {
+        items.clear();
+        for (int i = 0; i < n; i++) items.add(SKELETON);
+        notifyDataSetChanged();
+    }
+
+    public boolean isSkeleton() { return !items.isEmpty() && items.get(items.size() - 1) == SKELETON; }
+
+    /** First letters present, in A–Z order (# last). */
+    public List<String> letters() {
+        java.util.TreeSet<String> set = new java.util.TreeSet<>((a, b) ->
+                a.equals("#") ? (b.equals("#") ? 0 : 1) : b.equals("#") ? -1 : a.compareTo(b));
+        for (Object o : items) if (o instanceof Library.Entry) set.add(IndexBar.sectionOf(((Library.Entry) o).name()));
+        return new ArrayList<>(set);
+    }
+
+    /** Adapter position of the first entry under {@code letter} (prefers videos over folders). */
+    public int positionOf(String letter) {
+        int any = -1;
+        for (int i = 0; i < items.size(); i++) {
+            Object o = items.get(i);
+            if (!(o instanceof Library.Entry)) continue;
+            Library.Entry e = (Library.Entry) o;
+            if (!letter.equals(IndexBar.sectionOf(e.name()))) continue;
+            if (e.type == Library.MOVIE) return i;
+            if (any < 0) any = i;
+        }
+        return any;
+    }
+
     public List<Library.Entry> entries() {
         List<Library.Entry> out = new ArrayList<>();
         for (Object o : items) if (o instanceof Library.Entry) out.add((Library.Entry) o);
@@ -104,7 +140,7 @@ public class BrowseAdapter extends RecyclerView.Adapter<RecyclerView.ViewHolder>
         return new GridLayoutManager.SpanSizeLookup() {
             @Override public int getSpanSize(int position) {
                 int t = getItemViewType(position);
-                return t == CARD || t == TILE ? 1 : cols;
+                return t == CARD || t == TILE || t == SKEL_CARD ? 1 : cols;
             }
         };
     }
@@ -112,6 +148,7 @@ public class BrowseAdapter extends RecyclerView.Adapter<RecyclerView.ViewHolder>
     @Override
     public int getItemViewType(int position) {
         Object o = items.get(position);
+        if (o == SKELETON) return grid ? SKEL_CARD : SKEL_ROW;
         if (o instanceof String) return HEADER;
         if (o instanceof Shelf) return SHELF;
         if (o instanceof Chips) return CHIPS;
@@ -146,6 +183,8 @@ public class BrowseAdapter extends RecyclerView.Adapter<RecyclerView.ViewHolder>
                 hs.addView(row);
                 return new Simple(hs);
             }
+            case SKEL_CARD: return new Simple(inf.inflate(R.layout.item_skeleton_card, parent, false));
+            case SKEL_ROW: return new Simple(inf.inflate(R.layout.item_skeleton_row, parent, false));
             case CARD: return new MovieVH(inf.inflate(R.layout.item_movie, parent, false));
             case MOVIE_ROW: return new MovieVH(inf.inflate(R.layout.item_movie_row, parent, false));
             default: return new RowVH(inf.inflate(R.layout.item_file, parent, false));
@@ -155,6 +194,7 @@ public class BrowseAdapter extends RecyclerView.Adapter<RecyclerView.ViewHolder>
     @Override
     public void onBindViewHolder(@NonNull RecyclerView.ViewHolder h, int position) {
         Object o = items.get(position);
+        if (o == SKELETON) { Ui.pulse(h.itemView); return; }
         if (o instanceof Shelf) { bindShelf(h.itemView, (Shelf) o); return; }
         if (o instanceof Chips) { bindChips(h.itemView, (Chips) o); return; }
         if (h instanceof Simple) {
@@ -177,9 +217,10 @@ public class BrowseAdapter extends RecyclerView.Adapter<RecyclerView.ViewHolder>
         for (int i = 0; i < c.labels.size(); i++) {
             TextView t = new TextView(ctx);
             t.setText(c.labels.get(i));
-            t.setTextColor(ctx.getColor(R.color.text));
+            boolean sel = i == c.selected;
+            t.setTextColor(ctx.getColor(sel || c.selected < 0 ? R.color.text : R.color.text2));
             t.setTextSize(13);
-            t.setBackgroundResource(R.drawable.bg_pill);
+            t.setBackgroundResource(sel ? R.drawable.bg_pill_on : R.drawable.bg_pill);
             t.setPadding(dp(14), dp(8), dp(14), dp(8));
             final Runnable r = c.actions.get(i);
             t.setOnClickListener(x -> r.run());

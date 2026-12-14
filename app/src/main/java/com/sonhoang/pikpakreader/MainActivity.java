@@ -34,8 +34,13 @@ public class MainActivity extends BaseActivity implements BrowseAdapter.Listener
     private BrowseAdapter adapter;
     private GridLayoutManager layout;
     private SwipeRefreshLayout swipe;
-    private TextView message;
     private RecyclerView list;
+    private IndexBar indexBar;
+    private TextView indexBubble;
+    private com.google.android.material.appbar.AppBarLayout appBar;
+    /** 0 all, 1 đang xem dở, 2 phim, 3 ảnh, 4 đã lưu */
+    private int filter = 0;
+    private static final String[] FILTERS = {"Tất cả", "Đang xem dở", "Phim", "Ảnh", "Đã lưu"};
     private LinearLayout crumbs;
     private boolean savedMode, linksMode;
     private int loadSeq = 0;
@@ -61,9 +66,21 @@ public class MainActivity extends BaseActivity implements BrowseAdapter.Listener
         }
 
         setContentView(R.layout.activity_main);
+        setSupportActionBar(findViewById(R.id.toolbar));
+        appBar = findViewById(R.id.appBar);
         swipe = findViewById(R.id.swipe);
-        message = findViewById(R.id.message);
         list = findViewById(R.id.list);
+        indexBar = findViewById(R.id.indexBar);
+        indexBubble = findViewById(R.id.indexBubble);
+        indexBar.setListener((letter, y) -> {
+            if (letter == null) { indexBubble.setVisibility(View.GONE); return; }
+            int pos = adapter.positionOf(letter);
+            if (pos >= 0) layout.scrollToPositionWithOffset(pos, 0);
+            appBar.setExpanded(false, true);
+            indexBubble.setText(letter);
+            indexBubble.setTranslationY(Math.max(0, y + indexBar.getTop() - dp(30)));
+            indexBubble.setVisibility(View.VISIBLE);
+        });
         crumbs = findViewById(R.id.crumbs);
         swipe.setColorSchemeColors(getColor(R.color.accent));
         swipe.setProgressBackgroundColorSchemeColor(getColor(R.color.surface2));
@@ -75,7 +92,7 @@ public class MainActivity extends BaseActivity implements BrowseAdapter.Listener
         layout.setSpanSizeLookup(adapter.spans(cols));
         list.setLayoutManager(layout);
         list.setAdapter(adapter);
-        swipe.setOnRefreshListener(this::load);
+        swipe.setOnRefreshListener(() -> load(true));
 
         if (savedInstanceState != null && savedInstanceState.getStringArrayList("ids") != null) {
             ids.addAll(savedInstanceState.getStringArrayList("ids"));
@@ -92,9 +109,13 @@ public class MainActivity extends BaseActivity implements BrowseAdapter.Listener
         getOnBackPressedDispatcher().addCallback(this, new OnBackPressedCallback(true) {
             @Override
             public void handleOnBackPressed() {
-                if (ids.size() > 1) {
+                if (filter != 0) {
+                    filter = 0;
+                    if (lastFiles != null) render(lastFiles, true); else load();
+                } else if (ids.size() > 1) {
                     ids.remove(ids.size() - 1);
                     names.remove(names.size() - 1);
+                    filter = 0;
                     load();
                 } else {
                     finish();
@@ -108,6 +129,7 @@ public class MainActivity extends BaseActivity implements BrowseAdapter.Listener
     protected void onResume() {
         super.onResume();
         if (adapter != null) updateNav();
+        if (adapter != null) updateResumeBar();
         if (adapter != null) {
             if ((savedMode && savedRaw.size() != Prefs.savedList(this).size()) || linksMode) load();
             else if (lastFiles != null && share == null && ids.size() == 1) render(lastFiles, false);
@@ -127,12 +149,13 @@ public class MainActivity extends BaseActivity implements BrowseAdapter.Listener
 
     @Override
     public boolean onCreateOptionsMenu(Menu menu) {
-        menu.add(0, 4, 0, "Mở link chia sẻ…");
-        if (!savedMode) menu.add(0, 5, 1, "Danh sách của tôi");
-        if (!linksMode) menu.add(0, 8, 1, "Link chia sẻ đã lưu");
-        menu.add(0, 6, 2, Prefs.gridMode(this) ? "Xem dạng danh sách" : "Xem dạng lưới ảnh bìa");
-        int temps = Prefs.tempCopies(this).size();
-        if (temps > 0) menu.add(0, 9, 3, "Bản lưu tạm (" + temps + ")");
+        menu.add(0, 20, 0, "Thêm").setIcon(R.drawable.ic_add).setShowAsAction(MenuItem.SHOW_AS_ACTION_ALWAYS);
+        menu.add(0, 6, 0, Prefs.gridMode(this) ? "Xem dạng danh sách" : "Xem dạng lưới ảnh bìa")
+                .setIcon(Prefs.gridMode(this) ? R.drawable.ic_view_list : R.drawable.ic_view_grid)
+                .setShowAsAction(MenuItem.SHOW_AS_ACTION_ALWAYS);
+        int active = Transfers.activeCount();
+        menu.add(0, 11, 2, active > 0 ? "Đang tải (" + active + ")" : "Tải về & tiến độ");
+        menu.add(0, 12, 2, "Dung lượng");
         menu.add(0, 10, 3, "Mở thư mục tải về");
         menu.add(0, 7, 3, "Cài đặt");
         menu.add(0, 1, 4, "Làm mới");
@@ -167,23 +190,32 @@ public class MainActivity extends BaseActivity implements BrowseAdapter.Listener
                 Prefs.setGridMode(this, !Prefs.gridMode(this));
                 adapter.setGrid(Prefs.gridMode(this));
                 invalidateOptionsMenu();
+                Ui.snack(this, Prefs.gridMode(this) ? "Xem dạng lưới ảnh bìa" : "Xem dạng danh sách");
                 return true;
             case 7: SettingsDialog.show(this, () -> adapter.refreshMarks()); return true;
             case 9: tempCopiesDialog(); return true;
             case 10: FolderPickActivity.openFolder(this); return true;
+            case 11: Transfers.show(this); return true;
+            case 12: StorageDialog.show(this); return true;
+            case 20: addSheet(); return true;
         }
         return super.onOptionsItemSelected(item);
     }
 
     // ------------------------------------------------------------------ listing
 
-    private void load() {
+    private void load() { load(false); }
+
+    /** @param pull true when the user pulled to refresh: keep what is on screen until the new list arrives */
+    private void load(boolean pull) {
         final String folder = ids.get(ids.size() - 1);
         final int seq = ++loadSeq;
         setTitle(names.get(names.size() - 1));
         renderCrumbs();
         updateNav();
-        message.setVisibility(View.GONE);
+        updateResumeBar();
+        Ui.empty(this, null, null, null, null, null);
+        indexBar.setVisibility(View.GONE);
 
         if (savedMode) {
             savedRaw = Prefs.savedList(this);
@@ -194,7 +226,8 @@ public class MainActivity extends BaseActivity implements BrowseAdapter.Listener
             }
             swipe.setRefreshing(false);
             adapter.submit(entries, false);
-            if (entries.isEmpty()) showMessage("Chưa lưu phim nào.\nVào trang phim và bấm \"Danh sách\" để lưu.");
+            if (entries.isEmpty()) Ui.empty(this, "🔖", "Danh sách của bạn đang trống",
+                    "Mở một phim và bấm nút Danh sách để lưu lại xem sau.", "Về thư viện", this::finish);
             return;
         }
 
@@ -210,11 +243,18 @@ public class MainActivity extends BaseActivity implements BrowseAdapter.Listener
             }
             swipe.setRefreshing(false);
             adapter.submit(entries, false);
-            if (entries.isEmpty()) showMessage("Chưa có link nào.\nMenu ⋮ → \"Mở link chia sẻ…\" để thêm (dán được nhiều link một lúc).");
+            if (entries.isEmpty()) Ui.empty(this, "🔗", "Chưa có link chia sẻ nào",
+                    "Dán link PikPak người khác gửi, dán nhiều link một lúc cũng được. App nhớ link để lần sau mở lại.",
+                    "Mở link chia sẻ", this::openShareDialog);
             return;
         }
 
-        swipe.setRefreshing(true);
+        if (pull || adapter.getItemCount() > 0 && !adapter.isSkeleton() && lastFolder.equals(folder)) {
+            swipe.setRefreshing(true);
+        } else {
+            adapter.showSkeleton(Prefs.gridMode(this) ? 8 : 6);
+        }
+        lastFolder = folder;
         final PikPakApi.Share sh = share;
         final boolean root = ids.size() == 1;
         App.bg(() -> sh == null ? api().list(folder) : api().shareList(sh, folder), files -> {
@@ -231,25 +271,37 @@ public class MainActivity extends BaseActivity implements BrowseAdapter.Listener
         }, e -> {
             if (seq != loadSeq) return;
             swipe.setRefreshing(false);
+            if (adapter.isSkeleton()) adapter.submit(new ArrayList<>(), false);
             handleError(e, this::load);
         });
     }
 
     /** Draw a folder listing; the root of the user's own drive also gets shortcuts and shelves. */
     private void render(List<PikPakApi.PFile> files, boolean scrollTop) {
-        List<Library.Entry> entries = Library.build(files);
+        List<Library.Entry> all = Library.build(files);
+        int[] counts = new int[FILTERS.length];
+        for (Library.Entry e : all) for (int f = 1; f < FILTERS.length; f++) if (matches(e, f)) counts[f]++;
+        if (filter != 0 && counts[filter] == 0) filter = 0;
+        List<Library.Entry> entries = new ArrayList<>();
+        for (Library.Entry e : all) if (filter == 0 || matches(e, filter)) entries.add(e);
+
         List<Object> top = new ArrayList<>();
-        if (share == null && ids.size() == 1) {
+        int kinds = 0;
+        for (int f = 2; f < FILTERS.length; f++) if (counts[f] > 0) kinds++;
+        if (all.size() >= 4 && (kinds > 0 || counts[1] > 0)) {
             BrowseAdapter.Chips chips = new BrowseAdapter.Chips();
-            int links = Prefs.shareLinks(this).size(), saved = Prefs.savedList(this).size(),
-                    temps = Prefs.tempCopies(this).size();
-            chips.add("＋  Mở link", this::openShareDialog);
-            chips.add("🔗  Link đã lưu · " + links,
-                    () -> startActivity(new Intent(this, MainActivity.class).putExtra("links", true)));
-            chips.add("🔖  Danh sách · " + saved,
-                    () -> startActivity(new Intent(this, MainActivity.class).putExtra("saved", true)));
-            if (temps > 0) chips.add("🗂  Bản lưu tạm · " + temps, this::tempCopiesDialog);
+            for (int f = 0; f < FILTERS.length; f++) {
+                if (f != 0 && counts[f] == 0) continue;
+                final int which = f;
+                if (f == filter) chips.selected = chips.labels.size();
+                chips.add(f == 0 ? FILTERS[0] : FILTERS[f] + " · " + counts[f], () -> {
+                    filter = which;
+                    render(files, true);
+                });
+            }
             top.add(chips);
+        }
+        if (share == null && ids.size() == 1 && filter == 0) {
 
             List<Library.Entry> cont = new ArrayList<>();
             for (JSONObject o : Prefs.recent(this)) {
@@ -270,7 +322,79 @@ public class MainActivity extends BaseActivity implements BrowseAdapter.Listener
         }
         adapter.submit(top, entries, true);
         if (scrollTop) list.scrollToPosition(0);
-        if (files.isEmpty() && top.isEmpty()) showMessage("Thư mục trống");
+        if (files.isEmpty() && top.isEmpty()) {
+            Ui.empty(this, "📂", "Thư mục này trống",
+                    share == null ? "Thêm file vào PikPak, hoặc mở link chia sẻ của người khác." : "Link chia sẻ này không có file nào.",
+                    share == null && ids.size() == 1 ? "Mở link chia sẻ" : null, this::openShareDialog);
+        } else {
+            Ui.empty(this, null, null, null, null, null);
+        }
+        // letters on the right edge for long folders
+        List<String> letters = adapter.letters();
+        boolean showIndex = entries.size() >= 50 && letters.size() >= 3;
+        indexBar.setLetters(letters);
+        indexBar.setVisibility(showIndex ? View.VISIBLE : View.GONE);
+        list.setPadding(list.getPaddingLeft(), list.getPaddingTop(), showIndex ? dp(26) : dp(6), list.getPaddingBottom());
+    }
+
+    private boolean matches(Library.Entry e, int f) {
+        switch (f) {
+            case 1:
+                return e.type == Library.MOVIE && !Prefs.isWatched(this, e.key)
+                        && Prefs.progress(this, e.videos.get(0).id) > 0;
+            case 2: return e.type == Library.MOVIE;
+            case 3: return e.type == Library.FILE && e.file.isImage();
+            case 4: return e.type == Library.MOVIE && Prefs.isSaved(this, e.key);
+            default: return true;
+        }
+    }
+
+    private String lastFolder = "";
+
+    // ------------------------------------------------------------------ "Đang xem dở" bar
+
+    private void updateResumeBar() {
+        View bar = findViewById(R.id.resumeBar);
+        boolean top = ids.size() == 1 && !savedMode && !linksMode && share == null;
+        Library.Entry found = null;
+        if (top) {
+            String hidden = Prefs.resumeBarHidden(this);
+            for (JSONObject o : Prefs.recent(this)) {
+                Library.Entry e = Library.fromSaved(o);
+                if (e == null || e.videos.isEmpty() || Prefs.isWatched(this, e.key)) continue;
+                if (Prefs.progress(this, e.videos.get(0).id) <= 0) continue;
+                if (!e.key.equals(hidden)) found = e;
+                break;
+            }
+        }
+        if (found == null) { bar.setVisibility(View.GONE); return; }
+        final Library.Entry e = found;
+        PikPakApi.PFile f = e.videos.get(0);
+        float p = Prefs.progress(this, f.id);
+        long len = Prefs.lengthMs(this, f.id), left = len - Prefs.resumeMs(this, f.id);
+        ((TextView) findViewById(R.id.resumeTitle)).setText(e.name());
+        ((TextView) findViewById(R.id.resumeInfo)).setText(len > 0 && left > 60_000
+                ? "Đang xem dở · còn " + (left / 60_000) + " phút" : "Đang xem dở · " + Math.round(p * 100) + "%");
+        ((android.widget.ProgressBar) findViewById(R.id.resumeProgress)).setProgress(Math.round(p * 1000));
+        android.widget.ImageView thumb = findViewById(R.id.resumeThumb);
+        thumb.setClipToOutline(true);
+        MovieMeta m = e.code == null ? null : MetaFetcher.cached(this, e.code);
+        if (m != null && !m.cover.isEmpty()) ImageLoader.load(thumb, m.cover, ImageLoader.FULL, 300);
+        else ImageLoader.load(thumb, e.thumbnail(), ImageLoader.FULL, 300);
+        findViewById(R.id.resumeOpen).setOnClickListener(v -> openMovie(e));
+        findViewById(R.id.resumePlay).setOnClickListener(v -> {
+            if (e.shareId != null && !e.shareId.isEmpty()) openMovie(e);   // the detail page knows the link
+            else PlayerLauncher.play(this, e, f, null, null);
+        });
+        findViewById(R.id.resumeClose).setOnClickListener(v -> {
+            Prefs.setResumeBarHidden(this, e.key);
+            bar.setVisibility(View.GONE);
+            Ui.undoable(this, "Đã ẩn thanh Đang xem dở", () -> {
+                Prefs.setResumeBarHidden(this, "");
+                updateResumeBar();
+            }, null);
+        });
+        bar.setVisibility(View.VISIBLE);
     }
 
     /** The bottom bar only shows on the drive's top level (not in folders, share links or lists). */
@@ -302,6 +426,7 @@ public class MainActivity extends BaseActivity implements BrowseAdapter.Listener
             lp.setMarginEnd(dp(6));
             if (!last) t.setOnClickListener(v -> {
                 while (ids.size() > level + 1) { ids.remove(ids.size() - 1); names.remove(names.size() - 1); }
+                filter = 0;
                 load();
             });
             crumbs.addView(t, lp);
@@ -311,7 +436,7 @@ public class MainActivity extends BaseActivity implements BrowseAdapter.Listener
 
     @Override
     protected void showError(String msg) {
-        if (adapter.getItemCount() == 0) showMessage(msg + "\n\nKéo xuống để thử lại.");
+        if (adapter.getItemCount() == 0) Ui.empty(this, "⚠", "Chưa tải được", msg, "Thử lại", this::load);
         else toast(msg);
     }
 
@@ -320,10 +445,6 @@ public class MainActivity extends BaseActivity implements BrowseAdapter.Listener
         if (swipe != null) swipe.setRefreshing(busy);
     }
 
-    private void showMessage(String s) {
-        message.setText(s);
-        message.setVisibility(View.VISIBLE);
-    }
 
     // ------------------------------------------------------------------ clicks
 
@@ -341,6 +462,7 @@ public class MainActivity extends BaseActivity implements BrowseAdapter.Listener
         if (e.type == Library.FOLDER) {
             ids.add(e.file.id);
             names.add(e.file.name);
+            filter = 0;
             load();
         } else if (e.type == Library.MOVIE) {
             openMovie(e);
@@ -360,24 +482,50 @@ public class MainActivity extends BaseActivity implements BrowseAdapter.Listener
         if (e.type == Library.FOLDER || e.type == Library.LINKS) return;
         if (e.type == Library.LINK) { linkMenu(e); return; }
         if (e.type == Library.FILE) { fileMenu(e.file); return; }
-        String[] labels = {"▶  Phát ngay", "▶  Phát bằng trình phát khác…",
-                Prefs.isWatched(this, e.key) ? "○  Bỏ đánh dấu đã xem" : "✓  Đánh dấu đã xem",
-                "ⓘ  Xem chi tiết"};
-        new AlertDialog.Builder(this)
-                .setTitle(e.name())
-                .setItems(labels, (d, w) -> {
-                    switch (w) {
-                        case 0: PlayerLauncher.play(this, e, e.videos.get(0), null, null); break;
-                        case 1: PlayerLauncher.choosePlayer(this, p ->
-                                PlayerLauncher.play(this, e, e.videos.get(0), p, null)); break;
-                        case 2:
-                            Prefs.setWatched(this, e.key, !Prefs.isWatched(this, e.key));
-                            adapter.refreshMarks();
-                            break;
-                        default: openMovie(e);
-                    }
+        Preview.show(this, e, adapter.metaFor(e), () -> playNow(e), () -> openMovie(e), () -> movieSheet(e));
+    }
+
+    private void playNow(Library.Entry e) {
+        if (e.shareId != null && !e.shareId.isEmpty() && share == null) { openMovie(e); return; }
+        PlayerLauncher.play(this, e, e.videos.get(0), null, null);
+    }
+
+    private void movieSheet(Library.Entry e) {
+        MovieMeta m = adapter.metaFor(e);
+        boolean watched = Prefs.isWatched(this, e.key);
+        new Ui.Sheet(this)
+                .header(e.name(), m != null ? m.displayTitle() : App.humanSize(e.totalSize()),
+                        m != null && !m.cover.isEmpty() ? m.cover : e.thumbnail(),
+                        m != null && !m.cover.isEmpty() ? ImageLoader.POSTER : ImageLoader.FULL)
+                .add("▶  Phát ngay", () -> playNow(e))
+                .add("▶  Phát bằng trình phát khác…", () -> PlayerLauncher.choosePlayer(this, p ->
+                        PlayerLauncher.play(this, e, e.videos.get(0), p, null)))
+                .add(watched ? "○  Bỏ đánh dấu đã xem" : "✓  Đánh dấu đã xem", () -> {
+                    Prefs.setWatched(this, e.key, !watched);
+                    adapter.refreshMarks();
+                    Ui.undoable(this, watched ? "Đã bỏ đánh dấu đã xem" : "Đã đánh dấu đã xem", () -> {
+                        Prefs.setWatched(this, e.key, watched);
+                        adapter.refreshMarks();
+                    }, null);
                 })
+                .add("ⓘ  Xem chi tiết", () -> openMovie(e))
                 .show();
+    }
+
+    /** "+": shortcuts that used to be chips on the home screen. */
+    private void addSheet() {
+        int links = Prefs.shareLinks(this).size(), saved = Prefs.savedList(this).size(),
+                temps = Prefs.tempCopies(this).size(), active = Transfers.activeCount();
+        Ui.Sheet s = new Ui.Sheet(this).title("Thêm và lối tắt")
+                .add("＋  Mở link chia sẻ…", this::openShareDialog)
+                .add("🔗  Link chia sẻ đã lưu · " + links,
+                        () -> startActivity(new Intent(this, MainActivity.class).putExtra("links", true)))
+                .add("🔖  Danh sách của tôi · " + saved,
+                        () -> startActivity(new Intent(this, MainActivity.class).putExtra("saved", true)));
+        if (temps > 0) s.add("🗂  Bản lưu tạm · " + temps, this::tempCopiesDialog);
+        s.add(active > 0 ? "⬇  Đang tải · " + active : "⬇  Tải về & tiến độ", () -> Transfers.show(this));
+        s.add("📊  Dung lượng", () -> StorageDialog.show(this));
+        s.show();
     }
 
     private void openMovie(Library.Entry e) {
@@ -421,6 +569,13 @@ public class MainActivity extends BaseActivity implements BrowseAdapter.Listener
                 .setNeutralButton("Chỉ bỏ khỏi danh sách", (d, w) -> {
                     Prefs.removeTempCopies(this, ids);
                     invalidateOptionsMenu();
+                    Ui.undoable(this, "Đã bỏ " + list.size() + " bản khỏi danh sách", () -> {
+                        for (int i = list.size() - 1; i >= 0; i--) {
+                            JSONObject o = list.get(i);
+                            Prefs.addTempCopy(this, o.optString("id"), o.optString("name"), o.optLong("size"), o.optString("key"));
+                        }
+                        invalidateOptionsMenu();
+                    }, null);
                 })
                 .setNegativeButton("Đóng", null)
                 .show();
@@ -428,9 +583,15 @@ public class MainActivity extends BaseActivity implements BrowseAdapter.Listener
 
     private void linkMenu(Library.Entry e) {
         String[] labels = {"✏  Đổi tên", "🔗  Sao chép link", "🗑  Xoá khỏi danh sách"};
-        new AlertDialog.Builder(this)
-                .setTitle(e.linkTitle)
-                .setItems(labels, (d, w) -> {
+        Ui.Sheet sheet = new Ui.Sheet(this).header(e.linkTitle, "mypikpak.com/s/" + e.shareId, null, 0);
+        for (int i = 0; i < labels.length; i++) {
+            final int w = i;
+            sheet.add(labels[i], () -> linkAction(e, w));
+        }
+        sheet.show();
+    }
+
+    private void linkAction(Library.Entry e, int w) {
                     if (w == 0) {
                         EditText in = new EditText(this);
                         in.setSingleLine(true);
@@ -456,20 +617,19 @@ public class MainActivity extends BaseActivity implements BrowseAdapter.Listener
                     } else {
                         Prefs.removeShareLink(this, e.shareId);
                         load();
+                        Ui.undoable(this, "Đã xoá link \"" + e.linkTitle + "\"", () -> {
+                            Prefs.addShareLink(this, e.shareId, e.sharePass, e.linkTitle);
+                            load();
+                        }, null);
                     }
-                })
-                .show();
     }
 
     private void fileMenu(PikPakApi.PFile f) {
-        String[] labels = {"↗  Mở bằng app khác", "⬇  Tải về máy", "🔗  Sao chép link tải"};
-        new AlertDialog.Builder(this)
-                .setTitle(f.name)
-                .setItems(labels, (d, w) -> resolve(f, file -> {
-                    if (w == 0) openWithOtherApp(file);
-                    else if (w == 1) download(file);
-                    else copyLink(file);
-                }))
+        new Ui.Sheet(this)
+                .header(f.name, App.humanSize(f.size), f.thumbnail, ImageLoader.FULL)
+                .add("↗  Mở bằng app khác", () -> resolve(f, this::openWithOtherApp))
+                .add("⬇  Tải về máy", () -> resolve(f, this::download))
+                .add("🔗  Sao chép link tải", () -> resolve(f, this::copyLink))
                 .show();
     }
 

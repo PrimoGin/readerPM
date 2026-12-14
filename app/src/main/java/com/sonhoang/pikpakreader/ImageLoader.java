@@ -39,6 +39,8 @@ public final class ImageLoader {
     public static void load(ImageView iv, String url, int mode, int maxSide, App.Done<Bitmap> onDone) {
         final String key = mode + "|" + maxSide + "|" + url;
         iv.setTag(R.id.image_url_tag, key);
+        iv.animate().cancel();
+        iv.setAlpha(1f);
         if (url == null || url.isEmpty()) {
             iv.setImageDrawable(null);
             if (onDone != null) onDone.ok(null);
@@ -63,7 +65,11 @@ public final class ImageLoader {
             if (bmp != null) MEM.put(key, bmp);
             App.MAIN.post(() -> {
                 if (!key.equals(iv.getTag(R.id.image_url_tag))) return;
-                if (bmp != null) iv.setImageBitmap(bmp);
+                if (bmp != null) {
+                    iv.setImageBitmap(bmp);
+                    iv.setAlpha(0f);
+                    iv.animate().alpha(1f).setDuration(260).start();
+                }
                 if (onDone != null) onDone.ok(bmp);
             });
         });

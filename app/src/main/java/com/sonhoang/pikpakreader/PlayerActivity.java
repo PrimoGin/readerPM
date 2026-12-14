@@ -2,6 +2,7 @@ package com.sonhoang.pikpakreader;
 
 import android.net.Uri;
 import android.os.Bundle;
+import android.view.View;
 import android.view.WindowManager;
 import android.widget.Toast;
 
@@ -66,8 +67,13 @@ public class PlayerActivity extends AppCompatActivity {
                         getIntent().getStringExtra("cookie"));
             });
             view.setControllerVisibilityListener((PlayerView.ControllerVisibilityListener) vis -> link.setVisibility(vis));
+            linkView = link;
         }
         setContentView(root);
+        pipReceiver = Pip.listen(this, () -> {
+            if (player == null) return;
+            if (player.isPlaying()) player.pause(); else player.play();
+        });
 
         url = getIntent().getStringExtra("url");
         fallback = getIntent().getStringExtra("fallback");
@@ -124,6 +130,12 @@ public class PlayerActivity extends AppCompatActivity {
                 .build();
         view.setPlayer(player);
         player.addListener(new Player.Listener() {
+            @Override
+            public void onIsPlayingChanged(boolean playing) {
+                int[] s = videoSize();
+                Pip.update(PlayerActivity.this, playing, s[0], s[1]);
+            }
+
             @Override
             public void onPlayerError(@NonNull PlaybackException error) {
                 if (!triedFallback && fallback != null && !fallback.isEmpty() && !fallback.equals(url)) {
@@ -196,7 +208,44 @@ public class PlayerActivity extends AppCompatActivity {
     }
 
     @Override protected void onStart() { super.onStart(); start(); }
-    @Override protected void onStop() { super.onStop(); release(); }
+
+    @Override protected void onStop() {
+        super.onStop();
+        release();
+        // the small window was closed: end playback instead of leaving a hidden player around
+        if (Pip.active(this)) finish();
+    }
+
+    private android.content.BroadcastReceiver pipReceiver;
+    private View linkView;
+
+    private int[] videoSize() {
+        if (player == null) return new int[]{0, 0};
+        androidx.media3.common.VideoSize v = player.getVideoSize();
+        return new int[]{v.width, v.height};
+    }
+
+    @Override
+    protected void onUserLeaveHint() {
+        super.onUserLeaveHint();
+        if (player != null && player.isPlaying() && android.os.Build.VERSION.SDK_INT < 31) {
+            int[] s = videoSize();
+            Pip.enter(this, true, s[0], s[1]);
+        }
+    }
+
+    @Override
+    public void onPictureInPictureModeChanged(boolean inPip, @NonNull android.content.res.Configuration cfg) {
+        super.onPictureInPictureModeChanged(inPip, cfg);
+        view.setUseController(!inPip);
+        if (linkView != null) linkView.setVisibility(inPip ? View.GONE : View.VISIBLE);
+    }
+
+    @Override
+    protected void onDestroy() {
+        Pip.stop(this, pipReceiver);
+        super.onDestroy();
+    }
 
     @Override
     protected void onSaveInstanceState(@NonNull Bundle out) {

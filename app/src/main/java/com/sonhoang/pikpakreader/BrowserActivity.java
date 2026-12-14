@@ -549,10 +549,11 @@ public class BrowserActivity extends AppCompatActivity implements Gecko.Listener
         }
         if (labels.isEmpty()) return;
         String head = title != null ? title : link != null ? link : src;
-        new AlertDialog.Builder(this)
-                .setTitle(head != null && head.length() > 80 ? head.substring(0, 79) + "…" : head)
-                .setItems(labels.toArray(new String[0]), (d, w) -> acts.get(w).run())
-                .show();
+        String sub = link != null && head != link ? link : null;
+        Ui.Sheet sheet = new Ui.Sheet(this).header(head != null && head.length() > 80 ? head.substring(0, 79) + "…" : head,
+                sub, el.type == GeckoSession.ContentDelegate.ContextElement.TYPE_IMAGE ? src : null, ImageLoader.FULL);
+        for (int i = 0; i < labels.size(); i++) sheet.add(labels.get(i), acts.get(i));
+        sheet.show();
     }
 
     /** Same rule as Firefox's "Save Video As": only a whole video file, not a segmented stream. */

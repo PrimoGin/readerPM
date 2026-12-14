@@ -79,6 +79,9 @@ public final class MediaCache {
 
     public static boolean isRunning(String fileId) { return RUNNING.containsKey(fileId); }
 
+    /** File ids of "Tải tạm" jobs running or queued. */
+    public static java.util.List<String> running() { return new java.util.ArrayList<>(RUNNING.keySet()); }
+
     public static long[] progress(String fileId) { return PROGRESS.get(fileId); }
 
     public static void listen(String fileId, Progress p) {

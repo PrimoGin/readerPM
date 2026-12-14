@@ -33,7 +33,7 @@ public final class SettingsDialog {
         }
     }
 
-    private static void cacheDialog(Activity a, Runnable changed) {
+    static void cacheDialog(Activity a, Runnable changed) {
         final java.io.File img = new java.io.File(AppDirs.base(a), "img");
         final java.io.File meta = new java.io.File(AppDirs.base(a), "meta");
         final java.io.File subs = new java.io.File(AppDirs.base(a), "subs");
@@ -122,7 +122,8 @@ public final class SettingsDialog {
                 "Lấy metadata (ảnh bìa, diễn viên…): " + (Prefs.metadataOn(a) ? "Bật" : "Tắt"),
                 "Dịch tiêu đề & tag sang tiếng Việt: " + (Prefs.translateOn(a) ? "Bật" : "Tắt"),
                 "Tên miền JavBus (nguồn dự phòng): " + Prefs.javbusHost(a),
-                "Bộ nhớ đệm (xem & xoá)…",
+                "Dung lượng & bộ nhớ đệm…",
+                "Thu nhỏ video khi thoát ra (hình trong hình): " + (Prefs.pipOn(a) ? "Bật" : "Tắt"),
                 "Kiểm tra bản mới (đang dùng " + CrashLog.version(a) + ")",
                 "Log lỗi gần nhất",
         };
@@ -219,9 +220,12 @@ public final class SettingsDialog {
                             return;
                         }
                         case 7:
-                            cacheDialog(a, changed);
+                            StorageDialog.show(a);
                             return;
                         case 8:
+                            Prefs.setPipOn(a, !Prefs.pipOn(a));
+                            break;
+                        case 9:
                             Updater.manualCheck(a);
                             return;
                         default: {

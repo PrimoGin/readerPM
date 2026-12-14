@@ -167,9 +167,9 @@ public abstract class BaseActivity extends AppCompatActivity {
                 != PackageManager.PERMISSION_GRANTED) {
             notifPerm.launch(Manifest.permission.POST_NOTIFICATIONS);
         }
-        if (!Prefs.downloadTree(this).isEmpty()) {
+        if (!Prefs.downloadTree(this).isEmpty() || Build.VERSION.SDK_INT >= 29) {
             DownloadService.enqueueUrl(this, file.originalLink(), file.name, file.size);
-            toast("Đang tải về " + DownloadService.folderName(this) + " (xem tiến độ ở thanh thông báo)");
+            Ui.snack(this, "Đang tải về " + DownloadService.folderName(this), "Xem tiến độ", () -> Transfers.show(this));
             return;
         }
         systemDownload(file);
@@ -233,5 +233,8 @@ public abstract class BaseActivity extends AppCompatActivity {
 
     public int dp(float v) { return Math.round(v * getResources().getDisplayMetrics().density); }
 
-    public void toast(String s) { Toast.makeText(this, s, Toast.LENGTH_SHORT).show(); }
+    public void toast(String s) {
+        if (isFinishing()) Toast.makeText(this, s, Toast.LENGTH_SHORT).show();
+        else Ui.snack(this, s);
+    }
 }

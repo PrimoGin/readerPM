@@ -1,0 +1,192 @@
+package com.sonhoang.pikpakreader;
+
+import android.app.Activity;
+import android.os.Handler;
+import android.os.Looper;
+import android.text.TextUtils;
+import android.view.Gravity;
+import android.view.View;
+import android.widget.LinearLayout;
+import android.widget.ProgressBar;
+import android.widget.TextView;
+
+import com.google.android.material.bottomsheet.BottomSheetDialog;
+
+import org.json.JSONObject;
+
+import java.util.HashMap;
+import java.util.List;
+import java.util.Map;
+
+/** "Đang tải": downloads (pause / resume / cancel) and "Tải tạm" jobs, refreshed while open. */
+public final class Transfers {
+
+    private Transfers() { }
+
+    /** Jobs that still need attention (running, queued or paused). */
+    public static int activeCount() {
+        int n = MediaCache.running().size();
+        for (DownloadService.Job j : DownloadService.ALL) if (j.state <= 1) n++;
+        return n;
+    }
+
+    private static final Map<String, long[]> LAST = new HashMap<>();   // fileId -> {bytes, time, speed}
+
+    public static void show(Activity a) {
+        BottomSheetDialog d = new BottomSheetDialog(a);
+        LinearLayout root = new LinearLayout(a);
+        root.setOrientation(LinearLayout.VERTICAL);
+        root.setPadding(0, Ui.dp(a, 10), 0, Ui.dp(a, 18));
+        TextView head = Ui.text(a, "", 17, a.getColor(R.color.text));
+        head.setTypeface(null, android.graphics.Typeface.BOLD);
+        head.setPadding(Ui.dp(a, 18), Ui.dp(a, 6), Ui.dp(a, 18), Ui.dp(a, 10));
+        root.addView(head);
+        LinearLayout rows = new LinearLayout(a);
+        rows.setOrientation(LinearLayout.VERTICAL);
+        root.addView(rows);
+        TextView clear = Ui.text(a, "Xoá các mục đã xong", 13, a.getColor(R.color.accent));
+        clear.setPadding(Ui.dp(a, 18), Ui.dp(a, 14), Ui.dp(a, 18), Ui.dp(a, 4));
+        root.addView(clear);
+        androidx.core.widget.NestedScrollView sv = new androidx.core.widget.NestedScrollView(a);
+        sv.addView(root);
+        d.setContentView(sv);
+        View parent = (View) sv.getParent();
+        if (parent != null) parent.setBackgroundColor(a.getColor(R.color.surface));
+
+        Handler h = new Handler(Looper.getMainLooper());
+        Runnable[] tick = new Runnable[1];
+        tick[0] = () -> {
+            fill(a, rows, head, clear);
+            h.postDelayed(tick[0], 800);
+        };
+        clear.setOnClickListener(v -> { DownloadService.clearFinished(); fill(a, rows, head, clear); });
+        d.setOnDismissListener(x -> h.removeCallbacks(tick[0]));
+        tick[0].run();
+        d.show();
+    }
+
+    private static void fill(Activity a, LinearLayout rows, TextView head, TextView clear) {
+        rows.removeAllViews();
+        int active = activeCount();
+        head.setText(active > 0 ? "Đang tải · " + active : "Tải về");
+        boolean finished = false;
+
+        // "Tải tạm" (into the app's own storage, for offline viewing)
+        List<String> temp = MediaCache.running();
+        for (String id : temp) {
+            String name = id;
+            for (JSONObject o : Prefs.offline(a)) {
+                if (id.equals(o.optString("id"))) {
+                    name = o.optString("code").isEmpty() ? o.optString("name") : o.optString("code");
+                    break;
+                }
+            }
+            long[] p = MediaCache.progress(id);
+            long done = p == null ? 0 : p[0], size = p == null ? 0 : p[1];
+            long now = System.currentTimeMillis();
+            long[] last = LAST.get(id);
+            long speed = 0;
+            if (last != null && now - last[1] >= 700) {
+                speed = Math.max(0, (done - last[0]) * 1000 / (now - last[1]));
+                LAST.put(id, new long[]{done, now, speed});
+            } else if (last != null) speed = last[2];
+            else LAST.put(id, new long[]{done, now, 0});
+            String info = (size > 0 ? App.humanSize(done) + " / " + App.humanSize(size) : App.humanSize(done))
+                    + (speed > 0 ? " · " + App.humanSize(speed) + "/s" + eta(size - done, speed) : "")
+                    + " · xem offline khi đủ 100%";
+            rows.addView(row(a, "☁", name + " · Tải tạm", done, size, info, a.getColor(R.color.green),
+                    null, null, "✕", () -> MediaCache.cancel(id)));
+        }
+
+        for (DownloadService.Job j : DownloadService.ALL) {
+            String info;
+            String act1 = null;
+            Runnable r1 = null;
+            int color = a.getColor(R.color.accent);
+            switch (j.state) {
+                case 0: info = "Đang chờ"; break;
+                case 1:
+                    if (j.paused) {
+                        info = "Đã tạm dừng · " + App.humanSize(j.done) + (j.size > 0 ? " / " + App.humanSize(j.size) : "");
+                        act1 = "▶";
+                        r1 = () -> j.paused = false;
+                    } else {
+                        info = App.humanSize(j.done) + (j.size > 0 ? " / " + App.humanSize(j.size) : "")
+                                + (j.speed > 0 ? " · " + App.humanSize(j.speed) + "/s" + eta(j.size - j.done, j.speed) : "");
+                        act1 = "⏸";
+                        r1 = () -> j.paused = true;
+                    }
+                    break;
+                case 2: info = "Đã lưu · " + DownloadService.folderName(a); color = a.getColor(R.color.green); finished = true; break;
+                case 3: info = "Lỗi: " + j.error; color = 0xFFFF6B6B; finished = true; break;
+                default: info = "Đã huỷ"; color = a.getColor(R.color.text2); finished = true;
+            }
+            boolean live = j.state <= 1;
+            rows.addView(row(a, live ? "⬇" : j.state == 2 ? "✓" : "•", j.name(), j.done,
+                    j.state == 2 ? Math.max(1, j.done) : j.size, info, color, act1, r1,
+                    live ? "✕" : null, live ? () -> DownloadService.cancel(j) : null));
+        }
+
+        if (rows.getChildCount() == 0) {
+            TextView t = Ui.text(a, "Chưa có gì đang tải.\nTải về và Tải tạm sẽ hiện ở đây kèm tốc độ và thời gian còn lại.",
+                    14, a.getColor(R.color.text2));
+            t.setPadding(Ui.dp(a, 18), Ui.dp(a, 8), Ui.dp(a, 18), Ui.dp(a, 8));
+            t.setLineSpacing(0, 1.2f);
+            rows.addView(t);
+        }
+        clear.setVisibility(finished ? View.VISIBLE : View.GONE);
+    }
+
+    private static String eta(long left, long speed) {
+        if (left <= 0 || speed <= 0) return "";
+        long s = left / speed;
+        if (s < 60) return " · còn " + s + " giây";
+        if (s < 3600) return " · còn " + (s / 60) + " phút";
+        return " · còn " + (s / 3600) + " giờ " + (s % 3600 / 60) + " phút";
+    }
+
+    private static View row(Activity a, String icon, String name, long done, long size, String info, int color,
+                            String act1, Runnable r1, String act2, Runnable r2) {
+        LinearLayout row = new LinearLayout(a);
+        row.setGravity(Gravity.CENTER_VERTICAL);
+        row.setPadding(Ui.dp(a, 18), Ui.dp(a, 10), Ui.dp(a, 8), Ui.dp(a, 10));
+        TextView ic = Ui.text(a, icon, 18, color);
+        ic.setGravity(Gravity.CENTER);
+        row.addView(ic, new LinearLayout.LayoutParams(Ui.dp(a, 28), -2));
+
+        LinearLayout mid = new LinearLayout(a);
+        mid.setOrientation(LinearLayout.VERTICAL);
+        mid.setPadding(Ui.dp(a, 8), 0, Ui.dp(a, 4), 0);
+        TextView n = Ui.text(a, name, 14, a.getColor(R.color.text));
+        n.setSingleLine(true);
+        n.setEllipsize(TextUtils.TruncateAt.MIDDLE);
+        mid.addView(n);
+        ProgressBar pb = new ProgressBar(a, null, android.R.attr.progressBarStyleHorizontal);
+        pb.setMax(1000);
+        pb.setIndeterminate(size <= 0 && done == 0 && act2 != null);
+        pb.setProgress(size > 0 ? (int) Math.min(1000, done * 1000 / size) : 0);
+        pb.setProgressTintList(android.content.res.ColorStateList.valueOf(color));
+        LinearLayout.LayoutParams pl = new LinearLayout.LayoutParams(-1, Ui.dp(a, 6));
+        pl.setMargins(0, Ui.dp(a, 5), 0, Ui.dp(a, 3));
+        mid.addView(pb, pl);
+        TextView in = Ui.text(a, info, 12, a.getColor(R.color.text2));
+        in.setMaxLines(2);
+        mid.addView(in);
+        row.addView(mid, new LinearLayout.LayoutParams(0, -2, 1));
+
+        if (act1 != null) row.addView(button(a, act1, r1));
+        if (act2 != null) row.addView(button(a, act2, r2));
+        return row;
+    }
+
+    private static TextView button(Activity a, String label, Runnable r) {
+        TextView b = Ui.text(a, label, 17, a.getColor(R.color.text2));
+        b.setGravity(Gravity.CENTER);
+        android.util.TypedValue tv = new android.util.TypedValue();
+        a.getTheme().resolveAttribute(android.R.attr.selectableItemBackgroundBorderless, tv, true);
+        b.setBackgroundResource(tv.resourceId);
+        b.setLayoutParams(new LinearLayout.LayoutParams(Ui.dp(a, 44), Ui.dp(a, 44)));
+        b.setOnClickListener(v -> r.run());
+        return b;
+    }
+}

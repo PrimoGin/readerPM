@@ -3,6 +3,7 @@ package com.sonhoang.pikpakreader;
 import android.app.Notification;
 import android.app.NotificationChannel;
 import android.app.NotificationManager;
+import android.app.PendingIntent;
 import android.app.Service;
 import android.content.ContentResolver;
 import android.content.ContentValues;
@@ -45,10 +46,21 @@ public class DownloadService extends Service {
     private static final String CHANNEL = "downloads";
     private static final int FG_ID = 4201;
 
-    static class Job {
+    /** One download; also read by the in-app progress panel ({@link Transfers}). */
+    public static class Job {
         String url, cacheKey, name, referer, cookie, ua;
         long size;
+        public volatile long done, speed;
+        /** 0 queued, 1 running, 2 done, 3 failed, 4 cancelled */
+        public volatile int state;
+        public volatile boolean paused, cancelled;
+        public volatile String error = "";
+        public String name() { return name; }
+        public long size() { return size; }
     }
+
+    /** Recent jobs, newest first (kept for this run of the app). */
+    public static final java.util.concurrent.CopyOnWriteArrayList<Job> ALL = new java.util.concurrent.CopyOnWriteArrayList<>();
 
     private static final ConcurrentLinkedQueue<Job> QUEUE = new ConcurrentLinkedQueue<>();
     private static final AtomicInteger NEXT_ID = new AtomicInteger(5000);
@@ -82,6 +94,8 @@ public class DownloadService extends Service {
     }
 
     private static void start(Context c, Job j) {
+        ALL.add(0, j);
+        while (ALL.size() > 30) ALL.remove(ALL.size() - 1);
         QUEUE.add(j);
         Intent i = new Intent(c, DownloadService.class);
         if (Build.VERSION.SDK_INT >= 26) c.startForegroundService(i); else c.startService(i);
@@ -132,7 +146,22 @@ public class DownloadService extends Service {
         }
     }
 
+    public static void cancel(Job j) {
+        j.cancelled = true;
+        j.paused = false;
+        if (j.state == 0) { j.state = 4; QUEUE.remove(j); }
+    }
+
+    /** Remove finished/failed/cancelled entries from the panel. */
+    public static void clearFinished() {
+        for (Job j : ALL) if (j.state >= 2) ALL.remove(j);
+    }
+
     private void run(Job j) {
+        if (j.cancelled) { j.state = 4; return; }
+        j.state = 1;
+        lastSpeedAt = System.currentTimeMillis();
+        lastSpeedBytes = 0;
         int id = NEXT_ID.incrementAndGet();
         NotificationManager nm = getSystemService(NotificationManager.class);
         NotificationCompat.Builder b = new NotificationCompat.Builder(this, CHANNEL)
@@ -141,7 +170,8 @@ public class DownloadService extends Service {
                 .setContentText("Đang lưu vào " + folderName(this))
                 .setOnlyAlertOnce(true)
                 .setOngoing(true)
-                .setProgress(100, 0, j.size <= 0);
+                .setProgress(100, 0, j.size <= 0)
+                .setContentIntent(panelIntent());
         nm.notify(FG_ID, b.build());
 
         Uri target = null;
@@ -171,7 +201,7 @@ public class DownloadService extends Service {
                     if (n == 0) continue;
                     out.write(buf, 0, n);
                     done += n;
-                    lastUi = progress(nm, b, done, j.size, lastUi);
+                    lastUi = step(j, nm, b, done, lastUi);
                 }
             } else {
                 con = (HttpURLConnection) new URL(j.url).openConnection();
@@ -181,17 +211,20 @@ public class DownloadService extends Service {
                 con.setConnectTimeout(20000);
                 con.setReadTimeout(60000);
                 in = con.getInputStream();
+                if (j.size <= 0) j.size = con.getContentLengthLong();
                 int n;
                 while ((n = in.read(buf)) > 0) {
                     out.write(buf, 0, n);
                     done += n;
-                    lastUi = progress(nm, b, done, j.size, lastUi);
+                    lastUi = step(j, nm, b, done, lastUi);
                 }
             }
             out.flush();
             out.close();
             out = null;
             finishPending(target);
+            j.done = done;
+            j.state = 2;
             nm.notify(id, new NotificationCompat.Builder(this, CHANNEL)
                     .setSmallIcon(android.R.drawable.stat_sys_download_done)
                     .setContentTitle("Đã lưu: " + j.name)
@@ -202,6 +235,9 @@ public class DownloadService extends Service {
             if (target != null) {
                 try { getContentResolver().delete(target, null, null); } catch (Exception ignored) { }
             }
+            if (j.cancelled) { j.state = 4; return; }
+            j.state = 3;
+            j.error = App.errorText(e);
             nm.notify(id, new NotificationCompat.Builder(this, CHANNEL)
                     .setSmallIcon(android.R.drawable.stat_notify_error)
                     .setContentTitle("Lưu lỗi: " + j.name)
@@ -214,6 +250,36 @@ public class DownloadService extends Service {
             try { if (cache != null) cache.close(); } catch (Exception ignored) { }
             if (con != null) con.disconnect();
         }
+    }
+
+    /** Per-chunk bookkeeping: speed, pause (waits here), cancel (throws), notification. */
+    private long step(Job j, NotificationManager nm, NotificationCompat.Builder b, long done, long last) throws Exception {
+        long now = System.currentTimeMillis();
+        if (j.cancelled) throw new Exception("Đã huỷ");
+        if (now - lastSpeedAt >= 1000) {
+            j.speed = (done - lastSpeedBytes) * 1000 / Math.max(1, now - lastSpeedAt);
+            lastSpeedAt = now;
+            lastSpeedBytes = done;
+        }
+        j.done = done;
+        if (j.paused) {
+            b.setContentText("Đã tạm dừng · " + App.humanSize(done));
+            nm.notify(FG_ID, b.build());
+            j.speed = 0;
+            while (j.paused && !j.cancelled) Thread.sleep(300);
+            if (j.cancelled) throw new Exception("Đã huỷ");
+            lastSpeedAt = System.currentTimeMillis();
+            lastSpeedBytes = done;
+        }
+        return progress(nm, b, done, j.size, last);
+    }
+
+    private long lastSpeedAt = 0, lastSpeedBytes = 0;
+
+    private PendingIntent panelIntent() {
+        Intent i = new Intent(this, OfflineActivity.class).putExtra("transfers", true)
+                .addFlags(Intent.FLAG_ACTIVITY_REORDER_TO_FRONT);
+        return PendingIntent.getActivity(this, 7, i, PendingIntent.FLAG_IMMUTABLE | PendingIntent.FLAG_UPDATE_CURRENT);
     }
 
     private long progress(NotificationManager nm, NotificationCompat.Builder b, long done, long size, long last) {

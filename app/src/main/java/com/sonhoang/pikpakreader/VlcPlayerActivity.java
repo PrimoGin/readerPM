@@ -89,6 +89,7 @@ public class VlcPlayerActivity extends AppCompatActivity {
             scaleIndex = savedInstanceState.getInt("scale", 0);
         }
         title.setText(name == null ? "" : name);
+        pipReceiver = Pip.listen(this, this::togglePlay);
 
         findViewById(R.id.back).setOnClickListener(v -> finish());
         playPause.setOnClickListener(v -> togglePlay());
@@ -168,6 +169,46 @@ public class VlcPlayerActivity extends AppCompatActivity {
     protected void onStop() {
         super.onStop();
         release();
+        if (Pip.active(this)) finish();   // the small window was closed
+    }
+
+    private android.content.BroadcastReceiver pipReceiver;
+
+    private int[] videoSize() {
+        try {
+            org.videolan.libvlc.interfaces.IMedia.VideoTrack t = mp == null ? null : mp.getCurrentVideoTrack();
+            if (t != null) {
+                int w = t.width, h = t.height;
+                if (t.sarNum > 0 && t.sarDen > 0) w = w * t.sarNum / t.sarDen;
+                return new int[]{w, h};
+            }
+        } catch (Throwable ignored) { }
+        return new int[]{0, 0};
+    }
+
+    @Override
+    protected void onUserLeaveHint() {
+        super.onUserLeaveHint();
+        if (mp != null && mp.isPlaying() && android.os.Build.VERSION.SDK_INT < 31) {
+            int[] s = videoSize();
+            Pip.enter(this, true, s[0], s[1]);
+        }
+    }
+
+    @Override
+    public void onPictureInPictureModeChanged(boolean inPip, @NonNull android.content.res.Configuration cfg) {
+        super.onPictureInPictureModeChanged(inPip, cfg);
+        if (inPip) {
+            handler.removeCallbacks(hideControls);
+            controls.setVisibility(View.GONE);
+            seekHint.setVisibility(View.GONE);
+        }
+    }
+
+    @Override
+    protected void onDestroy() {
+        Pip.stop(this, pipReceiver);
+        super.onDestroy();
     }
 
     private void start() {
@@ -218,6 +259,7 @@ public class VlcPlayerActivity extends AppCompatActivity {
         switch (ev.type) {
             case MediaPlayer.Event.Playing:
                 loading.setVisibility(View.GONE);
+                { int[] s = videoSize(); Pip.update(this, true, s[0], s[1]); }
                 playPause.setImageResource(R.drawable.ic_pause);
                 if (!seekedToResume) {
                     seekedToResume = true;
@@ -229,7 +271,8 @@ public class VlcPlayerActivity extends AppCompatActivity {
                 break;
             case MediaPlayer.Event.Paused:
                 playPause.setImageResource(R.drawable.ic_play);
-                controls.setVisibility(View.VISIBLE);
+                if (!Pip.active(this)) controls.setVisibility(View.VISIBLE);
+                { int[] s = videoSize(); Pip.update(this, false, s[0], s[1]); }
                 break;
             case MediaPlayer.Event.Buffering:
                 loading.setVisibility(ev.getBuffering() < 100f ? View.VISIBLE : View.GONE);

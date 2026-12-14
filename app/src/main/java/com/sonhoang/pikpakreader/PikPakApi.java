@@ -524,6 +524,14 @@ public class PikPakApi {
         drive("POST", "/drive/v1/files:batchDelete", null, body.toString());
     }
 
+    /** {limit, usage} of the drive in bytes (limit 0 = unknown). */
+    public long[] quota() throws IOException {
+        JSONObject j = drive("GET", "/drive/v1/about", null);
+        JSONObject q = j.optJSONObject("quota");
+        if (q == null) return new long[]{0, 0};
+        return new long[]{q.optLong("limit", 0), q.optLong("usage", 0)};
+    }
+
     /** Authenticated drive call with automatic token refresh and captcha renewal (one retry each). */
     private JSONObject drive(String method, String path, Map<String, String> query) throws IOException {
         return drive(method, path, query, null);

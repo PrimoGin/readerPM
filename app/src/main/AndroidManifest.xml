@@ -30,7 +30,8 @@
 
         <activity
             android:name=".MainActivity"
-            android:exported="true">
+            android:exported="true"
+            android:theme="@style/Theme.PikPakReader.NoBar">
             <intent-filter>
                 <action android:name="android.intent.action.MAIN" />
                 <category android:name="android.intent.category.LAUNCHER" />
@@ -59,6 +60,8 @@
         <activity
             android:name=".PlayerActivity"
             android:configChanges="orientation|screenSize|smallestScreenSize|screenLayout|keyboardHidden"
+            android:resizeableActivity="true"
+            android:supportsPictureInPicture="true"
             android:screenOrientation="sensorLandscape"
             android:theme="@style/Theme.PikPakReader.Fullscreen" />
         <activity
@@ -66,7 +69,10 @@
             android:theme="@style/Theme.PikPakReader.Fullscreen" />
         <activity android:name=".TextActivity" />
         <activity android:name=".SubtitleSearchActivity" />
-        <activity android:name=".OfflineActivity" android:label="Ngoại tuyến" />
+        <activity
+            android:name=".OfflineActivity"
+            android:label="Ngoại tuyến"
+            android:theme="@style/Theme.PikPakReader.NoBar" />
         <activity
             android:name=".FolderPickActivity"
             android:theme="@style/Theme.PikPakReader.Translucent" />
@@ -86,6 +92,8 @@
         <activity
             android:name=".VlcPlayerActivity"
             android:configChanges="orientation|screenSize|smallestScreenSize|screenLayout|keyboardHidden"
+            android:resizeableActivity="true"
+            android:supportsPictureInPicture="true"
             android:screenOrientation="sensorLandscape"
             android:theme="@style/Theme.PikPakReader.Fullscreen" />
     </application>

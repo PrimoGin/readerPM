@@ -53,7 +53,9 @@ final class Pip {
 
     /** Keep the window's button and auto-enter (Android 12+) in step with play / pause. */
     static void update(Activity a, boolean playing, int w, int h) {
-        if (!usable(a)) return;
+        // also runs when the setting is off, so Android 12+ stops auto-entering (params carry the switch)
+        if (Build.VERSION.SDK_INT < 26
+                || !a.getPackageManager().hasSystemFeature(PackageManager.FEATURE_PICTURE_IN_PICTURE)) return;
         try { a.setPictureInPictureParams(params(a, playing, w, h)); } catch (Exception ignored) { }
     }
 

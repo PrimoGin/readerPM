@@ -42,6 +42,11 @@ public final class Prefs {
     /** RAM ceiling for ExoPlayer's buffer, bytes (high-bitrate video hits this before the seconds). */
     public static int bufferBytes(Context c) { return new int[]{0, 150, 300}[bufferLevel(c)] * 1024 * 1024; }
 
+    /** Video cache on the phone's storage, in GB (0 = off). Takes effect after the app restarts. */
+    public static int diskCacheGb(Context c) { return sp(c).getInt("disk_cache_gb", 5); }
+    public static void setDiskCacheGb(Context c, int v) { sp(c).edit().putInt("disk_cache_gb", v).apply(); }
+    public static final int[] DISK_CACHE_CHOICES = {0, 2, 5, 10, 20, 50};
+
     public static boolean metadataOn(Context c) { return sp(c).getBoolean("meta_on", true); }
     public static void setMetadataOn(Context c, boolean v) { sp(c).edit().putBoolean("meta_on", v).apply(); }
 

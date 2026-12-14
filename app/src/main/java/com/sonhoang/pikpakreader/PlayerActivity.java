@@ -89,9 +89,12 @@ public class PlayerActivity extends AppCompatActivity {
         String ck = getIntent().getStringExtra("cookie");
         if (ck != null && !ck.isEmpty()) hdr.put("Cookie", ck);
         if (!hdr.isEmpty()) http.setDefaultRequestProperties(hdr);
+        // PikPak files go through the on-phone cache (keyed by file id); web streams don't
+        androidx.media3.datasource.DataSource.Factory source = null;
+        if (fileId != null && !url.startsWith("file:")) source = MediaCache.factory(this, http);
+        if (source == null) source = new androidx.media3.datasource.DefaultDataSource.Factory(this, http);
         player = new ExoPlayer.Builder(this)
-                .setMediaSourceFactory(new DefaultMediaSourceFactory(this).setDataSourceFactory(
-                        new androidx.media3.datasource.DefaultDataSource.Factory(this, http)))
+                .setMediaSourceFactory(new DefaultMediaSourceFactory(this).setDataSourceFactory(source))
                 .setLoadControl(loadControl())
                 .setSeekBackIncrementMs(10_000)
                 .setSeekForwardIncrementMs(10_000)
@@ -116,6 +119,11 @@ public class PlayerActivity extends AppCompatActivity {
         });
 
         MediaItem.Builder item = new MediaItem.Builder().setUri(Uri.parse(url));
+        // cache key: original file = file id (same as "Tải tạm"); PikPak's transcoded stream gets its own key
+        if (fileId != null) {
+            String orig = getIntent().getStringExtra("orig");
+            item.setCustomCacheKey(url.equals(orig) ? fileId : fileId + "#m");
+        }
         if (url.contains(".m3u8")) item.setMimeType(MimeTypes.APPLICATION_M3U8);
         else if (url.contains(".mpd")) item.setMimeType(MimeTypes.APPLICATION_MPD);
         if (subUrls != null && !subUrls.isEmpty()) {

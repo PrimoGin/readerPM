@@ -39,8 +39,10 @@ public final class SettingsDialog {
         final java.io.File subs = new java.io.File(a.getFilesDir(), "subs");
         final java.io.File webCache = new java.io.File(a.getCacheDir(), "WebView");
         final java.io.File webData = new java.io.File(a.getDataDir(), "app_webview");
-        App.bg(() -> new long[]{size(img), size(meta), size(subs), size(webCache) + size(webData)}, s -> {
+        App.bg(() -> new long[]{size(img), size(meta), size(subs), size(webCache) + size(webData),
+                MediaCache.totalBytes(a)}, s -> {
             String[] items = {
+                    "Video tạm trên máy · " + App.humanSize(s[4]),
                     "Ảnh bìa & ảnh thu nhỏ · " + App.humanSize(s[0]),
                     "Metadata phim · " + App.humanSize(s[1]),
                     "Phụ đề đã tải · " + App.humanSize(s[2]),
@@ -51,11 +53,13 @@ public final class SettingsDialog {
                     .setTitle("Bộ nhớ đệm")
                     .setMessage("Đệm khi xem video chỉ nằm trong RAM và tự xoá khi thoát trình phát. "
                             + "Dưới đây là dữ liệu tạm được lưu trên máy.")
-                    .setItems(items, (d, w) -> new AlertDialog.Builder(a)
-                            .setMessage("Xoá \"" + items[w].replaceAll(" · .*$", "") + "\"?"
-                                    + (w == 2 || w == 4 ? "\nPhụ đề đã tải sẽ phải tìm lại." : "")
-                                    + (w == 3 || w == 4 ? "\nCác trang web sẽ bị đăng xuất." : ""))
+                    .setItems(items, (d, w0) -> new AlertDialog.Builder(a)
+                            .setMessage("Xoá \"" + items[w0].replaceAll(" · .*$", "") + "\"?"
+                                    + (w0 == 3 || w0 == 5 ? "\nPhụ đề đã tải sẽ phải tìm lại." : "")
+                                    + (w0 == 4 || w0 == 5 ? "\nCác trang web sẽ bị đăng xuất." : ""))
                             .setPositiveButton("Xoá", (d2, w2) -> {
+                                int w = w0 - 1;   // index into the old list; -1 = video cache
+                                if (w0 == 0 || w0 == 5) MediaCache.clearAll(a);
                                 if (w == 0 || w == 4) wipe(img);
                                 if (w == 1 || w == 4) MetaFetcher.clearCache(a);
                                 if (w == 2 || w == 4) wipe(subs);
@@ -79,6 +83,7 @@ public final class SettingsDialog {
         String[] items = {
                 "Trình phát mặc định: " + PlayerLauncher.label(a, Prefs.player(a)),
                 "Bộ đệm khi xem: " + Prefs.BUFFER_NAMES[Prefs.bufferLevel(a)],
+                "Bộ nhớ tạm trên máy cho video: " + (Prefs.diskCacheGb(a) == 0 ? "Tắt" : Prefs.diskCacheGb(a) + " GB"),
                 "Lấy metadata (ảnh bìa, diễn viên…): " + (Prefs.metadataOn(a) ? "Bật" : "Tắt"),
                 "Dịch tiêu đề & tag sang tiếng Việt: " + (Prefs.translateOn(a) ? "Bật" : "Tắt"),
                 "Tên miền JavBus (nguồn dự phòng): " + Prefs.javbusHost(a),
@@ -112,15 +117,37 @@ public final class SettingsDialog {
                                     })
                                     .show();
                             return;
-                        case 2:
+                        case 2: {
+                            int[] ch = Prefs.DISK_CACHE_CHOICES;
+                            String[] names = new String[ch.length];
+                            int cur = 0;
+                            java.io.File d0 = MediaCache.dir(a);
+                            d0.mkdirs();
+                            long free = d0.getUsableSpace();
+                            for (int i = 0; i < ch.length; i++) {
+                                names[i] = ch[i] == 0 ? "Tắt" : ch[i] + " GB";
+                                if (ch[i] == Prefs.diskCacheGb(a)) cur = i;
+                            }
+                            new AlertDialog.Builder(a)
+                                    .setTitle("Bộ nhớ tạm trên máy (máy còn trống " + App.humanSize(free) + ")")
+                                    .setSingleChoiceItems(names, cur, (d2, w2) -> {
+                                        Prefs.setDiskCacheGb(a, ch[w2]);
+                                        d2.dismiss();
+                                        Toast.makeText(a, "Áp dụng sau khi tắt hẳn và mở lại app", Toast.LENGTH_LONG).show();
+                                        show(a, changed);
+                                    })
+                                    .show();
+                            return;
+                        }
+                        case 3:
                             Prefs.setMetadataOn(a, !Prefs.metadataOn(a));
                             break;
-                        case 3:
+                        case 4:
                             Prefs.setTranslateOn(a, !Prefs.translateOn(a));
                             Toast.makeText(a, "Áp dụng cho phim lấy metadata mới (hoặc xoá cache)",
                                     Toast.LENGTH_LONG).show();
                             break;
-                        case 4: {
+                        case 5: {
                             EditText host = new EditText(a);
                             host.setSingleLine(true);
                             host.setText(Prefs.javbusHost(a));

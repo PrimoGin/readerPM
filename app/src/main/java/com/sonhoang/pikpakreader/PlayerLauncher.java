@@ -137,11 +137,17 @@ public final class PlayerLauncher {
             // VLC copes with anything, so give it the original; ExoPlayer gets PikPak's transcoded stream if any
             String url = vlc ? file.bestLink(false) : file.bestLink(true);
             String fallback = vlc ? file.bestLink(true) : file.bestLink(false);
+            // something of this file is already on the phone: use the original link so the cached bytes match
+            if (!vlc && (MediaCache.isRunning(file.id) || MediaCache.cachedBytes(act, file.id, file.size) > 0)) {
+                url = file.originalLink();
+                fallback = null;
+            }
             Intent i = new Intent(act, vlc ? VlcPlayerActivity.class : PlayerActivity.class)
                     .putExtra("url", url)
                     .putExtra("fallback", fallback)
                     .putExtra("name", title)
                     .putExtra("fileId", file.id)
+                    .putExtra("orig", file.originalLink())
                     .putExtra("movieKey", key)
                     .putExtra("resume", resume)
                     .putStringArrayListExtra("subUrls", subUrls)

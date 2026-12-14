@@ -2,6 +2,7 @@ package com.sonhoang.pikpakreader;
 
 import android.content.Intent;
 import android.graphics.drawable.GradientDrawable;
+import android.net.Uri;
 import android.os.Bundle;
 import android.text.TextUtils;
 import android.view.Gravity;
@@ -39,6 +40,9 @@ public class MovieActivity extends BaseActivity {
     /** Copy made by "Lưu rồi phát" in this visit; asked about deletion when the player closes. */
     private PikPakApi.PFile tempCopy;
     private boolean playerOpen = false;
+    /** Video played from "Tải tạm": asked about deleting it from the phone when the player closes. */
+    private PikPakApi.PFile localOpen;
+    private final java.util.Map<String, TextView> tempButtons = new java.util.HashMap<>();
 
     private final androidx.activity.result.ActivityResultLauncher<Intent> subSearch = registerForActivityResult(
             new androidx.activity.result.contract.ActivityResultContracts.StartActivityForResult(), r -> {
@@ -109,6 +113,21 @@ public class MovieActivity extends BaseActivity {
             playerOpen = false;
             askDeleteTemp();
         }
+        if (localOpen != null) {
+            final PikPakApi.PFile v = localOpen;
+            localOpen = null;
+            new AlertDialog.Builder(this)
+                    .setTitle("Xoá bản tạm trên máy?")
+                    .setMessage(v.name + "\n" + App.humanSize(MediaCache.cachedBytes(this, v.id, v.size)) + " trên máy")
+                    .setPositiveButton("Xoá", (d, w) -> {
+                        MediaCache.remove(this, v.id);
+                        toast("Đã xoá bản tạm");
+                        App.MAIN.postDelayed(this::renderVersions, 400);
+                    })
+                    .setNegativeButton("Giữ lại", null)
+                    .show();
+        }
+        if (entry != null) for (PikPakApi.PFile v : entry.videos) watchTemp(v);
     }
 
     @Override
@@ -194,6 +213,9 @@ public class MovieActivity extends BaseActivity {
             if (share != null) {
                 buttons.addView(button("Lưu rồi phát", R.drawable.ic_download, false, x -> saveThenPlay(v)));
             }
+            TextView temp = button(tempLabel(v), R.drawable.ic_download, false, x -> tempClick(v));
+            tempButtons.put(v.id, temp);
+            buttons.addView(temp);
             card.addView(buttons);
 
             TextView name = new TextView(this);
@@ -298,6 +320,133 @@ public class MovieActivity extends BaseActivity {
         t.setBackgroundResource(bg);
         t.setPadding(dp(8), dp(3), dp(8), dp(3));
         return t;
+    }
+
+    // ------------------------------------------------------------------ "Tải tạm" (copy to the phone's cache)
+
+    private String tempLabel(PikPakApi.PFile v) {
+        long[] p = MediaCache.progress(v.id);
+        if (MediaCache.isRunning(v.id) && p != null && p[1] > 0) return "Tải tạm " + (p[0] * 100 / p[1]) + "%";
+        if (MediaCache.isRunning(v.id)) return "Tải tạm…";
+        long have = MediaCache.cachedBytes(this, v.id, v.size);
+        if (v.size > 0 && have >= v.size) return "Đã tải tạm ✓";
+        if (have > 0 && v.size > 0) return "Tải tạm (" + (have * 100 / v.size) + "%)";
+        return "Tải tạm";
+    }
+
+    private void watchTemp(PikPakApi.PFile v) {
+        MediaCache.listen(v.id, (done, total, finished, error) -> {
+            TextView b = tempButtons.get(v.id);
+            if (b != null) b.setText(tempLabel(v));
+            if (finished && !isFinishing()) {
+                if (error != null && !(error instanceof java.io.InterruptedIOException)) {
+                    toast("Tải tạm dừng: " + App.errorText(error) + ". Bấm lại để tải tiếp.");
+                } else if (v.size > 0 && done >= v.size) {
+                    toast("Đã tải tạm xong " + v.name + ", xem được không cần mạng");
+                }
+            }
+        });
+    }
+
+    @Override
+    protected void onPause() {
+        super.onPause();
+        if (entry != null) for (PikPakApi.PFile v : entry.videos) MediaCache.listen(v.id, null);
+    }
+
+    private void tempClick(PikPakApi.PFile v) {
+        if (Prefs.diskCacheGb(this) <= 0) {
+            toast("Đang tắt bộ nhớ tạm. Bật trong Cài đặt → Bộ nhớ tạm trên máy");
+            return;
+        }
+        long have = MediaCache.cachedBytes(this, v.id, v.size);
+        boolean full = v.size > 0 && have >= v.size;
+        if (MediaCache.isRunning(v.id)) {
+            new AlertDialog.Builder(this)
+                    .setTitle(tempLabel(v))
+                    .setItems(new String[]{"▶  Xem ngay (vừa tải vừa xem)", "■  Dừng tải tạm"}, (d, w) -> {
+                        if (w == 0) playTemp(v, false);
+                        else { MediaCache.cancel(v.id); App.MAIN.postDelayed(() -> renderVersions(), 500); }
+                    })
+                    .show();
+            return;
+        }
+        if (full || have > 0) {
+            List<String> items = new ArrayList<>();
+            items.add(full ? "▶  Xem bản tạm (không cần mạng)" : "▶  Xem (phần đã tải dùng bản tạm)");
+            if (!full) items.add("⬇  Tải tiếp phần còn lại");
+            items.add("🗑  Xoá bản tạm (" + App.humanSize(have) + ")");
+            new AlertDialog.Builder(this)
+                    .setTitle(v.name)
+                    .setItems(items.toArray(new String[0]), (d, w) -> {
+                        String it = items.get(w);
+                        if (it.startsWith("▶")) playTemp(v, full);
+                        else if (it.startsWith("⬇")) startTemp(v);
+                        else {
+                            MediaCache.remove(this, v.id);
+                            toast("Đã xoá bản tạm");
+                            App.MAIN.postDelayed(this::renderVersions, 400);
+                        }
+                    })
+                    .show();
+            return;
+        }
+        java.io.File dir = MediaCache.dir(this);
+        //noinspection ResultOfMethodCallIgnored
+        dir.mkdirs();
+        long free = dir.getUsableSpace();
+        long limit = Prefs.diskCacheGb(this) * 1024L * 1024 * 1024;
+        if (v.size > limit) {
+            toast("File (" + App.humanSize(v.size) + ") lớn hơn giới hạn bộ nhớ tạm " + Prefs.diskCacheGb(this)
+                    + " GB. Tăng giới hạn trong Cài đặt.");
+            return;
+        }
+        if (v.size > free - 500L * 1024 * 1024) {
+            toast("Máy không đủ chỗ trống (còn " + App.humanSize(free) + ")");
+            return;
+        }
+        new AlertDialog.Builder(this)
+                .setTitle("Tải tạm về máy")
+                .setMessage(v.name + "\n" + App.humanSize(v.size) + " · máy còn trống " + App.humanSize(free)
+                        + "\n\nFile nằm trong bộ nhớ tạm của app (ExoPlayer phát được kể cả khi mất mạng). "
+                        + "Xem xong app hỏi xoá; cũng xoá được ở Cài đặt → Bộ nhớ đệm.")
+                .setPositiveButton("Tải tạm", (d, w) -> startTemp(v))
+                .setNeutralButton("Tải & xem ngay", (d, w) -> { startTemp(v); playTemp(v, false); })
+                .setNegativeButton("Huỷ", null)
+                .show();
+    }
+
+    private void startTemp(PikPakApi.PFile v) {
+        resolve(v, file -> {
+            MediaCache.prefetch(this, v.id, file.originalLink(), v.size);
+            watchTemp(v);
+            TextView b = tempButtons.get(v.id);
+            if (b != null) b.setText(tempLabel(v));
+            toast("Đang tải tạm, bạn có thể rời trang này (app vẫn mở)");
+        });
+    }
+
+    /** Play with ExoPlayer through the cache. Fully cached files play without asking PikPak (works offline). */
+    private void playTemp(PikPakApi.PFile v, boolean offline) {
+        localOpen = v;
+        if (offline) {
+            LocalSubs.attach(this, entry);
+            ArrayList<String> su = new ArrayList<>(), sn = new ArrayList<>();
+            PikPakApi.PFile s = chosenSub != null ? chosenSub : (entry.subs.isEmpty() ? null : entry.subs.get(0));
+            if (s != null && LocalSubs.isLocal(s)) { su.add(s.webContentLink); sn.add(s.name); }
+            String fake = "https://offline.pikpak.local/" + v.id + "/" + Uri.encode(v.name);
+            startActivity(new Intent(this, PlayerActivity.class)
+                    .putExtra("url", fake)
+                    .putExtra("orig", fake)
+                    .putExtra("name", entry.name())
+                    .putExtra("fileId", v.id)
+                    .putExtra("movieKey", entry.key)
+                    .putExtra("resume", Prefs.resumeMs(this, v.id))
+                    .putStringArrayListExtra("subUrls", su)
+                    .putStringArrayListExtra("subNames", sn));
+            return;
+        }
+        PlayerLauncher.play(this, entry, v, Prefs.PLAYER_EXO, chosenSub);
     }
 
     // ------------------------------------------------------------------ "Lưu rồi phát" (save to drive, play, delete)

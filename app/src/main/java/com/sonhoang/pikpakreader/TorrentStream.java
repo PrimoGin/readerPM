@@ -92,6 +92,11 @@ public final class TorrentStream {
     }
 
     static String nameOf(String magnet) {
+        if (magnet.startsWith("ed2k://")) {
+            String[] p = magnet.split("\\|");
+            if (p.length > 2) return android.net.Uri.decode(p[2]);
+            return "ed2k";
+        }
         try {
             String dn = android.net.Uri.parse(magnet.replace("magnet:?", "magnet://x?")).getQueryParameter("dn");
             if (dn != null && !dn.isEmpty()) return dn;

@@ -94,6 +94,7 @@
                 <category android:name="android.intent.category.DEFAULT" />
                 <category android:name="android.intent.category.BROWSABLE" />
                 <data android:scheme="magnet" />
+                <data android:scheme="ed2k" />
             </intent-filter>
         </activity>
         <activity

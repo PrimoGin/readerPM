@@ -624,6 +624,7 @@ public class MainActivity extends BaseActivity implements BrowseAdapter.Listener
                 : Intent.ACTION_SEND.equals(i.getAction()) ? i.getStringExtra(Intent.EXTRA_TEXT) : null;
         if (t == null) return null;
         int k = t.indexOf("magnet:?");
+        if (k < 0) k = t.toLowerCase(java.util.Locale.ROOT).indexOf("ed2k://");
         if (k < 0) return null;
         String m = t.substring(k).split("\\s")[0];
         return m.length() > 20 ? m : null;

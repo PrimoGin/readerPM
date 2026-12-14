@@ -182,13 +182,39 @@ public class BrowserActivity extends AppCompatActivity implements Gecko.Listener
         Gecko.setListener(this);
         Gecko.setPromptHost(this);
         session.setActive(true);
+        try { ((android.content.ClipboardManager) getSystemService(CLIPBOARD_SERVICE)).addPrimaryClipChangedListener(clipWatch); }
+        catch (Exception ignored) { }
         NavBar.attach(this, R.id.nav_web, !fullScreen);
         if (isStartShown()) renderStart();
     }
 
+    /**
+     * Pages often offer magnet / ed2k links as "Copy" buttons (script, not a real link, so a long press finds
+     * nothing). When such a link lands on the clipboard while the browser is open, offer where to send it.
+     */
+    private final android.content.ClipboardManager.OnPrimaryClipChangedListener clipWatch = () -> {
+        try {
+            android.content.ClipboardManager cm = (android.content.ClipboardManager) getSystemService(CLIPBOARD_SERVICE);
+            if (cm == null || !cm.hasPrimaryClip() || cm.getPrimaryClip() == null || cm.getPrimaryClip().getItemCount() == 0) return;
+            CharSequence t = cm.getPrimaryClip().getItemAt(0).coerceToText(this);
+            if (t == null) return;
+            String text = t.toString().trim();
+            if (text.equals(ownCopy)) { ownCopy = null; return; }
+            String low = text.toLowerCase(Locale.ROOT);
+            int k = low.indexOf("magnet:?");
+            if (k < 0) k = low.indexOf("ed2k://");
+            if (k < 0) return;
+            String link = text.substring(k).split("\\s")[0];
+            if (link.length() < 20) return;
+            App.MAIN.post(() -> magnetMenu(link));
+        } catch (Exception ignored) { }
+    };
+
     @Override
     protected void onPause() {
         super.onPause();
+        try { ((android.content.ClipboardManager) getSystemService(CLIPBOARD_SERVICE)).removePrimaryClipChangedListener(clipWatch); }
+        catch (Exception ignored) { }
         session.setActive(false);
         saveTabs();
     }
@@ -736,7 +762,7 @@ public class BrowserActivity extends AppCompatActivity implements Gecko.Listener
                 openShare(sh);
                 return GeckoResult.fromValue(AllowOrDeny.DENY);
             }
-            if (u.startsWith("magnet:")) {
+            if (u.startsWith("magnet:") || u.toLowerCase(Locale.ROOT).startsWith("ed2k:")) {
                 startActivity(new Intent(BrowserActivity.this, TorrentActivity.class).putExtra("magnet", u));
                 return GeckoResult.fromValue(AllowOrDeny.DENY);
             }
@@ -972,10 +998,18 @@ public class BrowserActivity extends AppCompatActivity implements Gecko.Listener
 
     // ------------------------------------------------------------------ long-press menu
 
-    /** Long press on a magnet link: NAS qBittorrent, the Torrent screen, or another app (MDM…). */
+    /** Long press (or a page's "Copy" button) on a magnet / ed2k link: NAS, PikPak, Torrent screen, other apps. */
     private void magnetMenu(String m) {
-        Nas q = Nas.withQb(this);
-        Ui.Sheet sh = new Ui.Sheet(this).header(TorrentStream.nameOf(m), "Link magnet", null, 0);
+        boolean ed2k = m.toLowerCase(Locale.ROOT).startsWith("ed2k:");
+        Nas q = ed2k ? null : Nas.withQb(this);
+        Ui.Sheet sh = new Ui.Sheet(this).header(TorrentStream.nameOf(m), ed2k ? "Link ed2k (eMule)" : "Link magnet", null, 0);
+        if (App.api(this).isLoggedIn()) {
+            sh.add(R.drawable.ic_cloud, "Gửi lên PikPak (tải trên mây)", "Vào thư mục My Pack khi xong", null, false,
+                    () -> App.bg(() -> { App.api(this).addOffline(m); return true; },
+                            ok -> Ui.snack(this, "PikPak đã nhận link", "Xem", () ->
+                                    startActivity(new Intent(this, TorrentActivity.class))),
+                            e -> Ui.snack(this, "PikPak chưa nhận: " + App.errorText(e))));
+        }
         if (q != null) {
             sh.add(R.drawable.ic_dns, "Gửi về qBittorrent trên " + q.name, "NAS tải, xem trong mục Torrent", null, false,
                     () -> App.bg(() -> { QBit.add(q, m); return true; },
@@ -983,7 +1017,7 @@ public class BrowserActivity extends AppCompatActivity implements Gecko.Listener
                                     startActivity(new Intent(this, TorrentActivity.class))),
                             e -> Ui.snack(this, "Chưa gửi được: " + App.errorText(e))));
         }
-        sh.add(R.drawable.ic_download, "Mở mục Torrent", "Chọn NAS, PikPak hoặc xem trên máy", null, false,
+        sh.add(R.drawable.ic_download, "Mở mục Torrent & ed2k", ed2k ? "Xem tiến độ trên PikPak" : "Chọn NAS, PikPak hoặc xem trên máy", null, false,
                 () -> startActivity(new Intent(this, TorrentActivity.class).putExtra("magnet", m)));
         // other apps that open magnet links (MDM, torrent apps…)
         Intent view = new Intent(Intent.ACTION_VIEW, Uri.parse(m));
@@ -999,13 +1033,16 @@ public class BrowserActivity extends AppCompatActivity implements Gecko.Listener
         sh.group()
                 .add(R.drawable.ic_share, "Gửi link sang app khác…", "Chọn MDM hoặc app tải bất kỳ", null, false, () ->
                         startActivity(Intent.createChooser(new Intent(Intent.ACTION_SEND).setType("text/plain")
-                                .putExtra(Intent.EXTRA_TEXT, m), "Gửi link magnet")))
-                .add(R.drawable.ic_copy, "Sao chép link magnet", () -> copy(m));
+                                .putExtra(Intent.EXTRA_TEXT, m), "Gửi link")))
+                .add(R.drawable.ic_copy, "Sao chép link", () -> copy(m));
         sh.show();
     }
 
     private void contextMenu(GeckoSession.ContentDelegate.ContextElement el) {
-        if (el.linkUri != null && el.linkUri.startsWith("magnet:")) { magnetMenu(el.linkUri); return; }
+        if (el.linkUri != null && (el.linkUri.startsWith("magnet:") || el.linkUri.toLowerCase(Locale.ROOT).startsWith("ed2k:"))) {
+            magnetMenu(el.linkUri);
+            return;
+        }
         List<String> labels = new ArrayList<>();
         List<Runnable> acts = new ArrayList<>();
         String src = el.srcUri, link = el.linkUri;
@@ -1099,7 +1136,11 @@ public class BrowserActivity extends AppCompatActivity implements Gecko.Listener
                 + " — xem tiến độ ở thanh thông báo", Toast.LENGTH_LONG).show();
     }
 
+    /** Text the app itself just put on the clipboard (not shown back as a "page copied a link" sheet). */
+    private String ownCopy;
+
     private void copy(String text) {
+        ownCopy = text;
         android.content.ClipboardManager cm = (android.content.ClipboardManager) getSystemService(CLIPBOARD_SERVICE);
         cm.setPrimaryClip(android.content.ClipData.newPlainText("link", text));
         Toast.makeText(this, "Đã sao chép", Toast.LENGTH_SHORT).show();

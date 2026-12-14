@@ -47,7 +47,7 @@ public class TorrentActivity extends BaseActivity {
         MaterialToolbar bar = new MaterialToolbar(this);
         root.addView(bar, new LinearLayout.LayoutParams(-1, Ui.dp(this, 56)));
         setSupportActionBar(bar);
-        setTitle("Torrent");
+        setTitle("Torrent & ed2k");
         if (getSupportActionBar() != null) getSupportActionBar().setDisplayHomeAsUpEnabled(true);
         LinearLayout box = new LinearLayout(this);
         box.setOrientation(LinearLayout.VERTICAL);
@@ -58,7 +58,7 @@ public class TorrentActivity extends BaseActivity {
         setContentView(root);
 
         magnet = new EditText(this);
-        magnet.setHint("Dán link magnet:?xt=urn:btih:…");
+        magnet.setHint("Dán link magnet:?xt=… hoặc ed2k://|file|…");
         magnet.setTextSize(14);
         magnet.setMaxLines(4);
         magnet.setTextColor(getColor(R.color.text));
@@ -112,7 +112,8 @@ public class TorrentActivity extends BaseActivity {
         if (m == null) m = MainActivity.magnetFrom(getIntent());
         if (m == null) m = clipboardMagnet();
         if (m != null) magnet.setText(m);
-        setTarget(Nas.withQb(this) != null ? T_NAS : getSharedPreferences("settings", MODE_PRIVATE).getString("torrent_target", T_PIKPAK));
+        setTarget(m != null && m.startsWith("ed2k://") ? T_PIKPAK : Nas.withQb(this) != null ? T_NAS
+                : getSharedPreferences("settings", MODE_PRIVATE).getString("torrent_target", T_PIKPAK));
     }
 
     @Override
@@ -160,7 +161,8 @@ public class TorrentActivity extends BaseActivity {
             ClipboardManager cm = (ClipboardManager) getSystemService(CLIPBOARD_SERVICE);
             if (cm.hasPrimaryClip() && cm.getPrimaryClip() != null && cm.getPrimaryClip().getItemCount() > 0) {
                 CharSequence t = cm.getPrimaryClip().getItemAt(0).coerceToText(this);
-                if (t != null && t.toString().trim().startsWith("magnet:?")) return t.toString().trim();
+                if (t != null && (t.toString().trim().startsWith("magnet:?") || t.toString().trim().startsWith("ed2k://")))
+                    return t.toString().trim();
             }
         } catch (Exception ignored) { }
         return null;
@@ -193,7 +195,16 @@ public class TorrentActivity extends BaseActivity {
 
     private void addTorrent() {
         String m = magnet.getText().toString().trim();
-        if (!m.startsWith("magnet:?") || m.length() < 30) { toast("Dán link magnet bắt đầu bằng magnet:?"); return; }
+        boolean ed2k = m.startsWith("ed2k://");
+        if ((!m.startsWith("magnet:?") && !ed2k) || m.length() < 20) {
+            toast("Dán link bắt đầu bằng magnet:? hoặc ed2k://");
+            return;
+        }
+        if (ed2k && !T_PIKPAK.equals(target)) {
+            setTarget(T_PIKPAK);
+            toast("Link ed2k chỉ tải được qua PikPak (qBittorrent và tải trên máy không hỗ trợ ed2k). Bấm Thêm lần nữa để gửi.");
+            return;
+        }
         switch (target) {
             case T_NAS: {
                 Nas q = Nas.withQb(this);

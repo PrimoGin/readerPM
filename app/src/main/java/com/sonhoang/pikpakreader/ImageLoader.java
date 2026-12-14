@@ -129,6 +129,12 @@ public final class ImageLoader {
         return data;
     }
 
+    /** Download a picture into the disk cache only (batch metadata), off the UI thread. */
+    static void prefetch(Context c, String url) {
+        if (url == null || url.isEmpty()) return;
+        try { bytes(c.getApplicationContext(), url); } catch (Exception ignored) { }
+    }
+
     /** Bitmap for full-screen viewing (not cached in memory to save RAM). */
     public static Bitmap loadLarge(Context c, String url, int maxSide) throws Exception {
         return decode(bytes(c.getApplicationContext(), url), maxSide);

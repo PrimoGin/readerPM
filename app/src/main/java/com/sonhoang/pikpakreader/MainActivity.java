@@ -156,6 +156,7 @@ public class MainActivity extends BaseActivity implements BrowseAdapter.Listener
         int active = Transfers.activeCount();
         menu.add(0, 11, 2, active > 0 ? "Đang tải (" + active + ")" : "Tải về & tiến độ");
         menu.add(0, 12, 2, "Dung lượng");
+        if (!savedMode && !linksMode) menu.add(0, 13, 2, "Lấy thông tin phim cả thư mục");
         menu.add(0, 10, 3, "Mở thư mục tải về");
         menu.add(0, 7, 3, "Cài đặt");
         menu.add(0, 1, 4, "Làm mới");
@@ -197,6 +198,7 @@ public class MainActivity extends BaseActivity implements BrowseAdapter.Listener
             case 10: FolderPickActivity.openFolder(this); return true;
             case 11: Transfers.show(this); return true;
             case 12: StorageDialog.show(this); return true;
+            case 13: metaBatch(); return true;
             case 20: addSheet(); return true;
         }
         return super.onOptionsItemSelected(item);
@@ -512,6 +514,24 @@ public class MainActivity extends BaseActivity implements BrowseAdapter.Listener
                 .show();
     }
 
+    private void metaBatch() {
+        Runnable redraw = () -> adapter.refreshMarks();
+        if (MetaBatch.running) { MetaBatch.show(this, redraw); return; }
+        if (!Prefs.metadataOn(this)) {
+            toast("Đang tắt lấy metadata trong Cài đặt");
+            return;
+        }
+        String folder = ids.get(ids.size() - 1);
+        String name = names.get(names.size() - 1);
+        new AlertDialog.Builder(this)
+                .setTitle("Lấy thông tin phim")
+                .setMessage("Quét \"" + name + "\" và mọi thư mục con, tìm mã phim rồi lấy ảnh bìa, tiêu đề, diễn viên cho từng phim chưa có.\n\n"
+                        + "Thư mục lớn có thể mất vài phút. Chạy được khi đóng hộp thoại, nhưng đừng tắt hẳn app.")
+                .setPositiveButton("Bắt đầu", (d, w) -> MetaBatch.start(this, share, folder, name, redraw))
+                .setNegativeButton("Huỷ", null)
+                .show();
+    }
+
     /** "+": shortcuts that used to be chips on the home screen. */
     private void addSheet() {
         int links = Prefs.shareLinks(this).size(), saved = Prefs.savedList(this).size(),
@@ -523,6 +543,11 @@ public class MainActivity extends BaseActivity implements BrowseAdapter.Listener
                 .add(R.drawable.ic_bookmark_border, "Danh sách của tôi", null, String.valueOf(saved), false,
                         () -> startActivity(new Intent(this, MainActivity.class).putExtra("saved", true)));
         if (temps > 0) s.add(R.drawable.ic_folder, "Bản lưu tạm", null, String.valueOf(temps), false, this::tempCopiesDialog);
+        if (!savedMode && !linksMode) {
+            s.group().add(R.drawable.ic_image, "Lấy thông tin phim cả thư mục",
+                    MetaBatch.running ? MetaBatch.stage : "Ảnh bìa, diễn viên cho thư mục này và thư mục con",
+                    null, false, this::metaBatch);
+        }
         s.group()
                 .add(R.drawable.ic_download, "Tải về và tiến độ", null, active > 0 ? String.valueOf(active) : null, false,
                         () -> Transfers.show(this))

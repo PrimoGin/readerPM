@@ -97,6 +97,21 @@ public final class MetaFetcher {
         });
     }
 
+    /**
+     * For batch runs, off the UI thread: 2 already had it, 1 found now, 0 not found, -1 network error.
+     */
+    static int fetchNow(Context ctx, String code) {
+        Context c = ctx.getApplicationContext();
+        if (cached(c, code) != null) return 2;
+        if (recentlyNotFound(c, code)) return 0;
+        boolean[] netErr = {false};
+        MovieMeta m = null;
+        try { m = fetch(c, code, netErr); } catch (Exception e) { netErr[0] = true; }
+        if (m != null || !netErr[0]) save(c, code, m);
+        if (m != null) synchronized (MetaFetcher.class) { MEMORY.put(code, m); }
+        return m != null ? 1 : netErr[0] ? -1 : 0;
+    }
+
     public static synchronized void clearCache(Context c) {
         MEMORY.clear();
         File dir = AppDirs.sub(c, "meta");

@@ -77,6 +77,7 @@ public class MainActivity extends BaseActivity implements BrowseAdapter.Listener
 
         setContentView(R.layout.activity_main);
         setSupportActionBar(findViewById(R.id.toolbar));
+        askNotificationsOnce();
         appBar = findViewById(R.id.appBar);
         View coll = findViewById(R.id.collapsing);
         coll.setOnClickListener(v -> { if (ids.size() == 1 && !savedMode && !linksMode && share == null) sourceSheet(); });
@@ -175,6 +176,7 @@ public class MainActivity extends BaseActivity implements BrowseAdapter.Listener
 
     @Override
     public boolean onCreateOptionsMenu(Menu menu) {
+        menu.add(0, 21, 0, "Tìm kiếm").setIcon(R.drawable.ic_search).setShowAsAction(MenuItem.SHOW_AS_ACTION_ALWAYS);
         menu.add(0, 20, 0, "Thêm").setIcon(R.drawable.ic_add).setShowAsAction(MenuItem.SHOW_AS_ACTION_ALWAYS);
         menu.add(0, 6, 0, Prefs.gridMode(this) ? "Xem dạng danh sách" : "Xem dạng lưới ảnh bìa")
                 .setIcon(Prefs.gridMode(this) ? R.drawable.ic_view_list : R.drawable.ic_view_grid)
@@ -228,6 +230,7 @@ public class MainActivity extends BaseActivity implements BrowseAdapter.Listener
             case 13: metaBatch(); return true;
             case 14: startActivity(new Intent(this, NasEditActivity.class).putExtra("nas", nas.id)); return true;
             case 20: addSheet(); return true;
+            case 21: search.launch(new Intent(this, SearchActivity.class)); return true;
         }
         return super.onOptionsItemSelected(item);
     }
@@ -320,6 +323,8 @@ public class MainActivity extends BaseActivity implements BrowseAdapter.Listener
     /** Draw a folder listing; the root of the user's own drive also gets shortcuts and shelves. */
     private void render(List<PikPakApi.PFile> files, boolean scrollTop) {
         List<Library.Entry> all = Library.build(files);
+        final PikPakApi.Share idxShare = share;
+        if (!savedMode && !linksMode) App.bg(() -> { MovieIndex.add(this, all, idxShare); return true; }, x -> { }, x -> { });
         int[] counts = new int[FILTERS.length];
         for (Library.Entry e : all) for (int f = 1; f < FILTERS.length; f++) if (matches(e, f)) counts[f]++;
         if (filter != 0 && counts[filter] == 0) filter = 0;
@@ -424,7 +429,8 @@ public class MainActivity extends BaseActivity implements BrowseAdapter.Listener
         else ImageLoader.load(thumb, e.thumbnail(), ImageLoader.FULL, 300);
         findViewById(R.id.resumeOpen).setOnClickListener(v -> openMovie(e));
         findViewById(R.id.resumePlay).setOnClickListener(v -> {
-            if (e.shareId != null && !e.shareId.isEmpty()) openMovie(e);   // the detail page knows the link
+            if (Stream.isNas(e)) nasPlay(f, e, null);
+            else if (e.shareId != null && !e.shareId.isEmpty()) openMovie(e);   // the detail page knows the link
             else PlayerLauncher.play(this, e, f, null, null);
         });
         findViewById(R.id.resumeClose).setOnClickListener(v -> {
@@ -530,17 +536,29 @@ public class MainActivity extends BaseActivity implements BrowseAdapter.Listener
 
     // ------------------------------------------------------------------ NAS
 
+    /** The NAS a movie lives on: the one being browsed, or the one in its file ids (from "Đang xem dở"). */
+    private Nas nasFor(Library.Entry e) {
+        if (nas != null) return nas;
+        return e == null || e.videos.isEmpty() ? null : Stream.nasOf(this, e.videos.get(0));
+    }
+
     private void nasMovie(Library.Entry e) {
+        if (nasFor(e) == null) { toast("NAS của phim này đã bị xoá khỏi app"); return; }
         Preview.show(this, e, adapter.metaFor(e), () -> nasPlay(e.videos.get(0), e, null),
                 () -> nasSheet(e), () -> nasSheet(e));
     }
 
     private void nasPlay(PikPakApi.PFile v, Library.Entry e, String player) {
-        String title = e != null ? e.name() : v.name;
-        Stream.play(this, LocalServer.nasFile(nas, v.nasPath, v.size), title, v.id, player);
+        Nas n = nasFor(e);
+        if (n == null && v != null) n = Stream.nasOf(this, v);
+        if (n == null) { toast("NAS của phim này đã bị xoá khỏi app"); return; }
+        if (e == null) Stream.play(this, LocalServer.nasFile(n, v.nasPath, v.size), v.name, v.id, player);
+        else Stream.playNas(this, n, e, v, player);
     }
 
     private void nasSheet(Library.Entry e) {
+        Nas nas = nasFor(e);
+        if (nas == null) { toast("NAS của phim này đã bị xoá khỏi app"); return; }
         MovieMeta m = adapter.metaFor(e);
         Ui.Sheet sh = new Ui.Sheet(this).header(e.name(), m != null ? m.displayTitle() : App.humanSize(e.totalSize()),
                 m != null && !m.cover.isEmpty() ? m.cover : null, ImageLoader.POSTER);
@@ -550,6 +568,16 @@ public class MainActivity extends BaseActivity implements BrowseAdapter.Listener
         }
         sh.add(R.drawable.ic_open_in_new, "Phát bằng trình phát khác…", () -> PlayerLauncher.choosePlayer(this,
                 p -> nasPlay(e.videos.get(0), e, p)));
+        int nSubs = 0;
+        for (PikPakApi.PFile s : e.subs) if (s.nasPath != null) nSubs++;
+        if (nSubs > 0) sh.add(R.drawable.ic_subtitles, nSubs + " phụ đề cạnh phim trên NAS", "Tự gắn khi phát, ưu tiên tiếng Việt",
+                null, false, null);
+        PikPakApi.PFile v0 = e.videos.get(0);
+        boolean have = v0.size > 0 && MediaCache.cachedBytes(this, v0.id, v0.size) >= v0.size;
+        sh.add(R.drawable.ic_download, have ? "Đã tải tạm, xem được không cần NAS" : MediaCache.isRunning(v0.id)
+                        ? "Đang tải tạm…" : "Tải tạm về máy để xem offline", App.humanSize(v0.size), null, false,
+                have || MediaCache.isRunning(v0.id) ? (Runnable) () -> NavBar.go(this, R.id.nav_offline)
+                        : () -> Stream.tempNas(this, nas, e, v0));
         boolean watched = Prefs.isWatched(this, e.key);
         sh.add(watched ? R.drawable.ic_check_circle : R.drawable.ic_check_circle_outline,
                 watched ? "Bỏ đánh dấu đã xem" : "Đánh dấu đã xem", () -> {
@@ -630,14 +658,23 @@ public class MainActivity extends BaseActivity implements BrowseAdapter.Listener
         return m.length() > 20 ? m : null;
     }
 
+    private final androidx.activity.result.ActivityResultLauncher<Intent> search = registerForActivityResult(
+            new androidx.activity.result.contract.ActivityResultContracts.StartActivityForResult(), r -> {
+                if (r.getResultCode() != RESULT_OK || r.getData() == null) return;
+                try {
+                    Library.Entry e = Library.fromSaved(new JSONObject(r.getData().getStringExtra("entry")));
+                    if (e != null) openMovie(e);
+                } catch (Exception ex) { toast(App.errorText(ex)); }
+            });
+
     private void playNow(Library.Entry e) {
-        if (nas != null) { nasPlay(e.videos.get(0), e, null); return; }
+        if (nas != null || Stream.isNas(e)) { nasPlay(e.videos.get(0), e, null); return; }
         if (e.shareId != null && !e.shareId.isEmpty() && share == null) { openMovie(e); return; }
         PlayerLauncher.play(this, e, e.videos.get(0), null, null);
     }
 
     private void movieSheet(Library.Entry e) {
-        if (nas != null) { nasSheet(e); return; }
+        if (nas != null || Stream.isNas(e)) { nasSheet(e); return; }
         MovieMeta m = adapter.metaFor(e);
         boolean watched = Prefs.isWatched(this, e.key);
         new Ui.Sheet(this)
@@ -704,7 +741,7 @@ public class MainActivity extends BaseActivity implements BrowseAdapter.Listener
     }
 
     private void openMovie(Library.Entry e) {
-        if (nas != null) { nasSheet(e); return; }
+        if (nas != null || Stream.isNas(e)) { nasMovie(e); return; }
         PikPakApi.Share sh = share;
         if (e.shareId != null && !e.shareId.isEmpty()) sh = new PikPakApi.Share(e.shareId, e.sharePass);
         else if (savedMode || (share == null && ids.size() == 1)) sh = null;   // own drive

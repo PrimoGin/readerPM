@@ -125,6 +125,14 @@ public final class Library {
         return i > 0 ? n.substring(0, i) : (n == null ? "" : n);
     }
 
+    /** Lower case without Vietnamese/other accents ("Đi" -> "di"), for searching. */
+    public static String fold(String s) {
+        if (s == null) return "";
+        String n = java.text.Normalizer.normalize(s.toLowerCase(Locale.ROOT), java.text.Normalizer.Form.NFD)
+                .replaceAll("\\p{M}+", "").replace('đ', 'd');
+        return n;
+    }
+
     // ------------------------------------------------------------------ saved list (JSON)
 
     public static JSONObject toSaved(Entry e, MovieMeta meta, PikPakApi.Share share) {
@@ -176,6 +184,7 @@ public final class Library {
             x.put("size", f.size);
             x.put("thumb", f.thumbnail == null ? "" : f.thumbnail);
             x.put("mime", f.mimeType == null ? "" : f.mimeType);
+            if (f.nasPath != null) x.put("nas", f.nasPath);
             a.put(x);
         }
         return a;
@@ -192,6 +201,7 @@ public final class Library {
             f.size = x.optLong("size", 0);
             f.thumbnail = x.optString("thumb", "");
             f.mimeType = x.optString("mime", "");
+            if (x.has("nas")) f.nasPath = x.optString("nas");
             f.kind = "drive#file";
             out.add(f);
         }

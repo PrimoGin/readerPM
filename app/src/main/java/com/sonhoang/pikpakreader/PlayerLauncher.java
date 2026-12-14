@@ -186,6 +186,15 @@ public final class PlayerLauncher {
                 .putStringArrayListExtra("subNames", sn));
     }
 
+    /** VIEW intent for an external player app on a URL. */
+    static Intent externalIntent(android.content.Context c, String url, String pkg, String title) {
+        Intent i = new Intent(Intent.ACTION_VIEW);
+        i.setDataAndType(Uri.parse(url), "video/*");
+        i.setPackage(pkg);
+        i.putExtra("title", title);
+        return i;
+    }
+
     /** Play a file that already has fresh links (e.g. a copy just saved to the drive). */
     public static void playResolved(BaseActivity act, Library.Entry e, PikPakApi.PFile file, String player,
                                     PikPakApi.PFile sub) {

@@ -79,6 +79,10 @@
         <activity android:name=".TextActivity" />
         <activity android:name=".SubtitleSearchActivity" />
         <activity
+            android:name=".SearchActivity"
+            android:theme="@style/Theme.PikPakReader.NoBar"
+            android:windowSoftInputMode="adjustResize" />
+        <activity
             android:name=".NasEditActivity"
             android:theme="@style/Theme.PikPakReader.NoBar"
             android:windowSoftInputMode="adjustResize" />

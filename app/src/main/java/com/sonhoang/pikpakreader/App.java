@@ -19,6 +19,7 @@ public class App extends Application {
     public void onCreate() {
         super.onCreate();
         CrashLog.install(this);
+        try { DoneWorker.schedule(this); } catch (Exception ignored) { }
         api(this);
         AppDirs.migrate(this);
     }

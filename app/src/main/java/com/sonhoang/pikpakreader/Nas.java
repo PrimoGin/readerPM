@@ -85,8 +85,8 @@ public class Nas implements java.io.Serializable {
         JSONObject o = new JSONObject();
         try {
             o.put("id", id); o.put("name", name); o.put("type", type); o.put("lan", lan); o.put("ts", ts);
-            o.put("path", path); o.put("user", user); o.put("pass", pass); o.put("port", port); o.put("https", https);
-            o.put("qb", qb); o.put("qbPort", qbPort); o.put("qbUser", qbUser); o.put("qbPass", qbPass);
+            o.put("path", path); o.put("user", user); o.put("pass", Secret.enc(pass)); o.put("port", port); o.put("https", https);
+            o.put("qb", qb); o.put("qbPort", qbPort); o.put("qbUser", qbUser); o.put("qbPass", Secret.enc(qbPass));
         } catch (Exception ignored) { }
         return o;
     }
@@ -95,9 +95,9 @@ public class Nas implements java.io.Serializable {
         Nas n = new Nas();
         n.id = o.optString("id"); n.name = o.optString("name"); n.type = o.optString("type", SMB);
         n.lan = o.optString("lan"); n.ts = o.optString("ts"); n.path = o.optString("path");
-        n.user = o.optString("user"); n.pass = o.optString("pass"); n.port = o.optInt("port");
+        n.user = o.optString("user"); n.pass = Secret.dec(o.optString("pass")); n.port = o.optInt("port");
         n.https = o.optBoolean("https"); n.qb = o.optBoolean("qb"); n.qbPort = o.optInt("qbPort", 8080);
-        n.qbUser = o.optString("qbUser"); n.qbPass = o.optString("qbPass");
+        n.qbUser = o.optString("qbUser"); n.qbPass = Secret.dec(o.optString("qbPass"));
         return n;
     }
 
@@ -108,7 +108,14 @@ public class Nas implements java.io.Serializable {
         if (CACHE.isEmpty()) {
             try {
                 JSONArray a = new JSONArray(c.getSharedPreferences("settings", Context.MODE_PRIVATE).getString("nas_list", "[]"));
-                for (int i = 0; i < a.length(); i++) CACHE.add(fromJson(a.getJSONObject(i)));
+                boolean plain = false;
+                for (int i = 0; i < a.length(); i++) {
+                    JSONObject o = a.getJSONObject(i);
+                    String p = o.optString("pass"), q = o.optString("qbPass");
+                    if ((!p.isEmpty() && !p.startsWith("enc1:")) || (!q.isEmpty() && !q.startsWith("enc1:"))) plain = true;
+                    CACHE.add(fromJson(o));
+                }
+                if (plain) write(c);          // passwords saved by an older version: encrypt them now
             } catch (Exception ignored) { }
         }
         return new ArrayList<>(CACHE);

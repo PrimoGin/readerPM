@@ -141,6 +141,16 @@ public abstract class BaseActivity extends AppCompatActivity {
                 else toast("Đã cấp quyền, bấm Tải về lần nữa nhé");
             });
 
+    /** Once: ask for notifications (finished downloads are announced in the background). */
+    protected void askNotificationsOnce() {
+        if (Build.VERSION.SDK_INT < 33 || !Prefs.doneNotify(this)) return;
+        if (checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) == PackageManager.PERMISSION_GRANTED) return;
+        android.content.SharedPreferences sp = getSharedPreferences("settings", MODE_PRIVATE);
+        if (sp.getBoolean("asked_notif", false)) return;
+        sp.edit().putBoolean("asked_notif", true).apply();
+        notifPerm.launch(Manifest.permission.POST_NOTIFICATIONS);
+    }
+
     private final ActivityResultLauncher<String> notifPerm = registerForActivityResult(
             new ActivityResultContracts.RequestPermission(), granted -> { });
 

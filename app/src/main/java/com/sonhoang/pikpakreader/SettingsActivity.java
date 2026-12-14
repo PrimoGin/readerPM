@@ -97,6 +97,14 @@ public class SettingsActivity extends AppCompatActivity {
         Ui.addRow(this, g, Ui.switchRow(this, R.drawable.ic_block, "Chặn cửa sổ bật lên và chuyển hướng lạ",
                 null, Prefs.adblockOn(this), v -> Prefs.setAdblockOn(this, v)));
 
+        section("Thông báo");
+        g = group();
+        Ui.addRow(this, g, Ui.switchRow(this, R.drawable.ic_download, "Báo khi tải xong",
+                "PikPak tải ngoại tuyến, qBittorrent trên NAS (kiểm tra khoảng 15 phút một lần)", Prefs.doneNotify(this), v -> {
+                    Prefs.setDoneNotify(this, v);
+                    DoneWorker.schedule(this);
+                }));
+
         section("Ứng dụng");
         g = group();
         Ui.addRow(this, g, Ui.row(this, R.drawable.ic_refresh, "Kiểm tra bản mới",

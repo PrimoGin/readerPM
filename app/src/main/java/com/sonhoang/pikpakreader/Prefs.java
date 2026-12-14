@@ -114,6 +114,9 @@ public final class Prefs {
 
     public static void clearHistory(Context c) { sp(c).edit().putString("history", "[]").apply(); }
 
+    public static boolean doneNotify(Context c) { return sp(c).getBoolean("done_notify", true); }
+    public static void setDoneNotify(Context c, boolean v) { sp(c).edit().putBoolean("done_notify", v).apply(); }
+
     public static boolean torrentWifiOnly(Context c) { return sp(c).getBoolean("torrent_wifi", true); }
     public static void setTorrentWifiOnly(Context c, boolean v) { sp(c).edit().putBoolean("torrent_wifi", v).apply(); }
 

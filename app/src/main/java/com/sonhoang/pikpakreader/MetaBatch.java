@@ -64,7 +64,9 @@ public final class MetaBatch {
             List<PikPakApi.PFile> files = nas != null ? Stream.toFiles(nas, NasFs.list(nas, Stream.pathOf(nas, id)))
                     : share == null ? api.list(id) : api.shareList(share, id);
             folders++;
-            for (Library.Entry e : Library.build(files)) {
+            List<Library.Entry> built = Library.build(files);
+            MovieIndex.add(c, built, share);
+            for (Library.Entry e : built) {
                 if (e.type == Library.FOLDER) queue.add(e.file.id);
                 else if (e.type == Library.MOVIE) {
                     String code = Prefs.metaCode(c, e);

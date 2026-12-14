@@ -147,14 +147,105 @@ public class VlcPlayerActivity extends AppCompatActivity {
         });
         View touch = findViewById(R.id.root);
         touch.setOnTouchListener((v, ev) -> {
+            if (swipe(v, ev)) return true;
             gd.onTouchEvent(ev);
             return true;
+        });
+        TextView sleepBtn = findViewById(R.id.btnSleep);
+        sleepBtn.setOnClickListener(v -> {
+            sleepIndex = (sleepIndex + 1) % SLEEP_MIN.length;
+            handler.removeCallbacks(sleepStop);
+            int m = SLEEP_MIN[sleepIndex];
+            if (m > 0) {
+                handler.postDelayed(sleepStop, m * 60_000L);
+                sleepBtn.setText("⏾ " + m + "'");
+                hint("Tự dừng sau " + m + " phút");
+            } else {
+                sleepBtn.setText("⏾");
+                hint("Tắt hẹn giờ");
+            }
+            scheduleHide();
         });
         controls.setOnTouchListener((v, ev) -> {
             gd.onTouchEvent(ev);
             return true;
         });
         hideBars();
+    }
+
+    // ------------------------------------------------------------------ sleep timer and swipe gestures
+
+    private static final int[] SLEEP_MIN = {0, 15, 30, 45, 60, 90};
+    private int sleepIndex = 0;
+    private final Runnable sleepStop = () -> {
+        if (mp != null && mp.isPlaying()) mp.pause();
+        sleepIndex = 0;
+        ((TextView) findViewById(R.id.btnSleep)).setText("⏾");
+        hint("Đã tạm dừng theo hẹn giờ");
+    };
+
+    private void hint(String text) { flash(text); }
+
+    private float downX, downY, startValue;
+    private int swipeMode;            // 0 none, 1 brightness (left), 2 volume (right), -1 not a swipe
+    private android.media.AudioManager audio;
+
+    /** Vertical swipe: left half brightness, right half volume. Returns true while it owns the touch. */
+    private boolean swipe(View v, MotionEvent ev) {
+        switch (ev.getActionMasked()) {
+            case MotionEvent.ACTION_DOWN:
+                downX = ev.getX();
+                downY = ev.getY();
+                swipeMode = 0;
+                return false;
+            case MotionEvent.ACTION_MOVE: {
+                float dx = ev.getX() - downX, dy = ev.getY() - downY;
+                float slop = 24 * getResources().getDisplayMetrics().density;
+                if (swipeMode == 0) {
+                    if (Math.abs(dy) > slop && Math.abs(dy) > Math.abs(dx) * 1.5f) {
+                        swipeMode = downX < v.getWidth() / 2f ? 1 : 2;
+                        if (audio == null) audio = getSystemService(android.media.AudioManager.class);
+                        if (swipeMode == 1) {
+                            float b = getWindow().getAttributes().screenBrightness;
+                            if (b < 0) {
+                                try {
+                                    b = android.provider.Settings.System.getInt(getContentResolver(),
+                                            android.provider.Settings.System.SCREEN_BRIGHTNESS) / 255f;
+                                } catch (Exception e) { b = 0.5f; }
+                            }
+                            startValue = b;
+                        } else {
+                            startValue = audio.getStreamVolume(android.media.AudioManager.STREAM_MUSIC);
+                        }
+                    } else if (Math.abs(dx) > slop) {
+                        swipeMode = -1;
+                    }
+                }
+                if (swipeMode == 1) {
+                    float b = Math.max(0.01f, Math.min(1f, startValue - dy / (v.getHeight() * 0.8f)));
+                    android.view.WindowManager.LayoutParams lp = getWindow().getAttributes();
+                    lp.screenBrightness = b;
+                    getWindow().setAttributes(lp);
+                    hint("☀  " + Math.round(b * 100) + "%");
+                    return true;
+                }
+                if (swipeMode == 2) {
+                    int max = audio.getStreamMaxVolume(android.media.AudioManager.STREAM_MUSIC);
+                    int vol = Math.max(0, Math.min(max, Math.round(startValue - dy / (v.getHeight() * 0.8f) * max)));
+                    audio.setStreamVolume(android.media.AudioManager.STREAM_MUSIC, vol, 0);
+                    hint((vol == 0 ? "🔇  " : "🔊  ") + Math.round(vol * 100f / max) + "%");
+                    return true;
+                }
+                return false;
+            }
+            case MotionEvent.ACTION_UP:
+            case MotionEvent.ACTION_CANCEL: {
+                boolean mine = swipeMode > 0;
+                swipeMode = 0;
+                return mine;
+            }
+        }
+        return false;
     }
 
     // ------------------------------------------------------------------ lifecycle
@@ -207,6 +298,7 @@ public class VlcPlayerActivity extends AppCompatActivity {
 
     @Override
     protected void onDestroy() {
+        handler.removeCallbacks(sleepStop);
         Pip.stop(this, pipReceiver);
         super.onDestroy();
     }

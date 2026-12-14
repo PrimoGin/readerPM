@@ -24,7 +24,7 @@ public final class Updater {
 
     private Updater() { }
 
-    static final String REPO = "PrimoGin/PikPak-Reader";
+    static final String REPO = "PrimoGin/Public-Pikpak-apk";
     static final String PAGE = "https://github.com/" + REPO + "/releases/tag/latest";
     private static final long EVERY_MS = 12L * 3600 * 1000;
 
@@ -96,8 +96,8 @@ public final class Updater {
             if (info.privateRepo) {
                 new AlertDialog.Builder(a)
                         .setTitle("Không kiểm tra tự động được")
-                        .setMessage("Repo " + REPO + " đang ở chế độ Private nên app không đọc được trang Releases. "
-                                + "Mở trang bằng trình duyệt (đã đăng nhập GitHub) để xem bản mới nhất.")
+                        .setMessage("Chưa có bản nào trên trang phát hành công khai " + REPO + ". "
+                                + "Mở trang Releases bằng trình duyệt để xem.")
                         .setPositiveButton("Mở trang Releases", (d, w) -> open(a, PAGE))
                         .setNegativeButton("Đóng", null)
                         .show();

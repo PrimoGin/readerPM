@@ -350,41 +350,35 @@ public class MovieActivity extends BaseActivity {
 
     private void chooseSubtitle() {
         LocalSubs.attach(this, entry);
-        List<PikPakApi.PFile> opts = new ArrayList<>();
-        opts.add(PlayerLauncher.noSubtitle());
-        opts.addAll(entry.subs);
-        List<String> labels = new ArrayList<>();
-        for (PikPakApi.PFile p : opts) labels.add(p.name);
-        labels.add("🐱  Tìm trên SubtitleCat (có tiếng Việt)…");
-        labels.add("🔍  Tìm phụ đề trên Subtitle Nexus…");
+        Ui.Sheet sh = new Ui.Sheet(this).title("Phụ đề");
+        PikPakApi.PFile none = PlayerLauncher.noSubtitle();
+        boolean noneOn = chosenSub == null || chosenSub.id.equals(none.id);
+        sh.add(R.drawable.ic_block, none.name, null, noneOn ? "✓" : null, false, () -> { chosenSub = none; renderVersions(); });
         boolean hasLocal = false;
-        for (PikPakApi.PFile p : entry.subs) if (LocalSubs.isLocal(p)) hasLocal = true;
-        if (hasLocal) labels.add("🗑  Xoá phụ đề đã tải");
-        final boolean canDelete = hasLocal;
-        new AlertDialog.Builder(this)
-                .setTitle("Chọn phụ đề")
-                .setItems(labels.toArray(new String[0]), (d, w) -> {
-                    if (w < opts.size()) {
-                        chosenSub = opts.get(w);
-                    } else if (w == opts.size()) {
-                        String c = Prefs.metaCode(this, entry);
-                        SubCat.pick(this, c != null ? c : entry.name(), entry.key, id -> {
-                            LocalSubs.attach(this, entry);
-                            for (PikPakApi.PFile s : entry.subs) if (s.id.equals(id)) chosenSub = s;
-                            renderVersions();
-                        });
-                        return;
-                    } else if (w == opts.size() + 1) {
-                        searchSubtitles();
-                        return;
-                    } else if (canDelete) {
-                        LocalSubs.deleteAll(this, entry.key);
-                        if (LocalSubs.isLocal(chosenSub)) chosenSub = null;
+        for (PikPakApi.PFile p : entry.subs) {
+            boolean local = LocalSubs.isLocal(p);
+            if (local) hasLocal = true;
+            boolean on = chosenSub != null && chosenSub.id.equals(p.id);
+            sh.add(R.drawable.ic_subtitles, p.name, local ? "Đã tải về máy" : "Trong PikPak", on ? "✓" : null, false,
+                    () -> { chosenSub = p; renderVersions(); });
+        }
+        sh.group()
+                .add(R.drawable.ic_search, "Tìm trên SubtitleCat", "Có tiếng Việt, dịch máy khi chưa có", null, false, () -> {
+                    String c = Prefs.metaCode(this, entry);
+                    SubCat.pick(this, c != null ? c : entry.name(), entry.key, id -> {
                         LocalSubs.attach(this, entry);
-                    }
-                    renderVersions();
+                        for (PikPakApi.PFile x : entry.subs) if (x.id.equals(id)) chosenSub = x;
+                        renderVersions();
+                    });
                 })
-                .show();
+                .add(R.drawable.ic_globe, "Tìm trên Subtitle Nexus", "Mở trang trong app", null, false, this::searchSubtitles);
+        if (hasLocal) sh.group().add(R.drawable.ic_delete, "Xoá phụ đề đã tải", null, null, true, () -> {
+            LocalSubs.deleteAll(this, entry.key);
+            if (LocalSubs.isLocal(chosenSub)) chosenSub = null;
+            LocalSubs.attach(this, entry);
+            renderVersions();
+        });
+        sh.show();
     }
 
     private interface Click { void on(View v); }
@@ -461,39 +455,29 @@ public class MovieActivity extends BaseActivity {
         long have = MediaCache.cachedBytes(this, v.id, v.size);
         boolean full = v.size > 0 && have >= v.size;
         if (MediaCache.isRunning(v.id)) {
-            new AlertDialog.Builder(this)
-                    .setTitle(tempLabel(v))
-                    .setItems(new String[]{"▶  Xem ngay (vừa tải vừa xem)", "■  Dừng tải tạm"}, (d, w) -> {
-                        if (w == 0) playTemp(v, false);
-                        else { MediaCache.cancel(v.id); App.MAIN.postDelayed(() -> renderVersions(), 500); }
-                    })
+            new Ui.Sheet(this).header(v.name, tempLabel(v), null, 0)
+                    .add(R.drawable.ic_play, "Xem ngay (vừa tải vừa xem)", () -> playTemp(v, false))
+                    .add(R.drawable.ic_stop, "Dừng tải tạm", null, null, true,
+                            () -> { MediaCache.cancel(v.id); App.MAIN.postDelayed(() -> renderVersions(), 500); })
                     .show();
             return;
         }
         if (full || have > 0) {
-            List<String> items = new ArrayList<>();
-            items.add(full ? "▶  Xem bản tạm (không cần mạng)" : "▶  Xem (phần đã tải dùng bản tạm)");
-            if (!full) items.add("⬇  Tải tiếp phần còn lại");
-            if (full) items.add("💾  Lưu ra thư mục " + DownloadService.folderName(this));
-            items.add("🗑  Xoá bản tạm (" + App.humanSize(have) + ")");
-            new AlertDialog.Builder(this)
-                    .setTitle(v.name)
-                    .setItems(items.toArray(new String[0]), (d, w) -> {
-                        String it = items.get(w);
-                        if (it.startsWith("▶")) playTemp(v, full);
-                        else if (it.startsWith("⬇")) startTemp(v);
-                        else if (it.startsWith("💾")) {
-                            DownloadService.enqueueCached(this, v.id, v.name, v.size);
-                            toast("Đang lưu ra " + DownloadService.folderName(this) + " (không cần mạng)");
-                        }
-                        else {
-                            MediaCache.remove(this, v.id);
-                            Prefs.removeOffline(this, v.id);
-                            toast("Đã xoá bản tạm");
-                            App.MAIN.postDelayed(this::renderVersions, 400);
-                        }
-                    })
-                    .show();
+            Ui.Sheet sh = new Ui.Sheet(this).header(v.name, full ? "Đã tải tạm đủ · " + App.humanSize(have)
+                    : "Đã tải " + (v.size > 0 ? have * 100 / v.size : 0) + "%", null, 0);
+            sh.add(R.drawable.ic_play, full ? "Xem bản tạm (không cần mạng)" : "Xem (phần đã tải dùng bản tạm)", () -> playTemp(v, full));
+            if (!full) sh.add(R.drawable.ic_download, "Tải tiếp phần còn lại", () -> startTemp(v));
+            if (full) sh.add(R.drawable.ic_folder, "Lưu ra thư mục " + DownloadService.folderName(this), () -> {
+                DownloadService.enqueueCached(this, v.id, v.name, v.size);
+                Ui.snack(this, "Đang lưu ra " + DownloadService.folderName(this), "Xem tiến độ", () -> Transfers.show(this));
+            });
+            sh.group().hold(R.drawable.ic_delete, "xoá bản tạm (" + App.humanSize(have) + ")", () -> {
+                MediaCache.remove(this, v.id);
+                Prefs.removeOffline(this, v.id);
+                toast("Đã xoá bản tạm");
+                App.MAIN.postDelayed(this::renderVersions, 400);
+            });
+            sh.show();
             return;
         }
         java.io.File dir = MediaCache.dir(this);
@@ -858,21 +842,16 @@ public class MovieActivity extends BaseActivity {
                 "Tải về tất cả các bản (" + entry.videos.size() + ")",
                 "Mở bằng app khác (chọn app)",
         };
-        new AlertDialog.Builder(this)
-                .setTitle(entry.name())
-                .setItems(items, (d, w) -> {
-                    switch (w) {
-                        case 0:
-                            PlayerLauncher.choosePlayer(this, p ->
-                                    PlayerLauncher.play(this, entry, entry.videos.get(0), p, chosenSub));
-                            break;
-                        case 1: askCode(); break;
-                        case 2: searchSubtitles(); break;
-                        case 3: loadMeta(true); break;
-                        case 4: for (PikPakApi.PFile v : entry.videos) resolve(v, this::download); break;
-                        default: resolve(entry.videos.get(0), this::openWithOtherApp);
-                    }
-                })
+        new Ui.Sheet(this).header(entry.name(), meta != null ? meta.displayTitle() : App.humanSize(entry.totalSize()),
+                meta != null && !meta.cover.isEmpty() ? meta.cover : null, ImageLoader.POSTER)
+                .add(R.drawable.ic_open_in_new, items[0], () -> PlayerLauncher.choosePlayer(this, p ->
+                        PlayerLauncher.play(this, entry, entry.videos.get(0), p, chosenSub)))
+                .add(R.drawable.ic_edit, items[1], this::askCode)
+                .add(R.drawable.ic_subtitles, items[2], this::searchSubtitles)
+                .add(R.drawable.ic_refresh, items[3], () -> loadMeta(true))
+                .group()
+                .add(R.drawable.ic_download, items[4], () -> { for (PikPakApi.PFile v : entry.videos) resolve(v, this::download); })
+                .add(R.drawable.ic_share, items[5], () -> resolve(entry.videos.get(0), this::openWithOtherApp))
                 .show();
     }
 

@@ -141,7 +141,37 @@ public abstract class BaseActivity extends AppCompatActivity {
                 else toast("Đã cấp quyền, bấm Tải về lần nữa nhé");
             });
 
+    private final ActivityResultLauncher<String> notifPerm = registerForActivityResult(
+            new ActivityResultContracts.RequestPermission(), granted -> { });
+
+    /** "Tải về": first time asks where; afterwards saves to the chosen folder (or Download/PikPak). */
     public void download(PikPakApi.PFile file) {
+        if (!Prefs.downloadAsked(this)) {
+            Prefs.setDownloadAsked(this);
+            new AlertDialog.Builder(this)
+                    .setTitle("Lưu file tải về ở đâu?")
+                    .setMessage("Đổi lại được bất cứ lúc nào ở Cài đặt → Thư mục tải về.")
+                    .setPositiveButton("Chọn thư mục…", (d, w) -> {
+                        startActivity(new Intent(this, FolderPickActivity.class));
+                        toast("Chọn xong thì bấm Tải về lần nữa");
+                    })
+                    .setNegativeButton("Download/PikPak", (d, w) -> download(file))
+                    .show();
+            return;
+        }
+        if (Build.VERSION.SDK_INT >= 33 && checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS)
+                != PackageManager.PERMISSION_GRANTED) {
+            notifPerm.launch(Manifest.permission.POST_NOTIFICATIONS);
+        }
+        if (!Prefs.downloadTree(this).isEmpty()) {
+            DownloadService.enqueueUrl(this, file.originalLink(), file.name, file.size);
+            toast("Đang tải về " + DownloadService.folderName(this) + " (xem tiến độ ở thanh thông báo)");
+            return;
+        }
+        systemDownload(file);
+    }
+
+    private void systemDownload(PikPakApi.PFile file) {
         if (Build.VERSION.SDK_INT < 29 && checkSelfPermission(Manifest.permission.WRITE_EXTERNAL_STORAGE)
                 != PackageManager.PERMISSION_GRANTED) {
             storagePerm.launch(Manifest.permission.WRITE_EXTERNAL_STORAGE);

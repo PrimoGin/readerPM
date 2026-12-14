@@ -117,6 +117,7 @@ public final class SettingsDialog {
         String[] items = {
                 "Trình phát mặc định: " + PlayerLauncher.label(a, Prefs.player(a)),
                 "Bộ đệm khi xem: " + Prefs.BUFFER_NAMES[Prefs.bufferLevel(a)],
+                "Thư mục tải về: " + DownloadService.folderName(a),
                 "Bộ nhớ tạm trên máy cho video: " + (Prefs.diskCacheGb(a) == 0 ? "Tắt" : Prefs.diskCacheGb(a) + " GB"),
                 "Lấy metadata (ảnh bìa, diễn viên…): " + (Prefs.metadataOn(a) ? "Bật" : "Tắt"),
                 "Dịch tiêu đề & tag sang tiếng Việt: " + (Prefs.translateOn(a) ? "Bật" : "Tắt"),
@@ -151,7 +152,21 @@ public final class SettingsDialog {
                                     })
                                     .show();
                             return;
-                        case 2: {
+                        case 2:
+                            new AlertDialog.Builder(a)
+                                    .setTitle("Thư mục tải về: " + DownloadService.folderName(a))
+                                    .setItems(new String[]{"📂  Mở thư mục", "📁  Chọn thư mục khác…",
+                                            "↺  Dùng mặc định (Download/PikPak)"}, (d2, w2) -> {
+                                        if (w2 == 0) FolderPickActivity.openFolder(a);
+                                        else if (w2 == 1) a.startActivity(new android.content.Intent(a, FolderPickActivity.class));
+                                        else {
+                                            Prefs.setDownloadTree(a, "");
+                                            show(a, changed);
+                                        }
+                                    })
+                                    .show();
+                            return;
+                        case 3: {
                             int[] ch = Prefs.DISK_CACHE_CHOICES;
                             String[] names = new String[ch.length];
                             int cur = 0;
@@ -173,15 +188,15 @@ public final class SettingsDialog {
                                     .show();
                             return;
                         }
-                        case 3:
+                        case 4:
                             Prefs.setMetadataOn(a, !Prefs.metadataOn(a));
                             break;
-                        case 4:
+                        case 5:
                             Prefs.setTranslateOn(a, !Prefs.translateOn(a));
                             Toast.makeText(a, "Áp dụng cho phim lấy metadata mới (hoặc xoá cache)",
                                     Toast.LENGTH_LONG).show();
                             break;
-                        case 5: {
+                        case 6: {
                             EditText host = new EditText(a);
                             host.setSingleLine(true);
                             host.setText(Prefs.javbusHost(a));

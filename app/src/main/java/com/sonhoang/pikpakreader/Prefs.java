@@ -47,6 +47,12 @@ public final class Prefs {
     public static void setDiskCacheGb(Context c, int v) { sp(c).edit().putInt("disk_cache_gb", v).apply(); }
     public static final int[] DISK_CACHE_CHOICES = {0, 2, 5, 10, 20, 50};
 
+    /** Folder chosen for downloads (SAF tree URI), "" = Download/PikPak. */
+    public static String downloadTree(Context c) { return sp(c).getString("dl_tree", ""); }
+    public static void setDownloadTree(Context c, String v) { sp(c).edit().putString("dl_tree", v).apply(); }
+    public static boolean downloadAsked(Context c) { return sp(c).getBoolean("dl_asked", false); }
+    public static void setDownloadAsked(Context c) { sp(c).edit().putBoolean("dl_asked", true).apply(); }
+
     public static boolean metadataOn(Context c) { return sp(c).getBoolean("meta_on", true); }
     public static void setMetadataOn(Context c, boolean v) { sp(c).edit().putBoolean("meta_on", v).apply(); }
 

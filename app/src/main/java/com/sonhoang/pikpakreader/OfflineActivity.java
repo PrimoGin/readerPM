@@ -104,6 +104,30 @@ public class OfflineActivity extends AppCompatActivity {
                 .show();
     }
 
+    /** Long press: save as a normal file in the download folder, or delete. */
+    private void itemMenu(JSONObject o) {
+        String id = o.optString("id");
+        long size = o.optLong("size");
+        boolean full = size > 0 && MediaCache.cachedBytes(this, id, size) >= size;
+        List<String> items = new ArrayList<>();
+        if (full) items.add("💾  Lưu ra thư mục " + DownloadService.folderName(this));
+        items.add("📂  Mở thư mục tải về");
+        items.add("🗑  Xoá khỏi máy");
+        new AlertDialog.Builder(this)
+                .setTitle(o.optString("name"))
+                .setItems(items.toArray(new String[0]), (d, w) -> {
+                    String it = items.get(w);
+                    if (it.startsWith("💾")) {
+                        DownloadService.enqueueCached(this, id, o.optString("name"), size);
+                        Toast.makeText(this, "Đang lưu ra " + DownloadService.folderName(this)
+                                + " (không cần mạng, xem tiến độ ở thanh thông báo)", Toast.LENGTH_LONG).show();
+                    } else if (it.startsWith("📂")) {
+                        FolderPickActivity.openFolder(this);
+                    } else delete(o);
+                })
+                .show();
+    }
+
     private void delete(JSONObject o) {
         new AlertDialog.Builder(this)
                 .setMessage("Xoá \"" + o.optString("name") + "\" khỏi máy?")
@@ -118,6 +142,7 @@ public class OfflineActivity extends AppCompatActivity {
 
     @Override
     public boolean onCreateOptionsMenu(Menu menu) {
+        menu.add(0, 3, 0, "Mở thư mục tải về");
         menu.add(0, 1, 0, "Xoá tất cả video trên máy");
         menu.add(0, 2, 1, "Cài đặt");
         return true;
@@ -139,6 +164,7 @@ public class OfflineActivity extends AppCompatActivity {
             return true;
         }
         if (item.getItemId() == 2) { SettingsDialog.show(this, this::reload); return true; }
+        if (item.getItemId() == 3) { FolderPickActivity.openFolder(this); return true; }
         return super.onOptionsItemSelected(item);
     }
 
@@ -173,7 +199,7 @@ public class OfflineActivity extends AppCompatActivity {
             if (!cover.isEmpty()) ImageLoader.load(h.poster, cover, ImageLoader.POSTER, 400);
             else ImageLoader.load(h.poster, o.optString("thumb"), ImageLoader.FULL, 300);
             h.itemView.setOnClickListener(v -> open(o));
-            h.itemView.setOnLongClickListener(v -> { delete(o); return true; });
+            h.itemView.setOnLongClickListener(v -> { itemMenu(o); return true; });
         }
 
         @Override public int getItemCount() { return items.size(); }

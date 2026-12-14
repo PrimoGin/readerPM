@@ -133,6 +133,7 @@ public class MainActivity extends BaseActivity implements BrowseAdapter.Listener
         menu.add(0, 6, 2, Prefs.gridMode(this) ? "Xem dạng danh sách" : "Xem dạng lưới ảnh bìa");
         int temps = Prefs.tempCopies(this).size();
         if (temps > 0) menu.add(0, 9, 3, "Bản lưu tạm (" + temps + ")");
+        menu.add(0, 10, 3, "Mở thư mục tải về");
         menu.add(0, 7, 3, "Cài đặt");
         menu.add(0, 1, 4, "Làm mới");
         if (!savedMode) menu.add(0, 2, 5, "Về thư mục gốc");
@@ -169,6 +170,7 @@ public class MainActivity extends BaseActivity implements BrowseAdapter.Listener
                 return true;
             case 7: SettingsDialog.show(this, () -> adapter.refreshMarks()); return true;
             case 9: tempCopiesDialog(); return true;
+            case 10: FolderPickActivity.openFolder(this); return true;
         }
         return super.onOptionsItemSelected(item);
     }

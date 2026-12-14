@@ -376,6 +376,7 @@ public class MovieActivity extends BaseActivity {
             List<String> items = new ArrayList<>();
             items.add(full ? "▶  Xem bản tạm (không cần mạng)" : "▶  Xem (phần đã tải dùng bản tạm)");
             if (!full) items.add("⬇  Tải tiếp phần còn lại");
+            if (full) items.add("💾  Lưu ra thư mục " + DownloadService.folderName(this));
             items.add("🗑  Xoá bản tạm (" + App.humanSize(have) + ")");
             new AlertDialog.Builder(this)
                     .setTitle(v.name)
@@ -383,6 +384,10 @@ public class MovieActivity extends BaseActivity {
                         String it = items.get(w);
                         if (it.startsWith("▶")) playTemp(v, full);
                         else if (it.startsWith("⬇")) startTemp(v);
+                        else if (it.startsWith("💾")) {
+                            DownloadService.enqueueCached(this, v.id, v.name, v.size);
+                            toast("Đang lưu ra " + DownloadService.folderName(this) + " (không cần mạng)");
+                        }
                         else {
                             MediaCache.remove(this, v.id);
                             Prefs.removeOffline(this, v.id);

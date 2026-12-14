@@ -134,6 +134,18 @@ public class PikPakApi {
             return mediaLink;
         }
 
+        /** True when PikPak gave a link to the real file (not only its streaming playlist). */
+        public boolean hasOriginal() {
+            String l = (webContentLink != null && !webContentLink.isEmpty()) ? webContentLink
+                    : (octetLink != null && !octetLink.isEmpty()) ? octetLink : null;
+            return l != null && !isPlaylist(l);
+        }
+
+        static boolean isPlaylist(String u) {
+            String p = u.toLowerCase(java.util.Locale.ROOT).split("[?#]")[0];
+            return p.endsWith(".m3u8") || p.endsWith(".m3u") || p.endsWith(".mpd");
+        }
+
         /** Link of the original file (used for downloads). */
         public String originalLink() {
             if (webContentLink != null && !webContentLink.isEmpty()) return webContentLink;

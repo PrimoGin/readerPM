@@ -425,6 +425,10 @@ public class MovieActivity extends BaseActivity {
 
     private void startTemp(PikPakApi.PFile v) {
         resolve(v, file -> {
+            if (!file.hasOriginal()) {
+                noOriginal(file);
+                return;
+            }
             MediaCache.prefetch(this, v.id, file.originalLink(), v.size);
             try {
                 org.json.JSONObject o = new org.json.JSONObject();

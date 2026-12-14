@@ -10,8 +10,8 @@ android {
         applicationId "com.sonhoang.pikpakreader"
         minSdk 26
         targetSdk 34
-        versionCode 14
-        versionName "3.2"
+        versionCode 15
+        versionName "3.2.1"
     }
 
     // VLC ships native code per CPU type: build one APK per type to keep size down

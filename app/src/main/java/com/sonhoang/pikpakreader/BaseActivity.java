@@ -146,6 +146,10 @@ public abstract class BaseActivity extends AppCompatActivity {
 
     /** "Tải về": first time asks where; afterwards saves to the chosen folder (or Download/PikPak). */
     public void download(PikPakApi.PFile file) {
+        if (file.isVideo() && !file.hasOriginal()) {
+            noOriginal(file);
+            return;
+        }
         if (!Prefs.downloadAsked(this)) {
             Prefs.setDownloadAsked(this);
             new AlertDialog.Builder(this)
@@ -187,6 +191,22 @@ public abstract class BaseActivity extends AppCompatActivity {
         r.setAllowedOverMetered(true);
         ((DownloadManager) getSystemService(Context.DOWNLOAD_SERVICE)).enqueue(r);
         toast("Đang tải về Download/PikPak");
+    }
+
+    /**
+     * PikPak only gave the streaming playlist (.m3u8) of this video: saving that link gives a tiny text
+     * file, not the video. Usually a share link that was not saved to the drive.
+     */
+    public void noOriginal(PikPakApi.PFile file) {
+        new AlertDialog.Builder(this)
+                .setTitle("Không tải được file gốc")
+                .setMessage("PikPak chỉ cấp luồng phát (.m3u8) cho \"" + file.name + "\", không cấp file gốc. "
+                        + "Tải link này về chỉ được một file danh sách vài KB, không phải video.\n\n"
+                        + (share != null
+                        ? "Với link chia sẻ: dùng \"Lưu rồi phát\" để lưu vào drive của bạn, rồi tải từ drive."
+                        : "Thử lại sau ít phút: file vừa tải xong trên PikPak đôi khi chưa có link gốc."))
+                .setPositiveButton("OK", null)
+                .show();
     }
 
     public void copyLink(PikPakApi.PFile file) {

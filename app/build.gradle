@@ -4,7 +4,7 @@ plugins {
 
 android {
     namespace 'com.sonhoang.pikpakreader'
-    compileSdk 36
+    compileSdk 37
 
     defaultConfig {
         applicationId "com.sonhoang.pikpakreader"
@@ -41,7 +41,7 @@ android {
         }
     }
 
-    packagingOptions {
+    packaging {
         jniLibs {
             useLegacyPackaging true
         }
@@ -71,5 +71,5 @@ dependencies {
     implementation 'org.videolan.android:libvlc-all:3.7.6'
     implementation 'org.jsoup:jsoup:1.17.2'
     // Firefox engine for the in-app browser (supports uBlock Origin and other extensions)
-    implementation 'org.mozilla.geckoview:geckoview:152.0.20260713164047'
+    implementation 'org.mozilla.geckoview:geckoview:162.0.20261204170453'
 }

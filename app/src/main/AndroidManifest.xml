@@ -61,6 +61,7 @@
             android:name=".ImageActivity"
             android:theme="@style/Theme.PikPakReader.Fullscreen" />
         <activity android:name=".TextActivity" />
+        <activity android:name=".SubtitleSearchActivity" />
         <activity
             android:name=".MovieActivity"
             android:theme="@style/Theme.PikPakReader.NoBar" />

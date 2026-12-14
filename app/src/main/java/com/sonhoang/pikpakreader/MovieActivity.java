@@ -40,6 +40,23 @@ public class MovieActivity extends BaseActivity {
     private PikPakApi.PFile tempCopy;
     private boolean playerOpen = false;
 
+    private final androidx.activity.result.ActivityResultLauncher<Intent> subSearch = registerForActivityResult(
+            new androidx.activity.result.contract.ActivityResultContracts.StartActivityForResult(), r -> {
+                LocalSubs.attach(this, entry);
+                if (r.getResultCode() == RESULT_OK && r.getData() != null) {
+                    String id = r.getData().getStringExtra("subId");
+                    for (PikPakApi.PFile s : entry.subs) if (s.id.equals(id)) chosenSub = s;
+                }
+                renderVersions();
+            });
+
+    private void searchSubtitles() {
+        String c = Prefs.metaCode(this, entry);
+        subSearch.launch(new Intent(this, SubtitleSearchActivity.class)
+                .putExtra("code", c != null ? c : entry.name())
+                .putExtra("movieKey", entry.key));
+    }
+
     @Override
     protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
@@ -79,6 +96,7 @@ public class MovieActivity extends BaseActivity {
             title.setMaxLines(titleExpanded ? 20 : 2);
         });
 
+        LocalSubs.attach(this, entry);
         bindBasics();
         loadMeta(false);
     }
@@ -218,19 +236,30 @@ public class MovieActivity extends BaseActivity {
     }
 
     private void chooseSubtitle() {
-        if (entry.subs.isEmpty()) {
-            toast("Không có file phụ đề (.srt/.ass/.vtt) cùng thư mục với phim này");
-            return;
-        }
+        LocalSubs.attach(this, entry);
         List<PikPakApi.PFile> opts = new ArrayList<>();
         opts.add(PlayerLauncher.noSubtitle());
         opts.addAll(entry.subs);
-        String[] labels = new String[opts.size()];
-        for (int i = 0; i < labels.length; i++) labels[i] = opts.get(i).name;
+        List<String> labels = new ArrayList<>();
+        for (PikPakApi.PFile p : opts) labels.add(p.name);
+        labels.add("🔍  Tìm phụ đề trên Subtitle Nexus…");
+        boolean hasLocal = false;
+        for (PikPakApi.PFile p : entry.subs) if (LocalSubs.isLocal(p)) hasLocal = true;
+        if (hasLocal) labels.add("🗑  Xoá phụ đề đã tải");
+        final boolean canDelete = hasLocal;
         new AlertDialog.Builder(this)
                 .setTitle("Chọn phụ đề")
-                .setItems(labels, (d, w) -> {
-                    chosenSub = opts.get(w);
+                .setItems(labels.toArray(new String[0]), (d, w) -> {
+                    if (w < opts.size()) {
+                        chosenSub = opts.get(w);
+                    } else if (w == opts.size()) {
+                        searchSubtitles();
+                        return;
+                    } else if (canDelete) {
+                        LocalSubs.deleteAll(this, entry.key);
+                        if (LocalSubs.isLocal(chosenSub)) chosenSub = null;
+                        LocalSubs.attach(this, entry);
+                    }
                     renderVersions();
                 })
                 .show();
@@ -563,6 +592,7 @@ public class MovieActivity extends BaseActivity {
         String[] items = {
                 "Phát bằng trình phát khác…",
                 "Tìm metadata bằng mã khác…",
+                "Tìm phụ đề trên Subtitle Nexus…",
                 "Làm mới metadata",
                 "Tải về tất cả các bản (" + entry.videos.size() + ")",
                 "Mở bằng app khác (chọn app)",
@@ -576,8 +606,9 @@ public class MovieActivity extends BaseActivity {
                                     PlayerLauncher.play(this, entry, entry.videos.get(0), p, chosenSub));
                             break;
                         case 1: askCode(); break;
-                        case 2: loadMeta(true); break;
-                        case 3: for (PikPakApi.PFile v : entry.videos) resolve(v, this::download); break;
+                        case 2: searchSubtitles(); break;
+                        case 3: loadMeta(true); break;
+                        case 4: for (PikPakApi.PFile v : entry.videos) resolve(v, this::download); break;
                         default: resolve(entry.videos.get(0), this::openWithOtherApp);
                     }
                 })

@@ -71,6 +71,7 @@ public abstract class BaseActivity extends AppCompatActivity {
         App.bg(() -> {
             List<PikPakApi.PFile> out = new ArrayList<>();
             for (PikPakApi.PFile f : files) {
+                if (LocalSubs.isLocal(f)) { out.add(f); continue; }   // already a file:// link
                 try {
                     PikPakApi.PFile r = sh == null ? api().getFile(f.id) : api().shareFile(sh, f.id);
                     if (r.name == null || r.name.isEmpty()) r.name = f.name;

@@ -78,6 +78,7 @@ public final class PlayerLauncher {
      */
     public static void play(BaseActivity act, Library.Entry e, PikPakApi.PFile video, String player,
                             PikPakApi.PFile sub) {
+        LocalSubs.attach(act, e);
         String p = player != null ? player : Prefs.player(act);
         if (Prefs.PLAYER_ASK.equals(p)) {
             choosePlayer(act, chosen -> play(act, e, video, chosen, sub));
@@ -98,6 +99,7 @@ public final class PlayerLauncher {
     /** Play a file that already has fresh links (e.g. a copy just saved to the drive). */
     public static void playResolved(BaseActivity act, Library.Entry e, PikPakApi.PFile file, String player,
                                     PikPakApi.PFile sub) {
+        LocalSubs.attach(act, e);
         String p = player != null ? player : Prefs.player(act);
         if (Prefs.PLAYER_ASK.equals(p)) {
             choosePlayer(act, chosen -> playResolved(act, e, file, chosen, sub));
@@ -148,7 +150,10 @@ public final class PlayerLauncher {
             return;
         }
 
-        // external app
+        // external app: it cannot read files inside this app, so only pass web subtitle links
+        for (int k = subUrls.size() - 1; k >= 0; k--) {
+            if (subUrls.get(k).startsWith("file:")) { subUrls.remove(k); subNames.remove(k); }
+        }
         Intent i = new Intent(Intent.ACTION_VIEW);
         i.setDataAndType(Uri.parse(file.bestLink(false)), "video/*");
         i.setPackage(player);

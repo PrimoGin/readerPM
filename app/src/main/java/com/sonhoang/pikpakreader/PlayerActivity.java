@@ -78,7 +78,8 @@ public class PlayerActivity extends AppCompatActivity {
                 .setConnectTimeoutMs(20000)
                 .setReadTimeoutMs(30000);
         player = new ExoPlayer.Builder(this)
-                .setMediaSourceFactory(new DefaultMediaSourceFactory(this).setDataSourceFactory(http))
+                .setMediaSourceFactory(new DefaultMediaSourceFactory(this).setDataSourceFactory(
+                        new androidx.media3.datasource.DefaultDataSource.Factory(this, http)))
                 .setSeekBackIncrementMs(10_000)
                 .setSeekForwardIncrementMs(10_000)
                 .build();

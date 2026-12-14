@@ -1,0 +1,18 @@
+{
+  "manifest_version": 2,
+  "name": "PikPak Reader helper",
+  "version": "1.0",
+  "description": "Finds videos and PikPak links on pages for PikPak Reader.",
+  "browser_specific_settings": { "gecko": { "id": "ppreader@sonhoang" } },
+  "permissions": [
+    "nativeMessaging",
+    "nativeMessagingFromContent",
+    "geckoViewAddons",
+    "webRequest",
+    "<all_urls>"
+  ],
+  "background": { "scripts": ["background.js"] },
+  "content_scripts": [
+    { "matches": ["<all_urls>"], "js": ["content.js"], "run_at": "document_idle", "all_frames": true }
+  ]
+}

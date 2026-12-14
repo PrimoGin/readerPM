@@ -44,7 +44,30 @@ public class PlayerActivity extends AppCompatActivity {
         view = new PlayerView(this);
         view.setBackgroundColor(0xFF000000);
         view.setShowSubtitleButton(true);
-        setContentView(view);
+        android.widget.FrameLayout root = new android.widget.FrameLayout(this);
+        root.addView(view, new android.widget.FrameLayout.LayoutParams(-1, -1));
+        if (getIntent().getBooleanExtra("web", false)) {
+            // "Link" for videos coming from the browser: copy the stream or open it in another player
+            android.widget.TextView link = new android.widget.TextView(this);
+            link.setText("🔗 Link");
+            link.setTextColor(0xFFFFFFFF);
+            link.setTextSize(14);
+            link.setBackgroundResource(R.drawable.bg_badge_dark);
+            int p = Math.round(10 * getResources().getDisplayMetrics().density);
+            link.setPadding(p + p / 2, p, p + p / 2, p);
+            android.widget.FrameLayout.LayoutParams lp = new android.widget.FrameLayout.LayoutParams(-2, -2,
+                    android.view.Gravity.TOP | android.view.Gravity.END);
+            lp.setMargins(p, p * 2, p * 2, p);
+            root.addView(link, lp);
+            link.setOnClickListener(v -> {
+                if (player != null) player.pause();
+                PlayerLauncher.linkMenu(this, url, getIntent().getStringExtra("name"),
+                        getIntent().getStringExtra("referer"), getIntent().getStringExtra("ua"),
+                        getIntent().getStringExtra("cookie"));
+            });
+            view.setControllerVisibilityListener((PlayerView.ControllerVisibilityListener) vis -> link.setVisibility(vis));
+        }
+        setContentView(root);
 
         url = getIntent().getStringExtra("url");
         fallback = getIntent().getStringExtra("fallback");

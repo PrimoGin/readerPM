@@ -96,6 +96,72 @@ public final class PlayerLauncher {
         });
     }
 
+    // ------------------------------------------------------------------ web streams (from the browser)
+
+    /** Installed player (MX Player, Just Player…) with the page's headers in MX Player's intent format. */
+    public static void openStreamExternal(Activity a, String u, String pkg, String title, String referer,
+                                          String ua, String cookie) {
+        String mime = u.contains(".m3u8") ? "application/x-mpegURL" : u.contains(".mpd") ? "application/dash+xml" : "video/*";
+        Intent i = new Intent(Intent.ACTION_VIEW);
+        i.setDataAndType(Uri.parse(u), mime);
+        if (pkg != null) i.setPackage(pkg);
+        i.putExtra("title", title);
+        List<String> h = new ArrayList<>();
+        if (referer != null && !referer.isEmpty()) { h.add("Referer"); h.add(referer); }
+        if (ua != null && !ua.isEmpty()) { h.add("User-Agent"); h.add(ua); }
+        if (cookie != null && !cookie.isEmpty()) { h.add("Cookie"); h.add(cookie); }
+        if (!h.isEmpty()) i.putExtra("headers", h.toArray(new String[0]));
+        try {
+            a.startActivity(pkg == null ? Intent.createChooser(i, "Mở bằng") : i);
+        } catch (Exception e) {
+            try {
+                i.setDataAndType(Uri.parse(u), "video/*");
+                a.startActivity(i);
+            } catch (Exception e2) {
+                android.widget.Toast.makeText(a, "Không mở được bằng app này", android.widget.Toast.LENGTH_SHORT).show();
+            }
+        }
+    }
+
+    /** "Link" button of a web video: copy the stream address or hand it to another player. */
+    public static void linkMenu(Activity a, String u, String title, String referer, String ua, String cookie) {
+        String[] items = {"📋  Sao chép link luồng video", "↗  Mở bằng trình phát khác (MX, Just Player…)",
+                "ⓘ  Xem link"};
+        new AlertDialog.Builder(a)
+                .setTitle("Link video")
+                .setItems(items, (d, w) -> {
+                    if (w == 0) {
+                        android.content.ClipboardManager cm = (android.content.ClipboardManager)
+                                a.getSystemService(android.content.Context.CLIPBOARD_SERVICE);
+                        cm.setPrimaryClip(android.content.ClipData.newPlainText("video", u));
+                        android.widget.Toast.makeText(a, "Đã chép link (một số trang cần kèm Referer: "
+                                + (referer == null ? "" : Uri.parse(referer).getHost()) + ")",
+                                android.widget.Toast.LENGTH_LONG).show();
+                    } else if (w == 1) {
+                        List<Choice> all = choices(a);
+                        List<Choice> ext = new ArrayList<>();
+                        for (Choice c : all) if (!c.id.equals(Prefs.PLAYER_VLC) && !c.id.equals(Prefs.PLAYER_EXO)) ext.add(c);
+                        if (ext.isEmpty()) {
+                            android.widget.Toast.makeText(a, "Chưa cài trình phát ngoài nào", android.widget.Toast.LENGTH_SHORT).show();
+                            return;
+                        }
+                        String[] names = new String[ext.size()];
+                        for (int i = 0; i < names.length; i++) names[i] = ext.get(i).label;
+                        new AlertDialog.Builder(a).setTitle("Mở bằng")
+                                .setItems(names, (d2, w2) -> openStreamExternal(a, u, ext.get(w2).id, title, referer, ua, cookie))
+                                .show();
+                    } else {
+                        android.widget.TextView t = new android.widget.TextView(a);
+                        t.setText(u + (referer == null || referer.isEmpty() ? "" : "\n\nReferer: " + referer));
+                        t.setTextIsSelectable(true);
+                        int pad = Math.round(20 * a.getResources().getDisplayMetrics().density);
+                        t.setPadding(pad, pad / 2, pad, 0);
+                        new AlertDialog.Builder(a).setTitle("Link video").setView(t).setPositiveButton("Đóng", null).show();
+                    }
+                })
+                .show();
+    }
+
     /**
      * Play a video kept on the phone by "Tải tạm" without asking PikPak (works with no signal).
      * The URL is a placeholder: ExoPlayer reads everything from the cache by file id.

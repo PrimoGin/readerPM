@@ -95,6 +95,15 @@ public class VlcPlayerActivity extends AppCompatActivity {
         findViewById(R.id.rew).setOnClickListener(v -> seekBy(-10_000));
         findViewById(R.id.fwd).setOnClickListener(v -> seekBy(10_000));
         findViewById(R.id.btnSub).setOnClickListener(v -> chooseSpu());
+        View linkBtn = findViewById(R.id.btnLink);
+        if (getIntent().getBooleanExtra("web", false)) {
+            linkBtn.setVisibility(View.VISIBLE);
+            linkBtn.setOnClickListener(v -> {
+                if (mp != null && mp.isPlaying()) mp.pause();
+                PlayerLauncher.linkMenu(this, url, name, getIntent().getStringExtra("referer"),
+                        getIntent().getStringExtra("ua"), getIntent().getStringExtra("cookie"));
+            });
+        }
         findViewById(R.id.btnAudio).setOnClickListener(v -> chooseAudio());
         findViewById(R.id.btnAspect).setOnClickListener(v -> {
             scaleIndex = (scaleIndex + 1) % SCALES.length;

@@ -37,12 +37,12 @@ public final class SettingsDialog {
         final java.io.File img = new java.io.File(AppDirs.base(a), "img");
         final java.io.File meta = new java.io.File(AppDirs.base(a), "meta");
         final java.io.File subs = new java.io.File(AppDirs.base(a), "subs");
-        final java.io.File webCache = new java.io.File(a.getCacheDir(), "WebView");
-        final java.io.File webData = new java.io.File(a.getDataDir(), "app_webview");
+        final java.io.File webCache = a.getCacheDir();
+        final java.io.File webData = new java.io.File(a.getFilesDir(), "mozilla");
         App.bg(() -> new long[]{MediaCache.totalBytes(a), size(img), size(meta), size(subs),
                 size(webCache) + size(webData)}, s -> {
             String[] names = {"Video tạm (Ngoại tuyến)", "Ảnh bìa & ảnh thu nhỏ", "Metadata phim",
-                    "Phụ đề đã tải", "Dữ liệu duyệt web (cache, cookie, đăng nhập trang)"};
+                    "Phụ đề đã tải", "Dữ liệu duyệt web (cache, cookie, đăng nhập trang; tiện ích giữ nguyên)"};
             long total = s[0] + s[1] + s[2] + s[3];
             int pad = Math.round(20 * a.getResources().getDisplayMetrics().density);
             android.widget.LinearLayout box = new android.widget.LinearLayout(a);
@@ -104,9 +104,12 @@ public final class SettingsDialog {
             case 2: MetaFetcher.clearCache(a); break;
             case 3: wipe(subs); break;
             default:
-                new android.webkit.WebView(a).clearCache(true);
-                android.webkit.CookieManager.getInstance().removeAllCookies(null);
-                android.webkit.WebStorage.getInstance().deleteAllData();
+                Gecko.runtime(a).getStorageController().clearData(
+                        org.mozilla.geckoview.StorageController.ClearFlags.COOKIES
+                                | org.mozilla.geckoview.StorageController.ClearFlags.DOM_STORAGES
+                                | org.mozilla.geckoview.StorageController.ClearFlags.ALL_CACHES
+                                | org.mozilla.geckoview.StorageController.ClearFlags.AUTH_SESSIONS);
+                wipe(new java.io.File(a.getCacheDir(), "WebView"));
         }
     }
 

@@ -1,29 +1,16 @@
 package com.sonhoang.pikpakreader;
 
-import android.annotation.SuppressLint;
 import android.content.Intent;
 import android.content.pm.ActivityInfo;
-import android.graphics.Bitmap;
 import android.graphics.drawable.GradientDrawable;
 import android.net.Uri;
 import android.os.Bundle;
-import android.os.Message;
 import android.view.Gravity;
 import android.view.KeyEvent;
 import android.view.View;
-import android.view.ViewGroup;
 import android.view.inputmethod.EditorInfo;
 import android.view.inputmethod.InputMethodManager;
-import android.webkit.CookieManager;
-import android.webkit.JavascriptInterface;
-import android.webkit.WebChromeClient;
-import android.webkit.WebResourceRequest;
-import android.webkit.WebResourceResponse;
-import android.webkit.WebSettings;
-import android.webkit.WebView;
-import android.webkit.WebViewClient;
 import android.widget.EditText;
-import android.widget.FrameLayout;
 import android.widget.GridLayout;
 import android.widget.ImageView;
 import android.widget.LinearLayout;
@@ -32,6 +19,8 @@ import android.widget.TextView;
 import android.widget.Toast;
 
 import androidx.activity.OnBackPressedCallback;
+import androidx.annotation.NonNull;
+import androidx.annotation.Nullable;
 import androidx.appcompat.app.AlertDialog;
 import androidx.appcompat.app.AppCompatActivity;
 import androidx.core.view.WindowCompat;
@@ -40,47 +29,50 @@ import androidx.core.view.WindowInsetsControllerCompat;
 
 import org.json.JSONArray;
 import org.json.JSONObject;
+import org.mozilla.geckoview.AllowOrDeny;
+import org.mozilla.geckoview.GeckoResult;
+import org.mozilla.geckoview.GeckoSession;
+import org.mozilla.geckoview.GeckoSessionSettings;
+import org.mozilla.geckoview.GeckoView;
+import org.mozilla.geckoview.WebExtension;
+import org.mozilla.geckoview.WebResponse;
 
 import java.net.URLEncoder;
 import java.util.ArrayList;
-import java.util.LinkedHashSet;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
-import java.util.concurrent.atomic.AtomicInteger;
+import java.util.Map;
 
 /**
- * In-app browser (works without a PikPak login): start page with pinned sites, ad / pop-up / redirect
- * blocking, page videos handed to the app's players (play only), PikPak links opened in the app.
+ * In-app browser on GeckoView (Firefox engine), works without a PikPak login: start page with pinned
+ * sites, uBlock Origin + other Firefox extensions, pop-up / redirect guard, page videos handed to the
+ * app's players (play only), PikPak links opened in the app.
  */
-public class BrowserActivity extends AppCompatActivity {
+public class BrowserActivity extends AppCompatActivity implements Gecko.Listener {
 
-    private WebView web;
+    private GeckoView geckoView;
+    private GeckoSession session;
     private EditText url;
     private ImageView star;
     private ProgressBar progress;
     private TextView banner, playBtn;
-    private View startPage;
+    private View startPage, bar, navBox;
     private GridLayout speedDial;
-    private View customView;
-    private WebChromeClient.CustomViewCallback customCallback;
 
+    private String currentUrl = "", currentTitle = "", userAgent = "";
+    private boolean canGoBack = false, fullScreen = false;
     private final List<PikPakApi.Share> pageShares = new ArrayList<>();
     private String pageCode;
-    /** Video streams seen on the current page (newest first). */
-    private final LinkedHashSet<String> media = new LinkedHashSet<>();
-    /** Things blocked on the current page: requests, pop-ups, redirects, overlays. */
-    private final AtomicInteger blockedReq = new AtomicInteger();
-    private int blockedPopups, blockedRedirects, removedOverlays;
-    /** Host of the page being shown, read from any thread. */
-    private volatile String pageHost = "";
-    private volatile boolean adblockHere = true;
+    /** Video streams seen on the current page, newest first: url -> {referer, cookie}. */
+    private final LinkedHashMap<String, String[]> media = new LinkedHashMap<>();
+    private int blockedPopups, blockedRedirects;
 
-    @SuppressLint({"SetJavaScriptEnabled", "AddJavascriptInterface"})
     @Override
     protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
         setContentView(R.layout.activity_browser);
-        web = findViewById(R.id.web);
+        geckoView = findViewById(R.id.web);
         url = findViewById(R.id.url);
         star = findViewById(R.id.bStar);
         progress = findViewById(R.id.pageProgress);
@@ -88,159 +80,25 @@ public class BrowserActivity extends AppCompatActivity {
         playBtn = findViewById(R.id.playInApp);
         startPage = findViewById(R.id.startPage);
         speedDial = findViewById(R.id.speedDial);
-        AdBlock.init(this);
+        bar = findViewById(R.id.bar);
+        navBox = findViewById(R.id.navBox);
 
-        WebSettings s = web.getSettings();
-        s.setJavaScriptEnabled(true);
-        s.setDomStorageEnabled(true);
-        s.setMediaPlaybackRequiresUserGesture(false);
-        s.setLoadWithOverviewMode(true);
-        s.setUseWideViewPort(true);
-        s.setBuiltInZoomControls(true);
-        s.setDisplayZoomControls(false);
-        // pop-ups are created as separate windows and then thrown away (see onCreateWindow)
-        s.setSupportMultipleWindows(true);
-        s.setJavaScriptCanOpenWindowsAutomatically(false);
-        CookieManager.getInstance().setAcceptCookie(true);
-        CookieManager.getInstance().setAcceptThirdPartyCookies(web, true);
+        Gecko.setListener(this);
+        Gecko.setPromptHost(this);
+        Gecko.setup(this);
 
-        web.addJavascriptInterface(new Object() {
-            @JavascriptInterface
-            public void video(String src) { App.MAIN.post(() -> addMedia(src)); }
-
-            @JavascriptInterface
-            public void cleaned(int n) { App.MAIN.post(() -> removedOverlays += n); }
-        }, "PikPakReader");
-
-        web.setWebViewClient(new WebViewClient() {
-            @Override
-            public WebResourceResponse shouldInterceptRequest(WebView view, WebResourceRequest req) {
-                Uri u = req.getUrl();
-                if (adblockHere && Prefs.adblockOn(BrowserActivity.this) && !req.isForMainFrame()
-                        && AdBlock.blocked(u)) {
-                    blockedReq.incrementAndGet();
-                    return AdBlock.empty();
-                }
-                String s = u.toString();
-                if (isMedia(s)) App.MAIN.post(() -> addMedia(s));
-                return null;
-            }
-
-            @Override
-            public boolean shouldOverrideUrlLoading(WebView view, WebResourceRequest req) {
-                if (!req.isForMainFrame()) return false;
-                String u = req.getUrl().toString();
-                PikPakApi.Share sh = u.contains("mypikpak.com/s/") ? PikPakApi.Share.parse(u, null) : null;
-                if (sh != null) {
-                    openShare(sh);
-                    return true;
-                }
-                String scheme = req.getUrl().getScheme();
-                if (scheme != null && !scheme.startsWith("http")) {
-                    // intent:// market:// … are almost always ad redirects inside a browser: ask first
-                    askLeave(u, true);
-                    return true;
-                }
-                return blockRedirect(req);
-            }
-
-            @Override
-            public void onPageStarted(WebView view, String u, Bitmap favicon) {
-                Uri pu = Uri.parse(u);
-                pageHost = pu.getHost() == null ? "" : pu.getHost();
-                adblockHere = !AdBlock.allowedSite(BrowserActivity.this, pageHost);
-                if (!url.hasFocus()) url.setText(u);
-                banner.setVisibility(View.GONE);
-                media.clear();
-                playBtn.setVisibility(View.GONE);
-                pageShares.clear();
-                pageCode = null;
-                blockedReq.set(0);
-                blockedPopups = blockedRedirects = removedOverlays = 0;
-                startPage.setVisibility(View.GONE);
-                updateStar();
-            }
-
-            @Override
-            public void onPageFinished(WebView view, String u) {
-                if (!url.hasFocus()) url.setText(u);
-                updateStar();
-                if (adblockHere && Prefs.adblockOn(BrowserActivity.this)) {
-                    view.evaluateJavascript("(function(){var s=document.createElement('style');s.textContent="
-                            + JSONObject.quote(AdBlock.HIDE_CSS) + ";(document.head||document.documentElement)"
-                            + ".appendChild(s);})()", null);
-                    view.evaluateJavascript(AdBlock.CLEANUP_JS, null);
-                }
-                view.evaluateJavascript("(function(){if(window.__ppr)return;window.__ppr=1;"
-                        + "document.addEventListener('play',function(e){var v=e.target;"
-                        + "if(v&&v.currentSrc&&v.currentSrc.indexOf('blob:')!==0)PikPakReader.video(v.currentSrc);},true);"
-                        + "document.querySelectorAll('video,video source').forEach(function(v){var s=v.currentSrc||v.src;"
-                        + "if(s&&s.indexOf('blob:')!==0&&s.indexOf('http')===0)PikPakReader.video(s);});})()", null);
-                scanPage();
-            }
-        });
-
-        web.setWebChromeClient(new WebChromeClient() {
-            @Override
-            public void onProgressChanged(WebView view, int p) {
-                progress.setVisibility(p < 100 ? View.VISIBLE : View.GONE);
-                progress.setProgress(p);
-            }
-
-            /** Pop-up / new window: open real "new tab" links in place, drop everything else. */
-            @Override
-            public boolean onCreateWindow(WebView view, boolean isDialog, boolean isUserGesture, Message resultMsg) {
-                WebView.HitTestResult hit = view.getHitTestResult();
-                int t = hit == null ? 0 : hit.getType();
-                String link = hit == null ? null : hit.getExtra();
-                boolean tappedLink = t == WebView.HitTestResult.SRC_ANCHOR_TYPE
-                        || t == WebView.HitTestResult.SRC_IMAGE_ANCHOR_TYPE;
-                if (isUserGesture && tappedLink && link != null && link.startsWith("http")
-                        && !(adblockHere && AdBlock.blocked(Uri.parse(link)))) {
-                    if (sameSite(link)) view.loadUrl(link);
-                    else askLeave(link, false);
-                } else {
-                    blockedPopups++;
-                    toastBlocked("Đã chặn cửa sổ bật lên");
-                }
-                return false;
-            }
-
-            @Override
-            public void onShowCustomView(View v, CustomViewCallback cb) {   // full-screen video
-                if (customView != null) { cb.onCustomViewHidden(); return; }
-                customView = v;
-                customCallback = cb;
-                FrameLayout decor = (FrameLayout) getWindow().getDecorView();
-                decor.addView(v, new FrameLayout.LayoutParams(-1, -1));
-                v.setBackgroundColor(0xFF000000);
-                setRequestedOrientation(ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE);
-                WindowInsetsControllerCompat c = WindowCompat.getInsetsController(getWindow(), decor);
-                c.hide(WindowInsetsCompat.Type.systemBars());
-                c.setSystemBarsBehavior(WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE);
-            }
-
-            @Override
-            public void onHideCustomView() {
-                if (customView == null) return;
-                ((ViewGroup) getWindow().getDecorView()).removeView(customView);
-                customView = null;
-                if (customCallback != null) customCallback.onCustomViewHidden();
-                setRequestedOrientation(ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED);
-                WindowCompat.getInsetsController(getWindow(), getWindow().getDecorView())
-                        .show(WindowInsetsCompat.Type.systemBars());
-            }
-        });
-
-        // no downloads in this browser: a video link is played in the app instead
-        web.setDownloadListener((u, ua, disposition, mime, length) -> {
-            if ((mime != null && mime.startsWith("video/")) || isMedia(u)) {
-                addMedia(u);
-                play(u, null);
-            } else {
-                Toast.makeText(this, "Trình duyệt này không tải file", Toast.LENGTH_SHORT).show();
-            }
-        });
+        session = new GeckoSession(new GeckoSessionSettings.Builder()
+                .usePrivateMode(false)
+                .useTrackingProtection(true)
+                .userAgentMode(GeckoSessionSettings.USER_AGENT_MODE_MOBILE)
+                .build());
+        session.setContentDelegate(content);
+        session.setNavigationDelegate(navigation);
+        session.setProgressDelegate(progressDelegate);
+        session.setPromptDelegate(new WebPrompts(this));
+        session.open(Gecko.runtime(this));
+        geckoView.setSession(session);
+        session.getUserAgent().accept(ua -> userAgent = ua == null ? "" : ua, e -> { });
 
         url.setOnEditorActionListener((v, actionId, ev) -> {
             if (actionId == EditorInfo.IME_ACTION_GO
@@ -250,7 +108,7 @@ public class BrowserActivity extends AppCompatActivity {
             }
             return false;
         });
-        findViewById(R.id.bReload).setOnClickListener(v -> { if (!isStartShown()) web.reload(); });
+        findViewById(R.id.bReload).setOnClickListener(v -> { if (!isStartShown()) session.reload(); });
         star.setOnClickListener(v -> toggleBookmark());
         findViewById(R.id.bMenu).setOnClickListener(v -> menu());
         banner.setOnClickListener(v -> bannerClick());
@@ -260,21 +118,16 @@ public class BrowserActivity extends AppCompatActivity {
         getOnBackPressedDispatcher().addCallback(this, new OnBackPressedCallback(true) {
             @Override
             public void handleOnBackPressed() {
-                if (customView != null) web.getWebChromeClient().onHideCustomView();
-                else if (!isStartShown() && web.canGoBack()) web.goBack();
+                if (fullScreen) session.exitFullScreen();
+                else if (!isStartShown() && canGoBack) session.goBack();
                 else if (!isStartShown()) showStart(true);
                 else finish();
             }
         });
 
-        if (savedInstanceState != null) {
-            web.restoreState(savedInstanceState);
-            if (web.getUrl() == null) showStart(true); else startPage.setVisibility(View.GONE);
-        } else {
-            String start = getIntent().getStringExtra("url");
-            if (start != null && !start.isEmpty()) go(start);
-            else showStart(true);
-        }
+        String start = getIntent().getStringExtra("url");
+        if (start != null && !start.isEmpty()) go(start);
+        else showStart(true);
     }
 
     @Override
@@ -287,9 +140,238 @@ public class BrowserActivity extends AppCompatActivity {
     @Override
     protected void onResume() {
         super.onResume();
-        web.onResume();
-        NavBar.attach(this, R.id.nav_web, true);
+        Gecko.setListener(this);
+        Gecko.setPromptHost(this);
+        session.setActive(true);
+        NavBar.attach(this, R.id.nav_web, !fullScreen);
         if (isStartShown()) renderStart();
+    }
+
+    @Override
+    protected void onPause() {
+        super.onPause();
+        session.setActive(false);
+    }
+
+    @Override
+    protected void onDestroy() {
+        geckoView.releaseSession();
+        session.close();
+        super.onDestroy();
+    }
+
+    // ------------------------------------------------------------------ delegates
+
+    private final GeckoSession.ContentDelegate content = new GeckoSession.ContentDelegate() {
+        @Override
+        public void onTitleChange(@NonNull GeckoSession s, @Nullable String title) {
+            currentTitle = title == null ? "" : title;
+            String code = JavCode.find(currentTitle);
+            if (code != null) {
+                pageCode = code;
+                showInfoBanner();
+            }
+        }
+
+        @Override
+        public void onFullScreen(@NonNull GeckoSession s, boolean full) {
+            fullScreen = full;
+            bar.setVisibility(full ? View.GONE : View.VISIBLE);
+            navBox.setVisibility(full ? View.GONE : View.VISIBLE);
+            playBtn.setVisibility(full || media.isEmpty() ? View.GONE : View.VISIBLE);
+            WindowInsetsControllerCompat c = WindowCompat.getInsetsController(getWindow(), getWindow().getDecorView());
+            if (full) {
+                setRequestedOrientation(ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE);
+                c.hide(WindowInsetsCompat.Type.systemBars());
+                c.setSystemBarsBehavior(WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE);
+            } else {
+                setRequestedOrientation(ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED);
+                c.show(WindowInsetsCompat.Type.systemBars());
+            }
+        }
+
+        /** Something the page can't show (a file): videos play in the app, extensions install, the rest is refused. */
+        @Override
+        public void onExternalResponse(@NonNull GeckoSession s, @NonNull WebResponse response) {
+            String type = header(response.headers, "content-type");
+            String u = response.uri;
+            try { if (response.body != null) response.body.close(); } catch (Exception ignored) { }
+            if (u.toLowerCase(Locale.ROOT).split("[?#]")[0].endsWith(".xpi")
+                    || type.contains("x-xpinstall")) {
+                installExtension(u);
+            } else if (type.startsWith("video/") || isMedia(u)) {
+                addMedia(u, currentUrl, "");
+                play(u, null);
+            } else {
+                Toast.makeText(BrowserActivity.this, "Trình duyệt này không tải file", Toast.LENGTH_SHORT).show();
+            }
+        }
+
+        @Override
+        public void onCrash(@NonNull GeckoSession s) {
+            Toast.makeText(BrowserActivity.this, "Trang bị lỗi, đang tải lại…", Toast.LENGTH_SHORT).show();
+            session.close();
+            session.open(Gecko.runtime(BrowserActivity.this));
+            if (!currentUrl.isEmpty()) session.loadUri(currentUrl);
+        }
+    };
+
+    private final GeckoSession.NavigationDelegate navigation = new GeckoSession.NavigationDelegate() {
+        @Override
+        public void onLocationChange(@NonNull GeckoSession s, @Nullable String u,
+                                     @NonNull List<GeckoSession.PermissionDelegate.ContentPermission> perms,
+                                     @NonNull Boolean hasUserGesture) {
+            if (u == null || u.equals("about:blank")) return;
+            boolean newPage = !sameDocument(currentUrl, u);
+            currentUrl = u;
+            if (!url.hasFocus()) url.setText(u);
+            if (newPage) resetPage();
+            updateStar();
+        }
+
+        @Override
+        public void onCanGoBack(@NonNull GeckoSession s, boolean can) { canGoBack = can; }
+
+        @Nullable
+        @Override
+        public GeckoResult<AllowOrDeny> onLoadRequest(@NonNull GeckoSession s, @NonNull LoadRequest req) {
+            String u = req.uri;
+            PikPakApi.Share sh = u.contains("mypikpak.com/s/") ? PikPakApi.Share.parse(u, null) : null;
+            if (sh != null) {
+                openShare(sh);
+                return GeckoResult.fromValue(AllowOrDeny.DENY);
+            }
+            String scheme = Uri.parse(u).getScheme();
+            if (scheme != null && !scheme.startsWith("http") && !scheme.equals("about")
+                    && !scheme.equals("moz-extension") && !scheme.equals("resource") && !scheme.equals("data")
+                    && !scheme.equals("blob") && !scheme.equals("javascript")) {
+                askLeave(u, true);   // intent:// market:// … usually ad redirects
+                return GeckoResult.fromValue(AllowOrDeny.DENY);
+            }
+            if (req.target == TARGET_WINDOW_NEW) {
+                // new window / pop-up: real link taps open here, the rest is dropped
+                if (req.hasUserGesture && scheme != null && scheme.startsWith("http")) {
+                    if (sameSite(u)) session.loadUri(u); else askLeave(u, false);
+                } else {
+                    blockedPopups++;
+                    toastBlocked("Đã chặn cửa sổ bật lên");
+                }
+                return GeckoResult.fromValue(AllowOrDeny.DENY);
+            }
+            // jumping to another site without a tap (pop-under / tab-under trick): hold it
+            if (Prefs.adblockOn(BrowserActivity.this) && !req.isDirectNavigation && !req.isRedirect
+                    && !req.hasUserGesture && !currentUrl.isEmpty() && !sameSite(u)
+                    && scheme != null && scheme.startsWith("http")) {
+                blockedRedirects++;
+                askLeave(u, false);
+                return GeckoResult.fromValue(AllowOrDeny.DENY);
+            }
+            return GeckoResult.fromValue(AllowOrDeny.ALLOW);
+        }
+
+        @Nullable
+        @Override
+        public GeckoResult<GeckoSession> onNewSession(@NonNull GeckoSession s, @NonNull String uri) {
+            return null;   // no extra windows
+        }
+    };
+
+    private final GeckoSession.ProgressDelegate progressDelegate = new GeckoSession.ProgressDelegate() {
+        @Override
+        public void onPageStart(@NonNull GeckoSession s, @NonNull String u) {
+            progress.setVisibility(View.VISIBLE);
+            startPage.setVisibility(View.GONE);
+        }
+
+        @Override
+        public void onPageStop(@NonNull GeckoSession s, boolean success) {
+            progress.setVisibility(View.GONE);
+        }
+
+        @Override
+        public void onProgressChange(@NonNull GeckoSession s, int p) {
+            progress.setProgress(p);
+            progress.setVisibility(p < 100 ? View.VISIBLE : View.GONE);
+        }
+    };
+
+    private static boolean sameDocument(String a, String b) {
+        return a.split("#")[0].equals(b.split("#")[0]);
+    }
+
+    private void resetPage() {
+        banner.setVisibility(View.GONE);
+        media.clear();
+        playBtn.setVisibility(View.GONE);
+        pageShares.clear();
+        pageCode = JavCode.find(currentUrl);
+        blockedPopups = blockedRedirects = 0;
+    }
+
+    private static String header(Map<String, String> h, String name) {
+        for (Map.Entry<String, String> e : h.entrySet()) {
+            if (e.getKey() != null && e.getKey().equalsIgnoreCase(name)) {
+                return e.getValue() == null ? "" : e.getValue().toLowerCase(Locale.ROOT);
+            }
+        }
+        return "";
+    }
+
+    // ------------------------------------------------------------------ messages from the helper extension
+
+    @Override
+    public void onHelperMessage(JSONObject m) {
+        String type = m.optString("type");
+        if ("media".equals(type)) {
+            addMedia(m.optString("url"), m.optString("referer"), m.optString("cookie"));
+        } else if ("page".equals(type)) {
+            if (!sameDocument(currentUrl, m.optString("url", currentUrl))) return;
+            JSONArray links = m.optJSONArray("links");
+            StringBuilder sb = new StringBuilder();
+            if (links != null) for (int i = 0; i < links.length(); i++) sb.append(links.optString(i)).append('\n');
+            pageShares.clear();
+            pageShares.addAll(PikPakApi.Share.parseAll(sb.toString()));
+            String code = JavCode.find(m.optString("title"));
+            if (code != null) pageCode = code;
+            showInfoBanner();
+        }
+    }
+
+    private void showInfoBanner() {
+        if (banner.getVisibility() == View.VISIBLE && banner.getText().toString().startsWith("⛔")) return;
+        if (!pageShares.isEmpty()) {
+            banner.setText("🔗  " + pageShares.size() + " link PikPak trên trang · Mở");
+            banner.setVisibility(View.VISIBLE);
+        } else if (pageCode != null && Prefs.metadataOn(this)) {
+            banner.setText("ⓘ  Thông tin " + pageCode);
+            banner.setVisibility(View.VISIBLE);
+        }
+    }
+
+    /** A pop-up of an extension (uBlock Origin's panel) shown in a sheet over the page. */
+    @Override
+    public GeckoResult<GeckoSession> onExtensionPopup(WebExtension ext) {
+        GeckoSession pop = new GeckoSession();
+        pop.open(Gecko.runtime(this));
+        GeckoView v = new GeckoView(this);
+        v.setSession(pop);
+        int h = Math.round(getResources().getDisplayMetrics().heightPixels * 0.72f);
+        v.setLayoutParams(new android.view.ViewGroup.LayoutParams(-1, h));
+        com.google.android.material.bottomsheet.BottomSheetDialog d =
+                new com.google.android.material.bottomsheet.BottomSheetDialog(this);
+        d.setContentView(v);
+        d.getBehavior().setPeekHeight(h);
+        d.getBehavior().setDraggable(false);
+        pop.setContentDelegate(new GeckoSession.ContentDelegate() {
+            @Override public void onCloseRequest(@NonNull GeckoSession s) { d.dismiss(); }
+        });
+        d.setOnDismissListener(x -> {
+            v.releaseSession();
+            pop.close();
+            if (!isStartShown()) session.reload();   // apply changes made in the panel
+        });
+        d.show();
+        return GeckoResult.fromValue(pop);
     }
 
     // ------------------------------------------------------------------ start page
@@ -357,11 +439,17 @@ public class BrowserActivity extends AppCompatActivity {
         ((TextView) findViewById(R.id.startHint)).setText(Prefs.bookmarks(this).isEmpty()
                 ? "Gõ địa chỉ hoặc từ khoá vào thanh trên cùng. Bấm 🔖 để ghim trang vào đây."
                 : "Bấm 🔖 trên thanh địa chỉ để ghim thêm trang. Nhấn giữ một ô để bỏ ghim.");
-        long upd = AdBlock.updatedAt(this);
-        ((TextView) findViewById(R.id.adInfo)).setText(!Prefs.adblockOn(this) ? "Chặn quảng cáo: đang tắt"
-                : "🛡 Chặn quảng cáo: " + String.format(Locale.ROOT, "%,d", AdBlock.count()) + " tên miền"
-                + (upd == 0 ? " (đang tải danh sách lớn…)"
-                : " · cập nhật " + android.text.format.DateFormat.format("dd/MM", upd)));
+        TextView info = findViewById(R.id.adInfo);
+        Gecko.runtime(this).getWebExtensionController().list().accept(list -> {
+            WebExtension ubo = Gecko.find(list, Gecko.UBO_ID);
+            int others = 0;
+            if (list != null) for (WebExtension x : list) if (!x.isBuiltIn && !Gecko.UBO_ID.equals(x.id)) others++;
+            String s = ubo == null ? "🛡 uBlock Origin: đang cài (cần mạng lần đầu)…"
+                    : ubo.metaData.enabled ? "🛡 uBlock Origin " + ubo.metaData.version + " đang chặn quảng cáo"
+                    : "🛡 uBlock Origin đang tắt";
+            if (others > 0) s += " · " + others + " tiện ích khác";
+            info.setText(s + "\nLõi trình duyệt: Firefox (GeckoView)");
+        }, e -> info.setText(""));
     }
 
     private static int colorFor(String s) {
@@ -369,34 +457,12 @@ public class BrowserActivity extends AppCompatActivity {
         return c[Math.abs(s.hashCode() % c.length)];
     }
 
-    // ------------------------------------------------------------------ blocking helpers
+    // ------------------------------------------------------------------ pop-up / redirect guard
 
     private boolean sameSite(String link) {
         String h = Uri.parse(link).getHost();
-        return h != null && AdBlock.baseDomain(h).equals(AdBlock.baseDomain(pageHost));
-    }
-
-    /**
-     * Stop the page from jumping to another site on its own (pop-under trick). Real link taps go through;
-     * anything else that sends you elsewhere is held and shown in a banner.
-     */
-    private boolean blockRedirect(WebResourceRequest req) {
-        if (!adblockHere || !Prefs.adblockOn(this) || pageHost.isEmpty()) return false;
-        String u = req.getUrl().toString();
-        if (sameSite(u)) return false;
-        if (AdBlock.blocked(req.getUrl())) {
-            blockedRedirects++;
-            toastBlocked("Đã chặn chuyển hướng quảng cáo");
-            return true;
-        }
-        WebView.HitTestResult hit = web.getHitTestResult();
-        int t = hit == null ? 0 : hit.getType();
-        boolean tappedLink = t == WebView.HitTestResult.SRC_ANCHOR_TYPE
-                || t == WebView.HitTestResult.SRC_IMAGE_ANCHOR_TYPE;
-        if (req.hasGesture() && tappedLink) return false;
-        blockedRedirects++;
-        askLeave(u, false);
-        return true;
+        String cur = Uri.parse(currentUrl).getHost();
+        return h != null && cur != null && AdBlock.baseDomain(h).equals(AdBlock.baseDomain(cur));
     }
 
     private void askLeave(String target, boolean app) {
@@ -410,8 +476,8 @@ public class BrowserActivity extends AppCompatActivity {
             if (app) {
                 try { startActivity(Intent.parseUri(target, Intent.URI_INTENT_SCHEME)); } catch (Exception ignored) { }
             } else {
-                pageHost = t.getHost() == null ? "" : t.getHost();   // user chose it: allow this jump
-                web.loadUrl(target);
+                currentUrl = target;   // chosen by the user: not a redirect any more
+                session.loadUri(target);
             }
         });
         banner.removeCallbacks(hideBanner);
@@ -421,7 +487,7 @@ public class BrowserActivity extends AppCompatActivity {
     private final Runnable hideBanner = () -> {
         banner.setVisibility(View.GONE);
         banner.setOnClickListener(v -> bannerClick());
-        if (!pageShares.isEmpty() || pageCode != null) scanPage();
+        showInfoBanner();
     };
 
     private long lastToast = 0;
@@ -433,7 +499,7 @@ public class BrowserActivity extends AppCompatActivity {
         Toast.makeText(this, s, Toast.LENGTH_SHORT).show();
     }
 
-    // ------------------------------------------------------------------ play page video in the app's player
+    // ------------------------------------------------------------------ page videos -> the app's players
 
     static boolean isMedia(String u) {
         String p = u.toLowerCase(Locale.ROOT).split("[?#]")[0];
@@ -444,36 +510,40 @@ public class BrowserActivity extends AppCompatActivity {
         return q.contains("mime=video") || q.contains(".m3u8?");
     }
 
-    private void addMedia(String u) {
+    private void addMedia(String u, String referer, String cookie) {
         if (u == null || !u.startsWith("http")) return;
-        if (Prefs.adblockOn(this) && adblockHere && AdBlock.blocked(Uri.parse(u))) return;
-        if (media.contains(u)) return;
-        LinkedHashSet<String> next = new LinkedHashSet<>();
-        next.add(u);
-        next.addAll(media);
+        if (AdBlock.blocked(Uri.parse(u))) return;   // known ad networks' preroll clips
+        String[] info = media.remove(u);
+        if (info == null) info = new String[]{referer == null || referer.isEmpty() ? currentUrl : referer,
+                cookie == null ? "" : cookie};
+        else if (cookie != null && !cookie.isEmpty()) info[1] = cookie;
+        LinkedHashMap<String, String[]> next = new LinkedHashMap<>();
+        next.put(u, info);
+        next.putAll(media);
         media.clear();
         int n = 0;
-        for (String x : next) { if (n++ >= 12) break; media.add(x); }
+        for (Map.Entry<String, String[]> e : next.entrySet()) { if (n++ >= 12) break; media.put(e.getKey(), e.getValue()); }
         playBtn.setText(media.size() == 1 ? "▶  Phát trong app" : "▶  Phát trong app (" + media.size() + ")");
-        playBtn.setVisibility(View.VISIBLE);
+        playBtn.setVisibility(fullScreen ? View.GONE : View.VISIBLE);
     }
 
     private List<String> sortedMedia() {
-        List<String> list = new ArrayList<>(media);
+        List<String> list = new ArrayList<>(media.keySet());
         list.sort((a, b) -> Integer.compare(rank(b), rank(a)));
         return list;
     }
 
-    private void playInApp() {
-        if (media.isEmpty()) return;
+    private void pickStream(String title, PlayerLauncher.Chosen then) {
         List<String> list = sortedMedia();
-        if (list.size() == 1) { play(list.get(0), null); return; }
+        if (list.size() == 1) { then.go(list.get(0)); return; }
         String[] labels = new String[list.size()];
         for (int i = 0; i < labels.length; i++) labels[i] = describe(list.get(i));
-        new AlertDialog.Builder(this)
-                .setTitle("Chọn luồng video")
-                .setItems(labels, (d, w) -> play(list.get(w), null))
-                .show();
+        new AlertDialog.Builder(this).setTitle(title).setItems(labels, (d, w) -> then.go(list.get(w))).show();
+    }
+
+    private void playInApp() {
+        if (media.isEmpty()) return;
+        pickStream("Chọn luồng video", u -> play(u, null));
     }
 
     private void playWithChooser() {
@@ -481,16 +551,7 @@ public class BrowserActivity extends AppCompatActivity {
             Toast.makeText(this, "Chưa thấy video nào trên trang, hãy bấm phát video trước", Toast.LENGTH_SHORT).show();
             return;
         }
-        List<String> list = sortedMedia();
-        PlayerLauncher.choosePlayer(this, p -> {
-            if (list.size() == 1) { play(list.get(0), p); return; }
-            String[] labels = new String[list.size()];
-            for (int i = 0; i < labels.length; i++) labels[i] = describe(list.get(i));
-            new AlertDialog.Builder(this)
-                    .setTitle("Chọn luồng video")
-                    .setItems(labels, (d, w) -> play(list.get(w), p))
-                    .show();
-        });
+        PlayerLauncher.choosePlayer(this, p -> pickStream("Chọn luồng video", u -> play(u, p)));
     }
 
     private static int rank(String u) {
@@ -509,19 +570,19 @@ public class BrowserActivity extends AppCompatActivity {
 
     /** @param player null = default from settings; VLC/Exo constant or an app's package name */
     private void play(String u, String player) {
-        web.evaluateJavascript("document.querySelectorAll('video').forEach(function(v){try{v.pause()}catch(e){}})", null);
-        if (customView != null) web.getWebChromeClient().onHideCustomView();
-        String referer = web.getUrl() == null ? "" : web.getUrl();
-        String ua = web.getSettings().getUserAgentString();
-        String cookie = CookieManager.getInstance().getCookie(u);
-        String title = web.getTitle() == null ? "Video" : web.getTitle();
+        if (fullScreen) session.exitFullScreen();
+        session.setActive(false);   // pauses the page's own player
+        String[] info = media.get(u);
+        String referer = info != null && !info[0].isEmpty() ? info[0] : currentUrl;
+        String cookie = info != null ? info[1] : "";
+        String title = currentTitle.isEmpty() ? "Video" : currentTitle;
         if (player == null) player = Prefs.player(this);
         if (Prefs.PLAYER_ASK.equals(player)) {
             PlayerLauncher.choosePlayer(this, p -> play(u, p));
             return;
         }
         if (!Prefs.PLAYER_VLC.equals(player) && !Prefs.PLAYER_EXO.equals(player)) {
-            playExternal(u, player, title, referer, ua, cookie);
+            PlayerLauncher.openStreamExternal(this, u, player, title, referer, userAgent, cookie);
             return;
         }
         Class<?> target = Prefs.PLAYER_EXO.equals(player) ? PlayerActivity.class : VlcPlayerActivity.class;
@@ -529,32 +590,9 @@ public class BrowserActivity extends AppCompatActivity {
                 .putExtra("url", u)
                 .putExtra("name", title)
                 .putExtra("referer", referer)
-                .putExtra("ua", ua)
-                .putExtra("cookie", cookie));
-    }
-
-    /** Installed player (MX Player, Just Player…) with the page's headers in MX Player's intent format. */
-    private void playExternal(String u, String pkg, String title, String referer, String ua, String cookie) {
-        String mime = u.contains(".m3u8") ? "application/x-mpegURL" : u.contains(".mpd") ? "application/dash+xml" : "video/*";
-        Intent i = new Intent(Intent.ACTION_VIEW);
-        i.setDataAndType(Uri.parse(u), mime);
-        i.setPackage(pkg);
-        i.putExtra("title", title);
-        List<String> h = new ArrayList<>();
-        if (referer != null && !referer.isEmpty()) { h.add("Referer"); h.add(referer); }
-        if (ua != null && !ua.isEmpty()) { h.add("User-Agent"); h.add(ua); }
-        if (cookie != null && !cookie.isEmpty()) { h.add("Cookie"); h.add(cookie); }
-        if (!h.isEmpty()) i.putExtra("headers", h.toArray(new String[0]));
-        try {
-            startActivity(i);
-        } catch (Exception e) {
-            try {
-                i.setDataAndType(Uri.parse(u), "video/*");
-                startActivity(i);
-            } catch (Exception e2) {
-                Toast.makeText(this, "Không mở được bằng app này", Toast.LENGTH_SHORT).show();
-            }
-        }
+                .putExtra("ua", userAgent)
+                .putExtra("cookie", cookie)
+                .putExtra("web", true));
     }
 
     // ------------------------------------------------------------------ navigation
@@ -563,7 +601,7 @@ public class BrowserActivity extends AppCompatActivity {
         String t = text.trim();
         if (t.isEmpty()) return;
         String target;
-        if (t.matches("^[a-zA-Z][a-zA-Z0-9+.-]*://.*")) target = t;
+        if (t.matches("^[a-zA-Z][a-zA-Z0-9+.-]*:.*")) target = t;
         else if (!t.contains(" ") && t.matches("^[^\\s]+\\.[a-zA-Z]{2,}(/.*)?$")) target = "https://" + t;
         else {
             try { target = "https://duckduckgo.com/?q=" + URLEncoder.encode(t, "UTF-8"); }
@@ -573,10 +611,9 @@ public class BrowserActivity extends AppCompatActivity {
         ((InputMethodManager) getSystemService(INPUT_METHOD_SERVICE)).hideSoftInputFromWindow(url.getWindowToken(), 0);
         PikPakApi.Share sh = target.contains("mypikpak.com/s/") ? PikPakApi.Share.parse(target, null) : null;
         if (sh != null) { openShare(sh); return; }
-        Uri tu = Uri.parse(target);
-        pageHost = tu.getHost() == null ? "" : tu.getHost();   // typed by the user: never a "redirect"
         startPage.setVisibility(View.GONE);
-        web.loadUrl(target);
+        currentUrl = target;   // typed by the user: never treated as a redirect
+        session.loadUri(target);
     }
 
     private void openShare(PikPakApi.Share sh) {
@@ -586,32 +623,6 @@ public class BrowserActivity extends AppCompatActivity {
             return;
         }
         startActivity(new Intent(this, MainActivity.class).putExtra("share", sh));
-    }
-
-    /** Find PikPak share links on the page and a movie code in the title. */
-    private void scanPage() {
-        String js = "(function(){var o=[];document.querySelectorAll('a[href*=\"mypikpak.com/s/\"]')"
-                + ".forEach(function(a){o.push(a.href)});"
-                + "var t=document.body?document.body.innerText:'';var m=t.match(/https?:\\/\\/mypikpak\\.com\\/s\\/[A-Za-z0-9_-]+/g);"
-                + "if(m)o=o.concat(m);return JSON.stringify({links:o,title:document.title||''});})()";
-        web.evaluateJavascript(js, r -> {
-            try {
-                String raw = new JSONArray("[" + r + "]").getString(0);
-                JSONObject o = new JSONObject(raw);
-                pageShares.clear();
-                pageShares.addAll(PikPakApi.Share.parseAll(o.optJSONArray("links") == null ? ""
-                        : o.optJSONArray("links").join("\n").replace("\\/", "/")));
-                pageCode = JavCode.find(o.optString("title"));
-                if (pageCode == null) pageCode = JavCode.find(String.valueOf(web.getUrl()));
-                if (!pageShares.isEmpty()) {
-                    banner.setText("🔗  " + pageShares.size() + " link PikPak trên trang · Mở");
-                    banner.setVisibility(View.VISIBLE);
-                } else if (pageCode != null && Prefs.metadataOn(this)) {
-                    banner.setText("ⓘ  Thông tin " + pageCode);
-                    banner.setVisibility(View.VISIBLE);
-                }
-            } catch (Exception ignored) { }
-        });
     }
 
     private void bannerClick() {
@@ -670,19 +681,130 @@ public class BrowserActivity extends AppCompatActivity {
     }
 
     private void updateStar() {
-        String u = web.getUrl();
-        boolean on = u != null && !isStartShown() && Prefs.isBookmarked(this, u);
+        boolean on = !currentUrl.isEmpty() && !isStartShown() && Prefs.isBookmarked(this, currentUrl);
         star.setImageResource(on ? R.drawable.ic_bookmark : R.drawable.ic_bookmark_border);
     }
 
     private void toggleBookmark() {
-        String u = web.getUrl();
-        if (u == null || isStartShown()) return;
-        boolean on = !Prefs.isBookmarked(this, u);
-        Prefs.setBookmark(this, u, web.getTitle(), on);
+        if (currentUrl.isEmpty() || isStartShown()) return;
+        boolean on = !Prefs.isBookmarked(this, currentUrl);
+        Prefs.setBookmark(this, currentUrl, currentTitle, on);
         Toast.makeText(this, on ? "Đã ghim vào trang đầu" : "Đã bỏ ghim", Toast.LENGTH_SHORT).show();
         updateStar();
     }
+
+    // ------------------------------------------------------------------ extensions
+
+    private void installExtension(String xpiUrl) {
+        Toast.makeText(this, "Đang tải tiện ích…", Toast.LENGTH_SHORT).show();
+        Gecko.install(this, xpiUrl).accept(ext -> {
+            if (ext != null) {
+                Toast.makeText(this, "Đã cài " + ext.metaData.name, Toast.LENGTH_SHORT).show();
+                if (Gecko.UBO_ID.equals(ext.id)) getSharedPreferences("settings", MODE_PRIVATE)
+                        .edit().putBoolean("ubo_removed", false).apply();
+            }
+        }, e -> Toast.makeText(this, "Không cài được: " + (e == null ? "" : e.getMessage()), Toast.LENGTH_LONG).show());
+    }
+
+    /** "addons.mozilla.org/…/addon/ublock-origin/" or a plain name -> the latest .xpi of that add-on. */
+    static String xpiFor(String text) {
+        String t = text.trim();
+        if (t.toLowerCase(Locale.ROOT).contains(".xpi")) return t;
+        java.util.regex.Matcher m = java.util.regex.Pattern.compile("/addon/([^/?#]+)").matcher(t);
+        String slug = m.find() ? m.group(1) : t.toLowerCase(Locale.ROOT).replaceAll("[^a-z0-9_-]+", "-");
+        if (slug.isEmpty()) return null;
+        return "https://addons.mozilla.org/firefox/downloads/latest/" + slug + "/latest.xpi";
+    }
+
+    private void extensionsDialog() {
+        Gecko.runtime(this).getWebExtensionController().list().accept(list -> {
+            List<WebExtension> exts = new ArrayList<>();
+            if (list != null) for (WebExtension x : list) if (!x.isBuiltIn) exts.add(x);
+            List<String> labels = new ArrayList<>();
+            for (WebExtension x : exts) {
+                labels.add((x.metaData.enabled ? "🧩  " : "⏸  ") + x.metaData.name
+                        + (x.metaData.version == null ? "" : "  " + x.metaData.version)
+                        + (x.metaData.enabled ? "" : " (đang tắt)"));
+            }
+            labels.add("＋  Cài thêm tiện ích…");
+            labels.add("🌐  Mở kho tiện ích Firefox (addons.mozilla.org)");
+            new AlertDialog.Builder(this)
+                    .setTitle("Tiện ích mở rộng")
+                    .setItems(labels.toArray(new String[0]), (d, w) -> {
+                        if (w < exts.size()) extensionMenu(exts.get(w));
+                        else if (w == exts.size()) askInstall();
+                        else go("https://addons.mozilla.org/android/");
+                    })
+                    .show();
+        }, e -> Toast.makeText(this, "Không đọc được danh sách tiện ích", Toast.LENGTH_SHORT).show());
+    }
+
+    private void extensionMenu(WebExtension x) {
+        List<String> labels = new ArrayList<>();
+        List<Runnable> acts = new ArrayList<>();
+        WebExtension.Action action = Gecko.ACTIONS.get(x.id);
+        if (action != null && x.metaData.enabled) {
+            labels.add("▣  Mở bảng điều khiển (trên trang này)");
+            acts.add(action::click);
+        }
+        if (x.metaData.optionsPageUrl != null && !x.metaData.optionsPageUrl.isEmpty()) {
+            labels.add("⚙  Cài đặt của tiện ích");
+            acts.add(() -> { startPage.setVisibility(View.GONE); session.loadUri(x.metaData.optionsPageUrl); });
+        }
+        labels.add(x.metaData.enabled ? "⏸  Tắt" : "▶  Bật");
+        acts.add(() -> {
+            GeckoResult<WebExtension> r = x.metaData.enabled
+                    ? Gecko.runtime(this).getWebExtensionController().disable(x, org.mozilla.geckoview.WebExtensionController.EnableSource.USER)
+                    : Gecko.runtime(this).getWebExtensionController().enable(x, org.mozilla.geckoview.WebExtensionController.EnableSource.USER);
+            r.accept(ext -> { if (!isStartShown()) session.reload(); else renderStart(); }, e -> { });
+        });
+        labels.add("↻  Cập nhật");
+        acts.add(() -> Gecko.runtime(this).getWebExtensionController().update(x).accept(
+                ext -> Toast.makeText(this, ext == null ? "Đã là bản mới nhất" : "Đã cập nhật", Toast.LENGTH_SHORT).show(),
+                e -> Toast.makeText(this, "Chưa cập nhật được", Toast.LENGTH_SHORT).show()));
+        labels.add("🗑  Gỡ");
+        acts.add(() -> new AlertDialog.Builder(this)
+                .setMessage("Gỡ " + x.metaData.name + "?")
+                .setPositiveButton("Gỡ", (d, w) -> Gecko.runtime(this).getWebExtensionController().uninstall(x).accept(v -> {
+                    if (Gecko.UBO_ID.equals(x.id)) getSharedPreferences("settings", MODE_PRIVATE)
+                            .edit().putBoolean("ubo_removed", true).apply();
+                    Toast.makeText(this, "Đã gỡ", Toast.LENGTH_SHORT).show();
+                    if (isStartShown()) renderStart();
+                }, e -> { }))
+                .setNegativeButton("Huỷ", null)
+                .show());
+        new AlertDialog.Builder(this)
+                .setTitle(x.metaData.name)
+                .setItems(labels.toArray(new String[0]), (d, w) -> acts.get(w).run())
+                .show();
+    }
+
+    private void askInstall() {
+        EditText in = new EditText(this);
+        in.setSingleLine(true);
+        in.setHint("vd: darkreader hoặc link addons.mozilla.org/…");
+        android.widget.FrameLayout box = new android.widget.FrameLayout(this);
+        box.setPadding(dp(20), dp(8), dp(20), 0);
+        box.addView(in);
+        new AlertDialog.Builder(this)
+                .setTitle("Cài tiện ích Firefox")
+                .setMessage("Dán link trang tiện ích trên addons.mozilla.org, hoặc tên ngắn của nó (phần sau /addon/ trong link).")
+                .setView(box)
+                .setPositiveButton("Cài", (d, w) -> {
+                    String x = xpiFor(in.getText().toString());
+                    if (x != null) installExtension(x);
+                })
+                .setNegativeButton("Huỷ", null)
+                .show();
+    }
+
+    private void openUboPanel() {
+        WebExtension.Action a = Gecko.ACTIONS.get(Gecko.UBO_ID);
+        if (a != null) a.click();
+        else Toast.makeText(this, "uBlock Origin chưa sẵn sàng (đang cài hoặc đang tắt)", Toast.LENGTH_SHORT).show();
+    }
+
+    // ------------------------------------------------------------------ menu
 
     private void menu() {
         List<String> labels = new ArrayList<>();
@@ -690,45 +812,39 @@ public class BrowserActivity extends AppCompatActivity {
         labels.add("🏠  Trang đầu");
         acts.add(() -> showStart(true));
         if (!isStartShown()) {
-            int total = blockedReq.get() + blockedPopups + blockedRedirects + removedOverlays;
-            labels.add("🛡  Đã chặn trên trang này: " + total);
-            acts.add(() -> new AlertDialog.Builder(this)
-                    .setTitle("Đã chặn trên trang này")
-                    .setMessage("Quảng cáo & theo dõi: " + blockedReq.get()
-                            + "\nCửa sổ bật lên: " + blockedPopups
-                            + "\nChuyển hướng: " + blockedRedirects
-                            + "\nLớp phủ che video: " + removedOverlays)
-                    .setPositiveButton("Đóng", null).show());
-            boolean allowed = AdBlock.allowedSite(this, pageHost);
-            labels.add(allowed ? "🛡  Bật lại chặn quảng cáo cho " + AdBlock.baseDomain(pageHost)
-                    : "⚠  Tắt chặn cho " + AdBlock.baseDomain(pageHost) + " (nếu trang bị lỗi)");
-            acts.add(() -> {
-                AdBlock.setAllowedSite(this, pageHost, !allowed);
-                web.reload();
-            });
+            labels.add("🛡  uBlock Origin cho trang này (bật/tắt, số đã chặn)");
+            acts.add(this::openUboPanel);
+            if (blockedPopups + blockedRedirects > 0) {
+                labels.add("⛔  App đã chặn: " + blockedPopups + " cửa sổ bật lên, " + blockedRedirects + " chuyển hướng");
+                acts.add(() -> { });
+            }
+            if (!media.isEmpty()) {
+                labels.add("🔗  Link video trên trang");
+                acts.add(() -> pickStream("Chọn luồng video", u -> {
+                    String[] info = media.get(u);
+                    PlayerLauncher.linkMenu(this, u, currentTitle, info == null ? currentUrl : info[0], userAgent,
+                            info == null ? "" : info[1]);
+                }));
+            }
             labels.add("▶  Phát video bằng trình phát khác… (MX, Just Player…)");
             acts.add(this::playWithChooser);
+            String host = Uri.parse(currentUrl).getHost();
+            if (host != null && host.endsWith("addons.mozilla.org") && currentUrl.contains("/addon/")) {
+                labels.add("🧩  Cài tiện ích đang xem");
+                acts.add(() -> { String x = xpiFor(currentUrl); if (x != null) installExtension(x); });
+            }
             labels.add("⇱  Mở bằng trình duyệt ngoài");
             acts.add(() -> {
-                if (web.getUrl() != null) {
-                    try { startActivity(new Intent(Intent.ACTION_VIEW, Uri.parse(web.getUrl()))); }
-                    catch (Exception ignored) { }
-                }
+                try { startActivity(new Intent(Intent.ACTION_VIEW, Uri.parse(currentUrl))); }
+                catch (Exception ignored) { }
             });
         }
-        labels.add((Prefs.adblockOn(this) ? "✓" : "○") + "  Chặn quảng cáo (tất cả trang)");
+        labels.add("🧩  Tiện ích mở rộng…");
+        acts.add(this::extensionsDialog);
+        labels.add((Prefs.adblockOn(this) ? "✓" : "○") + "  Chặn cửa sổ bật lên & chuyển hướng lạ");
         acts.add(() -> {
             Prefs.setAdblockOn(this, !Prefs.adblockOn(this));
-            if (isStartShown()) renderStart(); else web.reload();
-        });
-        labels.add("↻  Cập nhật danh sách chặn quảng cáo");
-        acts.add(() -> {
-            Toast.makeText(this, "Đang tải danh sách chặn…", Toast.LENGTH_SHORT).show();
-            App.bg(() -> AdBlock.update(this), n -> {
-                Toast.makeText(this, "Đã cập nhật: " + String.format(Locale.ROOT, "%,d", n) + " tên miền",
-                        Toast.LENGTH_LONG).show();
-                if (isStartShown()) renderStart();
-            }, e -> Toast.makeText(this, App.errorText(e), Toast.LENGTH_LONG).show());
+            Toast.makeText(this, Prefs.adblockOn(this) ? "Đã bật" : "Đã tắt", Toast.LENGTH_SHORT).show();
         });
         labels.add("⚙  Cài đặt");
         acts.add(() -> SettingsDialog.show(this, null));
@@ -738,23 +854,4 @@ public class BrowserActivity extends AppCompatActivity {
     }
 
     private int dp(float v) { return Math.round(v * getResources().getDisplayMetrics().density); }
-
-    @Override
-    protected void onSaveInstanceState(Bundle out) {
-        super.onSaveInstanceState(out);
-        web.saveState(out);
-    }
-
-    @Override
-    protected void onPause() {
-        super.onPause();
-        web.onPause();
-        CookieManager.getInstance().flush();
-    }
-
-    @Override
-    protected void onDestroy() {
-        web.destroy();
-        super.onDestroy();
-    }
 }

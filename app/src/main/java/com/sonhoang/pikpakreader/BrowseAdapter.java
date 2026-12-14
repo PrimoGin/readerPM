@@ -127,6 +127,16 @@ public class BrowseAdapter extends RecyclerView.Adapter<RecyclerView.ViewHolder>
     }
 
     private void bindRow(RowVH h, Library.Entry e) {
+        if (e.type == Library.LINK || e.type == Library.LINKS) {
+            h.name.setText(e.linkTitle);
+            h.info.setText(e.type == Library.LINKS ? e.sharePass
+                    : "mypikpak.com/s/" + e.shareId + (e.sharePass == null || e.sharePass.isEmpty() ? "" : "  ·  có mật khẩu"));
+            h.icon.setText(e.type == Library.LINKS ? "🔗" : "🌐");
+            h.thumb.setVisibility(View.GONE);
+            h.icon.setVisibility(View.VISIBLE);
+            ImageLoader.load(h.thumb, null, ImageLoader.FULL, 0);
+            return;
+        }
         PikPakApi.PFile f = e.file;
         h.name.setText(f.name);
         h.info.setText(f.isFolder() ? "Thư mục" : App.humanSize(f.size));

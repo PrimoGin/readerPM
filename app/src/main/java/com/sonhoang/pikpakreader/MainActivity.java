@@ -37,7 +37,7 @@ public class MainActivity extends BaseActivity implements BrowseAdapter.Listener
     private TextView message;
     private RecyclerView list;
     private LinearLayout crumbs;
-    private boolean savedMode;
+    private boolean savedMode, linksMode;
     private int loadSeq = 0;
     private List<JSONObject> savedRaw = new ArrayList<>();
 
@@ -50,6 +50,7 @@ public class MainActivity extends BaseActivity implements BrowseAdapter.Listener
             return;
         }
         savedMode = getIntent().getBooleanExtra("saved", false);
+        linksMode = getIntent().getBooleanExtra("links", false);
         share = (PikPakApi.Share) getIntent().getSerializableExtra("share");
         if (share == null) share = shareFromIntent(getIntent());
         if (share == null && (Intent.ACTION_VIEW.equals(getIntent().getAction())
@@ -82,7 +83,8 @@ public class MainActivity extends BaseActivity implements BrowseAdapter.Listener
             }
         } else {
             ids.add("");
-            names.add(savedMode ? "Danh sách của tôi" : share == null ? "PikPak" : "Link chia sẻ");
+            names.add(savedMode ? "Danh sách của tôi" : linksMode ? "Link chia sẻ đã lưu"
+                    : share == null ? "PikPak" : "Link chia sẻ");
         }
 
         getOnBackPressedDispatcher().addCallback(this, new OnBackPressedCallback(true) {
@@ -104,7 +106,7 @@ public class MainActivity extends BaseActivity implements BrowseAdapter.Listener
     protected void onResume() {
         super.onResume();
         if (adapter != null) {
-            if (savedMode && savedRaw.size() != Prefs.savedList(this).size()) load();
+            if ((savedMode && savedRaw.size() != Prefs.savedList(this).size()) || linksMode) load();
             else adapter.refreshMarks();
         }
     }
@@ -123,6 +125,7 @@ public class MainActivity extends BaseActivity implements BrowseAdapter.Listener
     public boolean onCreateOptionsMenu(Menu menu) {
         menu.add(0, 4, 0, "Mở link chia sẻ…");
         if (!savedMode) menu.add(0, 5, 1, "Danh sách của tôi");
+        if (!linksMode) menu.add(0, 8, 1, "Link chia sẻ đã lưu");
         menu.add(0, 6, 2, Prefs.gridMode(this) ? "Xem dạng danh sách" : "Xem dạng lưới ảnh bìa");
         menu.add(0, 7, 3, "Cài đặt");
         menu.add(0, 1, 4, "Làm mới");
@@ -152,6 +155,7 @@ public class MainActivity extends BaseActivity implements BrowseAdapter.Listener
                 return true;
             case 4: openShareDialog(); return true;
             case 5: startActivity(new Intent(this, MainActivity.class).putExtra("saved", true)); return true;
+            case 8: startActivity(new Intent(this, MainActivity.class).putExtra("links", true)); return true;
             case 6:
                 Prefs.setGridMode(this, !Prefs.gridMode(this));
                 adapter.setGrid(Prefs.gridMode(this));
@@ -184,12 +188,44 @@ public class MainActivity extends BaseActivity implements BrowseAdapter.Listener
             return;
         }
 
+        if (linksMode) {
+            List<Library.Entry> entries = new ArrayList<>();
+            for (JSONObject o : Prefs.shareLinks(this)) {
+                Library.Entry e = new Library.Entry();
+                e.type = Library.LINK;
+                e.shareId = o.optString("id");
+                e.sharePass = o.optString("pass");
+                e.linkTitle = o.optString("title");
+                entries.add(e);
+            }
+            swipe.setRefreshing(false);
+            adapter.submit(entries, false);
+            if (entries.isEmpty()) showMessage("Chưa có link nào.\nMenu ⋮ → \"Mở link chia sẻ…\" để thêm (dán được nhiều link một lúc).");
+            return;
+        }
+
         swipe.setRefreshing(true);
         final PikPakApi.Share sh = share;
+        final boolean root = ids.size() == 1;
         App.bg(() -> sh == null ? api().list(folder) : api().shareList(sh, folder), files -> {
             if (seq != loadSeq) return;
             swipe.setRefreshing(false);
-            adapter.submit(Library.build(files), true);
+            List<Library.Entry> entries = Library.build(files);
+            if (sh == null && root) {
+                int n = Prefs.shareLinks(this).size();
+                Library.Entry links = new Library.Entry();
+                links.type = Library.LINKS;
+                links.linkTitle = "Link chia sẻ đã lưu";
+                links.sharePass = n == 0 ? "Thêm link qua menu ⋮ → Mở link chia sẻ" : n + " link";
+                entries.add(0, links);
+            }
+            if (sh != null && root) {
+                // remember this link; name it after its single top folder when there is one
+                String t = files.size() == 1 ? files.get(0).name : null;
+                if (Prefs.addShareLink(this, sh.id, sh.passCode, t)) toast("Đã lưu link vào \"Link chia sẻ đã lưu\"");
+                if (t != null) setTitle(t);
+            }
+            adapter.submit(entries, true);
             list.scrollToPosition(0);
             if (files.isEmpty()) showMessage("Thư mục trống");
         }, e -> {
@@ -249,6 +285,15 @@ public class MainActivity extends BaseActivity implements BrowseAdapter.Listener
 
     @Override
     public void onEntry(Library.Entry e) {
+        if (e.type == Library.LINKS) {
+            startActivity(new Intent(this, MainActivity.class).putExtra("links", true));
+            return;
+        }
+        if (e.type == Library.LINK) {
+            startActivity(new Intent(this, MainActivity.class)
+                    .putExtra("share", new PikPakApi.Share(e.shareId, e.sharePass)));
+            return;
+        }
         if (e.type == Library.FOLDER) {
             ids.add(e.file.id);
             names.add(e.file.name);
@@ -268,7 +313,8 @@ public class MainActivity extends BaseActivity implements BrowseAdapter.Listener
 
     @Override
     public void onEntryLong(Library.Entry e) {
-        if (e.type == Library.FOLDER) return;
+        if (e.type == Library.FOLDER || e.type == Library.LINKS) return;
+        if (e.type == Library.LINK) { linkMenu(e); return; }
         if (e.type == Library.FILE) { fileMenu(e.file); return; }
         String[] labels = {"▶  Phát ngay", "▶  Phát bằng trình phát khác…",
                 Prefs.isWatched(this, e.key) ? "○  Bỏ đánh dấu đã xem" : "✓  Đánh dấu đã xem",
@@ -300,6 +346,41 @@ public class MainActivity extends BaseActivity implements BrowseAdapter.Listener
         startActivity(new Intent(this, MovieActivity.class)
                 .putExtra("entry", e)
                 .putExtra("share", sh));
+    }
+
+    private void linkMenu(Library.Entry e) {
+        String[] labels = {"✏  Đổi tên", "🔗  Sao chép link", "🗑  Xoá khỏi danh sách"};
+        new AlertDialog.Builder(this)
+                .setTitle(e.linkTitle)
+                .setItems(labels, (d, w) -> {
+                    if (w == 0) {
+                        EditText in = new EditText(this);
+                        in.setSingleLine(true);
+                        in.setText(e.linkTitle);
+                        LinearLayout box = new LinearLayout(this);
+                        box.setPadding(dp(20), dp(10), dp(20), 0);
+                        box.addView(in, new LinearLayout.LayoutParams(-1, -2));
+                        new AlertDialog.Builder(this)
+                                .setTitle("Tên link")
+                                .setView(box)
+                                .setPositiveButton("Lưu", (d2, w2) -> {
+                                    Prefs.renameShareLink(this, e.shareId, in.getText().toString().trim());
+                                    load();
+                                })
+                                .setNegativeButton("Huỷ", null)
+                                .show();
+                    } else if (w == 1) {
+                        PikPakApi.Share s = new PikPakApi.Share(e.shareId, e.sharePass);
+                        String text = s.url() + (s.passCode.isEmpty() ? "" : "  (mật khẩu: " + s.passCode + ")");
+                        ClipboardManager cm = (ClipboardManager) getSystemService(Context.CLIPBOARD_SERVICE);
+                        cm.setPrimaryClip(android.content.ClipData.newPlainText("PikPak share", text));
+                        toast("Đã chép link");
+                    } else {
+                        Prefs.removeShareLink(this, e.shareId);
+                        load();
+                    }
+                })
+                .show();
     }
 
     private void fileMenu(PikPakApi.PFile f) {
@@ -350,7 +431,7 @@ public class MainActivity extends BaseActivity implements BrowseAdapter.Listener
         box.setOrientation(LinearLayout.VERTICAL);
         box.setPadding(dp(20), dp(10), dp(20), 0);
         final EditText link = new EditText(this);
-        link.setHint("Dán link, vd: https://mypikpak.com/s/VO…");
+        link.setHint("Dán 1 hoặc nhiều link (mỗi dòng một link)");
         link.setMaxLines(4);
         final EditText pwd = new EditText(this);
         pwd.setHint("Mật khẩu (nếu có)");
@@ -368,8 +449,18 @@ public class MainActivity extends BaseActivity implements BrowseAdapter.Listener
                 .setTitle("Mở link chia sẻ PikPak")
                 .setView(box)
                 .setPositiveButton("Mở", (d, w) -> {
-                    PikPakApi.Share s = PikPakApi.Share.parse(link.getText().toString(), pwd.getText().toString());
+                    String text = link.getText().toString();
+                    List<PikPakApi.Share> many = PikPakApi.Share.parseAll(text);
+                    if (many.size() > 1) {
+                        int added = 0;
+                        for (PikPakApi.Share s : many) if (Prefs.addShareLink(this, s.id, s.passCode, null)) added++;
+                        toast("Đã lưu " + added + " link mới (" + many.size() + " link trong nội dung)");
+                        startActivity(new Intent(this, MainActivity.class).putExtra("links", true));
+                        return;
+                    }
+                    PikPakApi.Share s = PikPakApi.Share.parse(text, pwd.getText().toString());
                     if (s == null) { toast("Link không hợp lệ"); return; }
+                    Prefs.addShareLink(this, s.id, s.passCode, null);
                     startActivity(new Intent(this, MainActivity.class).putExtra("share", s));
                 })
                 .setNegativeButton("Huỷ", null)

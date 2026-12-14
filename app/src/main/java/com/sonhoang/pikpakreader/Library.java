@@ -16,6 +16,8 @@ public final class Library {
     private Library() { }
 
     public static final int FOLDER = 0, MOVIE = 1, FILE = 2;
+    /** A saved share link (shareId/sharePass/linkTitle) and the shortcut row to the list of them. */
+    public static final int LINK = 3, LINKS = 4;
 
     public static class Entry implements java.io.Serializable {
         public int type;
@@ -24,8 +26,10 @@ public final class Library {
         public String code;                                // MOVIE: null when no code found
         public final ArrayList<PikPakApi.PFile> videos = new ArrayList<>();
         public final ArrayList<PikPakApi.PFile> subs = new ArrayList<>();
+        public String shareId, sharePass, linkTitle;
 
         public String name() {
+            if (type == LINK || type == LINKS) return linkTitle;
             if (type != MOVIE) return file.name;
             return code != null ? code : stripExt(videos.get(0).name);
         }

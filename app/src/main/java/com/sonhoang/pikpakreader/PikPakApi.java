@@ -308,6 +308,23 @@ public class PikPakApi {
             this.passCode = passCode == null ? "" : passCode.trim();
         }
 
+        /** All share links found in a block of text (one link per line, or mixed in a message). */
+        public static List<Share> parseAll(String text) {
+            List<Share> out = new ArrayList<>();
+            if (text == null) return out;
+            java.util.regex.Matcher m = java.util.regex.Pattern
+                    .compile("/s/([A-Za-z0-9_-]+)(?:[?&#](?:pwd|password|pass_code|code)=([^&#\\s]+))?")
+                    .matcher(text);
+            java.util.Set<String> seen = new java.util.HashSet<>();
+            while (m.find()) {
+                if (!seen.add(m.group(1))) continue;
+                out.add(new Share(m.group(1), m.group(2)));
+            }
+            return out;
+        }
+
+        public String url() { return "https://mypikpak.com/s/" + id; }
+
         /** Accepts a full link, a message containing the link, or a bare share id. Null if nothing found. */
         public static Share parse(String text, String password) {
             if (text == null) return null;

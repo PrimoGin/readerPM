@@ -100,6 +100,72 @@ public final class Prefs {
         return p > 0 && l > 0 ? Math.min(1f, (float) p / l) : -1f;
     }
 
+    // ------------------------------------------------------------------ saved share links
+
+    /** Share links kept in the app: [{id, pass, title, time}], newest first. */
+    public static List<JSONObject> shareLinks(Context c) {
+        List<JSONObject> out = new ArrayList<>();
+        try {
+            JSONArray a = new JSONArray(sp(c).getString("share_links", "[]"));
+            for (int i = 0; i < a.length(); i++) {
+                JSONObject o = a.optJSONObject(i);
+                if (o != null) out.add(o);
+            }
+        } catch (JSONException ignored) { }
+        return out;
+    }
+
+    private static void writeShareLinks(Context c, List<JSONObject> list) {
+        JSONArray a = new JSONArray();
+        for (JSONObject o : list) a.put(o);
+        sp(c).edit().putString("share_links", a.toString()).apply();
+    }
+
+    /** Add (or update) a link. A null/empty title keeps the old one. Returns true if it was new. */
+    public static boolean addShareLink(Context c, String id, String pass, String title) {
+        List<JSONObject> list = shareLinks(c);
+        for (JSONObject o : list) {
+            if (id.equals(o.optString("id"))) {
+                try {
+                    if (pass != null && !pass.isEmpty()) o.put("pass", pass);
+                    if (title != null && !title.isEmpty() && o.optBoolean("autoTitle", true)) o.put("title", title);
+                } catch (JSONException ignored) { }
+                writeShareLinks(c, list);
+                return false;
+            }
+        }
+        JSONObject o = new JSONObject();
+        try {
+            o.put("id", id);
+            o.put("pass", pass == null ? "" : pass);
+            o.put("title", title == null || title.isEmpty() ? "Link " + id : title);
+            o.put("autoTitle", true);
+            o.put("time", System.currentTimeMillis());
+        } catch (JSONException ignored) { }
+        list.add(0, o);
+        writeShareLinks(c, list);
+        return true;
+    }
+
+    public static void renameShareLink(Context c, String id, String title) {
+        List<JSONObject> list = shareLinks(c);
+        for (JSONObject o : list) {
+            if (id.equals(o.optString("id"))) {
+                try {
+                    o.put("title", title);
+                    o.put("autoTitle", false);
+                } catch (JSONException ignored) { }
+            }
+        }
+        writeShareLinks(c, list);
+    }
+
+    public static void removeShareLink(Context c, String id) {
+        List<JSONObject> list = shareLinks(c), keep = new ArrayList<>();
+        for (JSONObject o : list) if (!id.equals(o.optString("id"))) keep.add(o);
+        writeShareLinks(c, keep);
+    }
+
     // ------------------------------------------------------------------ "Danh sách" (saved movies)
 
     /** Saved movie: enough to reopen it later (key, title, cover and its files). */

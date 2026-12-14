@@ -32,6 +32,16 @@ public final class Prefs {
     public static String player(Context c) { return sp(c).getString("player", PLAYER_VLC); }
     public static void setPlayer(Context c, String v) { sp(c).edit().putString("player", v).apply(); }
 
+    /** Playback buffer: 0 = bình thường, 1 = lớn, 2 = rất lớn. */
+    public static int bufferLevel(Context c) { return sp(c).getInt("buffer", 1); }
+    public static void setBufferLevel(Context c, int v) { sp(c).edit().putInt("buffer", v).apply(); }
+    public static final String[] BUFFER_NAMES = {
+            "Bình thường (~50 giây)", "Lớn (~3 phút, tối đa 150 MB)", "Rất lớn (~10 phút, tối đa 300 MB)"};
+    /** Seconds of video to keep ahead of the play position. */
+    public static int bufferSeconds(Context c) { return new int[]{50, 180, 600}[bufferLevel(c)]; }
+    /** RAM ceiling for ExoPlayer's buffer, bytes (high-bitrate video hits this before the seconds). */
+    public static int bufferBytes(Context c) { return new int[]{0, 150, 300}[bufferLevel(c)] * 1024 * 1024; }
+
     public static boolean metadataOn(Context c) { return sp(c).getBoolean("meta_on", true); }
     public static void setMetadataOn(Context c, boolean v) { sp(c).edit().putBoolean("meta_on", v).apply(); }
 

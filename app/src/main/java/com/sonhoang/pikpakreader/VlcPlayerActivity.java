@@ -165,7 +165,7 @@ public class VlcPlayerActivity extends AppCompatActivity {
         if (mp != null || url == null) return;
         ArrayList<String> opts = new ArrayList<>();
         opts.add("--http-reconnect");
-        opts.add("--network-caching=3000");
+        opts.add("--network-caching=" + vlcCaching());
         opts.add("--audio-time-stretch");
         opts.add("--subsdec-encoding=UTF-8");
         libVLC = new LibVLC(this, opts);
@@ -178,7 +178,13 @@ public class VlcPlayerActivity extends AppCompatActivity {
         media.addOption(":http-user-agent=" + (ua != null && !ua.isEmpty() ? ua : PikPakApi.USER_AGENT));
         String ref = getIntent().getStringExtra("referer");
         if (ref != null && !ref.isEmpty()) media.addOption(":http-referrer=" + ref);
-        media.addOption(":network-caching=3000");
+        media.addOption(":network-caching=" + vlcCaching());
+        int lvl = Prefs.bufferLevel(this);
+        if (lvl > 0) {
+            // read ahead in a native buffer (KiB): keeps going through short signal drops
+            media.addOption(":prefetch-buffer-size=" + (lvl == 1 ? 153600 : 307200));
+            media.addOption(":prefetch-read-size=1048576");
+        }
         mp.setMedia(media);
         media.release();
         if (subUrls != null) {
@@ -192,6 +198,11 @@ public class VlcPlayerActivity extends AppCompatActivity {
         mp.play();
         loading.setVisibility(View.VISIBLE);
         scheduleHide();
+    }
+
+    /** Milliseconds VLC waits/buffers before starting and after a stall (VLC allows up to 60 s). */
+    private int vlcCaching() {
+        return new int[]{3000, 20000, 60000}[Prefs.bufferLevel(this)];
     }
 
     private void onEvent(MediaPlayer.Event ev) {

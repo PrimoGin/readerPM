@@ -18,6 +18,7 @@
     <application
         android:name=".App"
         android:allowBackup="false"
+        android:largeHeap="true"
         android:icon="@mipmap/ic_launcher"
         android:label="PikPak Reader"
         android:requestLegacyExternalStorage="true"

@@ -15,6 +15,7 @@ public final class SettingsDialog {
     public static void show(Activity a, Runnable changed) {
         String[] items = {
                 "Trình phát mặc định: " + PlayerLauncher.label(a, Prefs.player(a)),
+                "Bộ đệm khi xem: " + Prefs.BUFFER_NAMES[Prefs.bufferLevel(a)],
                 "Lấy metadata (ảnh bìa, diễn viên…): " + (Prefs.metadataOn(a) ? "Bật" : "Tắt"),
                 "Dịch tiêu đề & tag sang tiếng Việt: " + (Prefs.translateOn(a) ? "Bật" : "Tắt"),
                 "Tên miền JavBus (nguồn dự phòng): " + Prefs.javbusHost(a),
@@ -39,14 +40,24 @@ public final class SettingsDialog {
                             return;
                         }
                         case 1:
+                            new AlertDialog.Builder(a)
+                                    .setTitle("Bộ đệm khi xem")
+                                    .setSingleChoiceItems(Prefs.BUFFER_NAMES, Prefs.bufferLevel(a), (d2, w2) -> {
+                                        Prefs.setBufferLevel(a, w2);
+                                        d2.dismiss();
+                                        show(a, changed);
+                                    })
+                                    .show();
+                            return;
+                        case 2:
                             Prefs.setMetadataOn(a, !Prefs.metadataOn(a));
                             break;
-                        case 2:
+                        case 3:
                             Prefs.setTranslateOn(a, !Prefs.translateOn(a));
                             Toast.makeText(a, "Áp dụng cho phim lấy metadata mới (hoặc xoá cache)",
                                     Toast.LENGTH_LONG).show();
                             break;
-                        case 3: {
+                        case 4: {
                             EditText host = new EditText(a);
                             host.setSingleLine(true);
                             host.setText(Prefs.javbusHost(a));

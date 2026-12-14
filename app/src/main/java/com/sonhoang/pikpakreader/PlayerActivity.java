@@ -92,6 +92,7 @@ public class PlayerActivity extends AppCompatActivity {
         player = new ExoPlayer.Builder(this)
                 .setMediaSourceFactory(new DefaultMediaSourceFactory(this).setDataSourceFactory(
                         new androidx.media3.datasource.DefaultDataSource.Factory(this, http)))
+                .setLoadControl(loadControl())
                 .setSeekBackIncrementMs(10_000)
                 .setSeekForwardIncrementMs(10_000)
                 .build();
@@ -133,6 +134,17 @@ public class PlayerActivity extends AppCompatActivity {
         if (resumeAt > 0) player.seekTo(resumeAt);
         player.setPlayWhenReady(true);
         player.prepare();
+    }
+
+    /** Bigger read-ahead so short signal drops don't stop playback. */
+    private androidx.media3.exoplayer.LoadControl loadControl() {
+        int ahead = Prefs.bufferSeconds(this) * 1000;
+        int bytes = Prefs.bufferBytes(this);
+        androidx.media3.exoplayer.DefaultLoadControl.Builder b = new androidx.media3.exoplayer.DefaultLoadControl.Builder()
+                .setBufferDurationsMs(Math.min(ahead, Math.max(15_000, ahead / 2)), ahead, 2_500, 5_000)
+                .setBackBuffer(Math.min(ahead / 2, 120_000), true);   // keep some already-played video for quick rewinds
+        if (bytes > 0) b.setTargetBufferBytes(bytes).setPrioritizeTimeOverSizeThresholds(false);
+        return b.build();
     }
 
     static String subtitleMime(String name) {

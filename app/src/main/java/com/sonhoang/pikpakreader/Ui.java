@@ -349,7 +349,7 @@ public final class Ui {
                     box.addView(buttons((Item[]) p[1], "tiles".equals(p[0])));
                 } else {
                     @SuppressWarnings("unchecked") List<View> rows = (List<View>) part;
-                    LinearLayout g = group(a);
+                    LinearLayout g = Ui.group(a);
                     for (View r : rows) addRow(a, g, r);
                     box.addView(g);
                 }

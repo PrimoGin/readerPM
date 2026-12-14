@@ -24,6 +24,19 @@ jobs:
         with:
           gradle-version: '9.3.1'
 
+      - name: TDLib (Telegram)
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release download tdlib --repo ${{ github.repository }} --pattern tdlib-android.zip --dir /tmp/tdlib
+          unzip -q /tmp/tdlib/tdlib-android.zip -d /tmp/tdlib/x
+          LIBS=$(dirname $(find /tmp/tdlib/x -name libtdjni.so -path '*arm64-v8a*' | head -1))/..
+          JAVA=$(dirname $(find /tmp/tdlib/x -name Client.java | head -1))
+          mkdir -p app/src/main/jniLibs app/src/main/java/org/drinkless/tdlib
+          for abi in arm64-v8a armeabi-v7a; do mkdir -p app/src/main/jniLibs/$abi; cp $LIBS/$abi/*.so app/src/main/jniLibs/$abi/; done
+          cp $JAVA/*.java app/src/main/java/org/drinkless/tdlib/
+          ls -la app/src/main/jniLibs/* app/src/main/java/org/drinkless/tdlib
+
       - name: Build APK
         run: gradle assembleRelease --no-daemon --stacktrace
 

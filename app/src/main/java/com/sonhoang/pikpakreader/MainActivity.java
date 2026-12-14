@@ -641,6 +641,9 @@ public class MainActivity extends BaseActivity implements BrowseAdapter.Listener
                 .add(R.drawable.ic_add, "Thêm NAS / máy chủ", () -> startActivity(new Intent(this, NasEditActivity.class)))
                 .add(R.drawable.ic_download, "Torrent", "Gửi magnet về NAS, PikPak hoặc xem ngay trên máy", null, false,
                         () -> startActivity(new Intent(this, TorrentActivity.class)));
+        sh.add(R.drawable.ic_send, "Telegram", Tg.hasKeys(this) && Tg.everLoggedIn(this) ? "Kênh, nhóm và video của bạn"
+                : "Đăng nhập để xem và phát video Telegram", null, false,
+                () -> startActivity(new Intent(this, TelegramActivity.class)));
         if (nas != null) sh.add(R.drawable.ic_edit, "Sửa " + nas.name, () ->
                 startActivity(new Intent(this, NasEditActivity.class).putExtra("nas", nas.id)));
         sh.show();

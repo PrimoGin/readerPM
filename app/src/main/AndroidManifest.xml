@@ -83,6 +83,13 @@
             android:theme="@style/Theme.PikPakReader.NoBar"
             android:windowSoftInputMode="adjustResize" />
         <activity
+            android:name=".TelegramActivity"
+            android:theme="@style/Theme.PikPakReader.NoBar"
+            android:windowSoftInputMode="adjustResize" />
+        <activity
+            android:name=".TgChatActivity"
+            android:theme="@style/Theme.PikPakReader.NoBar" />
+        <activity
             android:name=".NasEditActivity"
             android:theme="@style/Theme.PikPakReader.NoBar"
             android:windowSoftInputMode="adjustResize" />

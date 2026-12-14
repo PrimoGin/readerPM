@@ -4,3 +4,6 @@ app/build/
 local.properties
 *.iml
 .idea/
+
+app/src/main/jniLibs/
+app/src/main/java/org/drinkless/

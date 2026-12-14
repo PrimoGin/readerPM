@@ -240,7 +240,8 @@ public class MainActivity extends BaseActivity implements BrowseAdapter.Listener
     private void load(boolean pull) {
         final String folder = ids.get(ids.size() - 1);
         final int seq = ++loadSeq;
-        setTitle(names.get(names.size() - 1));
+        boolean pickable = ids.size() == 1 && !savedMode && !linksMode && share == null;
+        setTitle(names.get(names.size() - 1) + (pickable ? " ▾" : ""));
         renderCrumbs();
         updateNav();
         updateResumeBar();

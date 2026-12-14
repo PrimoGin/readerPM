@@ -86,6 +86,8 @@ public class PikPakApi {
         /** Video height of the original media if PikPak reports it (e.g. 1080, 2160), else 0. */
         public int height;
         public long durationSec;
+        /** True when the app itself just created this copy (so it may delete it afterwards). */
+        public boolean tempCopy;
         public String webContentLink, octetLink, mediaLink;
 
         public boolean isFolder() { return "drive#folder".equals(kind); }
@@ -429,15 +431,100 @@ public class PikPakApi {
         s.passCodeToken = tok;
     }
 
+    // ------------------------------------------------------------------ save a shared file, delete it later
+
+    /**
+     * Copy one file of a share into the user's drive (PikPak's "Save"), wait until it is there and
+     * return the new copy. Returns a file with {@code tempCopy=false} when no new copy could be told
+     * apart from one the user already had (that one must never be deleted by the app).
+     */
+    public PFile saveFromShare(Share s, PFile shared) throws IOException {
+        if (s.passCodeToken.isEmpty() && !s.passCode.isEmpty()) sharePassToken(s);
+        // remember what is already there, so only the new copy is ever deleted
+        java.util.Set<String> before = new java.util.HashSet<>();
+        String packId = findFolder("", "Pack From Shared");
+        if (packId != null) for (PFile f : list(packId)) if (same(f, shared)) before.add(f.id);
+
+        JSONObject body = new JSONObject();
+        try {
+            body.put("share_id", s.id);
+            body.put("pass_code_token", s.passCodeToken);
+            body.put("file_ids", new JSONArray().put(shared.id));
+        } catch (JSONException e) { throw new IOException(e); }
+        JSONObject res = drive("POST", "/drive/v1/share/restore", null, body.toString());
+
+        String direct = res.optString("file_id", "");
+        if (!direct.isEmpty() && !before.contains(direct)) return mark(getFile(direct), true);
+        String task = res.optString("restore_task_id", res.optString("task_id", ""));
+
+        long until = System.currentTimeMillis() + 90_000;
+        while (System.currentTimeMillis() < until) {
+            if (!task.isEmpty()) {
+                try {
+                    JSONObject t = drive("GET", "/drive/v1/tasks/" + task, null);
+                    String phase = t.optString("phase", "");
+                    if ("PHASE_TYPE_ERROR".equals(phase)) {
+                        String m = t.optString("message", "");
+                        throw new IOException("PikPak không lưu được: " + (m.isEmpty() ? phase : m));
+                    }
+                    String fid = t.optString("file_id", "");
+                    if (!fid.isEmpty() && !before.contains(fid) && "PHASE_TYPE_COMPLETE".equals(phase)) {
+                        return mark(getFile(fid), true);
+                    }
+                } catch (ApiException ignored) { /* task endpoint may not exist for restores */ }
+            }
+            if (packId == null) packId = findFolder("", "Pack From Shared");
+            if (packId != null) {
+                PFile found = null;
+                for (PFile f : list(packId)) {
+                    if (!same(f, shared)) continue;
+                    if (!before.contains(f.id)) return mark(getFile(f.id), true);
+                    found = f;
+                }
+                if (found != null && task.isEmpty() && System.currentTimeMillis() > until - 80_000) {
+                    return mark(getFile(found.id), false);   // already owned: play, never delete
+                }
+            }
+            try { Thread.sleep(2500); } catch (InterruptedException e) { throw new IOException("Đã huỷ"); }
+        }
+        throw new IOException("Đã gửi lệnh lưu nhưng chưa thấy file trong \"Pack From Shared\". Thử lại sau ít phút.");
+    }
+
+    private static PFile mark(PFile f, boolean temp) {
+        f.tempCopy = temp;
+        return f;
+    }
+
+    private static boolean same(PFile a, PFile b) {
+        return !a.isFolder() && a.name != null && a.name.equals(b.name) && (b.size == 0 || a.size == b.size);
+    }
+
+    private String findFolder(String parentId, String name) throws IOException {
+        for (PFile f : list(parentId)) if (f.isFolder() && name.equals(f.name)) return f.id;
+        return null;
+    }
+
+    /** Permanently delete files from the user's drive (frees quota right away). */
+    public void deleteForever(List<String> ids) throws IOException {
+        if (ids.isEmpty()) return;
+        JSONObject body = new JSONObject();
+        try { body.put("ids", new JSONArray(ids)); } catch (JSONException e) { throw new IOException(e); }
+        drive("POST", "/drive/v1/files:batchDelete", null, body.toString());
+    }
+
     /** Authenticated drive call with automatic token refresh and captcha renewal (one retry each). */
     private JSONObject drive(String method, String path, Map<String, String> query) throws IOException {
+        return drive(method, path, query, null);
+    }
+
+    private JSONObject drive(String method, String path, Map<String, String> query, String body) throws IOException {
         String action = method + ":" + path;
         boolean refreshed = false, recaptcha = false;
         while (true) {
             ensureAccessToken();
             String captcha = currentCaptcha(action);
             String url = DRIVE_HOST + path + (query == null || query.isEmpty() ? "" : "?" + encode(query));
-            HttpResult r = http(method, url, null, baseHeaders(true, captcha));
+            HttpResult r = http(method, url, body, baseHeaders(true, captcha));
             JSONObject json = parse(r);
             int code = json.optInt("error_code", 0);
             if (code == 0 && r.status >= 200 && r.status < 300) return json;

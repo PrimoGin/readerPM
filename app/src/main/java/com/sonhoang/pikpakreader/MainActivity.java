@@ -127,6 +127,8 @@ public class MainActivity extends BaseActivity implements BrowseAdapter.Listener
         if (!savedMode) menu.add(0, 5, 1, "Danh sách của tôi");
         if (!linksMode) menu.add(0, 8, 1, "Link chia sẻ đã lưu");
         menu.add(0, 6, 2, Prefs.gridMode(this) ? "Xem dạng danh sách" : "Xem dạng lưới ảnh bìa");
+        int temps = Prefs.tempCopies(this).size();
+        if (temps > 0) menu.add(0, 9, 3, "Bản lưu tạm (" + temps + ")");
         menu.add(0, 7, 3, "Cài đặt");
         menu.add(0, 1, 4, "Làm mới");
         if (!savedMode) menu.add(0, 2, 5, "Về thư mục gốc");
@@ -162,6 +164,7 @@ public class MainActivity extends BaseActivity implements BrowseAdapter.Listener
                 invalidateOptionsMenu();
                 return true;
             case 7: SettingsDialog.show(this, () -> adapter.refreshMarks()); return true;
+            case 9: tempCopiesDialog(); return true;
         }
         return super.onOptionsItemSelected(item);
     }
@@ -346,6 +349,43 @@ public class MainActivity extends BaseActivity implements BrowseAdapter.Listener
         startActivity(new Intent(this, MovieActivity.class)
                 .putExtra("entry", e)
                 .putExtra("share", sh));
+    }
+
+    @Override
+    public boolean onPrepareOptionsMenu(Menu menu) {
+        menu.clear();
+        return onCreateOptionsMenu(menu);
+    }
+
+    /** Copies made by "Lưu rồi phát" that were kept: delete them all at once. */
+    private void tempCopiesDialog() {
+        List<JSONObject> list = Prefs.tempCopies(this);
+        if (list.isEmpty()) { toast("Không còn bản lưu tạm nào"); return; }
+        long total = 0;
+        StringBuilder sb = new StringBuilder();
+        List<String> ids = new ArrayList<>();
+        for (JSONObject o : list) {
+            ids.add(o.optString("id"));
+            total += o.optLong("size");
+            sb.append("• ").append(o.optString("name")).append("  (")
+                    .append(App.humanSize(o.optLong("size"))).append(")\n");
+        }
+        final long freed = total;
+        new AlertDialog.Builder(this)
+                .setTitle("Bản lưu tạm · " + App.humanSize(total))
+                .setMessage(sb.toString().trim())
+                .setPositiveButton("Xoá hết", (d, w) -> App.bg(() -> { api().deleteForever(ids); return true; },
+                        ok -> {
+                            Prefs.removeTempCopies(this, ids);
+                            invalidateOptionsMenu();
+                            toast("Đã xoá, trả lại " + App.humanSize(freed));
+                        }, e -> toast("Chưa xoá được: " + App.errorText(e))))
+                .setNeutralButton("Chỉ bỏ khỏi danh sách", (d, w) -> {
+                    Prefs.removeTempCopies(this, ids);
+                    invalidateOptionsMenu();
+                })
+                .setNegativeButton("Đóng", null)
+                .show();
     }
 
     private void linkMenu(Library.Entry e) {

@@ -100,6 +100,39 @@ public final class Prefs {
         return p > 0 && l > 0 ? Math.min(1f, (float) p / l) : -1f;
     }
 
+    // ------------------------------------------------------------------ temporary copies made by "Lưu rồi phát"
+
+    public static List<JSONObject> tempCopies(Context c) {
+        List<JSONObject> out = new ArrayList<>();
+        try {
+            JSONArray a = new JSONArray(sp(c).getString("temp_copies", "[]"));
+            for (int i = 0; i < a.length(); i++) if (a.optJSONObject(i) != null) out.add(a.optJSONObject(i));
+        } catch (JSONException ignored) { }
+        return out;
+    }
+
+    public static void addTempCopy(Context c, String fileId, String name, long size, String movieKey) {
+        List<JSONObject> list = tempCopies(c);
+        JSONArray a = new JSONArray();
+        try {
+            JSONObject o = new JSONObject();
+            o.put("id", fileId);
+            o.put("name", name);
+            o.put("size", size);
+            o.put("key", movieKey == null ? "" : movieKey);
+            o.put("time", System.currentTimeMillis());
+            a.put(o);
+        } catch (JSONException ignored) { }
+        for (JSONObject o : list) if (!fileId.equals(o.optString("id"))) a.put(o);
+        sp(c).edit().putString("temp_copies", a.toString()).apply();
+    }
+
+    public static void removeTempCopies(Context c, java.util.Collection<String> ids) {
+        JSONArray a = new JSONArray();
+        for (JSONObject o : tempCopies(c)) if (!ids.contains(o.optString("id"))) a.put(o);
+        sp(c).edit().putString("temp_copies", a.toString()).apply();
+    }
+
     // ------------------------------------------------------------------ saved share links
 
     /** Share links kept in the app: [{id, pass, title, time}], newest first. */

@@ -95,11 +95,30 @@ public final class PlayerLauncher {
         });
     }
 
+    /** Play a file that already has fresh links (e.g. a copy just saved to the drive). */
+    public static void playResolved(BaseActivity act, Library.Entry e, PikPakApi.PFile file, String player,
+                                    PikPakApi.PFile sub) {
+        String p = player != null ? player : Prefs.player(act);
+        if (Prefs.PLAYER_ASK.equals(p)) {
+            choosePlayer(act, chosen -> playResolved(act, e, file, chosen, sub));
+            return;
+        }
+        List<PikPakApi.PFile> subs = new ArrayList<>();
+        if (sub != null) {
+            if (!NO_SUB.equals(sub.id)) subs.add(sub);
+        } else if (e != null && !e.subs.isEmpty()) {
+            subs.add(e.subs.get(0));
+        }
+        final String chosen = p;
+        act.resolveAll(subs, resolvedSubs -> launch(act, e, file, chosen, resolvedSubs));
+    }
+
     private static void launch(BaseActivity act, Library.Entry e, PikPakApi.PFile file, String player,
                                List<PikPakApi.PFile> subs) {
         String key = e != null && e.type == Library.MOVIE ? e.key : "file:" + file.id;
         String title = e != null && e.type == Library.MOVIE && e.code != null ? e.code : Library.stripExt(file.name);
         long resume = Prefs.resumeMs(act, file.id);
+        if (resume == 0 && e != null && !e.videos.isEmpty()) resume = Prefs.resumeMs(act, e.videos.get(0).id);
         ArrayList<String> subUrls = new ArrayList<>(), subNames = new ArrayList<>();
         for (PikPakApi.PFile s : subs) {
             subUrls.add(s.originalLink());

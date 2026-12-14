@@ -36,6 +36,9 @@ public class MovieActivity extends BaseActivity {
     private LinearLayout versions, details;
     private View busy;
     private boolean titleExpanded = false;
+    /** Copy made by "Lưu rồi phát" in this visit; asked about deletion when the player closes. */
+    private PikPakApi.PFile tempCopy;
+    private boolean playerOpen = false;
 
     @Override
     protected void onCreate(Bundle savedInstanceState) {
@@ -84,6 +87,10 @@ public class MovieActivity extends BaseActivity {
     protected void onResume() {
         super.onResume();
         if (entry != null) renderMarks();
+        if (playerOpen && tempCopy != null) {
+            playerOpen = false;
+            askDeleteTemp();
+        }
     }
 
     @Override
@@ -166,6 +173,9 @@ public class MovieActivity extends BaseActivity {
             buttons.addView(button("Phát bằng…", R.drawable.ic_open_in_new, false,
                     x -> PlayerLauncher.choosePlayer(this, p -> PlayerLauncher.play(this, entry, v, p, chosenSub))));
             buttons.addView(button("Link", R.drawable.ic_link, false, x -> resolve(v, this::copyLink)));
+            if (share != null) {
+                buttons.addView(button("Lưu rồi phát", R.drawable.ic_download, false, x -> saveThenPlay(v)));
+            }
             card.addView(buttons);
 
             TextView name = new TextView(this);
@@ -259,6 +269,100 @@ public class MovieActivity extends BaseActivity {
         t.setBackgroundResource(bg);
         t.setPadding(dp(8), dp(3), dp(8), dp(3));
         return t;
+    }
+
+    // ------------------------------------------------------------------ "Lưu rồi phát" (save to drive, play, delete)
+
+    private void saveThenPlay(PikPakApi.PFile v) {
+        new AlertDialog.Builder(this)
+                .setTitle("Lưu vào drive rồi phát")
+                .setMessage("App sẽ lưu \"" + v.name + "\" (" + App.humanSize(v.size) + ") vào thư mục "
+                        + "\"Pack From Shared\" trong drive của bạn, phát bản đầy đủ, xem xong hỏi xoá.\n\n"
+                        + "Cần đủ dung lượng trống trong drive.")
+                .setPositiveButton("Lưu & phát", (d, w) -> doSave(v))
+                .setNegativeButton("Huỷ", null)
+                .show();
+    }
+
+    private void doSave(PikPakApi.PFile v) {
+        final PikPakApi.Share sh = share;
+        android.widget.ProgressBar pb = new android.widget.ProgressBar(this);
+        pb.setPadding(0, dp(16), 0, dp(16));
+        AlertDialog wait = new AlertDialog.Builder(this)
+                .setTitle("Đang lưu vào drive…")
+                .setView(pb)
+                .setCancelable(false)
+                .show();
+        App.bg(() -> api().saveFromShare(sh, v), copy -> {
+            wait.dismiss();
+            if (copy.name == null || copy.name.isEmpty()) copy.name = v.name;
+            if (copy.originalLink() == null || copy.originalLink().isEmpty()) {
+                toast("Đã lưu nhưng PikPak chưa cấp link, thử lại sau ít phút");
+                return;
+            }
+            if (copy.tempCopy) {
+                tempCopy = copy;
+                Prefs.addTempCopy(this, copy.id, copy.name, copy.size, entry.key);
+                toast("Đã lưu (" + App.humanSize(copy.size) + "), đang mở…");
+            } else {
+                toast("File này đã có sẵn trong drive, phát bản đó (app sẽ không xoá)");
+            }
+            playerOpen = true;
+            PlayerLauncher.playResolved(this, entry, copy, null, chosenSub);
+        }, e -> {
+            wait.dismiss();
+            String m = App.errorText(e);
+            if (m.toLowerCase(Locale.ROOT).matches(".*(space|quota|capacity|storage|dung lượng).*")) {
+                m = "Drive không còn đủ dung lượng để lưu file này.\n(" + m + ")";
+            }
+            if (e instanceof PikPakApi.NeedCaptchaException || e instanceof PikPakApi.NeedPassCodeException) {
+                handleError(e, () -> doSave(v));
+            } else {
+                new AlertDialog.Builder(this).setTitle("Không lưu được").setMessage(m)
+                        .setPositiveButton("OK", null).show();
+            }
+        });
+    }
+
+    private void askDeleteTemp() {
+        final PikPakApi.PFile c = tempCopy;
+        new AlertDialog.Builder(this)
+                .setTitle("Xoá bản đã lưu tạm?")
+                .setMessage("\"" + c.name + "\" (" + App.humanSize(c.size) + ") đang nằm trong drive.\n"
+                        + "Xoá hẳn (không qua thùng rác) để trả lại dung lượng.")
+                .setPositiveButton("Xoá", (d, w) -> deleteTemp(c))
+                .setNeutralButton("Xem tiếp", (d, w) -> {
+                    playerOpen = true;
+                    resolveOwn(c);
+                })
+                .setNegativeButton("Giữ lại", (d, w) -> {
+                    tempCopy = null;
+                    toast("Giữ lại. Xoá sau ở menu ⋮ → \"Bản lưu tạm\"");
+                })
+                .show();
+    }
+
+    /** Re-open the temp copy (links expire, so ask the drive again). */
+    private void resolveOwn(PikPakApi.PFile c) {
+        onBusy(true);
+        App.bg(() -> api().getFile(c.id), f -> {
+            onBusy(false);
+            if (f.name == null || f.name.isEmpty()) f.name = c.name;
+            PlayerLauncher.playResolved(this, entry, f, null, chosenSub);
+        }, e -> {
+            onBusy(false);
+            playerOpen = false;
+            toast(App.errorText(e));
+        });
+    }
+
+    private void deleteTemp(PikPakApi.PFile c) {
+        java.util.List<String> ids = java.util.Collections.singletonList(c.id);
+        App.bg(() -> { api().deleteForever(ids); return true; }, ok -> {
+            Prefs.removeTempCopies(this, ids);
+            tempCopy = null;
+            toast("Đã xoá, trả lại " + App.humanSize(c.size));
+        }, e -> toast("Chưa xoá được: " + App.errorText(e) + ". Thử lại ở menu ⋮ → \"Bản lưu tạm\""));
     }
 
     // ------------------------------------------------------------------ metadata

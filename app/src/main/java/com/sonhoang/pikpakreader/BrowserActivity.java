@@ -736,6 +736,10 @@ public class BrowserActivity extends AppCompatActivity implements Gecko.Listener
                 openShare(sh);
                 return GeckoResult.fromValue(AllowOrDeny.DENY);
             }
+            if (u.startsWith("magnet:")) {
+                startActivity(new Intent(BrowserActivity.this, TorrentActivity.class).putExtra("magnet", u));
+                return GeckoResult.fromValue(AllowOrDeny.DENY);
+            }
             String scheme = Uri.parse(u).getScheme();
             if (scheme != null && !scheme.startsWith("http") && !scheme.equals("about")
                     && !scheme.equals("moz-extension") && !scheme.equals("resource") && !scheme.equals("data")

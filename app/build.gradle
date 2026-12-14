@@ -10,8 +10,8 @@ android {
         applicationId "com.sonhoang.pikpakreader"
         minSdk 26
         targetSdk 34
-        versionCode 22
-        versionName "3.8"
+        versionCode 23
+        versionName "3.9"
     }
 
     // VLC ships native code per CPU type: build one APK per type to keep size down
@@ -45,6 +45,11 @@ android {
         jniLibs {
             useLegacyPackaging true
         }
+        resources {
+            excludes += ['META-INF/DEPENDENCIES', 'META-INF/LICENSE*', 'META-INF/NOTICE*',
+                         'META-INF/versions/9/OSGI-INF/MANIFEST.MF', 'META-INF/INDEX.LIST',
+                         'META-INF/*.SF', 'META-INF/*.DSA', 'META-INF/*.RSA']
+        }
     }
 
     compileOptions {
@@ -72,4 +77,13 @@ dependencies {
     implementation 'org.jsoup:jsoup:1.17.2'
     // Firefox engine for the in-app browser (supports uBlock Origin and other extensions)
     implementation 'org.mozilla.geckoview:geckoview:162.0.20261204170453'
+    // NAS: SMB (with BouncyCastle for NTLM on Android), FTP, WebDAV
+    implementation 'com.hierynomus:smbj:0.15.0'
+    implementation 'org.bouncycastle:bcprov-jdk18on:1.80'
+    implementation 'commons-net:commons-net:3.11.1'
+    implementation 'com.squareup.okhttp3:okhttp:4.12.0'
+    // torrents watched on the phone
+    implementation 'org.libtorrent4j:libtorrent4j:2.1.0-39'
+    implementation 'org.libtorrent4j:libtorrent4j-android-arm64:2.1.0-39'
+    implementation 'org.libtorrent4j:libtorrent4j-android-arm:2.1.0-39'
 }

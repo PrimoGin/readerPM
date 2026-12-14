@@ -89,6 +89,8 @@ public class PikPakApi {
         /** True when the app itself just created this copy (so it may delete it afterwards). */
         public boolean tempCopy;
         public String webContentLink, octetLink, mediaLink;
+        /** Path on a NAS ("nas:" ids); null for PikPak files. */
+        public String nasPath;
 
         public boolean isFolder() { return "drive#folder".equals(kind); }
 
@@ -522,6 +524,63 @@ public class PikPakApi {
         JSONObject body = new JSONObject();
         try { body.put("ids", new JSONArray(ids)); } catch (JSONException e) { throw new IOException(e); }
         drive("POST", "/drive/v1/files:batchDelete", null, body.toString());
+    }
+
+    // ------------------------------------------------------------------ cloud download (magnet / link -> PikPak)
+
+    public static class OfflineTask {
+        public String id, name, phase, fileId, message;
+        public int progress;
+        public long size;
+        public boolean done() { return "PHASE_TYPE_COMPLETE".equals(phase); }
+        public boolean failed() { return "PHASE_TYPE_ERROR".equals(phase); }
+    }
+
+    /** Ask PikPak to download a magnet or link into the drive (its own "Tải ngoại tuyến"). */
+    public void addOffline(String link) throws IOException {
+        JSONObject body = new JSONObject();
+        try {
+            body.put("kind", "drive#file");
+            body.put("name", "");
+            body.put("upload_type", "UPLOAD_TYPE_URL");
+            JSONObject u = new JSONObject();
+            u.put("url", link);
+            body.put("url", u);
+            body.put("folder_type", "DOWNLOAD");
+        } catch (JSONException e) { throw new IOException(e); }
+        drive("POST", "/drive/v1/files", null, body.toString());
+    }
+
+    public List<OfflineTask> offlineTasks() throws IOException {
+        Map<String, String> q = new java.util.LinkedHashMap<>();
+        q.put("type", "offline");
+        q.put("thumbnail_size", "SIZE_SMALL");
+        q.put("limit", "40");
+        q.put("filters", "{\"phase\":{\"in\":\"PHASE_TYPE_RUNNING,PHASE_TYPE_ERROR,PHASE_TYPE_COMPLETE,PHASE_TYPE_PENDING\"}}");
+        JSONObject j = drive("GET", "/drive/v1/tasks", q);
+        List<OfflineTask> out = new ArrayList<>();
+        JSONArray a = j.optJSONArray("tasks");
+        if (a != null) for (int i = 0; i < a.length(); i++) {
+            JSONObject t = a.optJSONObject(i);
+            if (t == null) continue;
+            OfflineTask o = new OfflineTask();
+            o.id = t.optString("id");
+            o.name = t.optString("name", t.optString("file_name"));
+            o.phase = t.optString("phase");
+            o.fileId = t.optString("file_id");
+            o.message = t.optString("message");
+            o.progress = t.optInt("progress");
+            o.size = t.optLong("file_size");
+            out.add(o);
+        }
+        return out;
+    }
+
+    public void deleteOfflineTask(String taskId) throws IOException {
+        Map<String, String> q = new java.util.LinkedHashMap<>();
+        q.put("task_ids", taskId);
+        q.put("delete_files", "false");
+        drive("DELETE", "/drive/v1/tasks", q);
     }
 
     /** {limit, usage} of the drive in bytes (limit 0 = unknown). */

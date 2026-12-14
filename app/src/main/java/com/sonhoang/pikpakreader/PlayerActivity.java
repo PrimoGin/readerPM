@@ -120,7 +120,8 @@ public class PlayerActivity extends AppCompatActivity {
         if (!hdr.isEmpty()) http.setDefaultRequestProperties(hdr);
         // PikPak files go through the on-phone cache (keyed by file id); web streams don't
         androidx.media3.datasource.DataSource.Factory source = null;
-        if (fileId != null && !url.startsWith("file:")) source = MediaCache.factory(this, http);
+        if (fileId != null && !url.startsWith("file:") && !getIntent().getBooleanExtra("noCache", false))
+            source = MediaCache.factory(this, http);
         if (source == null) source = new androidx.media3.datasource.DefaultDataSource.Factory(this, http);
         player = new ExoPlayer.Builder(this)
                 .setMediaSourceFactory(new DefaultMediaSourceFactory(this).setDataSourceFactory(source))

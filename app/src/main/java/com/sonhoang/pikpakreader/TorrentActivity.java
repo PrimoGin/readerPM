@@ -1,0 +1,437 @@
+package com.sonhoang.pikpakreader;
+
+import android.content.ClipboardManager;
+import android.content.Intent;
+import android.graphics.drawable.GradientDrawable;
+import android.os.Bundle;
+import android.os.Handler;
+import android.os.Looper;
+import android.text.TextUtils;
+import android.view.Gravity;
+import android.view.MenuItem;
+import android.view.View;
+import android.widget.EditText;
+import android.widget.LinearLayout;
+import android.widget.ProgressBar;
+import android.widget.TextView;
+
+import androidx.core.widget.NestedScrollView;
+
+import com.google.android.material.appbar.MaterialToolbar;
+
+import java.util.ArrayList;
+import java.util.List;
+
+/** "Torrent": paste a magnet, choose where it downloads (NAS qBittorrent, PikPak, this phone), watch the lists. */
+public class TorrentActivity extends BaseActivity {
+
+    private static final String T_NAS = "nas", T_PIKPAK = "pikpak", T_PHONE = "phone";
+
+    private EditText magnet;
+    private String target;
+    private final List<TextView> targetTabs = new ArrayList<>();
+    private TextView targetHint;
+    private LinearLayout nasBox, pikpakBox, phoneBox;
+    private final Handler handler = new Handler(Looper.getMainLooper());
+    private List<QBit.Torrent> nasList;
+    private List<PikPakApi.OfflineTask> cloudList;
+    private String nasError, cloudError;
+    private boolean busyNas, busyCloud;
+
+    @Override
+    protected void onCreate(Bundle savedInstanceState) {
+        super.onCreate(savedInstanceState);
+        LinearLayout root = new LinearLayout(this);
+        root.setOrientation(LinearLayout.VERTICAL);
+        root.setBackgroundColor(getColor(R.color.bg));
+        MaterialToolbar bar = new MaterialToolbar(this);
+        root.addView(bar, new LinearLayout.LayoutParams(-1, Ui.dp(this, 56)));
+        setSupportActionBar(bar);
+        setTitle("Torrent");
+        if (getSupportActionBar() != null) getSupportActionBar().setDisplayHomeAsUpEnabled(true);
+        LinearLayout box = new LinearLayout(this);
+        box.setOrientation(LinearLayout.VERTICAL);
+        box.setPadding(0, 0, 0, Ui.dp(this, 32));
+        NestedScrollView sv = new NestedScrollView(this);
+        sv.addView(box);
+        root.addView(sv, new LinearLayout.LayoutParams(-1, 0, 1));
+        setContentView(root);
+
+        magnet = new EditText(this);
+        magnet.setHint("Dán link magnet:?xt=urn:btih:…");
+        magnet.setTextSize(14);
+        magnet.setMaxLines(4);
+        magnet.setTextColor(getColor(R.color.text));
+        magnet.setHintTextColor(0xFF6B6B75);
+        GradientDrawable ib = new GradientDrawable();
+        ib.setColor(getColor(R.color.surface));
+        ib.setStroke(Ui.dp(this, 1), getColor(R.color.stroke));
+        ib.setCornerRadius(Ui.dp(this, 14));
+        magnet.setBackground(ib);
+        magnet.setPadding(Ui.dp(this, 14), Ui.dp(this, 12), Ui.dp(this, 14), Ui.dp(this, 12));
+        LinearLayout.LayoutParams ml = new LinearLayout.LayoutParams(-1, -2);
+        ml.setMargins(Ui.dp(this, 14), Ui.dp(this, 4), Ui.dp(this, 14), Ui.dp(this, 12));
+        box.addView(magnet, ml);
+
+        LinearLayout seg = new LinearLayout(this);
+        GradientDrawable sb = new GradientDrawable();
+        sb.setColor(getColor(R.color.surface));
+        sb.setCornerRadius(Ui.dp(this, 22));
+        seg.setBackground(sb);
+        seg.setPadding(Ui.dp(this, 4), Ui.dp(this, 4), Ui.dp(this, 4), Ui.dp(this, 4));
+        for (String[] t : new String[][]{{T_NAS, "NAS qBittorrent"}, {T_PIKPAK, "PikPak"}, {T_PHONE, "Trên máy"}}) {
+            TextView tv = Ui.text(this, t[1], 13, getColor(R.color.text2));
+            tv.setGravity(Gravity.CENTER);
+            tv.setTag(t[0]);
+            tv.setOnClickListener(v -> setTarget((String) v.getTag()));
+            seg.addView(tv, new LinearLayout.LayoutParams(0, Ui.dp(this, 38), 1));
+            targetTabs.add(tv);
+        }
+        LinearLayout.LayoutParams sl = new LinearLayout.LayoutParams(-1, -2);
+        sl.setMargins(Ui.dp(this, 14), 0, Ui.dp(this, 14), Ui.dp(this, 6));
+        box.addView(seg, sl);
+        targetHint = Ui.text(this, "", 12, getColor(R.color.text2));
+        targetHint.setPadding(Ui.dp(this, 22), Ui.dp(this, 2), Ui.dp(this, 22), Ui.dp(this, 10));
+        targetHint.setLineSpacing(0, 1.2f);
+        box.addView(targetHint);
+
+        TextView add = Ui.text(this, "Thêm torrent", 16, 0xFFFFFFFF);
+        add.setGravity(Gravity.CENTER);
+        add.setTypeface(null, android.graphics.Typeface.BOLD);
+        add.setBackgroundResource(R.drawable.bg_pill_on);
+        add.setOnClickListener(v -> addTorrent());
+        LinearLayout.LayoutParams al = new LinearLayout.LayoutParams(-1, Ui.dp(this, 50));
+        al.setMargins(Ui.dp(this, 14), Ui.dp(this, 2), Ui.dp(this, 14), Ui.dp(this, 6));
+        box.addView(add, al);
+
+        phoneBox = section(box);
+        nasBox = section(box);
+        pikpakBox = section(box);
+
+        String m = getIntent().getStringExtra("magnet");
+        if (m == null) m = MainActivity.magnetFrom(getIntent());
+        if (m == null) m = clipboardMagnet();
+        if (m != null) magnet.setText(m);
+        setTarget(Nas.withQb(this) != null ? T_NAS : getSharedPreferences("settings", MODE_PRIVATE).getString("torrent_target", T_PIKPAK));
+    }
+
+    @Override
+    protected void onNewIntent(Intent intent) {
+        super.onNewIntent(intent);
+        String m = intent.getStringExtra("magnet");
+        if (m == null) m = MainActivity.magnetFrom(intent);
+        if (m != null) magnet.setText(m);
+    }
+
+    @Override
+    protected void onResume() {
+        super.onResume();
+        handler.post(tick);
+    }
+
+    @Override
+    protected void onPause() {
+        super.onPause();
+        handler.removeCallbacks(tick);
+    }
+
+    @Override
+    public boolean onOptionsItemSelected(MenuItem item) {
+        if (item.getItemId() == android.R.id.home) { finish(); return true; }
+        return super.onOptionsItemSelected(item);
+    }
+
+    private final Runnable tick = new Runnable() {
+        @Override public void run() {
+            refresh();
+            handler.postDelayed(this, 2500);
+        }
+    };
+
+    private LinearLayout section(LinearLayout parent) {
+        LinearLayout s = new LinearLayout(this);
+        s.setOrientation(LinearLayout.VERTICAL);
+        parent.addView(s);
+        return s;
+    }
+
+    private String clipboardMagnet() {
+        try {
+            ClipboardManager cm = (ClipboardManager) getSystemService(CLIPBOARD_SERVICE);
+            if (cm.hasPrimaryClip() && cm.getPrimaryClip() != null && cm.getPrimaryClip().getItemCount() > 0) {
+                CharSequence t = cm.getPrimaryClip().getItemAt(0).coerceToText(this);
+                if (t != null && t.toString().trim().startsWith("magnet:?")) return t.toString().trim();
+            }
+        } catch (Exception ignored) { }
+        return null;
+    }
+
+    private void setTarget(String t) {
+        target = t;
+        getSharedPreferences("settings", MODE_PRIVATE).edit().putString("torrent_target", t).apply();
+        for (TextView tv : targetTabs) {
+            boolean on = t.equals(tv.getTag());
+            tv.setTextColor(getColor(on ? R.color.text : R.color.text2));
+            tv.setTypeface(null, on ? android.graphics.Typeface.BOLD : android.graphics.Typeface.NORMAL);
+            tv.setBackgroundResource(on ? R.drawable.bg_pill_on : 0);
+        }
+        Nas q = Nas.withQb(this);
+        switch (t) {
+            case T_NAS:
+                targetHint.setText(q == null ? "Chưa có NAS nào bật qBittorrent. Vào Thư viện → chạm tên nguồn → Thêm NAS, bật mục qBittorrent."
+                        : "NAS " + q.name + " tải (tải tuần tự để xem được khi đang tải dở). Xem qua wifi nhà hoặc Tailscale.");
+                break;
+            case T_PIKPAK:
+                targetHint.setText("PikPak tải lên mây (Tải ngoại tuyến). Cần còn chỗ trống trong tài khoản PikPak.");
+                break;
+            default:
+                targetHint.setText("Tải ngay trên điện thoại và xem trong lúc tải. Trong lúc xem, máy chia sẻ lại cho người khác "
+                        + "(giới hạn 300 KB/s) bằng IP mạng của bạn. Xem xong bấm Dừng để xoá file."
+                        + (Prefs.torrentWifiOnly(this) ? " Chỉ chạy khi có wifi." : ""));
+        }
+    }
+
+    private void addTorrent() {
+        String m = magnet.getText().toString().trim();
+        if (!m.startsWith("magnet:?") || m.length() < 30) { toast("Dán link magnet bắt đầu bằng magnet:?"); return; }
+        switch (target) {
+            case T_NAS: {
+                Nas q = Nas.withQb(this);
+                if (q == null) { startActivity(new Intent(this, NasEditActivity.class)); return; }
+                App.bg(() -> { QBit.add(q, m); return true; }, ok -> {
+                    toast("Đã gửi về qBittorrent trên " + q.name);
+                    magnet.setText("");
+                    refresh();
+                }, e -> toast("Chưa gửi được: " + App.errorText(e)));
+                break;
+            }
+            case T_PIKPAK:
+                if (!api().isLoggedIn()) { toast("Đăng nhập PikPak trước (tab Thư viện)"); return; }
+                App.bg(() -> { api().addOffline(m); return true; }, ok -> {
+                    toast("PikPak đã nhận, đang tải lên mây");
+                    magnet.setText("");
+                    refresh();
+                }, e -> toast("PikPak chưa nhận: " + App.errorText(e)));
+                break;
+            default:
+                if (Prefs.torrentWifiOnly(this) && !TorrentStream.onWifi(this)) {
+                    toast("Đang dùng 4G: bật wifi, hoặc tắt \"Chỉ khi có wifi\" ở cuối trang");
+                    return;
+                }
+                TorrentStream.start(this, m);
+                magnet.setText("");
+                refresh();
+        }
+    }
+
+    // ------------------------------------------------------------------ lists
+
+    private void refresh() {
+        Nas q = Nas.withQb(this);
+        if (q != null && !busyNas) {
+            busyNas = true;
+            App.bg(() -> QBit.list(q), l -> { busyNas = false; nasList = l; nasError = null; renderNas(q); },
+                    e -> { busyNas = false; nasError = App.errorText(e); renderNas(q); });
+        } else if (q == null) {
+            nasBox.removeAllViews();
+        }
+        if (api().isLoggedIn() && !busyCloud) {
+            busyCloud = true;
+            App.bg(() -> api().offlineTasks(), l -> { busyCloud = false; cloudList = l; cloudError = null; renderCloud(); },
+                    e -> { busyCloud = false; cloudError = App.errorText(e); renderCloud(); });
+        }
+        renderPhone();
+    }
+
+    private void header(LinearLayout box, String text) {
+        TextView t = Ui.text(this, text, 13, getColor(R.color.accent));
+        t.setPadding(Ui.dp(this, 28), Ui.dp(this, 18), 0, Ui.dp(this, 8));
+        box.addView(t);
+    }
+
+    private View item(String icon, String name, float progress, String info, int color,
+                      String action, Runnable act, Runnable longPress) {
+        LinearLayout row = new LinearLayout(this);
+        row.setGravity(Gravity.CENTER_VERTICAL);
+        row.setPadding(Ui.dp(this, 14), Ui.dp(this, 10), Ui.dp(this, 10), Ui.dp(this, 10));
+        TextView ic = Ui.text(this, icon, 17, color);
+        ic.setGravity(Gravity.CENTER);
+        row.addView(ic, new LinearLayout.LayoutParams(Ui.dp(this, 26), -2));
+        LinearLayout mid = new LinearLayout(this);
+        mid.setOrientation(LinearLayout.VERTICAL);
+        mid.setPadding(Ui.dp(this, 8), 0, Ui.dp(this, 8), 0);
+        TextView n = Ui.text(this, name, 14, getColor(R.color.text));
+        n.setMaxLines(2);
+        n.setEllipsize(TextUtils.TruncateAt.END);
+        mid.addView(n);
+        ProgressBar pb = new ProgressBar(this, null, android.R.attr.progressBarStyleHorizontal);
+        pb.setMax(1000);
+        pb.setProgress(Math.round(progress * 1000));
+        pb.setProgressTintList(android.content.res.ColorStateList.valueOf(color));
+        LinearLayout.LayoutParams pl = new LinearLayout.LayoutParams(-1, Ui.dp(this, 5));
+        pl.setMargins(0, Ui.dp(this, 6), 0, Ui.dp(this, 4));
+        mid.addView(pb, pl);
+        TextView in = Ui.text(this, info, 12, getColor(R.color.text2));
+        in.setMaxLines(2);
+        mid.addView(in);
+        row.addView(mid, new LinearLayout.LayoutParams(0, -2, 1));
+        if (action != null) {
+            TextView b = Ui.text(this, action, 13, getColor(R.color.text));
+            b.setTypeface(null, android.graphics.Typeface.BOLD);
+            b.setGravity(Gravity.CENTER);
+            GradientDrawable bg = new GradientDrawable();
+            bg.setColor(getColor(R.color.stroke));
+            bg.setCornerRadius(Ui.dp(this, 16));
+            b.setBackground(bg);
+            b.setPadding(Ui.dp(this, 14), Ui.dp(this, 7), Ui.dp(this, 14), Ui.dp(this, 7));
+            b.setOnClickListener(v -> act.run());
+            row.addView(b);
+        }
+        if (longPress != null) {
+            android.util.TypedValue tv = new android.util.TypedValue();
+            getTheme().resolveAttribute(android.R.attr.selectableItemBackground, tv, true);
+            row.setBackgroundResource(tv.resourceId);
+            row.setOnClickListener(v -> longPress.run());
+            row.setOnLongClickListener(v -> { longPress.run(); return true; });
+        }
+        return row;
+    }
+
+    private static String eta(long s) {
+        if (s <= 0 || s >= 8640000) return "";
+        if (s < 60) return " · còn " + s + " giây";
+        if (s < 3600) return " · còn " + (s / 60) + " phút";
+        return " · còn " + (s / 3600) + " giờ " + (s % 3600 / 60) + " phút";
+    }
+
+    private void renderNas(Nas q) {
+        nasBox.removeAllViews();
+        header(nasBox, "Trên NAS · " + q.name + (nasList != null ? " · " + nasList.size() + " torrent" : ""));
+        LinearLayout g = Ui.group(this);
+        nasBox.addView(g);
+        if (nasError != null) {
+            Ui.addRow(this, g, Ui.row(this, R.drawable.ic_info, "Chưa vào được qBittorrent", nasError, null, false, null));
+            return;
+        }
+        if (nasList == null) {
+            Ui.addRow(this, g, Ui.row(this, R.drawable.ic_refresh, "Đang tải danh sách…", null, null, false, null));
+            return;
+        }
+        if (nasList.isEmpty()) {
+            Ui.addRow(this, g, Ui.row(this, R.drawable.ic_info, "Chưa có torrent nào", "Dán magnet ở trên rồi bấm Thêm torrent", null, false, null));
+            return;
+        }
+        int shown = 0;
+        for (QBit.Torrent t : nasList) {
+            if (shown++ >= 30) break;
+            boolean done = t.done();
+            String info = done ? "Xong · " + App.humanSize(t.size) + (t.state.contains("UP") ? " · đang chia sẻ" : "")
+                    : Math.round(t.progress * 100) + "% · " + App.humanSize(t.dlspeed) + "/s" + eta(t.eta)
+                    + (t.seq ? "" : " · chưa tải tuần tự");
+            boolean playable = done || t.progress >= 0.02;
+            Ui.addRow(this, g, item(done ? "✓" : "↓", t.name, (float) t.progress, info,
+                    getColor(done ? R.color.green : R.color.accent), playable ? "Xem" : null,
+                    () -> watchNas(q, t), () -> nasMenu(q, t)));
+        }
+    }
+
+    private void watchNas(Nas q, QBit.Torrent t) {
+        toast("Đang mở " + t.name + "…");
+        App.bg(() -> {
+            QBit.Video v = QBit.mainVideo(q, t);
+            String share = QBit.toShare(q, v.nasPath);
+            return QBit.source(q, t, v, share);
+        }, src -> Stream.play(this, src, t.name, "qb:" + t.hash, null), e -> toast(App.errorText(e)));
+    }
+
+    private void nasMenu(Nas q, QBit.Torrent t) {
+        new Ui.Sheet(this).header(t.name, Math.round(t.progress * 100) + "% · " + App.humanSize(t.size), null, 0)
+                .add(R.drawable.ic_play, "Xem", () -> watchNas(q, t))
+                .add(R.drawable.ic_speed, t.seq ? "Tắt tải tuần tự" : "Bật tải tuần tự (để xem khi đang tải)",
+                        () -> App.bg(() -> { QBit.sequential(q, t.hash); return true; }, ok -> refresh(), e -> toast(App.errorText(e))))
+                .group()
+                .add(R.drawable.ic_delete, "Xoá torrent, giữ file trên NAS", null, null, true,
+                        () -> App.bg(() -> { QBit.delete(q, t.hash, false); return true; }, ok -> refresh(), e -> toast(App.errorText(e))))
+                .hold(R.drawable.ic_delete, "xoá cả file trên NAS",
+                        () -> App.bg(() -> { QBit.delete(q, t.hash, true); return true; }, ok -> refresh(), e -> toast(App.errorText(e))))
+                .show();
+    }
+
+    private void renderCloud() {
+        pikpakBox.removeAllViews();
+        if (!api().isLoggedIn()) return;
+        if (cloudList != null && cloudList.isEmpty() && !T_PIKPAK.equals(target)) return;
+        header(pikpakBox, "Trên PikPak" + (cloudList != null ? " · " + cloudList.size() + " nhiệm vụ" : ""));
+        LinearLayout g = Ui.group(this);
+        pikpakBox.addView(g);
+        if (cloudError != null) {
+            Ui.addRow(this, g, Ui.row(this, R.drawable.ic_info, "Chưa đọc được nhiệm vụ PikPak", cloudError, null, false, null));
+            return;
+        }
+        if (cloudList == null) {
+            Ui.addRow(this, g, Ui.row(this, R.drawable.ic_refresh, "Đang tải danh sách…", null, null, false, null));
+            return;
+        }
+        if (cloudList.isEmpty()) {
+            Ui.addRow(this, g, Ui.row(this, R.drawable.ic_info, "Chưa có nhiệm vụ nào", null, null, false, null));
+            return;
+        }
+        for (PikPakApi.OfflineTask t : cloudList) {
+            String info = t.done() ? "Xong · " + App.humanSize(t.size) + " · trong thư mục My Pack"
+                    : t.failed() ? "Lỗi: " + (t.message.isEmpty() ? "PikPak không tải được" : t.message)
+                    : t.progress + "% · PikPak đang tải";
+            Ui.addRow(this, g, item(t.done() ? "✓" : t.failed() ? "!" : "☁", t.name, t.progress / 100f, info,
+                    getColor(t.done() ? R.color.green : t.failed() ? R.color.red : R.color.blue),
+                    t.done() && !t.fileId.isEmpty() ? "Mở" : null, () -> openCloud(t), () -> cloudMenu(t)));
+        }
+    }
+
+    private void openCloud(PikPakApi.OfflineTask t) {
+        App.bg(() -> api().getFile(t.fileId), f -> {
+            if (f.isFolder()) {
+                startActivity(new Intent(this, MainActivity.class).putExtra("openFolder", f.id).putExtra("openFolderName", f.name));
+            } else if (f.isVideo()) {
+                List<PikPakApi.PFile> one = new ArrayList<>();
+                one.add(f);
+                List<Library.Entry> es = Library.build(one);
+                if (!es.isEmpty()) PlayerLauncher.play(this, es.get(0), f, null, null);
+            } else {
+                resolve(f, this::openWithOtherApp);
+            }
+        }, e -> toast(App.errorText(e)));
+    }
+
+    private void cloudMenu(PikPakApi.OfflineTask t) {
+        Ui.Sheet sh = new Ui.Sheet(this).header(t.name, t.progress + "%", null, 0);
+        if (t.done() && !t.fileId.isEmpty()) sh.add(R.drawable.ic_play, "Mở", () -> openCloud(t));
+        sh.add(R.drawable.ic_delete, "Xoá nhiệm vụ (file đã tải vẫn giữ)", null, null, true,
+                () -> App.bg(() -> { api().deleteOfflineTask(t.id); return true; }, ok -> refresh(), e -> toast(App.errorText(e))));
+        sh.show();
+    }
+
+    private void renderPhone() {
+        phoneBox.removeAllViews();
+        boolean any = !TorrentStream.JOBS.isEmpty();
+        if (!any && !T_PHONE.equals(target)) return;
+        header(phoneBox, "Trên máy" + (any ? " · " + TorrentStream.JOBS.size() : ""));
+        LinearLayout g = Ui.group(this);
+        phoneBox.addView(g);
+        for (TorrentStream.Job j : TorrentStream.JOBS) {
+            boolean ready = j.ready() && !j.failed;
+            Ui.addRow(this, g, item(j.failed ? "!" : "↓", j.ready() ? j.fileName() : j.name, j.progress(), j.info(),
+                    getColor(j.failed ? R.color.red : R.color.accent), ready ? "Xem" : j.failed ? "Bỏ" : null,
+                    () -> {
+                        if (j.failed) { TorrentStream.stop(j); renderPhone(); return; }
+                        Stream.play(this, TorrentStream.source(j), j.fileName(), null, null);
+                    }, () -> new Ui.Sheet(this).header(j.name, j.info(), null, 0)
+                            .add(R.drawable.ic_play, "Xem", () -> { if (j.ready()) Stream.play(this, TorrentStream.source(j), j.fileName(), null, null); })
+                            .add(R.drawable.ic_stop, "Dừng và xoá file trên máy", null, null, true, () -> { TorrentStream.stop(j); renderPhone(); })
+                            .show()));
+        }
+        Ui.addRow(this, g, Ui.switchRow(this, R.drawable.ic_lock, "Chỉ khi có wifi",
+                "Không tải torrent trên máy bằng 4G", Prefs.torrentWifiOnly(this), v -> {
+                    Prefs.setTorrentWifiOnly(this, v);
+                    setTarget(target);
+                }));
+    }
+}

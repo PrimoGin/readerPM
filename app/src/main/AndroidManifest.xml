@@ -19,6 +19,7 @@
     </queries>
 
     <application
+        android:usesCleartextTraffic="true"
         android:name=".App"
         android:allowBackup="false"
         android:largeHeap="true"
@@ -69,6 +70,24 @@
             android:theme="@style/Theme.PikPakReader.Fullscreen" />
         <activity android:name=".TextActivity" />
         <activity android:name=".SubtitleSearchActivity" />
+        <activity
+            android:name=".NasEditActivity"
+            android:theme="@style/Theme.PikPakReader.NoBar"
+            android:windowSoftInputMode="adjustResize" />
+        <activity
+            android:name=".TorrentActivity"
+            android:exported="true"
+            android:label="Torrent"
+            android:launchMode="singleTop"
+            android:theme="@style/Theme.PikPakReader.NoBar"
+            android:windowSoftInputMode="adjustResize">
+            <intent-filter>
+                <action android:name="android.intent.action.VIEW" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <category android:name="android.intent.category.BROWSABLE" />
+                <data android:scheme="magnet" />
+            </intent-filter>
+        </activity>
         <activity
             android:name=".SettingsActivity"
             android:theme="@style/Theme.PikPakReader.NoBar" />

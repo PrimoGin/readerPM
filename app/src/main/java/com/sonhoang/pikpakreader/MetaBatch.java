@@ -35,7 +35,7 @@ public final class MetaBatch {
     public static volatile String place = "", stage = "";
     public static volatile int folders, codes, done, found, had, missing, errors;
 
-    public static void start(Activity a, PikPakApi.Share share, String folderId, String folderName, Runnable onClose) {
+    public static void start(Activity a, PikPakApi.Share share, Nas nas, String folderId, String folderName, Runnable onClose) {
         if (running) { show(a, onClose); return; }
         Context c = a.getApplicationContext();
         running = true;
@@ -44,7 +44,7 @@ public final class MetaBatch {
         stage = "Đang quét thư mục…";
         folders = codes = done = found = had = missing = errors = 0;
         new Thread(() -> {
-            try { run(c, share, folderId); }
+            try { run(c, share, nas, folderId); }
             catch (Exception e) { stage = "Dừng vì lỗi: " + App.errorText(e); }
             finally {
                 running = false;
@@ -54,14 +54,15 @@ public final class MetaBatch {
         show(a, onClose);
     }
 
-    private static void run(Context c, PikPakApi.Share share, String root) throws Exception {
+    private static void run(Context c, PikPakApi.Share share, Nas nas, String root) throws Exception {
         PikPakApi api = App.api(c);
         Set<String> found = new LinkedHashSet<>();
         ArrayDeque<String> queue = new ArrayDeque<>();
         queue.add(root);
         while (!queue.isEmpty() && !cancel && folders < MAX_FOLDERS) {
             String id = queue.poll();
-            List<PikPakApi.PFile> files = share == null ? api.list(id) : api.shareList(share, id);
+            List<PikPakApi.PFile> files = nas != null ? Stream.toFiles(nas, NasFs.list(nas, Stream.pathOf(nas, id)))
+                    : share == null ? api.list(id) : api.shareList(share, id);
             folders++;
             for (Library.Entry e : Library.build(files)) {
                 if (e.type == Library.FOLDER) queue.add(e.file.id);

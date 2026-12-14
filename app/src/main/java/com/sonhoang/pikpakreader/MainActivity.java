@@ -517,14 +517,16 @@ public class MainActivity extends BaseActivity implements BrowseAdapter.Listener
         int links = Prefs.shareLinks(this).size(), saved = Prefs.savedList(this).size(),
                 temps = Prefs.tempCopies(this).size(), active = Transfers.activeCount();
         Ui.Sheet s = new Ui.Sheet(this).title("Thêm và lối tắt")
-                .add("＋  Mở link chia sẻ…", this::openShareDialog)
-                .add("🔗  Link chia sẻ đã lưu · " + links,
+                .add(R.drawable.ic_add, "Mở link chia sẻ", this::openShareDialog)
+                .add(R.drawable.ic_link, "Link chia sẻ đã lưu", null, String.valueOf(links), false,
                         () -> startActivity(new Intent(this, MainActivity.class).putExtra("links", true)))
-                .add("🔖  Danh sách của tôi · " + saved,
+                .add(R.drawable.ic_bookmark_border, "Danh sách của tôi", null, String.valueOf(saved), false,
                         () -> startActivity(new Intent(this, MainActivity.class).putExtra("saved", true)));
-        if (temps > 0) s.add("🗂  Bản lưu tạm · " + temps, this::tempCopiesDialog);
-        s.add(active > 0 ? "⬇  Đang tải · " + active : "⬇  Tải về & tiến độ", () -> Transfers.show(this));
-        s.add("📊  Dung lượng", () -> StorageDialog.show(this));
+        if (temps > 0) s.add(R.drawable.ic_folder, "Bản lưu tạm", null, String.valueOf(temps), false, this::tempCopiesDialog);
+        s.group()
+                .add(R.drawable.ic_download, "Tải về và tiến độ", null, active > 0 ? String.valueOf(active) : null, false,
+                        () -> Transfers.show(this))
+                .add(R.drawable.ic_pie, "Dung lượng", () -> StorageDialog.show(this));
         s.show();
     }
 

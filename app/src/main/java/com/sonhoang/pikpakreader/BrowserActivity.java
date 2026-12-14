@@ -61,12 +61,34 @@ public class BrowserActivity extends AppCompatActivity implements Gecko.Listener
     private GridLayout speedDial;
 
     private String currentUrl = "", currentTitle = "", userAgent = "";
-    private boolean canGoBack = false, fullScreen = false;
-    private final List<PikPakApi.Share> pageShares = new ArrayList<>();
+    private boolean canGoBack = false, canGoForward = false, fullScreen = false;
+    private List<PikPakApi.Share> pageShares = new ArrayList<>();
     private String pageCode;
     /** Video streams seen on the current page, newest first: url -> {referer, cookie}. */
-    private final LinkedHashMap<String, String[]> media = new LinkedHashMap<>();
+    private LinkedHashMap<String, String[]> media = new LinkedHashMap<>();
     private int blockedPopups, blockedRedirects;
+
+    // ------------------------------------------------------------------ tabs
+
+    /** One browser tab; the activity's page fields above belong to the active one while it is shown. */
+    static class Tab {
+        GeckoSession s;
+        String url = "", title = "";
+        boolean canBack, canFwd, start = true, desktop;
+        LinkedHashMap<String, String[]> media = new LinkedHashMap<>();
+        List<PikPakApi.Share> shares = new ArrayList<>();
+        String code;
+        int popups, redirects;
+        android.graphics.Bitmap thumb;
+        long used;
+    }
+
+    /** Sessions kept open at once; older tabs sleep and reload when chosen. */
+    private static final int MAX_LIVE = 8;
+    private final List<Tab> tabs = new ArrayList<>();
+    private Tab active;
+    private LinearLayout tabStrip;
+    private TextView tabCount;
 
     @Override
     protected void onCreate(Bundle savedInstanceState) {
@@ -87,18 +109,13 @@ public class BrowserActivity extends AppCompatActivity implements Gecko.Listener
         Gecko.setPromptHost(this);
         Gecko.setup(this);
 
-        session = new GeckoSession(new GeckoSessionSettings.Builder()
-                .usePrivateMode(false)
-                .useTrackingProtection(true)
-                .userAgentMode(GeckoSessionSettings.USER_AGENT_MODE_MOBILE)
-                .build());
-        session.setContentDelegate(content);
-        session.setNavigationDelegate(navigation);
-        session.setProgressDelegate(progressDelegate);
-        session.setPromptDelegate(new WebPrompts(this));
-        session.open(Gecko.runtime(this));
-        geckoView.setSession(session);
-        session.getUserAgent().accept(ua -> userAgent = ua == null ? "" : ua, e -> { });
+        tabStrip = findViewById(R.id.tabStrip);
+        tabCount = findViewById(R.id.bTabs);
+        tabCount.setBackgroundResource(0);
+        tabCount.setOnClickListener(v -> tabManager());
+        findViewById(R.id.bNewTab).setOnClickListener(v -> newTab(null, true));
+        setupFind();
+        restoreTabs();
 
         url.setOnEditorActionListener((v, actionId, ev) -> {
             if (actionId == EditorInfo.IME_ACTION_GO
@@ -114,9 +131,9 @@ public class BrowserActivity extends AppCompatActivity implements Gecko.Listener
         banner.setOnClickListener(v -> bannerClick());
         playBtn.setOnClickListener(v -> playInApp());
         playBtn.setOnLongClickListener(v -> {
-            new AlertDialog.Builder(this)
-                    .setItems(new String[]{"▶  Phát bằng trình phát khác…", "💾  Lưu video về máy"}, (d, w) -> {
-                        if (w == 0) { playWithChooser(); return; }
+            new Ui.Sheet(this)
+                    .add(R.drawable.ic_open_in_new, "Phát bằng trình phát khác…", this::playWithChooser)
+                    .add(R.drawable.ic_download, "Lưu video về máy", () -> {
                         List<String> direct = new ArrayList<>();
                         for (String u : sortedMedia()) if (isDirectFile(u)) direct.add(u);
                         if (direct.isEmpty()) {
@@ -125,19 +142,20 @@ public class BrowserActivity extends AppCompatActivity implements Gecko.Listener
                         } else if (direct.size() == 1) {
                             saveVideo(direct.get(0));
                         } else {
-                            String[] labels = new String[direct.size()];
-                            for (int i = 0; i < labels.length; i++) labels[i] = describe(direct.get(i));
-                            new AlertDialog.Builder(this).setTitle("Lưu video nào?")
-                                    .setItems(labels, (d2, w2) -> saveVideo(direct.get(w2))).show();
+                            Ui.Sheet pick = new Ui.Sheet(this).title("Lưu video nào?");
+                            for (String u : direct) pick.add(R.drawable.ic_download, describe(u), () -> saveVideo(u));
+                            pick.show();
                         }
-                    }).show();
+                    })
+                    .show();
             return true;
         });
 
         getOnBackPressedDispatcher().addCallback(this, new OnBackPressedCallback(true) {
             @Override
             public void handleOnBackPressed() {
-                if (fullScreen) session.exitFullScreen();
+                if (findViewById(R.id.findBar).getVisibility() == View.VISIBLE) closeFind();
+                else if (fullScreen) session.exitFullScreen();
                 else if (!isStartShown() && canGoBack) session.goBack();
                 else if (!isStartShown()) showStart(true);
                 else finish();
@@ -145,15 +163,15 @@ public class BrowserActivity extends AppCompatActivity implements Gecko.Listener
         });
 
         String start = getIntent().getStringExtra("url");
-        if (start != null && !start.isEmpty()) go(start);
-        else showStart(true);
+        if (start != null && !start.isEmpty()) newTab(start, true);
+        else if (active.start) showStart(true);
     }
 
     @Override
     protected void onNewIntent(Intent intent) {
         super.onNewIntent(intent);
         String u = intent.getStringExtra("url");
-        if (u != null && !u.isEmpty()) go(u);
+        if (u != null && !u.isEmpty()) newTab(u, true);
     }
 
     @Override
@@ -170,13 +188,465 @@ public class BrowserActivity extends AppCompatActivity implements Gecko.Listener
     protected void onPause() {
         super.onPause();
         session.setActive(false);
+        saveTabs();
     }
 
     @Override
     protected void onDestroy() {
         geckoView.releaseSession();
-        session.close();
+        for (Tab t : tabs) if (t.s != null) t.s.close();
         super.onDestroy();
+    }
+
+    // ------------------------------------------------------------------ tabs
+
+    private GeckoSession openSession(Tab t) {
+        GeckoSession s = new GeckoSession(new GeckoSessionSettings.Builder()
+                .usePrivateMode(false)
+                .useTrackingProtection(true)
+                .userAgentMode(t.desktop ? GeckoSessionSettings.USER_AGENT_MODE_DESKTOP
+                        : GeckoSessionSettings.USER_AGENT_MODE_MOBILE)
+                .viewportMode(t.desktop ? GeckoSessionSettings.VIEWPORT_MODE_DESKTOP
+                        : GeckoSessionSettings.VIEWPORT_MODE_MOBILE)
+                .build());
+        s.setContentDelegate(new TabContent(t));
+        s.setNavigationDelegate(new TabNavigation(t));
+        s.setProgressDelegate(new TabProgress(t));
+        s.setPromptDelegate(new WebPrompts(this));
+        s.open(Gecko.runtime(this));
+        return s;
+    }
+
+    /** Keep the page state of the tab being left. */
+    private void stashActive() {
+        if (active == null) return;
+        active.url = isStartShown() ? "" : currentUrl;
+        active.title = currentTitle;
+        active.canBack = canGoBack;
+        active.canFwd = canGoForward;
+        active.start = isStartShown();
+        active.media = media;
+        active.shares = pageShares;
+        active.code = pageCode;
+        active.popups = blockedPopups;
+        active.redirects = blockedRedirects;
+    }
+
+    private void captureThumb(Tab t, Runnable then) {
+        if (t == null || t.start || t.s == null) { if (then != null) then.run(); return; }
+        try {
+            geckoView.capturePixels().accept(b -> {
+                if (b != null) {
+                    int w = 360, h = Math.max(1, Math.round(b.getHeight() * 360f / Math.max(1, b.getWidth())));
+                    t.thumb = android.graphics.Bitmap.createScaledBitmap(b, w, h, true);
+                }
+                if (then != null) then.run();
+            }, e -> { if (then != null) then.run(); });
+        } catch (Exception e) {
+            if (then != null) then.run();
+        }
+    }
+
+    private void activate(Tab t) {
+        if (t == active && session != null) { renderTabs(); return; }
+        closeFind();
+        if (active != null) {
+            stashActive();
+            Tab old = active;
+            captureThumb(old, null);
+            if (old.s != null) old.s.setActive(false);
+            geckoView.releaseSession();
+        }
+        active = t;
+        t.used = System.currentTimeMillis();
+        boolean fresh = t.s == null;
+        if (fresh) t.s = openSession(t);
+        session = t.s;
+        geckoView.setSession(session);
+        session.setActive(true);
+        session.getUserAgent().accept(ua -> userAgent = ua == null ? "" : ua, e -> { });
+
+        currentUrl = t.url;
+        currentTitle = t.title;
+        canGoBack = t.canBack;
+        canGoForward = t.canFwd;
+        media = t.media;
+        pageShares = t.shares;
+        pageCode = t.code;
+        blockedPopups = t.popups;
+        blockedRedirects = t.redirects;
+        progress.setVisibility(View.GONE);
+        banner.setVisibility(View.GONE);
+        if (t.start || t.url.isEmpty()) {
+            showStart(true);
+        } else {
+            startPage.setVisibility(View.GONE);
+            url.setText(t.url);
+            if (fresh) session.loadUri(t.url);
+            playBtn.setText(media.size() <= 1 ? "▶  Phát trong app" : "▶  Phát trong app (" + media.size() + ")");
+            playBtn.setVisibility(media.isEmpty() || fullScreen ? View.GONE : View.VISIBLE);
+            showInfoBanner();
+        }
+        updateUrlIcon();
+        sleepOldTabs();
+        renderTabs();
+    }
+
+    /** Close the sessions of the least recently used tabs beyond MAX_LIVE (they reload when chosen). */
+    private void sleepOldTabs() {
+        List<Tab> live = new ArrayList<>();
+        for (Tab t : tabs) if (t.s != null && t != active) live.add(t);
+        live.sort((a, b) -> Long.compare(a.used, b.used));
+        while (live.size() > MAX_LIVE - 1) {
+            Tab t = live.remove(0);
+            t.s.close();
+            t.s = null;
+        }
+    }
+
+    private Tab newTab(String u, boolean show) {
+        Tab t = new Tab();
+        int at = active == null ? tabs.size() : tabs.indexOf(active) + 1;
+        tabs.add(Math.max(0, Math.min(at, tabs.size())), t);
+        if (show) {
+            activate(t);
+            if (u != null && !u.isEmpty()) go(u);
+            else {
+                showStart(true);
+                url.requestFocus();
+            }
+        } else {
+            t.url = u == null ? "" : u;
+            t.start = t.url.isEmpty();
+            t.title = t.url;
+            renderTabs();
+        }
+        return t;
+    }
+
+    private void closeTab(Tab t) {
+        int i = tabs.indexOf(t);
+        if (i < 0) return;
+        if (t == active) stashActive();
+        final String u = t.url, title = t.title;
+        if (t == active) {
+            geckoView.releaseSession();
+            active = null;
+            session = null;
+        }
+        if (t.s != null) t.s.close();
+        t.s = null;
+        tabs.remove(i);
+        if (tabs.isEmpty()) {
+            newTab(null, true);
+        } else if (active == null) {
+            activate(tabs.get(Math.max(0, Math.min(i, tabs.size()) - (i >= tabs.size() ? 1 : 0))));
+        } else {
+            renderTabs();
+        }
+        if (!u.isEmpty()) {
+            Ui.undoable(this, "Đã đóng thẻ " + (title.isEmpty() ? Uri.parse(u).getHost() : title),
+                    () -> newTab(u, true), null);
+        }
+    }
+
+    private void closeAllTabs() {
+        geckoView.releaseSession();
+        for (Tab t : tabs) if (t.s != null) t.s.close();
+        tabs.clear();
+        active = null;
+        session = null;
+        newTab(null, true);
+    }
+
+    private void saveTabs() {
+        stashActive();
+        JSONArray a = new JSONArray();
+        for (Tab t : tabs) {
+            try {
+                JSONObject o = new JSONObject();
+                o.put("url", t.url);
+                o.put("title", t.title);
+                o.put("desktop", t.desktop);
+                a.put(o);
+            } catch (Exception ignored) { }
+        }
+        Prefs.saveTabs(this, a.toString(), Math.max(0, tabs.indexOf(active)));
+    }
+
+    private void restoreTabs() {
+        try {
+            JSONArray a = new JSONArray(Prefs.tabs(this));
+            for (int i = 0; i < a.length() && i < 50; i++) {
+                JSONObject o = a.getJSONObject(i);
+                Tab t = new Tab();
+                t.url = o.optString("url");
+                t.title = o.optString("title");
+                t.desktop = o.optBoolean("desktop");
+                t.start = t.url.isEmpty();
+                tabs.add(t);
+            }
+        } catch (Exception ignored) { }
+        if (tabs.isEmpty()) tabs.add(new Tab());
+        activate(tabs.get(Math.max(0, Math.min(Prefs.tabActive(this), tabs.size() - 1))));
+    }
+
+    private static String hostOf(String u) {
+        String h = Uri.parse(u == null ? "" : u).getHost();
+        return h == null ? "" : h.replaceFirst("^www\\.", "");
+    }
+
+    private View favicon(String host, int size) {
+        TextView f = new TextView(this);
+        f.setText(host.isEmpty() ? "+" : host.substring(0, 1).toUpperCase(Locale.ROOT));
+        f.setTextColor(0xFFFFFFFF);
+        f.setTextSize(size > 20 ? 12 : 10);
+        f.setTypeface(null, android.graphics.Typeface.BOLD);
+        f.setGravity(Gravity.CENTER);
+        GradientDrawable c = new GradientDrawable();
+        c.setShape(GradientDrawable.OVAL);
+        c.setColor(host.isEmpty() ? getColor(R.color.stroke) : colorFor(host));
+        f.setBackground(c);
+        f.setLayoutParams(new LinearLayout.LayoutParams(dp(size), dp(size)));
+        return f;
+    }
+
+    private String tabLabel(Tab t) {
+        boolean cur = t == active;
+        String title = cur ? currentTitle : t.title;
+        String u = cur ? (isStartShown() ? "" : currentUrl) : t.url;
+        if (u.isEmpty()) return "Thẻ mới";
+        return title == null || title.isEmpty() ? hostOf(u) : title;
+    }
+
+    private void renderTabs() {
+        if (tabStrip == null) return;
+        tabStrip.removeAllViews();
+        View activeChip = null;
+        for (Tab t : tabs) {
+            boolean cur = t == active;
+            LinearLayout chip = new LinearLayout(this);
+            chip.setGravity(Gravity.CENTER_VERTICAL);
+            chip.setBackgroundResource(cur ? R.drawable.bg_tab_on : R.drawable.bg_tab);
+            chip.setPadding(dp(8), dp(6), dp(cur ? 4 : 12), dp(6));
+            String u = cur ? (isStartShown() ? "" : currentUrl) : t.url;
+            chip.addView(favicon(hostOf(u), 18));
+            TextView name = new TextView(this);
+            name.setText(tabLabel(t));
+            name.setTextColor(getColor(cur ? R.color.text : R.color.text2));
+            name.setTextSize(13);
+            name.setSingleLine(true);
+            name.setEllipsize(android.text.TextUtils.TruncateAt.END);
+            name.setMaxWidth(dp(cur ? 120 : 96));
+            name.setPadding(dp(7), 0, dp(2), 0);
+            chip.addView(name);
+            if (cur) {
+                ImageView x = new ImageView(this);
+                x.setImageResource(R.drawable.ic_close);
+                x.setImageTintList(android.content.res.ColorStateList.valueOf(getColor(R.color.text2)));
+                x.setPadding(dp(5), dp(5), dp(5), dp(5));
+                x.setOnClickListener(v -> closeTab(t));
+                chip.addView(x, new LinearLayout.LayoutParams(dp(26), dp(26)));
+            }
+            chip.setOnClickListener(v -> activate(t));
+            chip.setOnLongClickListener(v -> { closeTab(t); return true; });
+            LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(-2, dp(36));
+            lp.setMarginEnd(dp(6));
+            tabStrip.addView(chip, lp);
+            if (cur) activeChip = chip;
+        }
+        tabCount.setText(tabs.size() > 99 ? ":D" : String.valueOf(tabs.size()));
+        tabCount.setBackground(null);
+        GradientDrawable box = new GradientDrawable();
+        box.setStroke(dp(1.8f), getColor(R.color.text));
+        box.setCornerRadius(dp(5));
+        android.graphics.drawable.InsetDrawable inset = new android.graphics.drawable.InsetDrawable(box, dp(11));
+        tabCount.setBackground(inset);
+        final View ac = activeChip;
+        if (ac != null) findViewById(R.id.tabScroll).post(() ->
+                ((android.widget.HorizontalScrollView) findViewById(R.id.tabScroll)).smoothScrollTo(
+                        Math.max(0, ac.getLeft() - dp(40)), 0));
+    }
+
+    /** Grid of all tabs with their pictures. */
+    private void tabManager() {
+        stashActive();
+        captureThumb(active, this::showTabManager);
+    }
+
+    private void showTabManager() {
+        android.app.Dialog d = new android.app.Dialog(this, R.style.Theme_PikPakReader_NoBar);
+        LinearLayout root = new LinearLayout(this);
+        root.setOrientation(LinearLayout.VERTICAL);
+        root.setBackgroundColor(getColor(R.color.bg));
+        LinearLayout head = new LinearLayout(this);
+        head.setGravity(Gravity.CENTER_VERTICAL);
+        head.setPadding(dp(18), dp(14), dp(10), dp(10));
+        TextView title = Ui.text(this, tabs.size() + " thẻ", 18, getColor(R.color.text));
+        title.setTypeface(null, android.graphics.Typeface.BOLD);
+        head.addView(title, new LinearLayout.LayoutParams(0, -2, 1));
+        TextView done = Ui.text(this, "Xong", 15, getColor(R.color.accent));
+        done.setPadding(dp(12), dp(8), dp(12), dp(8));
+        done.setOnClickListener(v -> d.dismiss());
+        head.addView(done);
+        root.addView(head);
+
+        GridLayout grid = new GridLayout(this);
+        grid.setColumnCount(2);
+        grid.setPadding(dp(10), 0, dp(10), dp(10));
+        int w = (getResources().getDisplayMetrics().widthPixels - dp(20)) / 2 - dp(12);
+        for (Tab t : tabs) {
+            LinearLayout card = new LinearLayout(this);
+            card.setOrientation(LinearLayout.VERTICAL);
+            GradientDrawable bg = new GradientDrawable();
+            bg.setColor(getColor(R.color.surface));
+            bg.setCornerRadius(dp(14));
+            if (t == active) bg.setStroke(dp(2), getColor(R.color.accent));
+            card.setBackground(bg);
+            card.setClipToOutline(true);
+            LinearLayout top = new LinearLayout(this);
+            top.setGravity(Gravity.CENTER_VERTICAL);
+            top.setPadding(dp(8), dp(6), dp(2), dp(6));
+            top.addView(favicon(hostOf(t.url), 18));
+            TextView name = Ui.text(this, tabLabel(t), 12, getColor(R.color.text));
+            name.setSingleLine(true);
+            name.setEllipsize(android.text.TextUtils.TruncateAt.END);
+            name.setPadding(dp(6), 0, 0, 0);
+            top.addView(name, new LinearLayout.LayoutParams(0, -2, 1));
+            ImageView x = new ImageView(this);
+            x.setImageResource(R.drawable.ic_close);
+            x.setImageTintList(android.content.res.ColorStateList.valueOf(getColor(R.color.text2)));
+            x.setPadding(dp(8), dp(8), dp(8), dp(8));
+            top.addView(x, new LinearLayout.LayoutParams(dp(34), dp(34)));
+            card.addView(top);
+            ImageView pic = new ImageView(this);
+            pic.setScaleType(ImageView.ScaleType.CENTER_CROP);
+            pic.setBackgroundColor(getColor(R.color.surface2));
+            if (t.thumb != null) pic.setImageBitmap(t.thumb);
+            card.addView(pic, new LinearLayout.LayoutParams(-1, dp(150)));
+            if (t.thumb == null) {
+                TextView hint = Ui.text(this, t.url.isEmpty() ? "Trang đầu" : hostOf(t.url), 12, getColor(R.color.text2));
+                hint.setGravity(Gravity.CENTER);
+                hint.setPadding(0, -dp(90), 0, dp(76));
+                card.addView(hint, new LinearLayout.LayoutParams(-1, -2));
+            }
+            card.setOnClickListener(v -> { d.dismiss(); activate(t); });
+            x.setOnClickListener(v -> { d.dismiss(); closeTab(t); if (tabs.size() > 1) showTabManager(); });
+            GridLayout.LayoutParams lp = new GridLayout.LayoutParams();
+            lp.width = w;
+            lp.setMargins(dp(6), dp(6), dp(6), dp(6));
+            grid.addView(card, lp);
+        }
+        TextView add = Ui.text(this, "＋\nThẻ mới", 14, getColor(R.color.text2));
+        add.setGravity(Gravity.CENTER);
+        GradientDrawable dash = new GradientDrawable();
+        dash.setCornerRadius(dp(14));
+        dash.setStroke(dp(1.5f), getColor(R.color.stroke), dp(6), dp(4));
+        add.setBackground(dash);
+        add.setOnClickListener(v -> { d.dismiss(); newTab(null, true); });
+        GridLayout.LayoutParams al = new GridLayout.LayoutParams();
+        al.width = w;
+        al.height = dp(196);
+        al.setMargins(dp(6), dp(6), dp(6), dp(6));
+        grid.addView(add, al);
+
+        android.widget.ScrollView sv = new android.widget.ScrollView(this);
+        sv.addView(grid);
+        root.addView(sv, new LinearLayout.LayoutParams(-1, 0, 1));
+        TextView closeAll = Ui.text(this, "Đóng tất cả thẻ", 15, 0xFFFF6B6B);
+        closeAll.setGravity(Gravity.CENTER);
+        closeAll.setPadding(0, dp(14), 0, dp(18));
+        closeAll.setOnClickListener(v -> new AlertDialog.Builder(this)
+                .setMessage("Đóng tất cả " + tabs.size() + " thẻ?")
+                .setPositiveButton("Đóng hết", (x2, y) -> { d.dismiss(); closeAllTabs(); })
+                .setNegativeButton("Huỷ", null)
+                .show());
+        root.addView(closeAll);
+        d.setContentView(root);
+        d.show();
+    }
+
+    private void updateUrlIcon() {
+        ImageView ic = findViewById(R.id.urlIcon);
+        boolean secure = !isStartShown() && currentUrl.startsWith("https://");
+        ic.setImageResource(isStartShown() || currentUrl.isEmpty() ? R.drawable.ic_search
+                : secure ? R.drawable.ic_lock : R.drawable.ic_info);
+        ic.setImageTintList(android.content.res.ColorStateList.valueOf(
+                secure ? getColor(R.color.green) : getColor(R.color.text2)));
+    }
+
+    // ------------------------------------------------------------------ per-tab delegates: the active tab
+    // goes through the main delegates below, background tabs only keep their own state
+
+    private class TabContent implements GeckoSession.ContentDelegate {
+        final Tab t;
+        TabContent(Tab t) { this.t = t; }
+
+        @Override public void onTitleChange(@NonNull GeckoSession s, @Nullable String title) {
+            String u = t == active ? currentUrl : t.url;
+            if (title != null && !title.isEmpty() && u.startsWith("http")) Prefs.addHistory(BrowserActivity.this, u, title);
+            if (t == active) content.onTitleChange(s, title);
+            else t.title = title == null ? "" : title;
+            renderTabs();
+        }
+        @Override public void onFullScreen(@NonNull GeckoSession s, boolean full) {
+            if (t == active) content.onFullScreen(s, full);
+        }
+        @Override public void onExternalResponse(@NonNull GeckoSession s, @NonNull WebResponse r) {
+            if (t == active) content.onExternalResponse(s, r);
+            else try { if (r.body != null) r.body.close(); } catch (Exception ignored) { }
+        }
+        @Override public void onContextMenu(@NonNull GeckoSession s, int x, int y, @NonNull ContextElement el) {
+            if (t == active) content.onContextMenu(s, x, y, el);
+        }
+        @Override public void onCrash(@NonNull GeckoSession s) {
+            if (t == active) { content.onCrash(s); return; }
+            s.close();
+            t.s = null;   // reloads when chosen again
+        }
+        @Override public void onCloseRequest(@NonNull GeckoSession s) { closeTab(t); }
+    }
+
+    private class TabNavigation implements GeckoSession.NavigationDelegate {
+        final Tab t;
+        TabNavigation(Tab t) { this.t = t; }
+
+        @Override public void onLocationChange(@NonNull GeckoSession s, @Nullable String u,
+                                               @NonNull List<GeckoSession.PermissionDelegate.ContentPermission> perms,
+                                               @NonNull Boolean gesture) {
+            if (t == active) { navigation.onLocationChange(s, u, perms, gesture); updateUrlIcon(); renderTabs(); return; }
+            if (u == null || u.equals("about:blank")) return;
+            if (!sameDocument(t.url, u)) { t.media = new LinkedHashMap<>(); t.shares = new ArrayList<>(); t.code = JavCode.find(u); }
+            t.url = u;
+            t.start = false;
+        }
+        @Override public void onCanGoBack(@NonNull GeckoSession s, boolean can) {
+            if (t == active) canGoBack = can; else t.canBack = can;
+        }
+        @Override public void onCanGoForward(@NonNull GeckoSession s, boolean can) {
+            if (t == active) canGoForward = can; else t.canFwd = can;
+        }
+        @Nullable @Override public GeckoResult<AllowOrDeny> onLoadRequest(@NonNull GeckoSession s, @NonNull LoadRequest req) {
+            if (t == active) return navigation.onLoadRequest(s, req);
+            return GeckoResult.fromValue(req.target == TARGET_WINDOW_NEW ? AllowOrDeny.DENY : AllowOrDeny.ALLOW);
+        }
+        @Nullable @Override public GeckoResult<GeckoSession> onNewSession(@NonNull GeckoSession s, @NonNull String uri) {
+            return null;
+        }
+    }
+
+    private class TabProgress implements GeckoSession.ProgressDelegate {
+        final Tab t;
+        TabProgress(Tab t) { this.t = t; }
+        @Override public void onPageStart(@NonNull GeckoSession s, @NonNull String u) {
+            if (t == active) progressDelegate.onPageStart(s, u);
+        }
+        @Override public void onPageStop(@NonNull GeckoSession s, boolean ok) {
+            if (t == active) progressDelegate.onPageStop(s, ok);
+        }
+        @Override public void onProgressChange(@NonNull GeckoSession s, int p) {
+            if (t == active) progressDelegate.onProgressChange(s, p);
+        }
     }
 
     // ------------------------------------------------------------------ delegates
@@ -277,7 +747,7 @@ public class BrowserActivity extends AppCompatActivity implements Gecko.Listener
             if (req.target == TARGET_WINDOW_NEW) {
                 // new window / pop-up: real link taps open here, the rest is dropped
                 if (req.hasUserGesture && scheme != null && scheme.startsWith("http")) {
-                    if (sameSite(u)) session.loadUri(u); else askLeave(u, false);
+                    if (sameSite(u)) newTab(u, true); else askLeave(u, false);
                 } else {
                     blockedPopups++;
                     toastBlocked("Đã chặn cửa sổ bật lên");
@@ -349,6 +819,18 @@ public class BrowserActivity extends AppCompatActivity implements Gecko.Listener
     public void onHelperMessage(JSONObject m) {
         String type = m.optString("type");
         if ("media".equals(type)) {
+            String ref = m.optString("referer");
+            if (!ref.isEmpty() && !sameDocument(currentUrl, ref)) {
+                for (Tab t : tabs) {
+                    if (t != active && !t.url.isEmpty() && sameDocument(t.url, ref)) {
+                        String u = m.optString("url");
+                        if (u.startsWith("http") && !AdBlock.blocked(Uri.parse(u))) {
+                            t.media.put(u, new String[]{ref, m.optString("cookie")});
+                        }
+                        return;
+                    }
+                }
+            }
             addMedia(m.optString("url"), m.optString("referer"), m.optString("cookie"));
         } else if ("page".equals(type)) {
             if (!sameDocument(currentUrl, m.optString("url", currentUrl))) return;
@@ -408,6 +890,8 @@ public class BrowserActivity extends AppCompatActivity implements Gecko.Listener
         startPage.setVisibility(show ? View.VISIBLE : View.GONE);
         if (show) {
             url.setText("");
+            closeFind();
+            updateUrlIcon();
             playBtn.setVisibility(View.GONE);
             banner.setVisibility(View.GONE);
             star.setImageResource(R.drawable.ic_bookmark_border);
@@ -854,24 +1338,18 @@ public class BrowserActivity extends AppCompatActivity implements Gecko.Listener
 
     private void extensionsDialog() {
         Gecko.runtime(this).getWebExtensionController().list().accept(list -> {
-            List<WebExtension> exts = new ArrayList<>();
-            if (list != null) for (WebExtension x : list) if (!x.isBuiltIn) exts.add(x);
-            List<String> labels = new ArrayList<>();
-            for (WebExtension x : exts) {
-                labels.add((x.metaData.enabled ? "🧩  " : "⏸  ") + x.metaData.name
-                        + (x.metaData.version == null ? "" : "  " + x.metaData.version)
-                        + (x.metaData.enabled ? "" : " (đang tắt)"));
+            Ui.Sheet sh = new Ui.Sheet(this).title("Tiện ích mở rộng");
+            if (list != null) for (WebExtension x : list) {
+                if (x.isBuiltIn) continue;
+                sh.add(R.drawable.ic_extension, x.metaData.name,
+                        (x.metaData.version == null ? "" : "Bản " + x.metaData.version) + (x.metaData.enabled ? "" : " · đang tắt"),
+                        null, false, () -> extensionMenu(x));
             }
-            labels.add("＋  Cài thêm tiện ích…");
-            labels.add("🌐  Mở kho tiện ích Firefox (addons.mozilla.org)");
-            new AlertDialog.Builder(this)
-                    .setTitle("Tiện ích mở rộng")
-                    .setItems(labels.toArray(new String[0]), (d, w) -> {
-                        if (w < exts.size()) extensionMenu(exts.get(w));
-                        else if (w == exts.size()) askInstall();
-                        else go("https://addons.mozilla.org/android/");
-                    })
-                    .show();
+            sh.group()
+                    .add(R.drawable.ic_add, "Cài thêm tiện ích…", this::askInstall)
+                    .add(R.drawable.ic_globe, "Mở kho tiện ích Firefox", "addons.mozilla.org", null, false,
+                            () -> go("https://addons.mozilla.org/android/"));
+            sh.show();
         }, e -> Toast.makeText(this, "Không đọc được danh sách tiện ích", Toast.LENGTH_SHORT).show());
     }
 
@@ -880,14 +1358,14 @@ public class BrowserActivity extends AppCompatActivity implements Gecko.Listener
         List<Runnable> acts = new ArrayList<>();
         WebExtension.Action action = Gecko.ACTIONS.get(x.id);
         if (action != null && x.metaData.enabled) {
-            labels.add("▣  Mở bảng điều khiển (trên trang này)");
+            labels.add("🛡  Mở bảng điều khiển (trên trang này)");
             acts.add(action::click);
         }
         if (x.metaData.optionsPageUrl != null && !x.metaData.optionsPageUrl.isEmpty()) {
             labels.add("⚙  Cài đặt của tiện ích");
             acts.add(() -> { startPage.setVisibility(View.GONE); session.loadUri(x.metaData.optionsPageUrl); });
         }
-        labels.add(x.metaData.enabled ? "⏸  Tắt" : "▶  Bật");
+        labels.add(x.metaData.enabled ? "⏸  Tắt tiện ích" : "▶  Bật tiện ích");
         acts.add(() -> {
             GeckoResult<WebExtension> r = x.metaData.enabled
                     ? Gecko.runtime(this).getWebExtensionController().disable(x, org.mozilla.geckoview.WebExtensionController.EnableSource.USER)
@@ -909,10 +1387,9 @@ public class BrowserActivity extends AppCompatActivity implements Gecko.Listener
                 }, e -> { }))
                 .setNegativeButton("Huỷ", null)
                 .show());
-        new AlertDialog.Builder(this)
-                .setTitle(x.metaData.name)
-                .setItems(labels.toArray(new String[0]), (d, w) -> acts.get(w).run())
-                .show();
+        Ui.Sheet sh = new Ui.Sheet(this).header(x.metaData.name, x.metaData.description, null, 0);
+        for (int i = 0; i < labels.size(); i++) sh.add(labels.get(i), acts.get(i));
+        sh.show();
     }
 
     private void askInstall() {
@@ -943,50 +1420,161 @@ public class BrowserActivity extends AppCompatActivity implements Gecko.Listener
     // ------------------------------------------------------------------ menu
 
     private void menu() {
-        List<String> labels = new ArrayList<>();
-        List<Runnable> acts = new ArrayList<>();
-        labels.add("🏠  Trang đầu");
-        acts.add(() -> showStart(true));
-        if (!isStartShown()) {
-            labels.add("🛡  uBlock Origin cho trang này (bật/tắt, số đã chặn)");
-            acts.add(this::openUboPanel);
-            if (blockedPopups + blockedRedirects > 0) {
-                labels.add("⛔  App đã chặn: " + blockedPopups + " cửa sổ bật lên, " + blockedRedirects + " chuyển hướng");
-                acts.add(() -> { });
-            }
+        stashActive();
+        Gecko.runtime(this).getWebExtensionController().list().accept(this::showMenu, e -> showMenu(null));
+    }
+
+    private void showMenu(@Nullable List<WebExtension> exts) {
+        boolean page = !isStartShown() && !currentUrl.isEmpty();
+        List<String> extNames = new ArrayList<>();
+        if (exts != null) for (WebExtension x : exts) if (!x.isBuiltIn) extNames.add(x.metaData.name);
+        Ui.Sheet sh = new Ui.Sheet(this);
+        sh.actions(
+                new Ui.Sheet.Item(R.drawable.ic_arrow_back, "Quay lại", page && canGoBack, () -> session.goBack()),
+                new Ui.Sheet.Item(R.drawable.ic_arrow_forward, "Tiến", page && canGoForward, () -> session.goForward()),
+                new Ui.Sheet.Item(R.drawable.ic_share, "Chia sẻ", page, () -> {
+                    Intent i = new Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_TEXT, currentUrl);
+                    startActivity(Intent.createChooser(i, "Chia sẻ trang"));
+                }),
+                new Ui.Sheet.Item(R.drawable.ic_refresh, "Làm mới", page, () -> session.reload()));
+        if (page) {
+            boolean pinned = Prefs.isBookmarked(this, currentUrl);
+            sh.add(pinned ? R.drawable.ic_star : R.drawable.ic_star_border,
+                    pinned ? "Bỏ ghim khỏi trang đầu" : "Ghim vào trang đầu", this::toggleBookmark);
+            sh.add(R.drawable.ic_search, "Tìm trong trang", this::showFind);
+            sh.toggle(R.drawable.ic_desktop, "Trang web cho máy tính", null, active.desktop, this::setDesktop);
+        }
+        sh.add(R.drawable.ic_extension, "Tiện ích", extNames.isEmpty() ? "Chưa có tiện ích" : String.join(", ", extNames),
+                String.valueOf(extNames.size()), false, this::extensionsDialog);
+        if (page) sh.add(R.drawable.ic_shield, "uBlock Origin cho trang này", "Bật/tắt chặn quảng cáo, xem số đã chặn",
+                null, false, this::openUboPanel);
+        sh.toggle(R.drawable.ic_block, "Chặn cửa sổ bật lên và chuyển hướng lạ",
+                page && blockedPopups + blockedRedirects > 0
+                        ? "Trang này: đã chặn " + blockedPopups + " cửa sổ, " + blockedRedirects + " chuyển hướng" : null,
+                Prefs.adblockOn(this), v -> Prefs.setAdblockOn(this, v));
+
+        if (page) {
+            sh.group();
             if (!media.isEmpty()) {
-                labels.add("🔗  Link video trên trang");
-                acts.add(() -> pickStream("Chọn luồng video", u -> {
-                    String[] info = media.get(u);
-                    PlayerLauncher.linkMenu(this, u, currentTitle, info == null ? currentUrl : info[0], userAgent,
-                            info == null ? "" : info[1]);
-                }));
+                sh.add(R.drawable.ic_link, "Link video trên trang", null, String.valueOf(media.size()), false,
+                        () -> pickStream("Chọn luồng video", u -> {
+                            String[] info = media.get(u);
+                            PlayerLauncher.linkMenu(this, u, currentTitle, info == null ? currentUrl : info[0], userAgent,
+                                    info == null ? "" : info[1]);
+                        }));
             }
-            labels.add("▶  Phát video bằng trình phát khác… (MX, Just Player…)");
-            acts.add(this::playWithChooser);
             String host = Uri.parse(currentUrl).getHost();
             if (host != null && host.endsWith("addons.mozilla.org") && currentUrl.contains("/addon/")) {
-                labels.add("🧩  Cài tiện ích đang xem");
-                acts.add(() -> { String x = xpiFor(currentUrl); if (x != null) installExtension(x); });
+                sh.add(R.drawable.ic_extension, "Cài tiện ích đang xem", () -> {
+                    String x = xpiFor(currentUrl);
+                    if (x != null) installExtension(x);
+                });
             }
-            labels.add("⇱  Mở bằng trình duyệt ngoài");
-            acts.add(() -> {
+            sh.add(R.drawable.ic_open_in_new, "Mở bằng trình duyệt ngoài", () -> {
                 try { startActivity(new Intent(Intent.ACTION_VIEW, Uri.parse(currentUrl))); }
                 catch (Exception ignored) { }
             });
+            sh.add(R.drawable.ic_home, "Trang đầu", () -> { showStart(true); renderTabs(); });
         }
-        labels.add("🧩  Tiện ích mở rộng…");
-        acts.add(this::extensionsDialog);
-        labels.add((Prefs.adblockOn(this) ? "✓" : "○") + "  Chặn cửa sổ bật lên & chuyển hướng lạ");
-        acts.add(() -> {
-            Prefs.setAdblockOn(this, !Prefs.adblockOn(this));
-            Toast.makeText(this, Prefs.adblockOn(this) ? "Đã bật" : "Đã tắt", Toast.LENGTH_SHORT).show();
+        sh.tiles(
+                new Ui.Sheet.Item(R.drawable.ic_history, "Lịch sử", true, this::historySheet),
+                new Ui.Sheet.Item(R.drawable.ic_bookmarks_tile, "Đã ghim", true, this::pinnedSheet),
+                new Ui.Sheet.Item(R.drawable.ic_download, "Tải xuống", true, () -> Transfers.show(this)),
+                new Ui.Sheet.Item(R.drawable.ic_play, "Trình phát", true, this::playWithChooser));
+        sh.group().add(R.drawable.ic_settings, "Cài đặt", () -> SettingsDialog.show(this, null));
+        sh.show();
+    }
+
+    private void setDesktop(boolean on) {
+        active.desktop = on;
+        session.getSettings().setUserAgentMode(on ? GeckoSessionSettings.USER_AGENT_MODE_DESKTOP
+                : GeckoSessionSettings.USER_AGENT_MODE_MOBILE);
+        session.getSettings().setViewportMode(on ? GeckoSessionSettings.VIEWPORT_MODE_DESKTOP
+                : GeckoSessionSettings.VIEWPORT_MODE_MOBILE);
+        session.getUserAgent().accept(ua -> userAgent = ua == null ? "" : ua, e -> { });
+        session.reload();
+    }
+
+    private void historySheet() {
+        List<JSONObject> list = Prefs.history(this);
+        Ui.Sheet sh = new Ui.Sheet(this).title("Lịch sử");
+        if (list.isEmpty()) sh.add(R.drawable.ic_info, "Chưa có trang nào", null);
+        java.text.DateFormat df = android.text.format.DateFormat.getTimeFormat(this);
+        int n = 0;
+        for (JSONObject o : list) {
+            if (n++ >= 80) break;
+            final String u = o.optString("url");
+            String t = o.optString("title");
+            long time = o.optLong("time");
+            boolean today = android.text.format.DateUtils.isToday(time);
+            String when = today ? df.format(new java.util.Date(time))
+                    : android.text.format.DateFormat.format("dd/MM", time).toString();
+            sh.add(R.drawable.ic_history, t.isEmpty() ? u : t, hostOf(u) + " · " + when, null, false, () -> go(u));
+        }
+        if (!list.isEmpty()) sh.group().add(R.drawable.ic_delete, "Xoá toàn bộ lịch sử", null, null, true, () -> {
+            List<JSONObject> backup = Prefs.history(this);
+            Prefs.clearHistory(this);
+            Ui.undoable(this, "Đã xoá lịch sử", () -> {
+                for (int k = backup.size() - 1; k >= 0; k--)
+                    Prefs.addHistory(this, backup.get(k).optString("url"), backup.get(k).optString("title"));
+            }, null);
         });
-        labels.add("⚙  Cài đặt");
-        acts.add(() -> SettingsDialog.show(this, null));
-        new AlertDialog.Builder(this)
-                .setItems(labels.toArray(new String[0]), (d, w) -> acts.get(w).run())
-                .show();
+        sh.show();
+    }
+
+    private void pinnedSheet() {
+        List<JSONObject> list = Prefs.bookmarks(this);
+        Ui.Sheet sh = new Ui.Sheet(this).title("Đã ghim");
+        if (list.isEmpty()) sh.add(R.drawable.ic_info, "Chưa ghim trang nào", "Menu ⋮ → Ghim vào trang đầu", null, false, null);
+        for (JSONObject b : list) {
+            final String u = b.optString("url");
+            String t = b.optString("title");
+            sh.add(R.drawable.ic_star, t.isEmpty() ? hostOf(u) : t, hostOf(u), null, false, () -> go(u));
+        }
+        sh.show();
+    }
+
+    // ------------------------------------------------------------------ find in page
+
+    private void setupFind() {
+        EditText ft = findViewById(R.id.findText);
+        ft.setOnEditorActionListener((v, id, ev) -> { find(false); return true; });
+        ft.addTextChangedListener(new android.text.TextWatcher() {
+            @Override public void beforeTextChanged(CharSequence c, int a, int b, int d) { }
+            @Override public void onTextChanged(CharSequence c, int a, int b, int d) { }
+            @Override public void afterTextChanged(android.text.Editable e) { find(false); }
+        });
+        findViewById(R.id.findUp).setOnClickListener(v -> find(true));
+        findViewById(R.id.findDown).setOnClickListener(v -> find(false));
+        findViewById(R.id.findClose).setOnClickListener(v -> closeFind());
+    }
+
+    private void showFind() {
+        findViewById(R.id.urlRow).setVisibility(View.GONE);
+        findViewById(R.id.findBar).setVisibility(View.VISIBLE);
+        EditText ft = findViewById(R.id.findText);
+        ft.requestFocus();
+        ((InputMethodManager) getSystemService(INPUT_METHOD_SERVICE)).showSoftInput(ft, 0);
+    }
+
+    private void find(boolean back) {
+        String q = ((EditText) findViewById(R.id.findText)).getText().toString();
+        TextView count = findViewById(R.id.findCount);
+        if (q.isEmpty() || session == null) { count.setText(""); if (session != null) session.getFinder().clear(); return; }
+        session.getFinder().find(q, back ? GeckoSession.FINDER_FIND_BACKWARDS : 0).accept(r -> {
+            if (r == null) return;
+            count.setText(r.total == 0 ? "0/0" : r.current + "/" + r.total);
+        }, e -> { });
+    }
+
+    private void closeFind() {
+        View fb = findViewById(R.id.findBar);
+        if (fb == null || fb.getVisibility() != View.VISIBLE) return;
+        fb.setVisibility(View.GONE);
+        findViewById(R.id.urlRow).setVisibility(View.VISIBLE);
+        if (session != null) session.getFinder().clear();
+        EditText ft = findViewById(R.id.findText);
+        ((InputMethodManager) getSystemService(INPUT_METHOD_SERVICE)).hideSoftInputFromWindow(ft.getWindowToken(), 0);
     }
 
     private int dp(float v) { return Math.round(v * getResources().getDisplayMetrics().density); }

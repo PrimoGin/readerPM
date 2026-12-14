@@ -76,6 +76,44 @@ public final class Prefs {
     public static String resumeBarHidden(Context c) { return sp(c).getString("resume_bar_hidden", ""); }
     public static void setResumeBarHidden(Context c, String key) { sp(c).edit().putString("resume_bar_hidden", key).apply(); }
 
+    // ------------------------------------------------------------------ browser tabs and history
+
+    public static String tabs(Context c) { return sp(c).getString("tabs", "[]"); }
+    public static int tabActive(Context c) { return sp(c).getInt("tab_active", 0); }
+    public static void saveTabs(Context c, String json, int active) {
+        sp(c).edit().putString("tabs", json).putInt("tab_active", active).apply();
+    }
+
+    /** Pages visited in the browser, newest first: {url, title, time}. */
+    public static List<JSONObject> history(Context c) {
+        List<JSONObject> out = new ArrayList<>();
+        try {
+            JSONArray a = new JSONArray(sp(c).getString("history", "[]"));
+            for (int i = 0; i < a.length(); i++) if (a.optJSONObject(i) != null) out.add(a.optJSONObject(i));
+        } catch (JSONException ignored) { }
+        return out;
+    }
+
+    public static void addHistory(Context c, String url, String title) {
+        JSONArray a = new JSONArray();
+        try {
+            JSONObject o = new JSONObject();
+            o.put("url", url);
+            o.put("title", title == null ? "" : title);
+            o.put("time", System.currentTimeMillis());
+            a.put(o);
+        } catch (JSONException ignored) { }
+        int n = 1;
+        for (JSONObject o : history(c)) {
+            if (url.equals(o.optString("url"))) continue;
+            if (n++ >= 300) break;
+            a.put(o);
+        }
+        sp(c).edit().putString("history", a.toString()).apply();
+    }
+
+    public static void clearHistory(Context c) { sp(c).edit().putString("history", "[]").apply(); }
+
     public static boolean gridMode(Context c) { return sp(c).getBoolean("grid", true); }
     public static void setGridMode(Context c, boolean v) { sp(c).edit().putBoolean("grid", v).apply(); }
 

@@ -70,6 +70,9 @@
         <activity android:name=".TextActivity" />
         <activity android:name=".SubtitleSearchActivity" />
         <activity
+            android:name=".SettingsActivity"
+            android:theme="@style/Theme.PikPakReader.NoBar" />
+        <activity
             android:name=".OfflineActivity"
             android:label="Ngoại tuyến"
             android:theme="@style/Theme.PikPakReader.NoBar" />

@@ -1,0 +1,107 @@
+package com.sonhoang.pikpakreader;
+
+import android.os.Bundle;
+import android.view.MenuItem;
+import android.widget.LinearLayout;
+import android.widget.TextView;
+
+import androidx.appcompat.app.AppCompatActivity;
+import androidx.core.widget.NestedScrollView;
+
+import com.google.android.material.appbar.MaterialToolbar;
+
+/** "Cài đặt": grouped rows with icons and switches. */
+public class SettingsActivity extends AppCompatActivity {
+
+    private LinearLayout box;
+
+    @Override
+    protected void onCreate(Bundle savedInstanceState) {
+        super.onCreate(savedInstanceState);
+        LinearLayout root = new LinearLayout(this);
+        root.setOrientation(LinearLayout.VERTICAL);
+        root.setBackgroundColor(getColor(R.color.bg));
+        MaterialToolbar bar = new MaterialToolbar(this);
+        bar.setBackgroundColor(getColor(R.color.bg));
+        root.addView(bar, new LinearLayout.LayoutParams(-1, Ui.dp(this, 56)));
+        setSupportActionBar(bar);
+        setTitle("Cài đặt");
+        if (getSupportActionBar() != null) getSupportActionBar().setDisplayHomeAsUpEnabled(true);
+        NestedScrollView sv = new NestedScrollView(this);
+        box = new LinearLayout(this);
+        box.setOrientation(LinearLayout.VERTICAL);
+        box.setPadding(0, 0, 0, Ui.dp(this, 24));
+        sv.addView(box);
+        root.addView(sv, new LinearLayout.LayoutParams(-1, 0, 1));
+        setContentView(root);
+    }
+
+    @Override
+    protected void onResume() {
+        super.onResume();
+        build();
+    }
+
+    @Override
+    public boolean onOptionsItemSelected(MenuItem item) {
+        if (item.getItemId() == android.R.id.home) { finish(); return true; }
+        return super.onOptionsItemSelected(item);
+    }
+
+    private void section(String name) {
+        TextView t = Ui.text(this, name, 13, getColor(R.color.accent));
+        t.setPadding(Ui.dp(this, 28), Ui.dp(this, 14), 0, Ui.dp(this, 8));
+        box.addView(t);
+    }
+
+    private LinearLayout group() {
+        LinearLayout g = Ui.group(this);
+        box.addView(g);
+        return g;
+    }
+
+    private void build() {
+        box.removeAllViews();
+        Runnable re = this::build;
+
+        section("Xem phim");
+        LinearLayout g = group();
+        Ui.addRow(this, g, Ui.row(this, R.drawable.ic_play, "Trình phát mặc định",
+                PlayerLauncher.label(this, Prefs.player(this)), null, false, () -> SettingsDialog.pickPlayer(this, re)));
+        Ui.addRow(this, g, Ui.row(this, R.drawable.ic_speed, "Bộ đệm khi xem",
+                Prefs.BUFFER_NAMES[Prefs.bufferLevel(this)], null, false, () -> SettingsDialog.pickBuffer(this, re)));
+        Ui.addRow(this, g, Ui.switchRow(this, R.drawable.ic_pip, "Hình trong hình",
+                "Bấm Home khi đang xem thì phim thu nhỏ vào góc", Prefs.pipOn(this), v -> Prefs.setPipOn(this, v)));
+
+        section("Lưu trữ");
+        g = group();
+        Ui.addRow(this, g, Ui.row(this, R.drawable.ic_folder, "Thư mục tải về", DownloadService.folderName(this),
+                null, false, () -> SettingsDialog.pickFolder(this, re)));
+        Ui.addRow(this, g, Ui.row(this, R.drawable.ic_phone, "Bộ nhớ tạm cho video",
+                Prefs.diskCacheGb(this) == 0 ? "Tắt" : Prefs.diskCacheGb(this) + " GB · dùng cho Tải tạm và xem offline",
+                null, false, () -> SettingsDialog.pickDiskCache(this, re)));
+        Ui.addRow(this, g, Ui.row(this, R.drawable.ic_pie, "Dung lượng và bộ nhớ đệm",
+                "PikPak, video tạm, dữ liệu duyệt web", null, false, () -> StorageDialog.show(this)));
+
+        section("Thông tin phim");
+        g = group();
+        Ui.addRow(this, g, Ui.switchRow(this, R.drawable.ic_image, "Lấy ảnh bìa, diễn viên",
+                "Tìm metadata theo mã phim", Prefs.metadataOn(this), v -> Prefs.setMetadataOn(this, v)));
+        Ui.addRow(this, g, Ui.switchRow(this, R.drawable.ic_translate, "Dịch sang tiếng Việt",
+                "Tiêu đề và tag của phim lấy mới", Prefs.translateOn(this), v -> Prefs.setTranslateOn(this, v)));
+        Ui.addRow(this, g, Ui.row(this, R.drawable.ic_dns, "Tên miền JavBus (nguồn dự phòng)", Prefs.javbusHost(this),
+                null, false, () -> SettingsDialog.editJavbus(this, re)));
+
+        section("Duyệt web");
+        g = group();
+        Ui.addRow(this, g, Ui.switchRow(this, R.drawable.ic_block, "Chặn cửa sổ bật lên và chuyển hướng lạ",
+                null, Prefs.adblockOn(this), v -> Prefs.setAdblockOn(this, v)));
+
+        section("Ứng dụng");
+        g = group();
+        Ui.addRow(this, g, Ui.row(this, R.drawable.ic_refresh, "Kiểm tra bản mới",
+                "Đang dùng " + CrashLog.version(this), null, false, () -> Updater.manualCheck(this)));
+        Ui.addRow(this, g, Ui.row(this, R.drawable.ic_bug, "Log lỗi gần nhất", null, null, false,
+                () -> SettingsDialog.lastCrash(this)));
+    }
+}

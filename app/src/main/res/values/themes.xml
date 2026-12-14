@@ -11,6 +11,18 @@
         <item name="android:statusBarColor">@color/bg</item>
         <item name="android:navigationBarColor">@color/bg</item>
         <item name="actionBarStyle">@style/PikPakActionBar</item>
+        <item name="alertDialogTheme">@style/PikPakDialog</item>
+        <item name="materialAlertDialogTheme">@style/PikPakDialog</item>
+    </style>
+
+    <style name="PikPakDialog" parent="ThemeOverlay.Material3.Dialog.Alert">
+        <item name="android:windowBackground">@drawable/bg_dialog</item>
+        <item name="colorPrimary">@color/accent</item>
+        <item name="colorSurface">@color/surface</item>
+        <item name="colorOnSurface">@color/text</item>
+        <item name="android:textColorPrimary">@color/text</item>
+        <item name="android:textColorSecondary">@color/text2</item>
+        <item name="android:textColorAlertDialogListItem">@color/text</item>
     </style>
 
     <style name="PikPakActionBar" parent="Widget.Material3.ActionBar.Solid">
@@ -26,12 +38,16 @@
         <item name="android:windowBackground">@color/bg</item>
         <item name="android:statusBarColor">@color/bg</item>
         <item name="android:navigationBarColor">@color/bg</item>
+        <item name="alertDialogTheme">@style/PikPakDialog</item>
+        <item name="materialAlertDialogTheme">@style/PikPakDialog</item>
+        <item name="colorSecondary">@color/accent</item>
     </style>
 
     <style name="Theme.PikPakReader.Fullscreen" parent="Theme.Material3.Dark.NoActionBar">
         <item name="colorPrimary">@color/accent</item>
         <item name="android:windowBackground">#000000</item>
         <item name="android:windowFullscreen">true</item>
+        <item name="alertDialogTheme">@style/PikPakDialog</item>
     </style>
 
     <style name="Theme.PikPakReader.Translucent" parent="Theme.Material3.Dark.NoActionBar">

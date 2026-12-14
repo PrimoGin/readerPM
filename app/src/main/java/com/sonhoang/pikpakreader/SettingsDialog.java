@@ -40,9 +40,10 @@ public final class SettingsDialog {
         final java.io.File webCache = a.getCacheDir();
         final java.io.File webData = new java.io.File(a.getFilesDir(), "mozilla");
         App.bg(() -> new long[]{MediaCache.totalBytes(a), size(img), size(meta), size(subs),
-                size(webCache) + size(webData)}, s -> {
-            String[] names = {"Video tạm (Ngoại tuyến)", "Ảnh bìa & ảnh thu nhỏ", "Metadata phim",
-                    "Phụ đề đã tải", "Dữ liệu duyệt web (cache, cookie, đăng nhập trang; tiện ích giữ nguyên)"};
+                size(webCache), size(webCache) + size(webData)}, s -> {
+            String[] names = {"Video tạm (Ngoại tuyến)", "Ảnh bìa và ảnh thu nhỏ", "Metadata phim",
+                    "Phụ đề đã tải", "Cache duyệt web (giữ đăng nhập các trang)",
+                    "Toàn bộ dữ liệu duyệt web (cache, cookie, đăng nhập; tiện ích giữ nguyên)"};
             long total = s[0] + s[1] + s[2] + s[3];
             int pad = Math.round(20 * a.getResources().getDisplayMetrics().density);
             android.widget.LinearLayout box = new android.widget.LinearLayout(a);
@@ -59,12 +60,13 @@ public final class SettingsDialog {
             for (int i = 0; i < names.length; i++) {
                 final int k = i;
                 android.widget.TextView row = new android.widget.TextView(a);
-                row.setText(names[i] + "  ·  " + App.humanSize(s[i]) + "   🗑");
+                row.setText(names[i] + "\n" + App.humanSize(s[i]));
                 row.setTextColor(a.getColor(R.color.text));
                 row.setTextSize(15);
                 row.setPadding(0, pad * 3 / 4, 0, pad * 3 / 4);
                 row.setBackgroundResource(android.R.drawable.list_selector_background);
-                row.setOnClickListener(v -> confirm(a, names[k], k == 4 ? "\nCác trang web sẽ bị đăng xuất."
+                row.setOnClickListener(v -> confirm(a, names[k], k == 5 ? "\nCác trang web sẽ bị đăng xuất."
+                        : k == 4 ? "\nCác trang vẫn giữ đăng nhập, chỉ tải lại chậm hơn lần đầu."
                         : k == 3 ? "\nPhụ đề đã tải sẽ phải tìm lại." : "", () -> {
                     clear(a, k, img, meta, subs);
                     if (dlg[0] != null) dlg[0].dismiss();
@@ -103,6 +105,11 @@ public final class SettingsDialog {
             case 1: wipe(img); break;
             case 2: MetaFetcher.clearCache(a); break;
             case 3: wipe(subs); break;
+            case 4:
+                Gecko.runtime(a).getStorageController().clearData(
+                        org.mozilla.geckoview.StorageController.ClearFlags.ALL_CACHES);
+                wipe(a.getCacheDir());
+                break;
             default:
                 Gecko.runtime(a).getStorageController().clearData(
                         org.mozilla.geckoview.StorageController.ClearFlags.COOKIES
@@ -113,133 +120,104 @@ public final class SettingsDialog {
         }
     }
 
+    /** Opens the settings screen ({@code changed} is kept for callers; screens refresh in onResume). */
     public static void show(Activity a, Runnable changed) {
-        String[] items = {
-                "Trình phát mặc định: " + PlayerLauncher.label(a, Prefs.player(a)),
-                "Bộ đệm khi xem: " + Prefs.BUFFER_NAMES[Prefs.bufferLevel(a)],
-                "Thư mục tải về: " + DownloadService.folderName(a),
-                "Bộ nhớ tạm trên máy cho video: " + (Prefs.diskCacheGb(a) == 0 ? "Tắt" : Prefs.diskCacheGb(a) + " GB"),
-                "Lấy metadata (ảnh bìa, diễn viên…): " + (Prefs.metadataOn(a) ? "Bật" : "Tắt"),
-                "Dịch tiêu đề & tag sang tiếng Việt: " + (Prefs.translateOn(a) ? "Bật" : "Tắt"),
-                "Tên miền JavBus (nguồn dự phòng): " + Prefs.javbusHost(a),
-                "Dung lượng & bộ nhớ đệm…",
-                "Thu nhỏ video khi thoát ra (hình trong hình): " + (Prefs.pipOn(a) ? "Bật" : "Tắt"),
-                "Kiểm tra bản mới (đang dùng " + CrashLog.version(a) + ")",
-                "Log lỗi gần nhất",
-        };
+        a.startActivity(new android.content.Intent(a, SettingsActivity.class));
+    }
+
+    // ------------------------------------------------------------------ pickers used by the settings screen
+
+    static void pickPlayer(Activity a, Runnable done) {
+        java.util.List<PlayerLauncher.Choice> list = PlayerLauncher.choices(a);
+        String[] labels = new String[list.size() + 1];
+        labels[0] = "Hỏi mỗi lần phát";
+        int cur = Prefs.PLAYER_ASK.equals(Prefs.player(a)) ? 0 : -1;
+        for (int i = 0; i < list.size(); i++) {
+            labels[i + 1] = list.get(i).label;
+            if (list.get(i).id.equals(Prefs.player(a))) cur = i + 1;
+        }
         new AlertDialog.Builder(a)
-                .setTitle("Cài đặt")
-                .setItems(items, (d, w) -> {
-                    switch (w) {
-                        case 0: {
-                            java.util.List<PlayerLauncher.Choice> list = PlayerLauncher.choices(a);
-                            String[] labels = new String[list.size() + 1];
-                            labels[0] = "Hỏi mỗi lần phát";
-                            for (int i = 0; i < list.size(); i++) labels[i + 1] = list.get(i).label;
-                            new AlertDialog.Builder(a)
-                                    .setTitle("Trình phát mặc định")
-                                    .setItems(labels, (d2, w2) -> {
-                                        Prefs.setPlayer(a, w2 == 0 ? Prefs.PLAYER_ASK : list.get(w2 - 1).id);
-                                        show(a, changed);
-                                    })
-                                    .show();
-                            return;
-                        }
-                        case 1:
-                            new AlertDialog.Builder(a)
-                                    .setTitle("Bộ đệm khi xem")
-                                    .setSingleChoiceItems(Prefs.BUFFER_NAMES, Prefs.bufferLevel(a), (d2, w2) -> {
-                                        Prefs.setBufferLevel(a, w2);
-                                        d2.dismiss();
-                                        show(a, changed);
-                                    })
-                                    .show();
-                            return;
-                        case 2:
-                            new AlertDialog.Builder(a)
-                                    .setTitle("Thư mục tải về: " + DownloadService.folderName(a))
-                                    .setItems(new String[]{"📂  Mở thư mục", "📁  Chọn thư mục khác…",
-                                            "↺  Dùng mặc định (Download/PikPak)"}, (d2, w2) -> {
-                                        if (w2 == 0) FolderPickActivity.openFolder(a);
-                                        else if (w2 == 1) a.startActivity(new android.content.Intent(a, FolderPickActivity.class));
-                                        else {
-                                            Prefs.setDownloadTree(a, "");
-                                            show(a, changed);
-                                        }
-                                    })
-                                    .show();
-                            return;
-                        case 3: {
-                            int[] ch = Prefs.DISK_CACHE_CHOICES;
-                            String[] names = new String[ch.length];
-                            int cur = 0;
-                            java.io.File d0 = MediaCache.dir(a);
-                            d0.mkdirs();
-                            long free = d0.getUsableSpace();
-                            for (int i = 0; i < ch.length; i++) {
-                                names[i] = ch[i] == 0 ? "Tắt" : ch[i] + " GB";
-                                if (ch[i] == Prefs.diskCacheGb(a)) cur = i;
-                            }
-                            new AlertDialog.Builder(a)
-                                    .setTitle("Bộ nhớ tạm trên máy (máy còn trống " + App.humanSize(free) + ")")
-                                    .setSingleChoiceItems(names, cur, (d2, w2) -> {
-                                        Prefs.setDiskCacheGb(a, ch[w2]);
-                                        d2.dismiss();
-                                        Toast.makeText(a, "Áp dụng sau khi tắt hẳn và mở lại app", Toast.LENGTH_LONG).show();
-                                        show(a, changed);
-                                    })
-                                    .show();
-                            return;
-                        }
-                        case 4:
-                            Prefs.setMetadataOn(a, !Prefs.metadataOn(a));
-                            break;
-                        case 5:
-                            Prefs.setTranslateOn(a, !Prefs.translateOn(a));
-                            Toast.makeText(a, "Áp dụng cho phim lấy metadata mới (hoặc xoá cache)",
-                                    Toast.LENGTH_LONG).show();
-                            break;
-                        case 6: {
-                            EditText host = new EditText(a);
-                            host.setSingleLine(true);
-                            host.setText(Prefs.javbusHost(a));
-                            FrameLayout box = new FrameLayout(a);
-                            int pad = Math.round(20 * a.getResources().getDisplayMetrics().density);
-                            box.setPadding(pad, pad / 2, pad, 0);
-                            box.addView(host);
-                            new AlertDialog.Builder(a)
-                                    .setTitle("Tên miền JavBus")
-                                    .setMessage("Đổi sang tên miền phụ nếu trang chính bị chặn.")
-                                    .setView(box)
-                                    .setPositiveButton("Lưu", (d2, w2) -> {
-                                        Prefs.setJavbusHost(a, host.getText().toString());
-                                        show(a, changed);
-                                    })
-                                    .setNegativeButton("Huỷ", null)
-                                    .show();
-                            return;
-                        }
-                        case 7:
-                            StorageDialog.show(a);
-                            return;
-                        case 8:
-                            Prefs.setPipOn(a, !Prefs.pipOn(a));
-                            break;
-                        case 9:
-                            Updater.manualCheck(a);
-                            return;
-                        default: {
-                            String log = a.getSharedPreferences("settings", android.content.Context.MODE_PRIVATE)
-                                    .getString("last_crash", null);
-                            if (log == null) Toast.makeText(a, "Chưa có lỗi nào được ghi lại", Toast.LENGTH_SHORT).show();
-                            else CrashLog.show(a, log, false);
-                            return;
-                        }
-                    }
-                    if (changed != null) changed.run();
-                    show(a, changed);
+                .setTitle("Trình phát mặc định")
+                .setSingleChoiceItems(labels, cur, (d, w) -> {
+                    Prefs.setPlayer(a, w == 0 ? Prefs.PLAYER_ASK : list.get(w - 1).id);
+                    d.dismiss();
+                    done.run();
                 })
-                .setPositiveButton("Đóng", null)
                 .show();
+    }
+
+    static void pickBuffer(Activity a, Runnable done) {
+        new AlertDialog.Builder(a)
+                .setTitle("Bộ đệm khi xem")
+                .setSingleChoiceItems(Prefs.BUFFER_NAMES, Prefs.bufferLevel(a), (d, w) -> {
+                    Prefs.setBufferLevel(a, w);
+                    d.dismiss();
+                    done.run();
+                })
+                .show();
+    }
+
+    static void pickFolder(Activity a, Runnable done) {
+        new AlertDialog.Builder(a)
+                .setTitle("Thư mục tải về: " + DownloadService.folderName(a))
+                .setItems(new String[]{"Mở thư mục", "Chọn thư mục khác…", "Dùng mặc định (Download/PikPak)"}, (d, w) -> {
+                    if (w == 0) FolderPickActivity.openFolder(a);
+                    else if (w == 1) a.startActivity(new android.content.Intent(a, FolderPickActivity.class));
+                    else {
+                        Prefs.setDownloadTree(a, "");
+                        done.run();
+                    }
+                })
+                .show();
+    }
+
+    static void pickDiskCache(Activity a, Runnable done) {
+        int[] ch = Prefs.DISK_CACHE_CHOICES;
+        String[] names = new String[ch.length];
+        int cur = 0;
+        java.io.File d0 = MediaCache.dir(a);
+        //noinspection ResultOfMethodCallIgnored
+        d0.mkdirs();
+        long free = d0.getUsableSpace();
+        for (int i = 0; i < ch.length; i++) {
+            names[i] = ch[i] == 0 ? "Tắt" : ch[i] + " GB";
+            if (ch[i] == Prefs.diskCacheGb(a)) cur = i;
+        }
+        new AlertDialog.Builder(a)
+                .setTitle("Bộ nhớ tạm cho video (máy còn trống " + App.humanSize(free) + ")")
+                .setSingleChoiceItems(names, cur, (d, w) -> {
+                    Prefs.setDiskCacheGb(a, ch[w]);
+                    d.dismiss();
+                    Toast.makeText(a, "Áp dụng sau khi tắt hẳn và mở lại app", Toast.LENGTH_LONG).show();
+                    done.run();
+                })
+                .show();
+    }
+
+    static void editJavbus(Activity a, Runnable done) {
+        EditText host = new EditText(a);
+        host.setSingleLine(true);
+        host.setText(Prefs.javbusHost(a));
+        FrameLayout box = new FrameLayout(a);
+        int pad = Math.round(20 * a.getResources().getDisplayMetrics().density);
+        box.setPadding(pad, pad / 2, pad, 0);
+        box.addView(host);
+        new AlertDialog.Builder(a)
+                .setTitle("Tên miền JavBus")
+                .setMessage("Đổi sang tên miền phụ nếu trang chính bị chặn.")
+                .setView(box)
+                .setPositiveButton("Lưu", (d, w) -> {
+                    Prefs.setJavbusHost(a, host.getText().toString());
+                    done.run();
+                })
+                .setNegativeButton("Huỷ", null)
+                .show();
+    }
+
+    static void lastCrash(Activity a) {
+        String log = a.getSharedPreferences("settings", android.content.Context.MODE_PRIVATE)
+                .getString("last_crash", null);
+        if (log == null) Toast.makeText(a, "Chưa có lỗi nào được ghi lại", Toast.LENGTH_SHORT).show();
+        else CrashLog.show(a, log, false);
     }
 }

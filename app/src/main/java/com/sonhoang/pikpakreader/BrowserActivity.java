@@ -972,7 +972,40 @@ public class BrowserActivity extends AppCompatActivity implements Gecko.Listener
 
     // ------------------------------------------------------------------ long-press menu
 
+    /** Long press on a magnet link: NAS qBittorrent, the Torrent screen, or another app (MDM…). */
+    private void magnetMenu(String m) {
+        Nas q = Nas.withQb(this);
+        Ui.Sheet sh = new Ui.Sheet(this).header(TorrentStream.nameOf(m), "Link magnet", null, 0);
+        if (q != null) {
+            sh.add(R.drawable.ic_dns, "Gửi về qBittorrent trên " + q.name, "NAS tải, xem trong mục Torrent", null, false,
+                    () -> App.bg(() -> { QBit.add(q, m); return true; },
+                            ok -> Ui.snack(this, "Đã gửi về " + q.name, "Xem", () ->
+                                    startActivity(new Intent(this, TorrentActivity.class))),
+                            e -> Ui.snack(this, "Chưa gửi được: " + App.errorText(e))));
+        }
+        sh.add(R.drawable.ic_download, "Mở mục Torrent", "Chọn NAS, PikPak hoặc xem trên máy", null, false,
+                () -> startActivity(new Intent(this, TorrentActivity.class).putExtra("magnet", m)));
+        // other apps that open magnet links (MDM, torrent apps…)
+        Intent view = new Intent(Intent.ACTION_VIEW, Uri.parse(m));
+        for (android.content.pm.ResolveInfo ri : getPackageManager().queryIntentActivities(view, 0)) {
+            String pkg = ri.activityInfo.packageName;
+            if (pkg.equals(getPackageName())) continue;
+            String name = ri.loadLabel(getPackageManager()).toString();
+            sh.add(R.drawable.ic_open_in_new, "Mở bằng " + name, null, null, false, () -> {
+                try { startActivity(new Intent(view).setClassName(pkg, ri.activityInfo.name)); }
+                catch (Exception e) { Ui.snack(this, "Không mở được " + name); }
+            });
+        }
+        sh.group()
+                .add(R.drawable.ic_share, "Gửi link sang app khác…", "Chọn MDM hoặc app tải bất kỳ", null, false, () ->
+                        startActivity(Intent.createChooser(new Intent(Intent.ACTION_SEND).setType("text/plain")
+                                .putExtra(Intent.EXTRA_TEXT, m), "Gửi link magnet")))
+                .add(R.drawable.ic_copy, "Sao chép link magnet", () -> copy(m));
+        sh.show();
+    }
+
     private void contextMenu(GeckoSession.ContentDelegate.ContextElement el) {
+        if (el.linkUri != null && el.linkUri.startsWith("magnet:")) { magnetMenu(el.linkUri); return; }
         List<String> labels = new ArrayList<>();
         List<Runnable> acts = new ArrayList<>();
         String src = el.srcUri, link = el.linkUri;

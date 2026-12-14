@@ -157,6 +157,39 @@ public final class Prefs {
         sp(c).edit().putString("recent", a.toString()).apply();
     }
 
+    // ------------------------------------------------------------------ browser bookmarks
+
+    public static List<JSONObject> bookmarks(Context c) {
+        List<JSONObject> out = new ArrayList<>();
+        try {
+            JSONArray a = new JSONArray(sp(c).getString("bookmarks", "[]"));
+            for (int i = 0; i < a.length(); i++) if (a.optJSONObject(i) != null) out.add(a.optJSONObject(i));
+        } catch (JSONException ignored) { }
+        return out;
+    }
+
+    public static boolean isBookmarked(Context c, String url) {
+        for (JSONObject o : bookmarks(c)) if (url.equals(o.optString("url"))) return true;
+        return false;
+    }
+
+    public static void setBookmark(Context c, String url, String title, boolean on) {
+        JSONArray a = new JSONArray();
+        if (on) {
+            try {
+                JSONObject o = new JSONObject();
+                o.put("url", url);
+                o.put("title", title == null || title.isEmpty() ? url : title);
+                a.put(o);
+            } catch (JSONException ignored) { }
+        }
+        for (JSONObject o : bookmarks(c)) if (!url.equals(o.optString("url"))) a.put(o);
+        sp(c).edit().putString("bookmarks", a.toString()).apply();
+    }
+
+    public static boolean adblockOn(Context c) { return sp(c).getBoolean("adblock", true); }
+    public static void setAdblockOn(Context c, boolean v) { sp(c).edit().putBoolean("adblock", v).apply(); }
+
     // ------------------------------------------------------------------ saved share links
 
     /** Share links kept in the app: [{id, pass, title, time}], newest first. */

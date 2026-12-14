@@ -245,7 +245,21 @@ public class MainActivity extends BaseActivity implements BrowseAdapter.Listener
             chips.add("🔖  Danh sách · " + saved,
                     () -> startActivity(new Intent(this, MainActivity.class).putExtra("saved", true)));
             if (temps > 0) chips.add("🗂  Bản lưu tạm · " + temps, this::tempCopiesDialog);
+            chips.add("🌐  Duyệt web", () -> startActivity(new Intent(this, BrowserActivity.class)));
             top.add(chips);
+
+            List<JSONObject> bms = Prefs.bookmarks(this);
+            if (!bms.isEmpty()) {
+                top.add("Trang web");
+                BrowseAdapter.Chips sites = new BrowseAdapter.Chips();
+                for (JSONObject b : bms) {
+                    String t = b.optString("title");
+                    if (t.length() > 28) t = t.substring(0, 27) + "…";
+                    final String u = b.optString("url");
+                    sites.add("🌐  " + t, () -> startActivity(new Intent(this, BrowserActivity.class).putExtra("url", u)));
+                }
+                top.add(sites);
+            }
 
             List<Library.Entry> cont = new ArrayList<>();
             for (JSONObject o : Prefs.recent(this)) {

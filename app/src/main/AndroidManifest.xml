@@ -63,6 +63,11 @@
         <activity android:name=".TextActivity" />
         <activity android:name=".SubtitleSearchActivity" />
         <activity
+            android:name=".BrowserActivity"
+            android:configChanges="orientation|screenSize|smallestScreenSize|screenLayout|keyboardHidden"
+            android:theme="@style/Theme.PikPakReader.NoBar"
+            android:windowSoftInputMode="adjustResize" />
+        <activity
             android:name=".MovieActivity"
             android:theme="@style/Theme.PikPakReader.NoBar" />
         <activity

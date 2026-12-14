@@ -38,7 +38,7 @@ public final class MetaFetcher {
                     + "Chrome/131.0 Mobile Safari/537.36";
     private static final long NOT_FOUND_RETRY_MS = 3L * 24 * 3600 * 1000;
 
-    private static final ExecutorService POOL = Executors.newFixedThreadPool(3);
+    private static final ExecutorService POOL = Executors.newFixedThreadPool(4);
     private static final Map<String, MovieMeta> MEMORY = new HashMap<>();
     private static final Map<String, List<Callback>> WAITING = new HashMap<>();
 
@@ -140,7 +140,7 @@ public final class MetaFetcher {
         if (m == null) return null;
         m.code = code;
         if (Prefs.translateOn(c)) {
-            try { translate(m); } catch (Exception ignored) { }
+            try { translate(c, m); } catch (Exception ignored) { }
         }
         return m;
     }
@@ -301,18 +301,72 @@ public final class MetaFetcher {
 
     // ------------------------------------------------------------------ translation (Google, no key)
 
-    private static void translate(MovieMeta m) throws Exception {
-        String src = !m.titleJa.isEmpty() ? m.titleJa : m.title;
-        if (!src.isEmpty()) m.titleVi = gtx(src);
+    /** Vietnamese of tags already translated once (tags repeat across movies), kept on disk. */
+    private static Map<String, String> tagVi;
+
+    private static synchronized Map<String, String> tagCache(Context c) {
+        if (tagVi == null) {
+            tagVi = new HashMap<>();
+            try {
+                File f = new File(AppDirs.sub(c, "meta"), "_tags_vi.json");
+                if (f.exists()) {
+                    JSONObject o = new JSONObject(new String(Files.readAllBytes(f.toPath()), StandardCharsets.UTF_8));
+                    java.util.Iterator<String> it = o.keys();
+                    while (it.hasNext()) { String k = it.next(); tagVi.put(k, o.optString(k)); }
+                }
+            } catch (Exception ignored) { }
+        }
+        return tagVi;
+    }
+
+    private static synchronized void saveTagCache(Context c) {
+        try {
+            File f = new File(AppDirs.sub(c, "meta"), "_tags_vi.json");
+            java.nio.file.Files.write(f.toPath(), new JSONObject(tagVi).toString().getBytes(StandardCharsets.UTF_8));
+        } catch (Exception ignored) { }
+    }
+
+    /**
+     * Title, new tags and plot in ONE request (one line each); falls back to separate requests when
+     * the translation does not come back line for line.
+     */
+    private static void translate(Context c, MovieMeta m) throws Exception {
+        String src = (!m.titleJa.isEmpty() ? m.titleJa : m.title).replace('\n', ' ').trim();
+        String plot = m.plot.replace('\n', ' ').trim();
+        Map<String, String> cache = tagCache(c);
+        List<String> unknown = new ArrayList<>();
+        synchronized (MetaFetcher.class) {
+            for (String t : m.tags) if (!cache.containsKey(t) && !unknown.contains(t)) unknown.add(t);
+        }
+        List<String> lines = new ArrayList<>();
+        if (!src.isEmpty()) lines.add(src);
+        lines.addAll(unknown);
+        if (!plot.isEmpty()) lines.add(plot);
+        if (!lines.isEmpty()) {
+            String[] out = gtx(String.join("\n", lines)).split("\n");
+            if (out.length == lines.size()) {
+                int i = 0;
+                if (!src.isEmpty()) m.titleVi = out[i++].trim();
+                synchronized (MetaFetcher.class) {
+                    for (String t : unknown) cache.put(t, capitalize(out[i++].trim()));
+                }
+                if (!plot.isEmpty()) m.plotVi = out[i].trim();
+            } else {
+                if (!src.isEmpty()) m.titleVi = gtx(src);
+                if (!plot.isEmpty()) m.plotVi = gtx(plot);
+                for (String t : unknown) {
+                    String v = capitalize(gtx(t).trim());
+                    synchronized (MetaFetcher.class) { cache.put(t, v); }
+                }
+            }
+            if (!unknown.isEmpty()) saveTagCache(c);
+        }
         if (!m.tags.isEmpty()) {
-            String joined = String.join("\n", m.tags);
-            String[] parts = gtx(joined).split("\n");
-            if (parts.length == m.tags.size()) {
-                m.tagsVi = new ArrayList<>();
-                for (String p : parts) m.tagsVi.add(capitalize(p.trim()));
+            m.tagsVi = new ArrayList<>();
+            synchronized (MetaFetcher.class) {
+                for (String t : m.tags) m.tagsVi.add(cache.containsKey(t) ? cache.get(t) : t);
             }
         }
-        if (!m.plot.isEmpty()) m.plotVi = gtx(m.plot);
     }
 
     private static String gtx(String text) throws Exception {

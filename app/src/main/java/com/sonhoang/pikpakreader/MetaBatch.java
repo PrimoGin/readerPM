@@ -77,21 +77,34 @@ public final class MetaBatch {
             Thread.sleep(120);
         }
         List<String> list = new ArrayList<>(found);
+        stage = "Đang lấy thông tin " + list.size() + " phim (4 phim cùng lúc)…";
+        // 4 movies at a time: about 4x faster, still gentle on the sites
+        java.util.concurrent.ExecutorService pool = java.util.concurrent.Executors.newFixedThreadPool(4);
         for (String code : list) {
-            if (cancel) break;
-            stage = "Đang lấy " + code;
-            int r = MetaFetcher.fetchNow(c, code);
-            if (r == 2) had++;
-            else if (r == 1) MetaBatch.found++;
-            else if (r == 0) missing++;
-            else errors++;
-            if (r >= 1) {
-                MovieMeta m = MetaFetcher.cached(c, code);
-                if (m != null) ImageLoader.prefetch(c, m.cover);
-            }
-            done++;
-            progressNotif(c);
-            if (r == 1 || r == -1) Thread.sleep(350);   // only after real web requests
+            pool.execute(() -> {
+                if (cancel) return;
+                int r = MetaFetcher.fetchNow(c, code);
+                synchronized (MetaBatch.class) {
+                    if (r == 2) had++;
+                    else if (r == 1) MetaBatch.found++;
+                    else if (r == 0) missing++;
+                    else errors++;
+                    done++;
+                }
+                stage = "Đang lấy " + code;
+                progressNotif(c);
+                if (r >= 1) {
+                    MovieMeta m = MetaFetcher.cached(c, code);
+                    if (m != null) ImageLoader.prefetch(c, m.cover);
+                }
+                if (r == -1) {
+                    try { Thread.sleep(1500); } catch (InterruptedException ignored) { }   // network trouble: back off
+                }
+            });
+        }
+        pool.shutdown();
+        while (!pool.awaitTermination(500, java.util.concurrent.TimeUnit.MILLISECONDS)) {
+            if (cancel) { pool.shutdownNow(); break; }
         }
         stage = cancel ? "Đã dừng" : "Xong";
     }

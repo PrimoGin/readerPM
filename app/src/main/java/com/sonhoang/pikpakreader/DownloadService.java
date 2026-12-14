@@ -46,7 +46,7 @@ public class DownloadService extends Service {
     private static final int FG_ID = 4201;
 
     static class Job {
-        String url, cacheKey, name;
+        String url, cacheKey, name, referer, cookie, ua;
         long size;
     }
 
@@ -59,6 +59,17 @@ public class DownloadService extends Service {
         j.url = url;
         j.name = name;
         j.size = size;
+        start(c, j);
+    }
+
+    /** A web page's video file, fetched with that page's referer/cookie like the browser would. */
+    public static void enqueueWeb(Context c, String url, String name, String referer, String cookie, String ua) {
+        Job j = new Job();
+        j.url = url;
+        j.name = name;
+        j.referer = referer;
+        j.cookie = cookie;
+        j.ua = ua;
         start(c, j);
     }
 
@@ -164,7 +175,9 @@ public class DownloadService extends Service {
                 }
             } else {
                 con = (HttpURLConnection) new URL(j.url).openConnection();
-                con.setRequestProperty("User-Agent", PikPakApi.USER_AGENT);
+                con.setRequestProperty("User-Agent", j.ua != null && !j.ua.isEmpty() ? j.ua : PikPakApi.USER_AGENT);
+                if (j.referer != null && !j.referer.isEmpty()) con.setRequestProperty("Referer", j.referer);
+                if (j.cookie != null && !j.cookie.isEmpty()) con.setRequestProperty("Cookie", j.cookie);
                 con.setConnectTimeout(20000);
                 con.setReadTimeout(60000);
                 in = con.getInputStream();

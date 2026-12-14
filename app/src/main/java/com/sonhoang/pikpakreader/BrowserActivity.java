@@ -113,7 +113,26 @@ public class BrowserActivity extends AppCompatActivity implements Gecko.Listener
         findViewById(R.id.bMenu).setOnClickListener(v -> menu());
         banner.setOnClickListener(v -> bannerClick());
         playBtn.setOnClickListener(v -> playInApp());
-        playBtn.setOnLongClickListener(v -> { playWithChooser(); return true; });
+        playBtn.setOnLongClickListener(v -> {
+            new AlertDialog.Builder(this)
+                    .setItems(new String[]{"▶  Phát bằng trình phát khác…", "💾  Lưu video về máy"}, (d, w) -> {
+                        if (w == 0) { playWithChooser(); return; }
+                        List<String> direct = new ArrayList<>();
+                        for (String u : sortedMedia()) if (isDirectFile(u)) direct.add(u);
+                        if (direct.isEmpty()) {
+                            Toast.makeText(this, "Trang này phát dạng luồng chia nhỏ (HLS/DASH), không có file video trực tiếp để lưu",
+                                    Toast.LENGTH_LONG).show();
+                        } else if (direct.size() == 1) {
+                            saveVideo(direct.get(0));
+                        } else {
+                            String[] labels = new String[direct.size()];
+                            for (int i = 0; i < labels.length; i++) labels[i] = describe(direct.get(i));
+                            new AlertDialog.Builder(this).setTitle("Lưu video nào?")
+                                    .setItems(labels, (d2, w2) -> saveVideo(direct.get(w2))).show();
+                        }
+                    }).show();
+            return true;
+        });
 
         getOnBackPressedDispatcher().addCallback(this, new OnBackPressedCallback(true) {
             @Override
@@ -492,6 +511,15 @@ public class BrowserActivity extends AppCompatActivity implements Gecko.Listener
                 addMedia(m, currentUrl, "");
                 labels.add("▶  Phát trong app");
                 acts.add(() -> play(m, null));
+                if (isDirectFile(m)) {
+                    labels.add("💾  Lưu video vào " + DownloadService.folderName(this));
+                    acts.add(() -> saveVideo(m));
+                } else {
+                    labels.add("💾  Lưu video: không hỗ trợ luồng HLS/DASH (chỉ lưu file video trực tiếp)");
+                    acts.add(() -> Toast.makeText(this,
+                            "Video này phát dạng luồng chia nhỏ (HLS/DASH), app chỉ lưu được file video trực tiếp như Firefox",
+                            Toast.LENGTH_LONG).show());
+                }
                 labels.add("🔗  Link video (sao chép / mở bằng trình phát khác)");
                 acts.add(() -> {
                     String[] info = media.get(m);
@@ -525,6 +553,29 @@ public class BrowserActivity extends AppCompatActivity implements Gecko.Listener
                 .setTitle(head != null && head.length() > 80 ? head.substring(0, 79) + "…" : head)
                 .setItems(labels.toArray(new String[0]), (d, w) -> acts.get(w).run())
                 .show();
+    }
+
+    /** Same rule as Firefox's "Save Video As": only a whole video file, not a segmented stream. */
+    private static boolean isDirectFile(String u) {
+        String p = Uri.parse(u).getPath();
+        p = p == null ? "" : p.toLowerCase(Locale.ROOT);
+        return !(p.endsWith(".m3u8") || p.endsWith(".mpd") || u.toLowerCase(Locale.ROOT).contains(".m3u8?"));
+    }
+
+    private void saveVideo(String u) {
+        String[] info = media.get(u);
+        String referer = info != null && !info[0].isEmpty() ? info[0] : currentUrl;
+        String cookie = info != null ? info[1] : "";
+        String last = Uri.parse(u).getLastPathSegment();
+        String ext = last != null && last.matches("(?i).*\\.(mp4|webm|mkv|mov|m4v|flv)$")
+                ? last.substring(last.lastIndexOf('.')) : ".mp4";
+        String base = currentTitle.isEmpty() ? (last == null ? "video" : last) : currentTitle;
+        base = base.replaceAll("[\\\\/:*?\"<>|]", " ").trim();
+        if (base.length() > 80) base = base.substring(0, 80).trim();
+        if (!base.toLowerCase(Locale.ROOT).endsWith(ext.toLowerCase(Locale.ROOT))) base += ext;
+        DownloadService.enqueueWeb(this, u, base, referer, cookie, userAgent);
+        Toast.makeText(this, "Đang lưu video vào " + DownloadService.folderName(this)
+                + " — xem tiến độ ở thanh thông báo", Toast.LENGTH_LONG).show();
     }
 
     private void copy(String text) {

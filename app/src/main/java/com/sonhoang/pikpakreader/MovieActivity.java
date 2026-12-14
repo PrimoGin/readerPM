@@ -1,0 +1,512 @@
+package com.sonhoang.pikpakreader;
+
+import android.content.Intent;
+import android.graphics.drawable.GradientDrawable;
+import android.os.Bundle;
+import android.text.TextUtils;
+import android.view.Gravity;
+import android.view.View;
+import android.view.ViewGroup;
+import android.widget.EditText;
+import android.widget.FrameLayout;
+import android.widget.HorizontalScrollView;
+import android.widget.ImageView;
+import android.widget.LinearLayout;
+import android.widget.TextView;
+
+import androidx.appcompat.app.AlertDialog;
+
+import com.google.android.material.chip.ChipGroup;
+
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Locale;
+
+/** Movie page: cover, code, title, play, versions, studio/label/tags, actresses, sample images. */
+public class MovieActivity extends BaseActivity {
+
+    private Library.Entry entry;
+    private MovieMeta meta;
+    /** Subtitle picked with "Phụ đề"; null = automatic (first one found). */
+    private PikPakApi.PFile chosenSub;
+
+    private ImageView heroImage, saveIcon, watchedIcon;
+    private TextView heroPlaceholder, code, title, metaLine, metaBadge, play, resumeHint, size, source,
+            saveLabel, watchedLabel;
+    private LinearLayout versions, details;
+    private View busy;
+    private boolean titleExpanded = false;
+
+    @Override
+    protected void onCreate(Bundle savedInstanceState) {
+        super.onCreate(savedInstanceState);
+        entry = (Library.Entry) getIntent().getSerializableExtra("entry");
+        share = (PikPakApi.Share) getIntent().getSerializableExtra("share");
+        if (entry == null || entry.videos.isEmpty()) { finish(); return; }
+        setContentView(R.layout.activity_movie);
+
+        heroImage = findViewById(R.id.heroImage);
+        heroPlaceholder = findViewById(R.id.heroPlaceholder);
+        code = findViewById(R.id.code);
+        title = findViewById(R.id.title);
+        metaLine = findViewById(R.id.metaLine);
+        metaBadge = findViewById(R.id.metaBadge);
+        play = findViewById(R.id.play);
+        resumeHint = findViewById(R.id.resumeHint);
+        size = findViewById(R.id.size);
+        source = findViewById(R.id.source);
+        versions = findViewById(R.id.versions);
+        details = findViewById(R.id.details);
+        busy = findViewById(R.id.busy);
+        saveIcon = findViewById(R.id.actSaveIcon);
+        saveLabel = findViewById(R.id.actSaveLabel);
+        watchedIcon = findViewById(R.id.actWatchedIcon);
+        watchedLabel = findViewById(R.id.actWatchedLabel);
+
+        findViewById(R.id.back).setOnClickListener(v -> finish());
+        play.setOnClickListener(v -> PlayerLauncher.play(this, entry, entry.videos.get(0), null, chosenSub));
+        findViewById(R.id.actSave).setOnClickListener(v -> toggleSaved());
+        findViewById(R.id.actWatched).setOnClickListener(v -> {
+            Prefs.setWatched(this, entry.key, !Prefs.isWatched(this, entry.key));
+            renderMarks();
+        });
+        findViewById(R.id.actManage).setOnClickListener(v -> manageMenu());
+        title.setOnClickListener(v -> {
+            titleExpanded = !titleExpanded;
+            title.setMaxLines(titleExpanded ? 20 : 2);
+        });
+
+        bindBasics();
+        loadMeta(false);
+    }
+
+    @Override
+    protected void onResume() {
+        super.onResume();
+        if (entry != null) renderMarks();
+    }
+
+    @Override
+    protected void onBusy(boolean b) {
+        if (busy != null) busy.setVisibility(b ? View.VISIBLE : View.GONE);
+    }
+
+    // ------------------------------------------------------------------ basics (no metadata needed)
+
+    private void bindBasics() {
+        code.setText(entry.name());
+        heroPlaceholder.setText(entry.name());
+        PikPakApi.PFile first = entry.videos.get(0);
+        title.setText(entry.code != null ? Library.stripExt(first.name) : "");
+        title.setVisibility(entry.code != null ? View.VISIBLE : View.GONE);
+        size.setText(App.humanSize(entry.totalSize())
+                + (entry.videos.size() > 1 ? "  ·  " + entry.videos.size() + " bản" : ""));
+        List<String> tags = JavCode.fileTags(first.name);
+        metaBadge.setVisibility(tags.isEmpty() ? View.GONE : View.VISIBLE);
+        if (!tags.isEmpty()) metaBadge.setText(tags.get(0));
+        metaLine.setText(first.durationSec > 0 ? (first.durationSec / 60) + " phút" : "");
+        ImageLoader.load(heroImage, entry.thumbnail(), ImageLoader.FULL, 1200);
+        renderVersions();
+        renderMarks();
+    }
+
+    private void renderMarks() {
+        boolean saved = Prefs.isSaved(this, entry.key);
+        saveIcon.setImageResource(saved ? R.drawable.ic_bookmark : R.drawable.ic_bookmark_border);
+        saveLabel.setText(saved ? "Đã lưu" : "Danh sách");
+        boolean watched = Prefs.isWatched(this, entry.key);
+        watchedIcon.setImageResource(watched ? R.drawable.ic_check_circle : R.drawable.ic_check_circle_outline);
+        watchedIcon.setColorFilter(getColor(watched ? R.color.green : R.color.text));
+        watchedLabel.setText(watched ? "Đã xem" : "Đánh dấu đã\nxem");
+        long pos = Prefs.resumeMs(this, entry.videos.get(0).id);
+        if (pos > 0) {
+            play.setText("▶  Tiếp tục xem");
+            resumeHint.setText("Từ " + time(pos) + "  ·  bấm giữ nút để xem từ đầu");
+            resumeHint.setVisibility(View.VISIBLE);
+            play.setOnLongClickListener(v -> {
+                Prefs.clearResume(this, entry.videos.get(0).id);
+                PlayerLauncher.play(this, entry, entry.videos.get(0), null, chosenSub);
+                return true;
+            });
+        } else {
+            play.setText("▶  Phát");
+            resumeHint.setVisibility(View.GONE);
+            play.setOnLongClickListener(null);
+        }
+    }
+
+    private void toggleSaved() {
+        boolean saved = Prefs.isSaved(this, entry.key);
+        Prefs.setSaved(this, entry.key, Library.toSaved(entry, meta, share), !saved);
+        toast(saved ? "Đã bỏ khỏi Danh sách" : "Đã thêm vào Danh sách");
+        renderMarks();
+    }
+
+    // ------------------------------------------------------------------ versions
+
+    private void renderVersions() {
+        versions.removeAllViews();
+        findViewById(R.id.versionsTitle).setVisibility(View.VISIBLE);
+        for (PikPakApi.PFile v : entry.videos) {
+            LinearLayout card = new LinearLayout(this);
+            card.setOrientation(LinearLayout.VERTICAL);
+            card.setBackgroundResource(R.drawable.bg_card);
+            card.setPadding(dp(12), dp(12), dp(12), dp(12));
+            LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(-1, -2);
+            lp.bottomMargin = dp(10);
+
+            ChipGroup buttons = new ChipGroup(this);
+            buttons.setChipSpacingHorizontal(dp(8));
+            buttons.setChipSpacingVertical(dp(8));
+            buttons.addView(button("Xem bản này", R.drawable.ic_play, true,
+                    x -> PlayerLauncher.play(this, entry, v, null, chosenSub)));
+            buttons.addView(button(chosenSub == null ? "Phụ đề" : "Phụ đề ✓", R.drawable.ic_subtitles, false,
+                    x -> chooseSubtitle()));
+            buttons.addView(button("Tải về", R.drawable.ic_download, false, x -> resolve(v, this::download)));
+            buttons.addView(button("Phát bằng…", R.drawable.ic_open_in_new, false,
+                    x -> PlayerLauncher.choosePlayer(this, p -> PlayerLauncher.play(this, entry, v, p, chosenSub))));
+            buttons.addView(button("Link", R.drawable.ic_link, false, x -> resolve(v, this::copyLink)));
+            card.addView(buttons);
+
+            TextView name = new TextView(this);
+            name.setText(v.name);
+            name.setTextColor(getColor(R.color.text2));
+            name.setTextSize(12);
+            name.setTextIsSelectable(true);
+            LinearLayout.LayoutParams nlp = new LinearLayout.LayoutParams(-1, -2);
+            nlp.topMargin = dp(10);
+            card.addView(name, nlp);
+
+            ChipGroup badges = new ChipGroup(this);
+            badges.setChipSpacingHorizontal(dp(6));
+            badges.setChipSpacingVertical(dp(6));
+            badges.addView(badge(App.humanSize(v.size), R.drawable.bg_chip));
+            if (v.height > 0) badges.addView(badge(v.height >= 2000 ? "4K" : v.height + "p", R.drawable.bg_chip));
+            for (String t : JavCode.fileTags(v.name)) badges.addView(badge(t, R.drawable.bg_badge));
+            if (chosenSub != null && !PlayerLauncher.NO_SUB.equals(chosenSub.id)) {
+                badges.addView(badge("CC: " + chosenSub.name, R.drawable.bg_chip));
+            } else if (chosenSub == null && !entry.subs.isEmpty()) {
+                badges.addView(badge("CC tự động", R.drawable.bg_chip));
+            }
+            LinearLayout.LayoutParams blp = new LinearLayout.LayoutParams(-1, -2);
+            blp.topMargin = dp(8);
+            card.addView(badges, blp);
+
+            float p = Prefs.progress(this, v.id);
+            if (p > 0) {
+                android.widget.ProgressBar bar = new android.widget.ProgressBar(this, null,
+                        android.R.attr.progressBarStyleHorizontal);
+                bar.setMax(1000);
+                bar.setProgress(Math.round(p * 1000));
+                bar.setProgressTintList(android.content.res.ColorStateList.valueOf(getColor(R.color.red)));
+                LinearLayout.LayoutParams plp = new LinearLayout.LayoutParams(-1, dp(3));
+                plp.topMargin = dp(10);
+                card.addView(bar, plp);
+            }
+            versions.addView(card, lp);
+        }
+    }
+
+    private void chooseSubtitle() {
+        if (entry.subs.isEmpty()) {
+            toast("Không có file phụ đề (.srt/.ass/.vtt) cùng thư mục với phim này");
+            return;
+        }
+        List<PikPakApi.PFile> opts = new ArrayList<>();
+        opts.add(PlayerLauncher.noSubtitle());
+        opts.addAll(entry.subs);
+        String[] labels = new String[opts.size()];
+        for (int i = 0; i < labels.length; i++) labels[i] = opts.get(i).name;
+        new AlertDialog.Builder(this)
+                .setTitle("Chọn phụ đề")
+                .setItems(labels, (d, w) -> {
+                    chosenSub = opts.get(w);
+                    renderVersions();
+                })
+                .show();
+    }
+
+    private interface Click { void on(View v); }
+
+    private TextView button(String text, int icon, boolean primary, Click click) {
+        TextView b = new TextView(this);
+        b.setText(text);
+        b.setTextColor(getColor(R.color.text));
+        b.setTextSize(13);
+        b.setGravity(Gravity.CENTER_VERTICAL);
+        b.setBackgroundResource(primary ? R.drawable.bg_btn_red : R.drawable.bg_btn_outline);
+        b.setPadding(dp(10), dp(7), dp(12), dp(7));
+        android.graphics.drawable.Drawable d = getDrawable(icon);
+        if (d != null) {
+            d = d.mutate();
+            d.setBounds(0, 0, dp(16), dp(16));
+            d.setTint(getColor(R.color.text));
+            b.setCompoundDrawables(d, null, null, null);
+            b.setCompoundDrawablePadding(dp(6));
+        }
+        b.setOnClickListener(click::on);
+        return b;
+    }
+
+    private TextView badge(String text, int bg) {
+        TextView t = new TextView(this);
+        t.setText(text);
+        t.setTextColor(getColor(R.color.text));
+        t.setTextSize(11);
+        t.setSingleLine(true);
+        t.setMaxWidth(dp(260));
+        t.setEllipsize(TextUtils.TruncateAt.MIDDLE);
+        t.setBackgroundResource(bg);
+        t.setPadding(dp(8), dp(3), dp(8), dp(3));
+        return t;
+    }
+
+    // ------------------------------------------------------------------ metadata
+
+    private void loadMeta(boolean force) {
+        String c = Prefs.metaCode(this, entry);
+        if (c == null) {
+            source.setText("Không nhận ra mã phim trong tên file.\nQuản lý → \"Tìm metadata bằng mã\" để nhập tay.");
+            return;
+        }
+        if (!Prefs.metadataOn(this)) {
+            source.setText("Đang tắt lấy metadata (Cài đặt).");
+            return;
+        }
+        source.setText("Đang tìm thông tin cho " + c + "…");
+        onBusy(true);
+        MetaFetcher.get(this, c, force, m -> {
+            onBusy(false);
+            if (isFinishing()) return;
+            if (m == null) {
+                source.setText("Không tìm thấy thông tin cho " + c
+                        + ".\nQuản lý → \"Tìm metadata bằng mã\" để thử mã khác.");
+                return;
+            }
+            meta = m;
+            bindMeta();
+        });
+    }
+
+    private void bindMeta() {
+        MovieMeta m = meta;
+        if (!m.cover.isEmpty()) ImageLoader.load(heroImage, m.cover, ImageLoader.POSTER, 1400);
+        String t = m.displayTitle();
+        title.setText(t);
+        title.setVisibility(t.isEmpty() ? View.GONE : View.VISIBLE);
+
+        List<String> line = new ArrayList<>();
+        if (!m.releaseDate.isEmpty()) line.add(m.releaseDate);
+        if (m.runtimeMin > 0) line.add(m.runtimeMin + " phút");
+        if (!line.isEmpty()) metaLine.setText(TextUtils.join("  •  ", line));
+
+        details.removeAllViews();
+        chipSection("Hãng", m.maker);
+        chipSection("Nhãn", m.label);
+        chipSection("Series", m.series);
+        chipSection("Đạo diễn", m.director);
+        if (!m.displayTags().isEmpty()) {
+            details.addView(label("Tag"));
+            ChipGroup g = new ChipGroup(this);
+            g.setChipSpacingHorizontal(dp(8));
+            g.setChipSpacingVertical(dp(8));
+            for (String tag : m.displayTags()) g.addView(chip(tag));
+            details.addView(g);
+        }
+        if (!m.displayPlot().isEmpty()) {
+            details.addView(label("Nội dung"));
+            TextView p = new TextView(this);
+            p.setText(m.displayPlot());
+            p.setTextColor(getColor(R.color.text));
+            p.setTextSize(14);
+            p.setLineSpacing(dp(2), 1f);
+            details.addView(p);
+        }
+        if (!m.actors.isEmpty()) {
+            TextView h = heading("Diễn viên");
+            details.addView(h);
+            HorizontalScrollView hs = new HorizontalScrollView(this);
+            hs.setHorizontalScrollBarEnabled(false);
+            LinearLayout row = new LinearLayout(this);
+            row.setOrientation(LinearLayout.HORIZONTAL);
+            for (MovieMeta.Actor a : m.actors) row.addView(actorView(a));
+            hs.addView(row);
+            details.addView(hs);
+        }
+        if (!m.gallery.isEmpty()) {
+            details.addView(heading("Ảnh mẫu"));
+            HorizontalScrollView hs = new HorizontalScrollView(this);
+            hs.setHorizontalScrollBarEnabled(false);
+            LinearLayout row = new LinearLayout(this);
+            row.setOrientation(LinearLayout.HORIZONTAL);
+            for (int i = 0; i < m.gallery.size(); i++) {
+                final int index = i;
+                ImageView iv = new ImageView(this);
+                iv.setScaleType(ImageView.ScaleType.CENTER_CROP);
+                iv.setBackgroundResource(R.drawable.bg_chip);
+                iv.setClipToOutline(true);
+                LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(dp(170), dp(112));
+                lp.setMarginEnd(dp(8));
+                ImageLoader.load(iv, m.gallery.get(i), ImageLoader.FULL, 500);
+                iv.setOnClickListener(v -> startActivity(new Intent(this, ImageActivity.class)
+                        .putStringArrayListExtra("urls", new ArrayList<>(m.gallery))
+                        .putExtra("start", index)));
+                row.addView(iv, lp);
+            }
+            hs.addView(row);
+            details.addView(hs);
+        }
+        if (!m.trailer.isEmpty()) {
+            TextView tr = button("Xem trailer", R.drawable.ic_play, false, v -> startActivity(
+                    new Intent(this, PlayerActivity.class)
+                            .putExtra("url", m.trailer)
+                            .putExtra("name", "Trailer " + entry.name())));
+            LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(-2, -2);
+            lp.topMargin = dp(18);
+            details.addView(tr, lp);
+        }
+        source.setText("Nguồn: " + m.source + (m.titleVi.isEmpty() ? "" : " · dịch tự động bởi Google")
+                + "\nBấm Quản lý → \"Làm mới metadata\" nếu thông tin sai.");
+    }
+
+    private void chipSection(String name, String value) {
+        if (value == null || value.isEmpty()) return;
+        details.addView(label(name));
+        ChipGroup g = new ChipGroup(this);
+        g.addView(chip(value));
+        details.addView(g);
+    }
+
+    private TextView label(String s) {
+        TextView t = new TextView(this);
+        t.setText(s);
+        t.setTextColor(getColor(R.color.text2));
+        t.setTextSize(13);
+        t.setPadding(0, dp(18), 0, dp(6));
+        return t;
+    }
+
+    private TextView heading(String s) {
+        TextView t = new TextView(this);
+        t.setText(s);
+        t.setTextColor(getColor(R.color.text));
+        t.setTextSize(20);
+        t.setTypeface(t.getTypeface(), android.graphics.Typeface.BOLD);
+        t.setPadding(0, dp(26), 0, dp(12));
+        return t;
+    }
+
+    private TextView chip(String s) {
+        TextView t = new TextView(this);
+        t.setText(s);
+        t.setTextColor(getColor(R.color.text));
+        t.setTextSize(13);
+        t.setBackgroundResource(R.drawable.bg_chip);
+        t.setPadding(dp(12), dp(7), dp(12), dp(7));
+        return t;
+    }
+
+    private View actorView(MovieMeta.Actor a) {
+        LinearLayout box = new LinearLayout(this);
+        box.setOrientation(LinearLayout.VERTICAL);
+        box.setGravity(Gravity.CENTER_HORIZONTAL);
+        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(dp(110), ViewGroup.LayoutParams.WRAP_CONTENT);
+        lp.setMarginEnd(dp(6));
+        box.setLayoutParams(lp);
+
+        FrameLayout frame = new FrameLayout(this);
+        GradientDrawable oval = new GradientDrawable();
+        oval.setShape(GradientDrawable.OVAL);
+        oval.setColor(getColor(R.color.surface2));
+        frame.setBackground(oval);
+        frame.setClipToOutline(true);
+        TextView initial = new TextView(this);
+        String n = a.name.isEmpty() ? a.nameJa : a.name;
+        initial.setText(n.isEmpty() ? "?" : n.substring(0, 1).toUpperCase(Locale.ROOT));
+        initial.setTextColor(getColor(R.color.text2));
+        initial.setTextSize(30);
+        initial.setGravity(Gravity.CENTER);
+        frame.addView(initial, new FrameLayout.LayoutParams(-1, -1));
+        ImageView photo = new ImageView(this);
+        photo.setScaleType(ImageView.ScaleType.CENTER_CROP);
+        frame.addView(photo, new FrameLayout.LayoutParams(-1, -1));
+        if (!a.photo.isEmpty()) ImageLoader.load(photo, a.photo, ImageLoader.FULL, 300);
+        box.addView(frame, new LinearLayout.LayoutParams(dp(96), dp(96)));
+
+        TextView name = new TextView(this);
+        name.setText(n);
+        name.setTextColor(getColor(R.color.text));
+        name.setTextSize(14);
+        name.setTypeface(name.getTypeface(), android.graphics.Typeface.BOLD);
+        name.setGravity(Gravity.CENTER);
+        name.setMaxLines(2);
+        name.setPadding(0, dp(8), 0, 0);
+        box.addView(name);
+        if (!a.nameJa.isEmpty() && !a.nameJa.equals(n)) {
+            TextView ja = new TextView(this);
+            ja.setText(a.nameJa);
+            ja.setTextColor(getColor(R.color.text2));
+            ja.setTextSize(12);
+            ja.setGravity(Gravity.CENTER);
+            box.addView(ja);
+        }
+        return box;
+    }
+
+    // ------------------------------------------------------------------ "Quản lý"
+
+    private void manageMenu() {
+        String[] items = {
+                "Phát bằng trình phát khác…",
+                "Tìm metadata bằng mã khác…",
+                "Làm mới metadata",
+                "Tải về tất cả các bản (" + entry.videos.size() + ")",
+                "Mở bằng app khác (chọn app)",
+        };
+        new AlertDialog.Builder(this)
+                .setTitle(entry.name())
+                .setItems(items, (d, w) -> {
+                    switch (w) {
+                        case 0:
+                            PlayerLauncher.choosePlayer(this, p ->
+                                    PlayerLauncher.play(this, entry, entry.videos.get(0), p, chosenSub));
+                            break;
+                        case 1: askCode(); break;
+                        case 2: loadMeta(true); break;
+                        case 3: for (PikPakApi.PFile v : entry.videos) resolve(v, this::download); break;
+                        default: resolve(entry.videos.get(0), this::openWithOtherApp);
+                    }
+                })
+                .show();
+    }
+
+    private void askCode() {
+        EditText in = new EditText(this);
+        in.setSingleLine(true);
+        in.setHint("vd: IPZZ-991");
+        String cur = Prefs.metaCode(this, entry);
+        if (cur != null) in.setText(cur);
+        FrameLayout box = new FrameLayout(this);
+        box.setPadding(dp(20), dp(10), dp(20), 0);
+        box.addView(in);
+        new AlertDialog.Builder(this)
+                .setTitle("Mã phim để tìm metadata")
+                .setView(box)
+                .setPositiveButton("Tìm", (d, w) -> {
+                    String c = JavCode.find(in.getText().toString());
+                    if (c == null) c = in.getText().toString().trim().toUpperCase(Locale.ROOT);
+                    if (c.isEmpty()) return;
+                    Prefs.setAlias(this, entry.key, c);
+                    code.setText(c);
+                    loadMeta(true);
+                })
+                .setNegativeButton("Huỷ", null)
+                .show();
+    }
+
+    static String time(long ms) {
+        long s = ms / 1000;
+        return s >= 3600 ? String.format(Locale.ROOT, "%d:%02d:%02d", s / 3600, (s / 60) % 60, s % 60)
+                : String.format(Locale.ROOT, "%d:%02d", s / 60, s % 60);
+    }
+}

@@ -1,0 +1,153 @@
+package com.sonhoang.pikpakreader;
+
+import android.app.Activity;
+import android.content.Context;
+import android.content.Intent;
+import android.content.pm.PackageManager;
+import android.content.pm.ResolveInfo;
+import android.net.Uri;
+import android.os.Parcelable;
+
+import androidx.appcompat.app.AlertDialog;
+
+import java.util.ArrayList;
+import java.util.List;
+
+/** Chooses a player (VLC in-app, ExoPlayer in-app or an installed app) and starts playback. */
+public final class PlayerLauncher {
+
+    private PlayerLauncher() { }
+
+    public interface Chosen { void go(String player); }
+
+    /** Id of the placeholder subtitle meaning "play without subtitles". */
+    public static final String NO_SUB = "__none__";
+
+    public static PikPakApi.PFile noSubtitle() {
+        PikPakApi.PFile f = new PikPakApi.PFile();
+        f.id = NO_SUB;
+        f.name = "Không dùng phụ đề";
+        return f;
+    }
+
+    public static class Choice {
+        public final String id, label;
+        Choice(String id, String label) { this.id = id; this.label = label; }
+    }
+
+    /** Players this phone can use: the two built in, plus installed video apps. */
+    public static List<Choice> choices(Context c) {
+        List<Choice> out = new ArrayList<>();
+        out.add(new Choice(Prefs.PLAYER_VLC, "VLC (trong app) – phát mọi định dạng"));
+        out.add(new Choice(Prefs.PLAYER_EXO, "ExoPlayer (trong app) – nhẹ, mượt"));
+        PackageManager pm = c.getPackageManager();
+        Intent probe = new Intent(Intent.ACTION_VIEW);
+        probe.setDataAndType(Uri.parse("https://example.com/video.mp4"), "video/*");
+        List<ResolveInfo> apps = pm.queryIntentActivities(probe, 0);
+        for (ResolveInfo r : apps) {
+            String pkg = r.activityInfo.packageName;
+            if (pkg.equals(c.getPackageName())) continue;
+            boolean dup = false;
+            for (Choice x : out) if (x.id.equals(pkg)) { dup = true; break; }
+            if (dup) continue;
+            out.add(new Choice(pkg, "App: " + r.loadLabel(pm)));
+        }
+        return out;
+    }
+
+    public static String label(Context c, String id) {
+        if (Prefs.PLAYER_ASK.equals(id)) return "Hỏi mỗi lần phát";
+        for (Choice x : choices(c)) if (x.id.equals(id)) return x.label;
+        return id;
+    }
+
+    public static void choosePlayer(Activity a, Chosen cb) {
+        List<Choice> list = choices(a);
+        String[] labels = new String[list.size()];
+        for (int i = 0; i < labels.length; i++) labels[i] = list.get(i).label;
+        new AlertDialog.Builder(a)
+                .setTitle("Phát bằng")
+                .setItems(labels, (d, w) -> cb.go(list.get(w).id))
+                .show();
+    }
+
+    /**
+     * Play one video of a movie.
+     * @param player null = the default from settings
+     * @param sub    subtitle file to use; null = the movie's first subtitle (if any)
+     */
+    public static void play(BaseActivity act, Library.Entry e, PikPakApi.PFile video, String player,
+                            PikPakApi.PFile sub) {
+        String p = player != null ? player : Prefs.player(act);
+        if (Prefs.PLAYER_ASK.equals(p)) {
+            choosePlayer(act, chosen -> play(act, e, video, chosen, sub));
+            return;
+        }
+        final String chosen = p;
+        act.resolve(video, file -> {
+            List<PikPakApi.PFile> subs = new ArrayList<>();
+            if (sub != null) {
+                if (!NO_SUB.equals(sub.id)) subs.add(sub);     // NO_SUB = user picked "no subtitles"
+            } else if (e != null && !e.subs.isEmpty()) {
+                subs.add(e.subs.get(0));
+            }
+            act.resolveAll(subs, resolvedSubs -> launch(act, e, file, chosen, resolvedSubs));
+        });
+    }
+
+    private static void launch(BaseActivity act, Library.Entry e, PikPakApi.PFile file, String player,
+                               List<PikPakApi.PFile> subs) {
+        String key = e != null && e.type == Library.MOVIE ? e.key : "file:" + file.id;
+        String title = e != null && e.type == Library.MOVIE && e.code != null ? e.code : Library.stripExt(file.name);
+        long resume = Prefs.resumeMs(act, file.id);
+        ArrayList<String> subUrls = new ArrayList<>(), subNames = new ArrayList<>();
+        for (PikPakApi.PFile s : subs) {
+            subUrls.add(s.originalLink());
+            subNames.add(s.name);
+        }
+
+        if (Prefs.PLAYER_VLC.equals(player) || Prefs.PLAYER_EXO.equals(player)) {
+            boolean vlc = Prefs.PLAYER_VLC.equals(player);
+            // VLC copes with anything, so give it the original; ExoPlayer gets PikPak's transcoded stream if any
+            String url = vlc ? file.bestLink(false) : file.bestLink(true);
+            String fallback = vlc ? file.bestLink(true) : file.bestLink(false);
+            Intent i = new Intent(act, vlc ? VlcPlayerActivity.class : PlayerActivity.class)
+                    .putExtra("url", url)
+                    .putExtra("fallback", fallback)
+                    .putExtra("name", title)
+                    .putExtra("fileId", file.id)
+                    .putExtra("movieKey", key)
+                    .putExtra("resume", resume)
+                    .putStringArrayListExtra("subUrls", subUrls)
+                    .putStringArrayListExtra("subNames", subNames);
+            act.startActivity(i);
+            return;
+        }
+
+        // external app
+        Intent i = new Intent(Intent.ACTION_VIEW);
+        i.setDataAndType(Uri.parse(file.bestLink(false)), "video/*");
+        i.setPackage(player);
+        i.putExtra("title", title);
+        if (player.startsWith("org.videolan.vlc")) {
+            i.putExtra("position", resume);              // VLC: long, ms
+            if (!subUrls.isEmpty()) i.putExtra("subtitles_location", subUrls.get(0));
+        } else {
+            i.putExtra("position", (int) resume);        // MX Player / Just Player / mpv: int, ms
+            i.putExtra("return_result", true);
+            if (!subUrls.isEmpty()) {
+                Parcelable[] uris = new Parcelable[subUrls.size()];
+                for (int k = 0; k < uris.length; k++) uris[k] = Uri.parse(subUrls.get(k));
+                i.putExtra("subs", uris);
+                i.putExtra("subs.name", subNames.toArray(new String[0]));
+                i.putExtra("subs.enable", new Parcelable[]{uris[0]});
+            }
+        }
+        try {
+            act.startActivity(i);
+            Prefs.setWatched(act, key, true);
+        } catch (Exception ex) {
+            act.toast("Không mở được app này, chọn trình phát khác nhé");
+        }
+    }
+}

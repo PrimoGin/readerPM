@@ -1,0 +1,357 @@
+package com.sonhoang.pikpakreader;
+
+import android.net.Uri;
+import android.os.Bundle;
+import android.os.Handler;
+import android.os.Looper;
+import android.view.GestureDetector;
+import android.view.MotionEvent;
+import android.view.View;
+import android.view.WindowManager;
+import android.widget.ImageView;
+import android.widget.SeekBar;
+import android.widget.TextView;
+import android.widget.Toast;
+
+import androidx.annotation.NonNull;
+import androidx.appcompat.app.AlertDialog;
+import androidx.appcompat.app.AppCompatActivity;
+import androidx.core.view.WindowCompat;
+import androidx.core.view.WindowInsetsCompat;
+import androidx.core.view.WindowInsetsControllerCompat;
+
+import org.videolan.libvlc.LibVLC;
+import org.videolan.libvlc.Media;
+import org.videolan.libvlc.MediaPlayer;
+import org.videolan.libvlc.interfaces.IMedia;
+import org.videolan.libvlc.util.VLCVideoLayout;
+
+import java.util.ArrayList;
+
+/** Built-in VLC player: plays almost anything (MKV, HEVC, AVI, ASS subtitles…). */
+public class VlcPlayerActivity extends AppCompatActivity {
+
+    private static final MediaPlayer.ScaleType[] SCALES = {
+            MediaPlayer.ScaleType.SURFACE_BEST_FIT, MediaPlayer.ScaleType.SURFACE_FIT_SCREEN,
+            MediaPlayer.ScaleType.SURFACE_FILL, MediaPlayer.ScaleType.SURFACE_16_9,
+            MediaPlayer.ScaleType.SURFACE_4_3, MediaPlayer.ScaleType.SURFACE_ORIGINAL};
+    private static final String[] SCALE_NAMES = {"Vừa màn hình", "Lấp đầy (cắt viền)", "Kéo giãn",
+            "16:9", "4:3", "Gốc"};
+    private static final float[] SPEEDS = {0.5f, 0.75f, 1f, 1.25f, 1.5f, 2f};
+
+    private LibVLC libVLC;
+    private MediaPlayer mp;
+    private VLCVideoLayout videoLayout;
+    private View controls, loading;
+    private TextView title, pos, dur, seekHint, speedBtn;
+    private ImageView playPause;
+    private SeekBar seek;
+
+    private String url, fallback, fileId, movieKey, name;
+    private ArrayList<String> subUrls;
+    private long resumeAt;
+    private boolean triedFallback, dragging, seekedToResume;
+    private int scaleIndex = 0, speedIndex = 2;
+    private long length = 0;
+
+    private final Handler handler = new Handler(Looper.getMainLooper());
+    private final Runnable hideControls = () -> {
+        if (mp != null && mp.isPlaying() && !dragging) controls.setVisibility(View.GONE);
+    };
+
+    @Override
+    protected void onCreate(Bundle savedInstanceState) {
+        super.onCreate(savedInstanceState);
+        getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
+        setContentView(R.layout.activity_vlc);
+        videoLayout = findViewById(R.id.video);
+        controls = findViewById(R.id.controls);
+        loading = findViewById(R.id.loading);
+        title = findViewById(R.id.title);
+        pos = findViewById(R.id.pos);
+        dur = findViewById(R.id.dur);
+        seek = findViewById(R.id.seek);
+        seekHint = findViewById(R.id.seekHint);
+        playPause = findViewById(R.id.playPause);
+        speedBtn = findViewById(R.id.btnSpeed);
+
+        url = getIntent().getStringExtra("url");
+        fallback = getIntent().getStringExtra("fallback");
+        fileId = getIntent().getStringExtra("fileId");
+        movieKey = getIntent().getStringExtra("movieKey");
+        name = getIntent().getStringExtra("name");
+        subUrls = getIntent().getStringArrayListExtra("subUrls");
+        resumeAt = getIntent().getLongExtra("resume", 0);
+        if (savedInstanceState != null) {
+            resumeAt = savedInstanceState.getLong("pos", resumeAt);
+            url = savedInstanceState.getString("url", url);
+            triedFallback = savedInstanceState.getBoolean("fb", false);
+            scaleIndex = savedInstanceState.getInt("scale", 0);
+        }
+        title.setText(name == null ? "" : name);
+
+        findViewById(R.id.back).setOnClickListener(v -> finish());
+        playPause.setOnClickListener(v -> togglePlay());
+        findViewById(R.id.rew).setOnClickListener(v -> seekBy(-10_000));
+        findViewById(R.id.fwd).setOnClickListener(v -> seekBy(10_000));
+        findViewById(R.id.btnSub).setOnClickListener(v -> chooseSpu());
+        findViewById(R.id.btnAudio).setOnClickListener(v -> chooseAudio());
+        findViewById(R.id.btnAspect).setOnClickListener(v -> {
+            scaleIndex = (scaleIndex + 1) % SCALES.length;
+            if (mp != null) mp.setVideoScale(SCALES[scaleIndex]);
+            flash(SCALE_NAMES[scaleIndex]);
+        });
+        speedBtn.setOnClickListener(v -> {
+            speedIndex = (speedIndex + 1) % SPEEDS.length;
+            if (mp != null) mp.setRate(SPEEDS[speedIndex]);
+            String s = (SPEEDS[speedIndex] == (int) SPEEDS[speedIndex])
+                    ? String.valueOf((int) SPEEDS[speedIndex]) : String.valueOf(SPEEDS[speedIndex]);
+            speedBtn.setText(s + "x");
+        });
+
+        seek.setOnSeekBarChangeListener(new SeekBar.OnSeekBarChangeListener() {
+            @Override public void onProgressChanged(SeekBar s, int p, boolean fromUser) {
+                if (fromUser && length > 0) pos.setText(MovieActivity.time(length * p / 1000));
+            }
+            @Override public void onStartTrackingTouch(SeekBar s) { dragging = true; }
+            @Override public void onStopTrackingTouch(SeekBar s) {
+                dragging = false;
+                if (mp != null && length > 0) mp.setTime(length * s.getProgress() / 1000);
+                scheduleHide();
+            }
+        });
+
+        GestureDetector gd = new GestureDetector(this, new GestureDetector.SimpleOnGestureListener() {
+            @Override public boolean onSingleTapConfirmed(@NonNull MotionEvent e) {
+                if (controls.getVisibility() == View.VISIBLE) controls.setVisibility(View.GONE);
+                else { controls.setVisibility(View.VISIBLE); scheduleHide(); }
+                return true;
+            }
+            @Override public boolean onDoubleTap(@NonNull MotionEvent e) {
+                float x = e.getX(), w = findViewById(R.id.root).getWidth();
+                if (x < w / 3) seekBy(-10_000);
+                else if (x > w * 2 / 3) seekBy(10_000);
+                else togglePlay();
+                return true;
+            }
+        });
+        View touch = findViewById(R.id.root);
+        touch.setOnTouchListener((v, ev) -> {
+            gd.onTouchEvent(ev);
+            return true;
+        });
+        controls.setOnTouchListener((v, ev) -> {
+            gd.onTouchEvent(ev);
+            return true;
+        });
+        hideBars();
+    }
+
+    // ------------------------------------------------------------------ lifecycle
+
+    @Override
+    protected void onStart() {
+        super.onStart();
+        start();
+    }
+
+    @Override
+    protected void onStop() {
+        super.onStop();
+        release();
+    }
+
+    private void start() {
+        if (mp != null || url == null) return;
+        ArrayList<String> opts = new ArrayList<>();
+        opts.add("--http-reconnect");
+        opts.add("--network-caching=3000");
+        opts.add("--audio-time-stretch");
+        opts.add("--subsdec-encoding=UTF-8");
+        libVLC = new LibVLC(this, opts);
+        mp = new MediaPlayer(libVLC);
+        mp.attachViews(videoLayout, null, true, false);
+
+        Media media = new Media(libVLC, Uri.parse(url));
+        media.setHWDecoderEnabled(true, false);
+        media.addOption(":http-user-agent=" + PikPakApi.USER_AGENT);
+        media.addOption(":network-caching=3000");
+        mp.setMedia(media);
+        media.release();
+        if (subUrls != null) {
+            for (int i = 0; i < subUrls.size(); i++) {
+                mp.addSlave(IMedia.Slave.Type.Subtitle, Uri.parse(subUrls.get(i)), i == 0);
+            }
+        }
+        seekedToResume = resumeAt <= 0;
+        mp.setEventListener(this::onEvent);
+        mp.setVideoScale(SCALES[scaleIndex]);
+        mp.play();
+        loading.setVisibility(View.VISIBLE);
+        scheduleHide();
+    }
+
+    private void onEvent(MediaPlayer.Event ev) {
+        switch (ev.type) {
+            case MediaPlayer.Event.Playing:
+                loading.setVisibility(View.GONE);
+                playPause.setImageResource(R.drawable.ic_pause);
+                if (!seekedToResume) {
+                    seekedToResume = true;
+                    mp.setTime(resumeAt);
+                    flash("Tiếp tục từ " + MovieActivity.time(resumeAt));
+                }
+                if (SPEEDS[speedIndex] != 1f) mp.setRate(SPEEDS[speedIndex]);
+                scheduleHide();
+                break;
+            case MediaPlayer.Event.Paused:
+                playPause.setImageResource(R.drawable.ic_play);
+                controls.setVisibility(View.VISIBLE);
+                break;
+            case MediaPlayer.Event.Buffering:
+                loading.setVisibility(ev.getBuffering() < 100f ? View.VISIBLE : View.GONE);
+                break;
+            case MediaPlayer.Event.LengthChanged:
+                length = ev.getLengthChanged();
+                dur.setText(MovieActivity.time(length));
+                break;
+            case MediaPlayer.Event.TimeChanged:
+                long t = ev.getTimeChanged();
+                if (length <= 0) {
+                    length = mp.getLength();
+                    if (length > 0) dur.setText(MovieActivity.time(length));
+                }
+                if (!dragging) {
+                    pos.setText(MovieActivity.time(t));
+                    if (length > 0) seek.setProgress((int) (t * 1000 / length));
+                }
+                loading.setVisibility(View.GONE);
+                break;
+            case MediaPlayer.Event.EndReached:
+                if (fileId != null) Prefs.saveResume(this, fileId, movieKey, length, length);
+                resumeAt = 0;
+                finish();
+                break;
+            case MediaPlayer.Event.EncounteredError:
+                if (!triedFallback && fallback != null && !fallback.isEmpty() && !fallback.equals(url)) {
+                    triedFallback = true;
+                    resumeAt = mp.getTime();
+                    url = fallback;
+                    handler.post(() -> { release(); start(); });
+                } else {
+                    loading.setVisibility(View.GONE);
+                    Toast.makeText(this, "VLC không phát được link này. Thử ExoPlayer hoặc app khác.",
+                            Toast.LENGTH_LONG).show();
+                }
+                break;
+            default:
+                break;
+        }
+    }
+
+    private void release() {
+        handler.removeCallbacksAndMessages(null);
+        if (mp != null) {
+            long t = mp.getTime();
+            if (t > 0) resumeAt = t;
+            if (fileId != null && t > 0) Prefs.saveResume(this, fileId, movieKey, t, mp.getLength());
+            mp.setEventListener((MediaPlayer.EventListener) null);
+            mp.stop();
+            mp.detachViews();
+            mp.release();
+            mp = null;
+        }
+        if (libVLC != null) {
+            libVLC.release();
+            libVLC = null;
+        }
+    }
+
+    @Override
+    protected void onSaveInstanceState(@NonNull Bundle out) {
+        super.onSaveInstanceState(out);
+        out.putLong("pos", mp != null ? mp.getTime() : resumeAt);
+        out.putString("url", url);
+        out.putBoolean("fb", triedFallback);
+        out.putInt("scale", scaleIndex);
+    }
+
+    @Override
+    public void onWindowFocusChanged(boolean hasFocus) {
+        super.onWindowFocusChanged(hasFocus);
+        if (hasFocus) hideBars();
+    }
+
+    // ------------------------------------------------------------------ controls
+
+    private void togglePlay() {
+        if (mp == null) return;
+        if (mp.isPlaying()) mp.pause();
+        else mp.play();
+        scheduleHide();
+    }
+
+    private void seekBy(long d) {
+        if (mp == null) return;
+        long t = Math.max(0, mp.getTime() + d);
+        if (length > 0) t = Math.min(t, length - 1000);
+        mp.setTime(t);
+        flash((d > 0 ? "+" : "−") + Math.abs(d / 1000) + "s  ·  " + MovieActivity.time(t));
+    }
+
+    private void flash(String s) {
+        seekHint.setText(s);
+        seekHint.setVisibility(View.VISIBLE);
+        handler.removeCallbacks(hideHint);
+        handler.postDelayed(hideHint, 1200);
+    }
+
+    private final Runnable hideHint = () -> seekHint.setVisibility(View.GONE);
+
+    private void scheduleHide() {
+        handler.removeCallbacks(hideControls);
+        handler.postDelayed(hideControls, 4000);
+    }
+
+    private void chooseSpu() {
+        if (mp == null) return;
+        MediaPlayer.TrackDescription[] tracks = mp.getSpuTracks();
+        if (tracks == null || tracks.length == 0) {
+            Toast.makeText(this, "Video này không có phụ đề", Toast.LENGTH_SHORT).show();
+            return;
+        }
+        pickTrack("Phụ đề", tracks, mp.getSpuTrack(), id -> mp.setSpuTrack(id));
+    }
+
+    private void chooseAudio() {
+        if (mp == null) return;
+        MediaPlayer.TrackDescription[] tracks = mp.getAudioTracks();
+        if (tracks == null || tracks.length == 0) return;
+        pickTrack("Âm thanh", tracks, mp.getAudioTrack(), id -> mp.setAudioTrack(id));
+    }
+
+    private interface TrackSet { void set(int id); }
+
+    private void pickTrack(String t, MediaPlayer.TrackDescription[] tracks, int current, TrackSet set) {
+        String[] names = new String[tracks.length];
+        int checked = -1;
+        for (int i = 0; i < tracks.length; i++) {
+            names[i] = tracks[i].id == -1 ? "Tắt" : tracks[i].name;
+            if (tracks[i].id == current) checked = i;
+        }
+        new AlertDialog.Builder(this)
+                .setTitle(t)
+                .setSingleChoiceItems(names, checked, (d, w) -> {
+                    set.set(tracks[w].id);
+                    d.dismiss();
+                })
+                .show();
+    }
+
+    private void hideBars() {
+        WindowCompat.setDecorFitsSystemWindows(getWindow(), false);
+        WindowInsetsControllerCompat c = WindowCompat.getInsetsController(getWindow(), getWindow().getDecorView());
+        c.hide(WindowInsetsCompat.Type.systemBars());
+        c.setSystemBarsBehavior(WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE);
+    }
+}

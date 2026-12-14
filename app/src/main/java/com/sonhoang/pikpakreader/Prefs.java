@@ -1,0 +1,130 @@
+package com.sonhoang.pikpakreader;
+
+import android.content.Context;
+import android.content.SharedPreferences;
+
+import org.json.JSONArray;
+import org.json.JSONException;
+import org.json.JSONObject;
+
+import java.util.ArrayList;
+import java.util.HashSet;
+import java.util.List;
+import java.util.Set;
+
+/** Settings, watched marks, "Danh sách" (saved movies) and resume positions. */
+public final class Prefs {
+
+    private Prefs() { }
+
+    // player choice values
+    public static final String PLAYER_ASK = "ask";
+    public static final String PLAYER_EXO = "exo";
+    public static final String PLAYER_VLC = "vlc";
+    // any other value = package name of an external player app
+
+    private static SharedPreferences sp(Context c) {
+        return c.getApplicationContext().getSharedPreferences("settings", Context.MODE_PRIVATE);
+    }
+
+    // ------------------------------------------------------------------ settings
+
+    public static String player(Context c) { return sp(c).getString("player", PLAYER_VLC); }
+    public static void setPlayer(Context c, String v) { sp(c).edit().putString("player", v).apply(); }
+
+    public static boolean metadataOn(Context c) { return sp(c).getBoolean("meta_on", true); }
+    public static void setMetadataOn(Context c, boolean v) { sp(c).edit().putBoolean("meta_on", v).apply(); }
+
+    public static boolean translateOn(Context c) { return sp(c).getBoolean("translate_on", true); }
+    public static void setTranslateOn(Context c, boolean v) { sp(c).edit().putBoolean("translate_on", v).apply(); }
+
+    public static String javbusHost(Context c) { return sp(c).getString("javbus_host", "https://www.javbus.com"); }
+    public static void setJavbusHost(Context c, String v) {
+        String h = v.trim();
+        if (!h.startsWith("http")) h = "https://" + h;
+        while (h.endsWith("/")) h = h.substring(0, h.length() - 1);
+        sp(c).edit().putString("javbus_host", h).apply();
+    }
+
+    public static boolean gridMode(Context c) { return sp(c).getBoolean("grid", true); }
+    public static void setGridMode(Context c, boolean v) { sp(c).edit().putBoolean("grid", v).apply(); }
+
+    // ------------------------------------------------------------------ code used for metadata
+
+    /** Code to look up for a movie: the user's manual choice if any, else the detected one (may be null). */
+    public static String metaCode(Context c, Library.Entry e) {
+        String a = sp(c).getString("alias_" + e.key, "");
+        return a.isEmpty() ? e.code : a;
+    }
+
+    public static void setAlias(Context c, String key, String code) {
+        sp(c).edit().putString("alias_" + key, code == null ? "" : code).apply();
+    }
+
+    // ------------------------------------------------------------------ watched
+
+    public static boolean isWatched(Context c, String key) {
+        return sp(c).getStringSet("watched", new HashSet<>()).contains(key);
+    }
+
+    public static void setWatched(Context c, String key, boolean watched) {
+        Set<String> s = new HashSet<>(sp(c).getStringSet("watched", new HashSet<>()));
+        if (watched) s.add(key); else s.remove(key);
+        sp(c).edit().putStringSet("watched", s).apply();
+    }
+
+    // ------------------------------------------------------------------ resume position
+
+    public static long resumeMs(Context c, String fileId) { return sp(c).getLong("pos_" + fileId, 0); }
+
+    /** Save position; near the end it counts as finished and marks the movie watched. */
+    public static void saveResume(Context c, String fileId, String movieKey, long posMs, long lengthMs) {
+        SharedPreferences.Editor e = sp(c).edit();
+        if (lengthMs > 0 && posMs > lengthMs - 120_000 && posMs > lengthMs * 0.9) {
+            e.remove("pos_" + fileId).remove("len_" + fileId);
+            e.apply();
+            if (movieKey != null) setWatched(c, movieKey, true);
+            return;
+        }
+        if (posMs > 15_000) e.putLong("pos_" + fileId, posMs).putLong("len_" + fileId, lengthMs);
+        e.apply();
+    }
+
+    public static void clearResume(Context c, String fileId) {
+        sp(c).edit().remove("pos_" + fileId).remove("len_" + fileId).apply();
+    }
+
+    /** 0..1 progress for the card's bar, or -1 if never started. */
+    public static float progress(Context c, String fileId) {
+        long p = sp(c).getLong("pos_" + fileId, 0), l = sp(c).getLong("len_" + fileId, 0);
+        return p > 0 && l > 0 ? Math.min(1f, (float) p / l) : -1f;
+    }
+
+    // ------------------------------------------------------------------ "Danh sách" (saved movies)
+
+    /** Saved movie: enough to reopen it later (key, title, cover and its files). */
+    public static List<JSONObject> savedList(Context c) {
+        List<JSONObject> out = new ArrayList<>();
+        try {
+            JSONArray a = new JSONArray(sp(c).getString("saved", "[]"));
+            for (int i = 0; i < a.length(); i++) {
+                JSONObject o = a.optJSONObject(i);
+                if (o != null) out.add(o);
+            }
+        } catch (JSONException ignored) { }
+        return out;
+    }
+
+    public static boolean isSaved(Context c, String key) {
+        for (JSONObject o : savedList(c)) if (key.equals(o.optString("key"))) return true;
+        return false;
+    }
+
+    public static void setSaved(Context c, String key, JSONObject entry, boolean saved) {
+        List<JSONObject> list = savedList(c);
+        JSONArray out = new JSONArray();
+        if (saved && entry != null) out.put(entry);
+        for (JSONObject o : list) if (!key.equals(o.optString("key"))) out.put(o);
+        sp(c).edit().putString("saved", out.toString()).apply();
+    }
+}

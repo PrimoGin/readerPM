@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <color name="ic_bg">#3D7BF7</color>
+    <color name="bg">#0B0B0F</color>
+    <color name="surface">#16161C</color>
+    <color name="surface2">#24242C</color>
+    <color name="stroke">#33333D</color>
+    <color name="text">#FFFFFF</color>
+    <color name="text2">#A3A3AD</color>
+    <color name="accent">#7C5CFF</color>
+    <color name="red">#E50914</color>
+    <color name="blue">#1E6FD9</color>
+    <color name="green">#2EBD6B</color>
+</resources>

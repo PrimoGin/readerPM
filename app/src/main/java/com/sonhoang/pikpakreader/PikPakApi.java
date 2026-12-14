@@ -1,0 +1,661 @@
+package com.sonhoang.pikpakreader;
+
+import org.json.JSONArray;
+import org.json.JSONException;
+import org.json.JSONObject;
+
+import java.io.ByteArrayOutputStream;
+import java.io.IOException;
+import java.io.InputStream;
+import java.io.OutputStream;
+import java.net.HttpURLConnection;
+import java.net.URL;
+import java.net.URLEncoder;
+import java.nio.charset.StandardCharsets;
+import java.security.MessageDigest;
+import java.security.SecureRandom;
+import java.util.ArrayList;
+import java.util.Collections;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
+
+/**
+ * Minimal PikPak client (unofficial API, same flow as rclone / OpenList "web" client).
+ * No Android classes here, so it can be reused and tested on plain Java.
+ */
+public class PikPakApi {
+
+    // ---- web client constants (from rclone backend/pikpak and OpenList drivers/pikpak)
+    static final String CLIENT_ID = "YUMx5nI8ZU8Ap8pm";
+    static final String CLIENT_SECRET = "dbw2OtmVEeuUvIptb1Coyg";
+    static final String CLIENT_VERSION = "2.0.0";
+    static final String PACKAGE_NAME = "mypikpak.com";
+    static final String USER_AGENT =
+            "Mozilla/5.0 (Windows NT 10.0; Win64; x64; rv:129.0) Gecko/20100101 Firefox/129.0";
+    static final String USER_HOST = "https://user.mypikpak.com";
+    static final String DRIVE_HOST = "https://api-drive.mypikpak.com";
+    public static final String CAPTCHA_REDIRECT = "xlaccsdk01://xbase.cloud/callback?state=harbor";
+
+    private static final String[] SALTS = {
+            "C9qPpZLN8ucRTaTiUMWYS9cQvWOE",
+            "+r6CQVxjzJV6LCV",
+            "F",
+            "pFJRC",
+            "9WXYIDGrwTCz2OiVlgZa90qpECPD6olt",
+            "/750aCr4lm/Sly/c",
+            "RB+DT/gZCrbV",
+            "",
+            "CyLsf7hdkIRxRm215hl",
+            "7xHvLi2tOYP0Y92b",
+            "ZGTXXxu8E/MIWaEDB+Sm/",
+            "1UI3",
+            "E7fP5Pfijd+7K+t6Tg/NhuLq0eEUVChpJSkrKxpO",
+            "ihtqpG6FMt65+Xk+tWUH2",
+            "NhXXU9rg4XXdzo7u5o",
+    };
+
+    /** Simple key/value persistence (SharedPreferences on Android). */
+    public interface Store {
+        String get(String key);
+        void put(String key, String value);
+    }
+
+    public static class ApiException extends IOException {
+        public final int code;
+        public final String reason;
+        public ApiException(int code, String reason, String message) {
+            super(message == null || message.isEmpty() ? (reason + " (" + code + ")") : message);
+            this.code = code;
+            this.reason = reason;
+        }
+    }
+
+    /** Thrown when PikPak wants a human verification. Open {@link #url} in a WebView. */
+    public static class NeedCaptchaException extends IOException {
+        public final String url;
+        public NeedCaptchaException(String url) {
+            super("PikPak yêu cầu xác minh");
+            this.url = url;
+        }
+    }
+
+    public static class PFile implements java.io.Serializable {
+        public String id, name, kind, mimeType, category, thumbnail, extension, parentId;
+        public long size;
+        /** Video height of the original media if PikPak reports it (e.g. 1080, 2160), else 0. */
+        public int height;
+        public long durationSec;
+        public String webContentLink, octetLink, mediaLink;
+
+        public boolean isFolder() { return "drive#folder".equals(kind); }
+
+        public String ext() {
+            if (extension != null && !extension.isEmpty()) return extension.toLowerCase().replace(".", "");
+            int i = name == null ? -1 : name.lastIndexOf('.');
+            return i < 0 ? "" : name.substring(i + 1).toLowerCase();
+        }
+
+        public boolean isVideo() {
+            String e = ext();
+            return "VIDEO".equalsIgnoreCase(category) || (mimeType != null && mimeType.startsWith("video/"))
+                    || e.matches("mp4|mkv|avi|mov|wmv|flv|webm|m4v|ts|m2ts|3gp|rmvb|mpg|mpeg");
+        }
+
+        public boolean isAudio() {
+            String e = ext();
+            return "AUDIO".equalsIgnoreCase(category) || (mimeType != null && mimeType.startsWith("audio/"))
+                    || e.matches("mp3|flac|m4a|aac|ogg|opus|wav|wma");
+        }
+
+        public boolean isImage() {
+            String e = ext();
+            return "IMAGE".equalsIgnoreCase(category) || (mimeType != null && mimeType.startsWith("image/"))
+                    || e.matches("jpg|jpeg|png|gif|webp|bmp|heic|heif");
+        }
+
+        public boolean isSubtitle() {
+            return ext().matches("srt|ass|ssa|vtt|sub");
+        }
+
+        public boolean isText() {
+            String e = ext();
+            return (mimeType != null && mimeType.startsWith("text/"))
+                    || e.matches("txt|srt|ass|vtt|md|json|xml|log|csv|nfo|ini|cfg|yml|yaml|html|htm");
+        }
+
+        /** Best link for playing/opening: transcoded media link for video, else the original file. */
+        public String bestLink(boolean preferMedia) {
+            if (preferMedia && mediaLink != null && !mediaLink.isEmpty()) return mediaLink;
+            if (octetLink != null && !octetLink.isEmpty()) return octetLink;
+            if (webContentLink != null && !webContentLink.isEmpty()) return webContentLink;
+            return mediaLink;
+        }
+
+        /** Link of the original file (used for downloads). */
+        public String originalLink() {
+            if (webContentLink != null && !webContentLink.isEmpty()) return webContentLink;
+            if (octetLink != null && !octetLink.isEmpty()) return octetLink;
+            return mediaLink;
+        }
+    }
+
+    private final Store store;
+
+    public PikPakApi(Store store) {
+        this.store = store;
+        String dev = store.get("device_id");
+        if (dev == null || dev.length() != 32) store.put("device_id", genDeviceId());
+    }
+
+    // ------------------------------------------------------------------ session
+
+    public boolean isLoggedIn() {
+        String rt = store.get("refresh_token");
+        return rt != null && !rt.isEmpty();
+    }
+
+    public void logout() {
+        for (String k : new String[]{"access_token", "refresh_token", "expiry", "user_id",
+                "captcha_token", "captcha_expiry", "username"}) {
+            store.put(k, "");
+        }
+    }
+
+    public String username() {
+        String u = store.get("username");
+        return u == null ? "" : u;
+    }
+
+    /** Store a captcha token obtained after the user solved the verification page. */
+    public synchronized void setCaptchaToken(String token) {
+        store.put("captcha_token", token);
+        store.put("captcha_expiry", String.valueOf(System.currentTimeMillis() + 240_000L));
+    }
+
+    /**
+     * Sign in with e-mail/phone + password.
+     * @param solvedCaptchaToken null on first try; the token from the verification page on retry.
+     */
+    public synchronized void login(String username, String password, String solvedCaptchaToken) throws IOException {
+        store.put("access_token", "");
+        String captcha;
+        if (solvedCaptchaToken != null && !solvedCaptchaToken.isEmpty()) {
+            captcha = solvedCaptchaToken;
+        } else {
+            Map<String, String> meta = new LinkedHashMap<>();
+            if (username.matches("^[^@\\s]+@[^@\\s]+\\.[^@\\s]+$")) meta.put("email", username);
+            else if (username.matches("^\\+?\\d{9,18}$")) meta.put("phone_number", username);
+            else meta.put("username", username);
+            captcha = captchaInit("POST:/v1/auth/signin", meta, "");
+        }
+        JSONObject body = new JSONObject();
+        try {
+            body.put("captcha_token", captcha);
+            body.put("client_id", CLIENT_ID);
+            body.put("client_secret", CLIENT_SECRET);
+            body.put("username", username);
+            body.put("password", password);
+        } catch (JSONException e) { throw new IOException(e); }
+        JSONObject tok = checkError(http("POST", USER_HOST + "/v1/auth/signin?client_id=" + CLIENT_ID,
+                body.toString(), baseHeaders(false, null)));
+        saveToken(tok);
+        store.put("username", username);
+        store.put("captcha_expiry", "0"); // drive calls get their own captcha token (old one passed along)
+    }
+
+    /** Sign in by pasting a refresh token (from rclone.conf / OpenList), skipping the password flow. */
+    public synchronized void loginWithRefreshToken(String refreshToken) throws IOException {
+        refresh(refreshToken.trim());
+        if (username().isEmpty()) store.put("username", "refresh token");
+    }
+
+    private void refresh(String refreshToken) throws IOException {
+        JSONObject body = new JSONObject();
+        try {
+            body.put("client_id", CLIENT_ID);
+            body.put("client_secret", CLIENT_SECRET);
+            body.put("grant_type", "refresh_token");
+            body.put("refresh_token", refreshToken);
+        } catch (JSONException e) { throw new IOException(e); }
+        JSONObject tok = checkError(http("POST", USER_HOST + "/v1/auth/token?client_id=" + CLIENT_ID,
+                body.toString(), baseHeaders(false, null)));
+        saveToken(tok);
+    }
+
+    private void saveToken(JSONObject tok) throws IOException {
+        String at = tok.optString("access_token", "");
+        String rt = tok.optString("refresh_token", "");
+        if (at.isEmpty() || rt.isEmpty()) throw new IOException("Đăng nhập thất bại: máy chủ không trả token");
+        store.put("access_token", at);
+        store.put("refresh_token", rt);
+        long expiresIn = tok.optLong("expires_in", 7200);
+        store.put("expiry", String.valueOf(System.currentTimeMillis() + (expiresIn - 60) * 1000L));
+        String sub = tok.optString("sub", "");
+        if (!sub.isEmpty()) store.put("user_id", sub);
+    }
+
+    private void ensureAccessToken() throws IOException {
+        String at = store.get("access_token");
+        long exp = parseLong(store.get("expiry"));
+        if (at == null || at.isEmpty() || System.currentTimeMillis() > exp) {
+            String rt = store.get("refresh_token");
+            if (rt == null || rt.isEmpty()) throw new ApiException(16, "unauthenticated", "Chưa đăng nhập");
+            refresh(rt);
+        }
+    }
+
+    // ------------------------------------------------------------------ drive
+
+    /** List all completed, non-trashed items in a folder ("" = root). Folders first, then by name. */
+    public List<PFile> list(String parentId) throws IOException {
+        List<PFile> out = new ArrayList<>();
+        String pageToken = "";
+        int guard = 0;
+        do {
+            Map<String, String> q = new LinkedHashMap<>();
+            if (parentId != null && !parentId.isEmpty()) q.put("parent_id", parentId);
+            q.put("thumbnail_size", "SIZE_MEDIUM");
+            q.put("limit", "500");
+            q.put("with_audit", "true");
+            q.put("filters", "{\"phase\":{\"eq\":\"PHASE_TYPE_COMPLETE\"},\"trashed\":{\"eq\":false}}");
+            q.put("page_token", pageToken);
+            JSONObject res = drive("GET", "/drive/v1/files", q);
+            JSONArray files = res.optJSONArray("files");
+            if (files == null || files.length() == 0) break;
+            for (int i = 0; i < files.length(); i++) {
+                JSONObject f = files.optJSONObject(i);
+                if (f != null) out.add(parseFile(f));
+            }
+            pageToken = res.optString("next_page_token", "");
+        } while (!pageToken.isEmpty() && ++guard < 200);
+
+        Collections.sort(out, (a, b) -> {
+            if (a.isFolder() != b.isFolder()) return a.isFolder() ? -1 : 1;
+            return naturalCompare(a.name == null ? "" : a.name, b.name == null ? "" : b.name);
+        });
+        return out;
+    }
+
+    /** Fetch one file with fresh download / media links. */
+    public PFile getFile(String id) throws IOException {
+        Map<String, String> q = new LinkedHashMap<>();
+        q.put("_magic", "2021");
+        q.put("usage", "CACHE");
+        q.put("thumbnail_size", "SIZE_LARGE");
+        PFile f = parseFile(drive("GET", "/drive/v1/files/" + id, q));
+        if (f.originalLink() == null || f.originalLink().isEmpty()) {
+            // links can be missing right after an offline download finishes; ask once more for the original
+            q.put("usage", "FETCH");
+            PFile g = parseFile(drive("GET", "/drive/v1/files/" + id, q));
+            if (f.mediaLink == null) f.mediaLink = g.mediaLink;
+            f.webContentLink = g.webContentLink;
+            f.octetLink = g.octetLink;
+        }
+        return f;
+    }
+
+    // ------------------------------------------------------------------ shared links
+
+    /** A share link opened from someone else: https://mypikpak.com/s/VOxxxx (optional password). */
+    public static class Share implements java.io.Serializable {
+        public final String id;
+        public String passCode;
+        public String passCodeToken = "";
+
+        public Share(String id, String passCode) {
+            this.id = id;
+            this.passCode = passCode == null ? "" : passCode.trim();
+        }
+
+        /** Accepts a full link, a message containing the link, or a bare share id. Null if nothing found. */
+        public static Share parse(String text, String password) {
+            if (text == null) return null;
+            text = text.trim();
+            java.util.regex.Matcher m = java.util.regex.Pattern.compile("/s/([A-Za-z0-9_-]+)").matcher(text);
+            String id = null;
+            if (m.find()) id = m.group(1);
+            else if (text.matches("^[A-Za-z0-9_-]{10,}$")) id = text;
+            if (id == null) return null;
+            String pwd = password == null ? "" : password.trim();
+            if (pwd.isEmpty()) {
+                java.util.regex.Matcher p = java.util.regex.Pattern
+                        .compile("[?&#](?:pwd|password|pass_code|code)=([^&#\\s]+)").matcher(text);
+                if (p.find()) pwd = p.group(1);
+            }
+            return new Share(id, pwd);
+        }
+    }
+
+    /** The share is password-protected and the password is missing (wrong = true if one was given). */
+    public static class NeedPassCodeException extends IOException {
+        public final boolean wrong;
+        public NeedPassCodeException(boolean wrong) {
+            super(wrong ? "Sai mật khẩu chia sẻ" : "Link này cần mật khẩu");
+            this.wrong = wrong;
+        }
+    }
+
+    /** List a folder inside someone's share ("" = top of the share). */
+    public List<PFile> shareList(Share s, String parentId) throws IOException {
+        List<PFile> out = new ArrayList<>();
+        String pageToken = "";
+        boolean triedPass = false;
+        int guard = 0;
+        while (guard++ < 200) {
+            Map<String, String> q = new LinkedHashMap<>();
+            q.put("parent_id", parentId == null ? "" : parentId);
+            q.put("share_id", s.id);
+            q.put("thumbnail_size", "SIZE_MEDIUM");
+            q.put("with_audit", "true");
+            q.put("limit", "100");
+            q.put("filters", "{\"phase\":{\"eq\":\"PHASE_TYPE_COMPLETE\"},\"trashed\":{\"eq\":false}}");
+            q.put("page_token", pageToken);
+            q.put("pass_code_token", s.passCodeToken);
+            JSONObject res = drive("GET", "/drive/v1/share/detail", q);
+            String st = res.optString("share_status", "OK");
+            if (!"OK".equals(st)) {
+                if ("PASS_CODE_EMPTY".equals(st) || "PASS_CODE_ERROR".equals(st)) {
+                    if (!triedPass && !s.passCode.isEmpty()) {
+                        triedPass = true;
+                        sharePassToken(s);
+                        out.clear();
+                        pageToken = "";
+                        continue;
+                    }
+                    throw new NeedPassCodeException(!s.passCode.isEmpty());
+                }
+                String text = res.optString("share_status_text", "");
+                throw new IOException(text.isEmpty() ? "Link chia sẻ không dùng được (" + st + ")" : text);
+            }
+            JSONArray files = res.optJSONArray("files");
+            if (files != null) {
+                for (int i = 0; i < files.length(); i++) {
+                    JSONObject f = files.optJSONObject(i);
+                    if (f != null) out.add(parseFile(f));
+                }
+            }
+            pageToken = res.optString("next_page_token", "");
+            if (pageToken.isEmpty() || files == null || files.length() == 0) break;
+        }
+        Collections.sort(out, (a, b) -> {
+            if (a.isFolder() != b.isFolder()) return a.isFolder() ? -1 : 1;
+            return naturalCompare(a.name == null ? "" : a.name, b.name == null ? "" : b.name);
+        });
+        return out;
+    }
+
+    /** One file inside a share, with its download / media links. */
+    public PFile shareFile(Share s, String fileId) throws IOException {
+        Map<String, String> q = new LinkedHashMap<>();
+        q.put("share_id", s.id);
+        q.put("file_id", fileId);
+        q.put("pass_code_token", s.passCodeToken);
+        JSONObject res = drive("GET", "/drive/v1/share/file_info", q);
+        JSONObject info = res.optJSONObject("file_info");
+        if (info == null) {
+            String text = res.optString("share_status_text", "");
+            throw new IOException(text.isEmpty() ? "Không lấy được thông tin file chia sẻ" : text);
+        }
+        return parseFile(info);
+    }
+
+    private void sharePassToken(Share s) throws IOException {
+        Map<String, String> q = new LinkedHashMap<>();
+        q.put("share_id", s.id);
+        q.put("pass_code", s.passCode);
+        q.put("thumbnail_size", "SIZE_MEDIUM");
+        q.put("limit", "100");
+        JSONObject res = drive("GET", "/drive/v1/share", q);
+        String tok = res.optString("pass_code_token", "");
+        if (tok.isEmpty()) throw new NeedPassCodeException(true);
+        s.passCodeToken = tok;
+    }
+
+    /** Authenticated drive call with automatic token refresh and captcha renewal (one retry each). */
+    private JSONObject drive(String method, String path, Map<String, String> query) throws IOException {
+        String action = method + ":" + path;
+        boolean refreshed = false, recaptcha = false;
+        while (true) {
+            ensureAccessToken();
+            String captcha = currentCaptcha(action);
+            String url = DRIVE_HOST + path + (query == null || query.isEmpty() ? "" : "?" + encode(query));
+            HttpResult r = http(method, url, null, baseHeaders(true, captcha));
+            JSONObject json = parse(r);
+            int code = json.optInt("error_code", 0);
+            if (code == 0 && r.status >= 200 && r.status < 300) return json;
+            if ((code == 16 || code == 4121 || code == 4122 || r.status == 401) && !refreshed) {
+                refreshed = true;
+                refresh(store.get("refresh_token"));
+                continue;
+            }
+            if ((code == 9 || code == 4002 || "captcha_invalid".equals(json.optString("error"))) && !recaptcha) {
+                recaptcha = true;
+                store.put("captcha_token", "");
+                store.put("captcha_expiry", "0");
+                continue;
+            }
+            throw toError(json, r.status);
+        }
+    }
+
+    private String currentCaptcha(String action) throws IOException {
+        String tok = store.get("captcha_token");
+        long exp = parseLong(store.get("captcha_expiry"));
+        if (tok != null && !tok.isEmpty() && System.currentTimeMillis() < exp) return tok;
+        String ts = String.valueOf(System.currentTimeMillis());
+        Map<String, String> meta = new LinkedHashMap<>();
+        meta.put("captcha_sign", captchaSign(store.get("device_id"), ts));
+        meta.put("client_version", CLIENT_VERSION);
+        meta.put("package_name", PACKAGE_NAME);
+        meta.put("timestamp", ts);
+        String uid = store.get("user_id");
+        meta.put("user_id", uid == null ? "" : uid);
+        return captchaInit(action, meta, tok == null ? "" : tok);
+    }
+
+    private String captchaInit(String action, Map<String, String> meta, String oldToken) throws IOException {
+        JSONObject body = new JSONObject();
+        try {
+            body.put("action", action);
+            body.put("captcha_token", oldToken);
+            body.put("client_id", CLIENT_ID);
+            body.put("device_id", store.get("device_id"));
+            JSONObject m = new JSONObject();
+            for (Map.Entry<String, String> e : meta.entrySet()) m.put(e.getKey(), e.getValue());
+            body.put("meta", m);
+            body.put("redirect_uri", CAPTCHA_REDIRECT);
+        } catch (JSONException e) { throw new IOException(e); }
+        JSONObject res = checkError(http("POST", USER_HOST + "/v1/shield/captcha/init?client_id=" + CLIENT_ID,
+                body.toString(), baseHeaders(false, null)));
+        String url = res.optString("url", "");
+        String tok = res.optString("captcha_token", "");
+        if (!url.isEmpty()) throw new NeedCaptchaException(url);
+        if (tok.isEmpty()) throw new IOException("Không lấy được captcha token");
+        long expiresIn = res.optLong("expires_in", 300);
+        store.put("captcha_token", tok);
+        store.put("captcha_expiry", String.valueOf(System.currentTimeMillis() + (expiresIn - 15) * 1000L));
+        return tok;
+    }
+
+    // ------------------------------------------------------------------ helpers
+
+    private Map<String, String> baseHeaders(boolean auth, String captcha) {
+        Map<String, String> h = new LinkedHashMap<>();
+        h.put("User-Agent", USER_AGENT);
+        h.put("Referer", "https://mypikpak.com/");
+        h.put("Content-Type", "application/json; charset=utf-8");
+        h.put("x-client-id", CLIENT_ID);
+        h.put("x-client-version", CLIENT_VERSION);
+        h.put("x-device-id", store.get("device_id"));
+        if (captcha != null && !captcha.isEmpty()) h.put("x-captcha-token", captcha);
+        if (auth) h.put("Authorization", "Bearer " + store.get("access_token"));
+        return h;
+    }
+
+    static class HttpResult {
+        int status;
+        String body;
+    }
+
+    private static HttpResult http(String method, String url, String body, Map<String, String> headers)
+            throws IOException {
+        HttpURLConnection c = (HttpURLConnection) new URL(url).openConnection();
+        c.setConnectTimeout(20000);
+        c.setReadTimeout(30000);
+        c.setRequestMethod(method);
+        for (Map.Entry<String, String> e : headers.entrySet()) c.setRequestProperty(e.getKey(), e.getValue());
+        if (body != null) {
+            c.setDoOutput(true);
+            byte[] b = body.getBytes(StandardCharsets.UTF_8);
+            c.setFixedLengthStreamingMode(b.length);
+            try (OutputStream os = c.getOutputStream()) { os.write(b); }
+        }
+        HttpResult r = new HttpResult();
+        r.status = c.getResponseCode();
+        InputStream is = r.status >= 400 ? c.getErrorStream() : c.getInputStream();
+        r.body = is == null ? "" : readAll(is);
+        c.disconnect();
+        return r;
+    }
+
+    static String readAll(InputStream is) throws IOException {
+        try (InputStream in = is) {
+            ByteArrayOutputStream bo = new ByteArrayOutputStream();
+            byte[] buf = new byte[16384];
+            int n;
+            while ((n = in.read(buf)) > 0) bo.write(buf, 0, n);
+            return bo.toString("UTF-8");
+        }
+    }
+
+    private static JSONObject parse(HttpResult r) throws IOException {
+        try {
+            return new JSONObject(r.body == null || r.body.isEmpty() ? "{}" : r.body);
+        } catch (JSONException e) {
+            throw new IOException("Phản hồi lạ từ máy chủ (HTTP " + r.status + ")");
+        }
+    }
+
+    private static JSONObject checkError(HttpResult r) throws IOException {
+        JSONObject json = parse(r);
+        if (json.optInt("error_code", 0) != 0 || r.status >= 400) throw toError(json, r.status);
+        return json;
+    }
+
+    private static ApiException toError(JSONObject json, int status) {
+        int code = json.optInt("error_code", status);
+        String reason = json.optString("error", "HTTP " + status);
+        String desc = json.optString("error_description", "");
+        return new ApiException(code, reason, desc.isEmpty() ? null : desc + " [" + reason + " " + code + "]");
+    }
+
+    private static PFile parseFile(JSONObject f) {
+        PFile p = new PFile();
+        p.id = f.optString("id", "");
+        p.name = f.optString("name", "");
+        p.kind = f.optString("kind", "");
+        p.mimeType = f.optString("mime_type", "");
+        p.category = f.optString("file_category", "");
+        p.extension = f.optString("file_extension", "");
+        p.thumbnail = f.optString("thumbnail_link", "");
+        p.size = parseLong(f.optString("size", "0"));
+        p.parentId = f.optString("parent_id", "");
+        p.webContentLink = f.optString("web_content_link", "");
+        JSONObject links = f.optJSONObject("links");
+        if (links != null) {
+            JSONObject oct = links.optJSONObject("application/octet-stream");
+            if (oct != null) p.octetLink = oct.optString("url", "");
+        }
+        JSONArray medias = f.optJSONArray("medias");
+        if (medias != null) {
+            String fallback = null;
+            for (int i = 0; i < medias.length(); i++) {
+                JSONObject m = medias.optJSONObject(i);
+                if (m == null) continue;
+                JSONObject l = m.optJSONObject("link");
+                String u = l == null ? "" : l.optString("url", "");
+                if (u.isEmpty()) {
+                    JSONObject v0 = m.optJSONObject("video");
+                    if (v0 != null && p.height == 0) p.height = v0.optInt("height", 0);
+                    continue;
+                }
+                JSONObject v = m.optJSONObject("video");
+                if (v != null && (m.optBoolean("is_origin", false) || p.height == 0)) {
+                    p.height = v.optInt("height", p.height);
+                    p.durationSec = v.optLong("duration", p.durationSec);
+                }
+                if (m.optBoolean("is_origin", false) || m.optBoolean("is_default", false)) { p.mediaLink = u; break; }
+                if (fallback == null) fallback = u;
+            }
+            if (p.mediaLink == null) p.mediaLink = fallback;
+        }
+        return p;
+    }
+
+    static String encode(Map<String, String> q) {
+        StringBuilder sb = new StringBuilder();
+        try {
+            for (Map.Entry<String, String> e : q.entrySet()) {
+                if (sb.length() > 0) sb.append('&');
+                sb.append(URLEncoder.encode(e.getKey(), "UTF-8")).append('=')
+                        .append(URLEncoder.encode(e.getValue() == null ? "" : e.getValue(), "UTF-8"));
+            }
+        } catch (java.io.UnsupportedEncodingException ignored) { }
+        return sb.toString();
+    }
+
+    static String captchaSign(String deviceId, String timestamp) {
+        String s = CLIENT_ID + CLIENT_VERSION + PACKAGE_NAME + deviceId + timestamp;
+        for (String salt : SALTS) s = md5(s + salt);
+        return "1." + s;
+    }
+
+    static String md5(String s) {
+        try {
+            MessageDigest md = MessageDigest.getInstance("MD5");
+            byte[] d = md.digest(s.getBytes(StandardCharsets.UTF_8));
+            StringBuilder sb = new StringBuilder();
+            for (byte b : d) sb.append(String.format("%02x", b & 0xff));
+            return sb.toString();
+        } catch (Exception e) { throw new RuntimeException(e); }
+    }
+
+    static String genDeviceId() {
+        SecureRandom r = new SecureRandom();
+        char[] base = "xxxxxxxxxxxx4xxxyxxxxxxxxxxxxxxx".toCharArray();
+        for (int i = 0; i < base.length; i++) {
+            int t = r.nextInt(16);
+            if (base[i] == 'x') base[i] = Character.forDigit(t, 16);
+            else if (base[i] == 'y') base[i] = Character.forDigit((t & 3) | 8, 16);
+        }
+        return new String(base);
+    }
+
+    static long parseLong(String s) {
+        try { return s == null || s.isEmpty() ? 0 : Long.parseLong(s.trim()); } catch (NumberFormatException e) { return 0; }
+    }
+
+    /** "Tập 2" before "Tập 10". */
+    static int naturalCompare(String a, String b) {
+        int i = 0, j = 0;
+        while (i < a.length() && j < b.length()) {
+            char ca = a.charAt(i), cb = b.charAt(j);
+            if (Character.isDigit(ca) && Character.isDigit(cb)) {
+                int si = i, sj = j;
+                while (i < a.length() && Character.isDigit(a.charAt(i))) i++;
+                while (j < b.length() && Character.isDigit(b.charAt(j))) j++;
+                String na = a.substring(si, i).replaceFirst("^0+(?=.)", "");
+                String nb = b.substring(sj, j).replaceFirst("^0+(?=.)", "");
+                if (na.length() != nb.length()) return na.length() - nb.length();
+                int c = na.compareTo(nb);
+                if (c != 0) return c;
+            } else {
+                int c = Character.compare(Character.toLowerCase(ca), Character.toLowerCase(cb));
+                if (c != 0) return c;
+                i++; j++;
+            }
+        }
+        return (a.length() - i) - (b.length() - j);
+    }
+}

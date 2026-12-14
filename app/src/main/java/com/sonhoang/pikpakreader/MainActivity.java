@@ -1,0 +1,378 @@
+package com.sonhoang.pikpakreader;
+
+import android.content.ClipboardManager;
+import android.content.Context;
+import android.content.Intent;
+import android.os.Bundle;
+import android.view.Menu;
+import android.view.MenuItem;
+import android.view.View;
+import android.widget.EditText;
+import android.widget.LinearLayout;
+import android.widget.TextView;
+
+import androidx.activity.OnBackPressedCallback;
+import androidx.appcompat.app.AlertDialog;
+import androidx.recyclerview.widget.GridLayoutManager;
+import androidx.recyclerview.widget.RecyclerView;
+import androidx.swiperefreshlayout.widget.SwipeRefreshLayout;
+
+import org.json.JSONObject;
+
+import java.util.ArrayList;
+import java.util.List;
+
+/**
+ * Browser for the user's drive, someone's share link (extra "share") or the saved list (extra "saved").
+ */
+public class MainActivity extends BaseActivity implements BrowseAdapter.Listener {
+
+    /** Breadcrumb: ids and names; index 0 is the root (""). */
+    private final ArrayList<String> ids = new ArrayList<>();
+    private final ArrayList<String> names = new ArrayList<>();
+
+    private BrowseAdapter adapter;
+    private GridLayoutManager layout;
+    private SwipeRefreshLayout swipe;
+    private TextView message;
+    private RecyclerView list;
+    private LinearLayout crumbs;
+    private boolean savedMode;
+    private int loadSeq = 0;
+    private List<JSONObject> savedRaw = new ArrayList<>();
+
+    @Override
+    protected void onCreate(Bundle savedInstanceState) {
+        super.onCreate(savedInstanceState);
+        if (!api().isLoggedIn()) {
+            startActivity(new Intent(this, LoginActivity.class));
+            finish();
+            return;
+        }
+        savedMode = getIntent().getBooleanExtra("saved", false);
+        share = (PikPakApi.Share) getIntent().getSerializableExtra("share");
+        if (share == null) share = shareFromIntent(getIntent());
+        if (share == null && (Intent.ACTION_VIEW.equals(getIntent().getAction())
+                || Intent.ACTION_SEND.equals(getIntent().getAction()))) {
+            toast("Không thấy link PikPak trong nội dung được chia sẻ");
+        }
+
+        setContentView(R.layout.activity_main);
+        swipe = findViewById(R.id.swipe);
+        message = findViewById(R.id.message);
+        list = findViewById(R.id.list);
+        crumbs = findViewById(R.id.crumbs);
+        swipe.setColorSchemeColors(getColor(R.color.accent));
+        swipe.setProgressBackgroundColorSchemeColor(getColor(R.color.surface2));
+
+        adapter = new BrowseAdapter(this, this);
+        adapter.setGrid(Prefs.gridMode(this));
+        int cols = Math.max(2, (int) (getResources().getConfiguration().screenWidthDp / 150));
+        layout = new GridLayoutManager(this, cols);
+        layout.setSpanSizeLookup(adapter.spans(cols));
+        list.setLayoutManager(layout);
+        list.setAdapter(adapter);
+        swipe.setOnRefreshListener(this::load);
+
+        if (savedInstanceState != null && savedInstanceState.getStringArrayList("ids") != null) {
+            ids.addAll(savedInstanceState.getStringArrayList("ids"));
+            names.addAll(savedInstanceState.getStringArrayList("names"));
+            if (savedInstanceState.getSerializable("share") != null) {
+                share = (PikPakApi.Share) savedInstanceState.getSerializable("share");
+            }
+        } else {
+            ids.add("");
+            names.add(savedMode ? "Danh sách của tôi" : share == null ? "PikPak" : "Link chia sẻ");
+        }
+
+        getOnBackPressedDispatcher().addCallback(this, new OnBackPressedCallback(true) {
+            @Override
+            public void handleOnBackPressed() {
+                if (ids.size() > 1) {
+                    ids.remove(ids.size() - 1);
+                    names.remove(names.size() - 1);
+                    load();
+                } else {
+                    finish();
+                }
+            }
+        });
+        load();
+    }
+
+    @Override
+    protected void onResume() {
+        super.onResume();
+        if (adapter != null) {
+            if (savedMode && savedRaw.size() != Prefs.savedList(this).size()) load();
+            else adapter.refreshMarks();
+        }
+    }
+
+    @Override
+    protected void onSaveInstanceState(Bundle out) {
+        super.onSaveInstanceState(out);
+        out.putStringArrayList("ids", ids);
+        out.putStringArrayList("names", names);
+        if (share != null) out.putSerializable("share", share);
+    }
+
+    // ------------------------------------------------------------------ menu
+
+    @Override
+    public boolean onCreateOptionsMenu(Menu menu) {
+        menu.add(0, 4, 0, "Mở link chia sẻ…");
+        if (!savedMode) menu.add(0, 5, 1, "Danh sách của tôi");
+        menu.add(0, 6, 2, Prefs.gridMode(this) ? "Xem dạng danh sách" : "Xem dạng lưới ảnh bìa");
+        menu.add(0, 7, 3, "Cài đặt");
+        menu.add(0, 1, 4, "Làm mới");
+        if (!savedMode) menu.add(0, 2, 5, "Về thư mục gốc");
+        menu.add(0, 3, 6, "Đăng xuất");
+        return true;
+    }
+
+    @Override
+    public boolean onOptionsItemSelected(MenuItem item) {
+        switch (item.getItemId()) {
+            case 1: load(); return true;
+            case 2:
+                while (ids.size() > 1) { ids.remove(ids.size() - 1); names.remove(names.size() - 1); }
+                load();
+                return true;
+            case 3:
+                new AlertDialog.Builder(this)
+                        .setMessage("Đăng xuất khỏi " + api().username() + "?")
+                        .setPositiveButton("Đăng xuất", (d, w) -> {
+                            api().logout();
+                            startActivity(new Intent(this, LoginActivity.class));
+                            finish();
+                        })
+                        .setNegativeButton("Huỷ", null)
+                        .show();
+                return true;
+            case 4: openShareDialog(); return true;
+            case 5: startActivity(new Intent(this, MainActivity.class).putExtra("saved", true)); return true;
+            case 6:
+                Prefs.setGridMode(this, !Prefs.gridMode(this));
+                adapter.setGrid(Prefs.gridMode(this));
+                invalidateOptionsMenu();
+                return true;
+            case 7: SettingsDialog.show(this, () -> adapter.refreshMarks()); return true;
+        }
+        return super.onOptionsItemSelected(item);
+    }
+
+    // ------------------------------------------------------------------ listing
+
+    private void load() {
+        final String folder = ids.get(ids.size() - 1);
+        final int seq = ++loadSeq;
+        setTitle(names.get(names.size() - 1));
+        renderCrumbs();
+        message.setVisibility(View.GONE);
+
+        if (savedMode) {
+            savedRaw = Prefs.savedList(this);
+            List<Library.Entry> entries = new ArrayList<>();
+            for (JSONObject o : savedRaw) {
+                Library.Entry e = Library.fromSaved(o);
+                if (e != null) entries.add(e);
+            }
+            swipe.setRefreshing(false);
+            adapter.submit(entries, false);
+            if (entries.isEmpty()) showMessage("Chưa lưu phim nào.\nVào trang phim và bấm \"Danh sách\" để lưu.");
+            return;
+        }
+
+        swipe.setRefreshing(true);
+        final PikPakApi.Share sh = share;
+        App.bg(() -> sh == null ? api().list(folder) : api().shareList(sh, folder), files -> {
+            if (seq != loadSeq) return;
+            swipe.setRefreshing(false);
+            adapter.submit(Library.build(files), true);
+            list.scrollToPosition(0);
+            if (files.isEmpty()) showMessage("Thư mục trống");
+        }, e -> {
+            if (seq != loadSeq) return;
+            swipe.setRefreshing(false);
+            handleError(e, this::load);
+        });
+    }
+
+    private void renderCrumbs() {
+        crumbs.removeAllViews();
+        if (names.size() <= 1) {
+            findViewById(R.id.crumbScroll).setVisibility(View.GONE);
+            return;
+        }
+        findViewById(R.id.crumbScroll).setVisibility(View.VISIBLE);
+        for (int i = 0; i < names.size(); i++) {
+            final int level = i;
+            TextView t = new TextView(this);
+            t.setText(names.get(i));
+            t.setTextSize(13);
+            t.setSingleLine(true);
+            t.setMaxWidth(dp(180));
+            t.setEllipsize(android.text.TextUtils.TruncateAt.END);
+            t.setPadding(dp(10), dp(5), dp(10), dp(5));
+            boolean last = i == names.size() - 1;
+            t.setTextColor(getColor(last ? R.color.text : R.color.text2));
+            t.setBackgroundResource(R.drawable.bg_chip);
+            LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(-2, -2);
+            lp.setMarginEnd(dp(6));
+            if (!last) t.setOnClickListener(v -> {
+                while (ids.size() > level + 1) { ids.remove(ids.size() - 1); names.remove(names.size() - 1); }
+                load();
+            });
+            crumbs.addView(t, lp);
+        }
+        crumbs.post(() -> ((View) crumbs.getParent()).scrollTo(crumbs.getWidth(), 0));
+    }
+
+    @Override
+    protected void showError(String msg) {
+        if (adapter.getItemCount() == 0) showMessage(msg + "\n\nKéo xuống để thử lại.");
+        else toast(msg);
+    }
+
+    @Override
+    protected void onBusy(boolean busy) {
+        if (swipe != null) swipe.setRefreshing(busy);
+    }
+
+    private void showMessage(String s) {
+        message.setText(s);
+        message.setVisibility(View.VISIBLE);
+    }
+
+    // ------------------------------------------------------------------ clicks
+
+    @Override
+    public void onEntry(Library.Entry e) {
+        if (e.type == Library.FOLDER) {
+            ids.add(e.file.id);
+            names.add(e.file.name);
+            load();
+        } else if (e.type == Library.MOVIE) {
+            openMovie(e);
+        } else {
+            PikPakApi.PFile f = e.file;
+            if (f.isImage()) openImage(f);
+            else if (f.isAudio()) PlayerLauncher.play(this, e, f, null, null);
+            else if ((f.isText() || f.isSubtitle()) && f.size < 5L * 1024 * 1024) {
+                resolve(f, file -> startActivity(new Intent(this, TextActivity.class)
+                        .putExtra("url", file.originalLink()).putExtra("name", file.name)));
+            } else fileMenu(f);
+        }
+    }
+
+    @Override
+    public void onEntryLong(Library.Entry e) {
+        if (e.type == Library.FOLDER) return;
+        if (e.type == Library.FILE) { fileMenu(e.file); return; }
+        String[] labels = {"▶  Phát ngay", "▶  Phát bằng trình phát khác…",
+                Prefs.isWatched(this, e.key) ? "○  Bỏ đánh dấu đã xem" : "✓  Đánh dấu đã xem",
+                "ⓘ  Xem chi tiết"};
+        new AlertDialog.Builder(this)
+                .setTitle(e.name())
+                .setItems(labels, (d, w) -> {
+                    switch (w) {
+                        case 0: PlayerLauncher.play(this, e, e.videos.get(0), null, null); break;
+                        case 1: PlayerLauncher.choosePlayer(this, p ->
+                                PlayerLauncher.play(this, e, e.videos.get(0), p, null)); break;
+                        case 2:
+                            Prefs.setWatched(this, e.key, !Prefs.isWatched(this, e.key));
+                            adapter.refreshMarks();
+                            break;
+                        default: openMovie(e);
+                    }
+                })
+                .show();
+    }
+
+    private void openMovie(Library.Entry e) {
+        PikPakApi.Share sh = share;
+        if (savedMode) {
+            for (JSONObject o : savedRaw) {
+                if (e.key.equals(o.optString("key"))) { sh = Library.savedShare(o); break; }
+            }
+        }
+        startActivity(new Intent(this, MovieActivity.class)
+                .putExtra("entry", e)
+                .putExtra("share", sh));
+    }
+
+    private void fileMenu(PikPakApi.PFile f) {
+        String[] labels = {"↗  Mở bằng app khác", "⬇  Tải về máy", "🔗  Sao chép link tải"};
+        new AlertDialog.Builder(this)
+                .setTitle(f.name)
+                .setItems(labels, (d, w) -> resolve(f, file -> {
+                    if (w == 0) openWithOtherApp(file);
+                    else if (w == 1) download(file);
+                    else copyLink(file);
+                }))
+                .show();
+    }
+
+    private void openImage(PikPakApi.PFile clicked) {
+        ArrayList<String> imgIds = new ArrayList<>();
+        ArrayList<String> imgNames = new ArrayList<>();
+        int start = 0;
+        for (Library.Entry x : adapter.entries()) {
+            if (x.type != Library.FILE || !x.file.isImage()) continue;
+            if (x.file.id.equals(clicked.id)) start = imgIds.size();
+            imgIds.add(x.file.id);
+            imgNames.add(x.file.name);
+        }
+        startActivity(new Intent(this, ImageActivity.class)
+                .putStringArrayListExtra("ids", imgIds)
+                .putStringArrayListExtra("names", imgNames)
+                .putExtra("start", start)
+                .putExtra("share", share));
+    }
+
+    // ------------------------------------------------------------------ share links
+
+    /** Link opened from a browser / chat app (VIEW) or shared as text (SEND). */
+    private static PikPakApi.Share shareFromIntent(Intent i) {
+        if (i == null) return null;
+        if (Intent.ACTION_VIEW.equals(i.getAction()) && i.getData() != null) {
+            return PikPakApi.Share.parse(i.getData().toString(), null);
+        }
+        if (Intent.ACTION_SEND.equals(i.getAction())) {
+            return PikPakApi.Share.parse(i.getStringExtra(Intent.EXTRA_TEXT), null);
+        }
+        return null;
+    }
+
+    private void openShareDialog() {
+        LinearLayout box = new LinearLayout(this);
+        box.setOrientation(LinearLayout.VERTICAL);
+        box.setPadding(dp(20), dp(10), dp(20), 0);
+        final EditText link = new EditText(this);
+        link.setHint("Dán link, vd: https://mypikpak.com/s/VO…");
+        link.setMaxLines(4);
+        final EditText pwd = new EditText(this);
+        pwd.setHint("Mật khẩu (nếu có)");
+        pwd.setSingleLine(true);
+        box.addView(link);
+        box.addView(pwd);
+        try {
+            ClipboardManager cm = (ClipboardManager) getSystemService(Context.CLIPBOARD_SERVICE);
+            if (cm.hasPrimaryClip() && cm.getPrimaryClip() != null && cm.getPrimaryClip().getItemCount() > 0) {
+                CharSequence t = cm.getPrimaryClip().getItemAt(0).coerceToText(this);
+                if (t != null && t.toString().contains("/s/")) link.setText(t);
+            }
+        } catch (Exception ignored) { }
+        new AlertDialog.Builder(this)
+                .setTitle("Mở link chia sẻ PikPak")
+                .setView(box)
+                .setPositiveButton("Mở", (d, w) -> {
+                    PikPakApi.Share s = PikPakApi.Share.parse(link.getText().toString(), pwd.getText().toString());
+                    if (s == null) { toast("Link không hợp lệ"); return; }
+                    startActivity(new Intent(this, MainActivity.class).putExtra("share", s));
+                })
+                .setNegativeButton("Huỷ", null)
+                .show();
+    }
+}

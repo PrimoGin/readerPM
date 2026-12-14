@@ -1,0 +1,157 @@
+package com.sonhoang.pikpakreader;
+
+import android.net.Uri;
+import android.os.Bundle;
+import android.view.WindowManager;
+import android.widget.Toast;
+
+import androidx.annotation.NonNull;
+import androidx.annotation.OptIn;
+import androidx.appcompat.app.AppCompatActivity;
+import androidx.core.view.WindowCompat;
+import androidx.core.view.WindowInsetsCompat;
+import androidx.core.view.WindowInsetsControllerCompat;
+import androidx.media3.common.C;
+import androidx.media3.common.MediaItem;
+import androidx.media3.common.MimeTypes;
+import androidx.media3.common.PlaybackException;
+import androidx.media3.common.Player;
+import androidx.media3.common.util.UnstableApi;
+import androidx.media3.datasource.DefaultHttpDataSource;
+import androidx.media3.exoplayer.ExoPlayer;
+import androidx.media3.exoplayer.source.DefaultMediaSourceFactory;
+import androidx.media3.ui.PlayerView;
+
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Locale;
+
+/** Built-in ExoPlayer: light and smooth; external subtitles (srt/vtt/ass), resume position. */
+@OptIn(markerClass = UnstableApi.class)
+public class PlayerActivity extends AppCompatActivity {
+
+    private ExoPlayer player;
+    private PlayerView view;
+    private String url, fallback, fileId, movieKey;
+    private ArrayList<String> subUrls, subNames;
+    private boolean triedFallback = false;
+    private long resumeAt = 0;
+
+    @Override
+    protected void onCreate(Bundle savedInstanceState) {
+        super.onCreate(savedInstanceState);
+        getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
+        view = new PlayerView(this);
+        view.setBackgroundColor(0xFF000000);
+        view.setShowSubtitleButton(true);
+        setContentView(view);
+
+        url = getIntent().getStringExtra("url");
+        fallback = getIntent().getStringExtra("fallback");
+        fileId = getIntent().getStringExtra("fileId");
+        movieKey = getIntent().getStringExtra("movieKey");
+        subUrls = getIntent().getStringArrayListExtra("subUrls");
+        subNames = getIntent().getStringArrayListExtra("subNames");
+        resumeAt = getIntent().getLongExtra("resume", 0);
+        if (savedInstanceState != null) {
+            resumeAt = savedInstanceState.getLong("pos", resumeAt);
+            url = savedInstanceState.getString("url", url);
+            triedFallback = savedInstanceState.getBoolean("fb", false);
+        }
+        String name = getIntent().getStringExtra("name");
+        if (name != null) Toast.makeText(this, name, Toast.LENGTH_SHORT).show();
+        hideBars();
+    }
+
+    private void hideBars() {
+        WindowCompat.setDecorFitsSystemWindows(getWindow(), false);
+        WindowInsetsControllerCompat c = WindowCompat.getInsetsController(getWindow(), getWindow().getDecorView());
+        c.hide(WindowInsetsCompat.Type.systemBars());
+        c.setSystemBarsBehavior(WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE);
+    }
+
+    private void start() {
+        if (player != null || url == null) return;
+        DefaultHttpDataSource.Factory http = new DefaultHttpDataSource.Factory()
+                .setUserAgent(PikPakApi.USER_AGENT)
+                .setAllowCrossProtocolRedirects(true)
+                .setConnectTimeoutMs(20000)
+                .setReadTimeoutMs(30000);
+        player = new ExoPlayer.Builder(this)
+                .setMediaSourceFactory(new DefaultMediaSourceFactory(this).setDataSourceFactory(http))
+                .setSeekBackIncrementMs(10_000)
+                .setSeekForwardIncrementMs(10_000)
+                .build();
+        view.setPlayer(player);
+        player.addListener(new Player.Listener() {
+            @Override
+            public void onPlayerError(@NonNull PlaybackException error) {
+                if (!triedFallback && fallback != null && !fallback.isEmpty() && !fallback.equals(url)) {
+                    triedFallback = true;
+                    resumeAt = player.getCurrentPosition();
+                    url = fallback;
+                    release();
+                    start();
+                    return;
+                }
+                Toast.makeText(PlayerActivity.this,
+                        "ExoPlayer không phát được (" + error.getErrorCodeName()
+                                + ").\nThử \"Phát bằng…\" → VLC.",
+                        Toast.LENGTH_LONG).show();
+            }
+        });
+
+        MediaItem.Builder item = new MediaItem.Builder().setUri(Uri.parse(url));
+        if (url.contains(".m3u8")) item.setMimeType(MimeTypes.APPLICATION_M3U8);
+        if (subUrls != null && !subUrls.isEmpty()) {
+            List<MediaItem.SubtitleConfiguration> subs = new ArrayList<>();
+            for (int i = 0; i < subUrls.size(); i++) {
+                String n = subNames != null && i < subNames.size() ? subNames.get(i) : "Phụ đề " + (i + 1);
+                subs.add(new MediaItem.SubtitleConfiguration.Builder(Uri.parse(subUrls.get(i)))
+                        .setMimeType(subtitleMime(n))
+                        .setLabel(n)
+                        .setSelectionFlags(i == 0 ? C.SELECTION_FLAG_DEFAULT : 0)
+                        .build());
+            }
+            item.setSubtitleConfigurations(subs);
+        }
+        player.setMediaItem(item.build());
+        if (resumeAt > 0) player.seekTo(resumeAt);
+        player.setPlayWhenReady(true);
+        player.prepare();
+    }
+
+    static String subtitleMime(String name) {
+        String n = name.toLowerCase(Locale.ROOT);
+        if (n.endsWith(".vtt")) return MimeTypes.TEXT_VTT;
+        if (n.endsWith(".ass") || n.endsWith(".ssa")) return MimeTypes.TEXT_SSA;
+        return MimeTypes.APPLICATION_SUBRIP;
+    }
+
+    private void release() {
+        if (player != null) {
+            resumeAt = player.getCurrentPosition();
+            if (fileId != null) Prefs.saveResume(this, fileId, movieKey, resumeAt, player.getDuration());
+            view.setPlayer(null);
+            player.release();
+            player = null;
+        }
+    }
+
+    @Override protected void onStart() { super.onStart(); start(); }
+    @Override protected void onStop() { super.onStop(); release(); }
+
+    @Override
+    protected void onSaveInstanceState(@NonNull Bundle out) {
+        super.onSaveInstanceState(out);
+        out.putLong("pos", player != null ? player.getCurrentPosition() : resumeAt);
+        out.putString("url", url);
+        out.putBoolean("fb", triedFallback);
+    }
+
+    @Override
+    public void onWindowFocusChanged(boolean hasFocus) {
+        super.onWindowFocusChanged(hasFocus);
+        if (hasFocus) hideBars();
+    }
+}

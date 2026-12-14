@@ -117,6 +117,11 @@ public final class PlayerLauncher {
                                List<PikPakApi.PFile> subs) {
         String key = e != null && e.type == Library.MOVIE ? e.key : "file:" + file.id;
         String title = e != null && e.type == Library.MOVIE && e.code != null ? e.code : Library.stripExt(file.name);
+        if (e != null && e.type == Library.MOVIE) {
+            String mc = Prefs.metaCode(act, e);
+            MovieMeta meta = mc == null ? null : MetaFetcher.cached(act, mc);
+            Prefs.addRecent(act, Library.toSaved(e, meta, act.share));
+        }
         long resume = Prefs.resumeMs(act, file.id);
         if (resume == 0 && e != null && !e.videos.isEmpty()) resume = Prefs.resumeMs(act, e.videos.get(0).id);
         ArrayList<String> subUrls = new ArrayList<>(), subNames = new ArrayList<>();

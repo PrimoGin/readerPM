@@ -27,7 +27,21 @@ public class BrowseAdapter extends RecyclerView.Adapter<RecyclerView.ViewHolder>
         void onEntryLong(Library.Entry e);
     }
 
-    private static final int HEADER = 0, ROW = 1, CARD = 2, MOVIE_ROW = 3;
+    private static final int HEADER = 0, ROW = 1, CARD = 2, MOVIE_ROW = 3, TILE = 4, SHELF = 5, CHIPS = 6;
+
+    /** Horizontal row of posters (e.g. "Tiếp tục xem"). */
+    public static class Shelf {
+        public final String title;
+        public final List<Library.Entry> items;
+        public Shelf(String title, List<Library.Entry> items) { this.title = title; this.items = items; }
+    }
+
+    /** Row of shortcut pills. */
+    public static class Chips {
+        public final List<String> labels = new ArrayList<>();
+        public final List<Runnable> actions = new ArrayList<>();
+        public Chips add(String label, Runnable r) { labels.add(label); actions.add(r); return this; }
+    }
 
     private final Context ctx;
     private final Listener listener;
@@ -47,7 +61,12 @@ public class BrowseAdapter extends RecyclerView.Adapter<RecyclerView.ViewHolder>
     }
 
     public void submit(List<Library.Entry> entries, boolean withHeaders) {
+        submit(new ArrayList<>(), entries, withHeaders);
+    }
+
+    public void submit(List<Object> top, List<Library.Entry> entries, boolean withHeaders) {
         items.clear();
+        items.addAll(top);
         int folders = 0, movies = 0, files = 0;
         for (Library.Entry e : entries) {
             if (e.type == Library.FOLDER) folders++;
@@ -84,7 +103,8 @@ public class BrowseAdapter extends RecyclerView.Adapter<RecyclerView.ViewHolder>
     public GridLayoutManager.SpanSizeLookup spans(int cols) {
         return new GridLayoutManager.SpanSizeLookup() {
             @Override public int getSpanSize(int position) {
-                return getItemViewType(position) == CARD ? 1 : cols;
+                int t = getItemViewType(position);
+                return t == CARD || t == TILE ? 1 : cols;
             }
         };
     }
@@ -93,7 +113,10 @@ public class BrowseAdapter extends RecyclerView.Adapter<RecyclerView.ViewHolder>
     public int getItemViewType(int position) {
         Object o = items.get(position);
         if (o instanceof String) return HEADER;
+        if (o instanceof Shelf) return SHELF;
+        if (o instanceof Chips) return CHIPS;
         Library.Entry e = (Library.Entry) o;
+        if (e.type == Library.FOLDER && grid) return TILE;
         if (e.type != Library.MOVIE) return ROW;
         return grid ? CARD : MOVIE_ROW;
     }
@@ -106,6 +129,23 @@ public class BrowseAdapter extends RecyclerView.Adapter<RecyclerView.ViewHolder>
         LayoutInflater inf = LayoutInflater.from(parent.getContext());
         switch (type) {
             case HEADER: return new Simple(inf.inflate(R.layout.item_header, parent, false));
+            case TILE: return new RowVH(inf.inflate(R.layout.item_folder_tile, parent, false));
+            case SHELF: {
+                View v = inf.inflate(R.layout.item_shelf, parent, false);
+                RecyclerView rv = v.findViewById(R.id.shelfList);
+                rv.setLayoutManager(new androidx.recyclerview.widget.LinearLayoutManager(
+                        parent.getContext(), RecyclerView.HORIZONTAL, false));
+                return new Simple(v);
+            }
+            case CHIPS: {
+                android.widget.HorizontalScrollView hs = new android.widget.HorizontalScrollView(parent.getContext());
+                hs.setHorizontalScrollBarEnabled(false);
+                hs.setLayoutParams(new RecyclerView.LayoutParams(-1, -2));
+                android.widget.LinearLayout row = new android.widget.LinearLayout(parent.getContext());
+                row.setPadding(dp(10), dp(4), dp(10), dp(6));
+                hs.addView(row);
+                return new Simple(hs);
+            }
             case CARD: return new MovieVH(inf.inflate(R.layout.item_movie, parent, false));
             case MOVIE_ROW: return new MovieVH(inf.inflate(R.layout.item_movie_row, parent, false));
             default: return new RowVH(inf.inflate(R.layout.item_file, parent, false));
@@ -115,6 +155,8 @@ public class BrowseAdapter extends RecyclerView.Adapter<RecyclerView.ViewHolder>
     @Override
     public void onBindViewHolder(@NonNull RecyclerView.ViewHolder h, int position) {
         Object o = items.get(position);
+        if (o instanceof Shelf) { bindShelf(h.itemView, (Shelf) o); return; }
+        if (o instanceof Chips) { bindChips(h.itemView, (Chips) o); return; }
         if (h instanceof Simple) {
             ((TextView) h.itemView).setText((String) o);
             return;
@@ -124,6 +166,47 @@ public class BrowseAdapter extends RecyclerView.Adapter<RecyclerView.ViewHolder>
         h.itemView.setOnLongClickListener(v -> { listener.onEntryLong(e); return true; });
         if (h instanceof RowVH) bindRow((RowVH) h, e);
         else bindMovie((MovieVH) h, e);
+    }
+
+    private int dp(float v) { return Math.round(v * ctx.getResources().getDisplayMetrics().density); }
+
+    private void bindChips(View v, Chips c) {
+        android.widget.LinearLayout row = (android.widget.LinearLayout)
+                ((android.widget.HorizontalScrollView) v).getChildAt(0);
+        row.removeAllViews();
+        for (int i = 0; i < c.labels.size(); i++) {
+            TextView t = new TextView(ctx);
+            t.setText(c.labels.get(i));
+            t.setTextColor(ctx.getColor(R.color.text));
+            t.setTextSize(13);
+            t.setBackgroundResource(R.drawable.bg_pill);
+            t.setPadding(dp(14), dp(8), dp(14), dp(8));
+            final Runnable r = c.actions.get(i);
+            t.setOnClickListener(x -> r.run());
+            android.widget.LinearLayout.LayoutParams lp = new android.widget.LinearLayout.LayoutParams(-2, -2);
+            lp.setMarginEnd(dp(8));
+            row.addView(t, lp);
+        }
+    }
+
+    private void bindShelf(View v, Shelf s) {
+        ((TextView) v.findViewById(R.id.shelfTitle)).setText(s.title);
+        RecyclerView rv = v.findViewById(R.id.shelfList);
+        rv.setAdapter(new RecyclerView.Adapter<MovieVH>() {
+            @NonNull @Override
+            public MovieVH onCreateViewHolder(@NonNull ViewGroup parent, int t) {
+                View card = LayoutInflater.from(parent.getContext()).inflate(R.layout.item_movie, parent, false);
+                card.setLayoutParams(new RecyclerView.LayoutParams(dp(124), -2));
+                return new MovieVH(card);
+            }
+            @Override public void onBindViewHolder(@NonNull MovieVH h, int p) {
+                Library.Entry e = s.items.get(p);
+                h.itemView.setOnClickListener(x -> listener.onEntry(e));
+                h.itemView.setOnLongClickListener(x -> { listener.onEntryLong(e); return true; });
+                bindMovie(h, e);
+            }
+            @Override public int getItemCount() { return s.items.size(); }
+        });
     }
 
     private void bindRow(RowVH h, Library.Entry e) {
@@ -140,6 +223,7 @@ public class BrowseAdapter extends RecyclerView.Adapter<RecyclerView.ViewHolder>
         PikPakApi.PFile f = e.file;
         h.name.setText(f.name);
         h.info.setText(f.isFolder() ? "Thư mục" : App.humanSize(f.size));
+        if (h.icon == null) return;   // folder tile
         h.icon.setText(icon(f));
         h.thumb.setVisibility(View.GONE);
         h.icon.setVisibility(View.VISIBLE);

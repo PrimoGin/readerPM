@@ -40,6 +40,8 @@ public class MainActivity extends BaseActivity implements BrowseAdapter.Listener
     private boolean savedMode, linksMode;
     private int loadSeq = 0;
     private List<JSONObject> savedRaw = new ArrayList<>();
+    /** Last listing of the current folder, to redraw shelves without a network call. */
+    private List<PikPakApi.PFile> lastFiles;
 
     @Override
     protected void onCreate(Bundle savedInstanceState) {
@@ -107,6 +109,7 @@ public class MainActivity extends BaseActivity implements BrowseAdapter.Listener
         super.onResume();
         if (adapter != null) {
             if ((savedMode && savedRaw.size() != Prefs.savedList(this).size()) || linksMode) load();
+            else if (lastFiles != null && share == null && ids.size() == 1) render(lastFiles, false);
             else adapter.refreshMarks();
         }
     }
@@ -213,29 +216,57 @@ public class MainActivity extends BaseActivity implements BrowseAdapter.Listener
         App.bg(() -> sh == null ? api().list(folder) : api().shareList(sh, folder), files -> {
             if (seq != loadSeq) return;
             swipe.setRefreshing(false);
-            List<Library.Entry> entries = Library.build(files);
-            if (sh == null && root) {
-                int n = Prefs.shareLinks(this).size();
-                Library.Entry links = new Library.Entry();
-                links.type = Library.LINKS;
-                links.linkTitle = "Link chia sẻ đã lưu";
-                links.sharePass = n == 0 ? "Thêm link qua menu ⋮ → Mở link chia sẻ" : n + " link";
-                entries.add(0, links);
-            }
+            lastFiles = files;
             if (sh != null && root) {
                 // remember this link; name it after its single top folder when there is one
                 String t = files.size() == 1 ? files.get(0).name : null;
                 if (Prefs.addShareLink(this, sh.id, sh.passCode, t)) toast("Đã lưu link vào \"Link chia sẻ đã lưu\"");
                 if (t != null) setTitle(t);
             }
-            adapter.submit(entries, true);
-            list.scrollToPosition(0);
-            if (files.isEmpty()) showMessage("Thư mục trống");
+            render(files, true);
         }, e -> {
             if (seq != loadSeq) return;
             swipe.setRefreshing(false);
             handleError(e, this::load);
         });
+    }
+
+    /** Draw a folder listing; the root of the user's own drive also gets shortcuts and shelves. */
+    private void render(List<PikPakApi.PFile> files, boolean scrollTop) {
+        List<Library.Entry> entries = Library.build(files);
+        List<Object> top = new ArrayList<>();
+        if (share == null && ids.size() == 1) {
+            BrowseAdapter.Chips chips = new BrowseAdapter.Chips();
+            int links = Prefs.shareLinks(this).size(), saved = Prefs.savedList(this).size(),
+                    temps = Prefs.tempCopies(this).size();
+            chips.add("＋  Mở link", this::openShareDialog);
+            chips.add("🔗  Link đã lưu · " + links,
+                    () -> startActivity(new Intent(this, MainActivity.class).putExtra("links", true)));
+            chips.add("🔖  Danh sách · " + saved,
+                    () -> startActivity(new Intent(this, MainActivity.class).putExtra("saved", true)));
+            if (temps > 0) chips.add("🗂  Bản lưu tạm · " + temps, this::tempCopiesDialog);
+            top.add(chips);
+
+            List<Library.Entry> cont = new ArrayList<>();
+            for (JSONObject o : Prefs.recent(this)) {
+                Library.Entry e = Library.fromSaved(o);
+                if (e == null || Prefs.isWatched(this, e.key)) continue;
+                cont.add(e);
+                if (cont.size() >= 15) break;
+            }
+            if (!cont.isEmpty()) top.add(new BrowseAdapter.Shelf("Tiếp tục xem", cont));
+
+            List<Library.Entry> mine = new ArrayList<>();
+            for (JSONObject o : Prefs.savedList(this)) {
+                Library.Entry e = Library.fromSaved(o);
+                if (e != null) mine.add(e);
+                if (mine.size() >= 15) break;
+            }
+            if (!mine.isEmpty()) top.add(new BrowseAdapter.Shelf("Danh sách của tôi", mine));
+        }
+        adapter.submit(top, entries, true);
+        if (scrollTop) list.scrollToPosition(0);
+        if (files.isEmpty() && top.isEmpty()) showMessage("Thư mục trống");
     }
 
     private void renderCrumbs() {
@@ -341,11 +372,8 @@ public class MainActivity extends BaseActivity implements BrowseAdapter.Listener
 
     private void openMovie(Library.Entry e) {
         PikPakApi.Share sh = share;
-        if (savedMode) {
-            for (JSONObject o : savedRaw) {
-                if (e.key.equals(o.optString("key"))) { sh = Library.savedShare(o); break; }
-            }
-        }
+        if (e.shareId != null && !e.shareId.isEmpty()) sh = new PikPakApi.Share(e.shareId, e.sharePass);
+        else if (savedMode || (share == null && ids.size() == 1)) sh = null;   // own drive
         startActivity(new Intent(this, MovieActivity.class)
                 .putExtra("entry", e)
                 .putExtra("share", sh));

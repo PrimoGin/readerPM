@@ -154,6 +154,11 @@ public final class Library {
         e.code = code.isEmpty() ? null : code;
         readFiles(o.optJSONArray("videos"), e.videos);
         readFiles(o.optJSONArray("subs"), e.subs);
+        String sid = o.optString("shareId", "");
+        if (!sid.isEmpty()) {
+            e.shareId = sid;
+            e.sharePass = o.optString("sharePass", "");
+        }
         return e.videos.isEmpty() ? null : e;
     }
 

@@ -133,6 +133,30 @@ public final class Prefs {
         sp(c).edit().putString("temp_copies", a.toString()).apply();
     }
 
+    // ------------------------------------------------------------------ recently played (for "Tiếp tục xem")
+
+    public static List<JSONObject> recent(Context c) {
+        List<JSONObject> out = new ArrayList<>();
+        try {
+            JSONArray a = new JSONArray(sp(c).getString("recent", "[]"));
+            for (int i = 0; i < a.length(); i++) if (a.optJSONObject(i) != null) out.add(a.optJSONObject(i));
+        } catch (JSONException ignored) { }
+        return out;
+    }
+
+    public static void addRecent(Context c, JSONObject entry) {
+        String key = entry.optString("key");
+        JSONArray a = new JSONArray();
+        a.put(entry);
+        int n = 1;
+        for (JSONObject o : recent(c)) {
+            if (key.equals(o.optString("key"))) continue;
+            if (n++ >= 20) break;
+            a.put(o);
+        }
+        sp(c).edit().putString("recent", a.toString()).apply();
+    }
+
     // ------------------------------------------------------------------ saved share links
 
     /** Share links kept in the app: [{id, pass, title, time}], newest first. */

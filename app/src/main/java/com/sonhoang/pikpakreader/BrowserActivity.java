@@ -115,6 +115,7 @@ public class BrowserActivity extends AppCompatActivity implements Gecko.Listener
         tabCount.setOnClickListener(v -> tabManager());
         findViewById(R.id.bNewTab).setOnClickListener(v -> newTab(null, true));
         setupFind();
+        setupPalette();
         restoreTabs();
 
         url.setOnEditorActionListener((v, actionId, ev) -> {
@@ -154,7 +155,8 @@ public class BrowserActivity extends AppCompatActivity implements Gecko.Listener
         getOnBackPressedDispatcher().addCallback(this, new OnBackPressedCallback(true) {
             @Override
             public void handleOnBackPressed() {
-                if (findViewById(R.id.findBar).getVisibility() == View.VISIBLE) closeFind();
+                if (findViewById(R.id.palette).getVisibility() == View.VISIBLE) hidePalette();
+                else if (findViewById(R.id.findBar).getVisibility() == View.VISIBLE) closeFind();
                 else if (fullScreen) session.exitFullScreen();
                 else if (!isStartShown() && canGoBack) session.goBack();
                 else if (!isStartShown()) showStart(true);
@@ -556,11 +558,8 @@ public class BrowserActivity extends AppCompatActivity implements Gecko.Listener
         TextView closeAll = Ui.text(this, "Đóng tất cả thẻ", 15, 0xFFFF6B6B);
         closeAll.setGravity(Gravity.CENTER);
         closeAll.setPadding(0, dp(14), 0, dp(18));
-        closeAll.setOnClickListener(v -> new AlertDialog.Builder(this)
-                .setMessage("Đóng tất cả " + tabs.size() + " thẻ?")
-                .setPositiveButton("Đóng hết", (x2, y) -> { d.dismiss(); closeAllTabs(); })
-                .setNegativeButton("Huỷ", null)
-                .show());
+        closeAll.setOnClickListener(v -> Ui.slideConfirm(this, "Đóng tất cả " + tabs.size() + " thẻ?", null,
+                "Trượt để đóng hết", () -> { d.dismiss(); closeAllTabs(); }));
         root.addView(closeAll);
         d.setContentView(root);
         d.show();
@@ -1228,6 +1227,7 @@ public class BrowserActivity extends AppCompatActivity implements Gecko.Listener
             catch (Exception e) { target = "https://duckduckgo.com/?q=" + t; }
         }
         url.clearFocus();
+        findViewById(R.id.palette).setVisibility(View.GONE);
         ((InputMethodManager) getSystemService(INPUT_METHOD_SERVICE)).hideSoftInputFromWindow(url.getWindowToken(), 0);
         PikPakApi.Share sh = target.contains("mypikpak.com/s/") ? PikPakApi.Share.parse(target, null) : null;
         if (sh != null) { openShare(sh); return; }
@@ -1532,6 +1532,100 @@ public class BrowserActivity extends AppCompatActivity implements Gecko.Listener
             sh.add(R.drawable.ic_star, t.isEmpty() ? hostOf(u) : t, hostOf(u), null, false, () -> go(u));
         }
         sh.show();
+    }
+
+    // ------------------------------------------------------------------ address bar as a command palette (#046)
+
+    private void setupPalette() {
+        url.setOnFocusChangeListener((v, has) -> {
+            findViewById(R.id.palette).setVisibility(has ? View.VISIBLE : View.GONE);
+            if (has) renderPalette("");
+        });
+        url.addTextChangedListener(new android.text.TextWatcher() {
+            @Override public void beforeTextChanged(CharSequence c, int a, int b, int d) { }
+            @Override public void onTextChanged(CharSequence c, int a, int b, int d) { }
+            @Override public void afterTextChanged(android.text.Editable e) {
+                if (url.hasFocus()) {
+                    String q = e.toString().trim();
+                    renderPalette(q.equals(currentUrl) ? "" : q);
+                }
+            }
+        });
+    }
+
+    private void hidePalette() {
+        url.clearFocus();
+        findViewById(R.id.palette).setVisibility(View.GONE);
+        ((InputMethodManager) getSystemService(INPUT_METHOD_SERVICE)).hideSoftInputFromWindow(url.getWindowToken(), 0);
+    }
+
+    private static boolean matches(String q, String... fields) {
+        if (q.isEmpty()) return true;
+        String low = q.toLowerCase(Locale.ROOT);
+        for (String f : fields) if (f != null && f.toLowerCase(Locale.ROOT).contains(low)) return true;
+        return false;
+    }
+
+    private void paletteSection(LinearLayout box, String name) {
+        TextView t = Ui.text(this, name, 12, getColor(R.color.text2));
+        t.setPadding(dp(28), dp(12), 0, dp(6));
+        box.addView(t);
+    }
+
+    private void renderPalette(String q) {
+        LinearLayout box = findViewById(R.id.paletteBox);
+        box.removeAllViews();
+        stashActive();
+
+        LinearLayout g = null;
+        int n = 0;
+        for (Tab t : tabs) {
+            if (t == active || t.url.isEmpty() || !matches(q, t.title, t.url) || n >= 5) continue;
+            if (g == null) { paletteSection(box, "Thẻ đang mở"); g = Ui.group(this); box.addView(g); }
+            n++;
+            Ui.addRow(this, g, Ui.row(this, R.drawable.ic_open_in_new, t.title.isEmpty() ? hostOf(t.url) : t.title,
+                    hostOf(t.url), "Chuyển", false, () -> { hidePalette(); activate(t); }));
+        }
+        g = null;
+        n = 0;
+        for (JSONObject b : Prefs.bookmarks(this)) {
+            String u = b.optString("url"), t = b.optString("title");
+            if (!matches(q, t, u) || n >= 5) continue;
+            if (g == null) { paletteSection(box, "Đã ghim"); g = Ui.group(this); box.addView(g); }
+            n++;
+            Ui.addRow(this, g, Ui.row(this, R.drawable.ic_star, t.isEmpty() ? hostOf(u) : t, hostOf(u), null, false,
+                    () -> { hidePalette(); go(u); }));
+        }
+        g = null;
+        n = 0;
+        for (JSONObject h : Prefs.history(this)) {
+            String u = h.optString("url"), t = h.optString("title");
+            if (!matches(q, t, u) || n >= (q.isEmpty() ? 6 : 10)) continue;
+            if (g == null) { paletteSection(box, q.isEmpty() ? "Xem gần đây" : "Lịch sử"); g = Ui.group(this); box.addView(g); }
+            n++;
+            Ui.addRow(this, g, Ui.row(this, R.drawable.ic_history, t.isEmpty() ? u : t, hostOf(u), null, false,
+                    () -> { hidePalette(); go(u); }));
+        }
+        if (!q.isEmpty()) {
+            paletteSection(box, "Đi tới");
+            LinearLayout gg = Ui.group(this);
+            box.addView(gg);
+            boolean looksUrl = !q.contains(" ") && q.matches("^[^\\s]+\\.[a-zA-Z]{2,}(/.*)?$");
+            if (looksUrl) Ui.addRow(this, gg, Ui.row(this, R.drawable.ic_globe, "Mở " + q, null, null, false,
+                    () -> { hidePalette(); go(q); }));
+            Ui.addRow(this, gg, Ui.row(this, R.drawable.ic_search, "Tìm \"" + q + "\" trên DuckDuckGo", null, null, false,
+                    () -> {
+                        hidePalette();
+                        try { go("https://duckduckgo.com/?q=" + URLEncoder.encode(q, "UTF-8")); }
+                        catch (Exception e) { go(q); }
+                    }));
+        }
+        if (box.getChildCount() == 0) {
+            TextView t = Ui.text(this, "Gõ địa chỉ hoặc từ khoá. Thẻ đang mở, trang đã ghim và lịch sử sẽ hiện ở đây.",
+                    14, getColor(R.color.text2));
+            t.setPadding(dp(28), dp(20), dp(28), 0);
+            box.addView(t);
+        }
     }
 
     // ------------------------------------------------------------------ find in page

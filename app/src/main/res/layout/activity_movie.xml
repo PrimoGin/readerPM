@@ -49,6 +49,15 @@
                     android:layout_height="240dp"
                     android:layout_gravity="bottom"
                     android:background="@drawable/grad_bottom" />
+
+                <ImageView
+                    android:id="@+id/ribbon"
+                    android:layout_width="30dp"
+                    android:layout_height="48dp"
+                    android:layout_gravity="top|end"
+                    android:layout_marginEnd="22dp"
+                    android:contentDescription="Danh sách"
+                    android:src="@drawable/ic_ribbon" />
             </com.sonhoang.pikpakreader.RatioFrameLayout>
 
             <LinearLayout
@@ -111,17 +120,59 @@
                         android:visibility="gone" />
                 </LinearLayout>
 
-                <TextView
-                    android:id="@+id/play"
+                <LinearLayout
                     android:layout_width="match_parent"
                     android:layout_height="52dp"
                     android:layout_marginTop="18dp"
-                    android:background="@drawable/bg_btn_white"
-                    android:gravity="center"
-                    android:text="▶  Phát"
-                    android:textColor="#111111"
-                    android:textSize="17sp"
-                    android:textStyle="bold" />
+                    android:orientation="horizontal">
+
+                    <LinearLayout
+                        android:layout_width="0dp"
+                        android:layout_height="match_parent"
+                        android:layout_weight="1"
+                        android:background="@drawable/bg_split_play"
+                        android:gravity="center_vertical"
+                        android:orientation="horizontal">
+
+                        <TextView
+                            android:id="@+id/play"
+                            android:layout_width="0dp"
+                            android:layout_height="match_parent"
+                            android:layout_weight="1"
+                            android:background="?attr/selectableItemBackground"
+                            android:gravity="center"
+                            android:text="▶  Phát"
+                            android:textColor="#111111"
+                            android:textSize="16sp"
+                            android:textStyle="bold" />
+
+                        <View
+                            android:layout_width="1dp"
+                            android:layout_height="26dp"
+                            android:background="#22000000" />
+
+                        <ImageView
+                            android:id="@+id/playMore"
+                            android:layout_width="48dp"
+                            android:layout_height="match_parent"
+                            android:background="?attr/selectableItemBackground"
+                            android:contentDescription="Chọn trình phát"
+                            android:padding="13dp"
+                            android:src="@drawable/ic_keyboard_down"
+                            app:tint="#111111" />
+                    </LinearLayout>
+
+                    <TextView
+                        android:id="@+id/tempMain"
+                        android:layout_width="132dp"
+                        android:layout_height="match_parent"
+                        android:layout_marginStart="10dp"
+                        android:background="@drawable/bg_temp_btn"
+                        android:gravity="center"
+                        android:textColor="@color/text"
+                        android:textSize="14sp"
+                        android:textStyle="bold" />
+                </LinearLayout>
 
                 <TextView
                     android:id="@+id/resumeHint"
@@ -221,6 +272,28 @@
                             android:textSize="12sp" />
                     </LinearLayout>
                 </LinearLayout>
+
+                <com.google.android.material.tabs.TabLayout
+                    android:id="@+id/sectionTabs"
+                    android:layout_width="match_parent"
+                    android:layout_height="44dp"
+                    android:layout_marginTop="18dp"
+                    android:background="@android:color/transparent"
+                    app:tabGravity="start"
+                    app:tabIndicatorColor="@color/accent"
+                    app:tabIndicatorFullWidth="false"
+                    app:tabIndicatorHeight="3dp"
+                    app:tabMode="scrollable"
+                    app:tabPaddingStart="4dp"
+                    app:tabPaddingEnd="18dp"
+                    app:tabRippleColor="@android:color/transparent"
+                    app:tabSelectedTextColor="@color/text"
+                    app:tabTextColor="@color/text2" />
+
+                <View
+                    android:layout_width="match_parent"
+                    android:layout_height="0.5dp"
+                    android:background="@color/stroke" />
 
                 <LinearLayout
                     android:layout_width="match_parent"

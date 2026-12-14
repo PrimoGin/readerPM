@@ -260,7 +260,7 @@ public class VlcPlayerActivity extends AppCompatActivity {
             case MediaPlayer.Event.Playing:
                 loading.setVisibility(View.GONE);
                 { int[] s = videoSize(); Pip.update(this, true, s[0], s[1]); }
-                playPause.setImageResource(R.drawable.ic_pause);
+                morph(R.drawable.ic_pause);
                 if (!seekedToResume) {
                     seekedToResume = true;
                     mp.setTime(resumeAt);
@@ -270,7 +270,7 @@ public class VlcPlayerActivity extends AppCompatActivity {
                 scheduleHide();
                 break;
             case MediaPlayer.Event.Paused:
-                playPause.setImageResource(R.drawable.ic_play);
+                morph(R.drawable.ic_play);
                 if (!Pip.active(this)) controls.setVisibility(View.VISIBLE);
                 { int[] s = videoSize(); Pip.update(this, false, s[0], s[1]); }
                 break;
@@ -349,6 +349,19 @@ public class VlcPlayerActivity extends AppCompatActivity {
     }
 
     // ------------------------------------------------------------------ controls
+
+    /** Play / pause icon turns and pops instead of just swapping (#007). */
+    private void morph(int icon) {
+        if (Integer.valueOf(icon).equals(playPause.getTag())) return;
+        playPause.setTag(icon);
+        playPause.animate().cancel();
+        playPause.animate().scaleX(0.5f).scaleY(0.5f).rotation(-90).alpha(0.3f).setDuration(90).withEndAction(() -> {
+            playPause.setImageResource(icon);
+            playPause.setRotation(90);
+            playPause.animate().scaleX(1f).scaleY(1f).rotation(0).alpha(1f).setDuration(160)
+                    .setInterpolator(new android.view.animation.OvershootInterpolator(2f)).start();
+        }).start();
+    }
 
     private void togglePlay() {
         if (mp == null) return;

@@ -70,6 +70,7 @@ public class BrowseAdapter extends RecyclerView.Adapter<RecyclerView.ViewHolder>
     }
 
     public void submit(List<Object> top, List<Library.Entry> entries, boolean withHeaders) {
+        lastAnimated = -1;
         items.clear();
         items.addAll(top);
         int folders = 0, movies = 0, files = 0;
@@ -93,6 +94,7 @@ public class BrowseAdapter extends RecyclerView.Adapter<RecyclerView.ViewHolder>
 
     /** Grey pulsing cards until the real listing arrives. */
     public void showSkeleton(int n) {
+        lastAnimated = -1;
         items.clear();
         for (int i = 0; i < n; i++) items.add(SKELETON);
         notifyDataSetChanged();
@@ -136,13 +138,32 @@ public class BrowseAdapter extends RecyclerView.Adapter<RecyclerView.ViewHolder>
     /** Re-read watched marks / progress after coming back from a movie. */
     public void refreshMarks() { notifyDataSetChanged(); }
 
-    public GridLayoutManager.SpanSizeLookup spans(int cols) {
+    /** Grid of cardCols × tileCols spans: posters take tileCols (cardCols per row), folders cardCols. */
+    public GridLayoutManager.SpanSizeLookup spans(int cardCols, int tileCols) {
         return new GridLayoutManager.SpanSizeLookup() {
             @Override public int getSpanSize(int position) {
                 int t = getItemViewType(position);
-                return t == CARD || t == TILE || t == SKEL_CARD ? 1 : cols;
+                if (t == CARD || t == SKEL_CARD) return tileCols;
+                if (t == TILE) return cardCols;
+                return cardCols * tileCols;
             }
         };
+    }
+
+    // ------------------------------------------------------------------ cards rising one after another
+
+    private long batchStart = 0;
+    private int inBatch = 0, lastAnimated = -1;
+
+    private void reveal(View v, int position) {
+        if (position <= lastAnimated) { v.setAlpha(1f); v.setTranslationY(0); return; }
+        lastAnimated = position;
+        long now = System.currentTimeMillis();
+        if (now - batchStart > 350) { batchStart = now; inBatch = 0; }
+        v.setAlpha(0f);
+        v.setTranslationY(dp(22));
+        v.animate().alpha(1f).translationY(0).setStartDelay(Math.min(inBatch++, 9) * 45L)
+                .setDuration(320).setInterpolator(new android.view.animation.DecelerateInterpolator()).start();
     }
 
     @Override
@@ -202,6 +223,7 @@ public class BrowseAdapter extends RecyclerView.Adapter<RecyclerView.ViewHolder>
             return;
         }
         Library.Entry e = (Library.Entry) o;
+        reveal(h.itemView, position);
         h.itemView.setOnClickListener(v -> listener.onEntry(e));
         h.itemView.setOnLongClickListener(v -> { listener.onEntryLong(e); return true; });
         if (h instanceof RowVH) bindRow((RowVH) h, e);
@@ -214,13 +236,13 @@ public class BrowseAdapter extends RecyclerView.Adapter<RecyclerView.ViewHolder>
         android.widget.LinearLayout row = (android.widget.LinearLayout)
                 ((android.widget.HorizontalScrollView) v).getChildAt(0);
         row.removeAllViews();
+        if (c.selected >= 0) { bindPills(row, c); return; }
         for (int i = 0; i < c.labels.size(); i++) {
             TextView t = new TextView(ctx);
             t.setText(c.labels.get(i));
-            boolean sel = i == c.selected;
-            t.setTextColor(ctx.getColor(sel || c.selected < 0 ? R.color.text : R.color.text2));
+            t.setTextColor(ctx.getColor(R.color.text));
             t.setTextSize(13);
-            t.setBackgroundResource(sel ? R.drawable.bg_pill_on : R.drawable.bg_pill);
+            t.setBackgroundResource(R.drawable.bg_pill);
             t.setPadding(dp(14), dp(8), dp(14), dp(8));
             final Runnable r = c.actions.get(i);
             t.setOnClickListener(x -> r.run());
@@ -228,6 +250,72 @@ public class BrowseAdapter extends RecyclerView.Adapter<RecyclerView.ViewHolder>
             lp.setMarginEnd(dp(8));
             row.addView(t, lp);
         }
+    }
+
+    /** Filter tabs in one track; the purple pill slides to the tapped one, then the list changes. */
+    private void bindPills(android.widget.LinearLayout row, Chips c) {
+        android.widget.FrameLayout track = new android.widget.FrameLayout(ctx);
+        android.graphics.drawable.GradientDrawable tb = new android.graphics.drawable.GradientDrawable();
+        tb.setColor(ctx.getColor(R.color.surface));
+        tb.setCornerRadius(dp(22));
+        track.setBackground(tb);
+        track.setPadding(dp(4), dp(4), dp(4), dp(4));
+        View pill = new View(ctx);
+        pill.setBackgroundResource(R.drawable.bg_pill_on);
+        track.addView(pill, new android.widget.FrameLayout.LayoutParams(0, dp(34)));
+        android.widget.LinearLayout tabs = new android.widget.LinearLayout(ctx);
+        track.addView(tabs, new android.widget.FrameLayout.LayoutParams(-2, dp(34)));
+        List<TextView> views = new ArrayList<>();
+        for (int i = 0; i < c.labels.size(); i++) {
+            TextView t = new TextView(ctx);
+            t.setText(c.labels.get(i));
+            t.setTextSize(13);
+            t.setGravity(android.view.Gravity.CENTER);
+            t.setTextColor(ctx.getColor(i == c.selected ? R.color.text : R.color.text2));
+            if (i == c.selected) t.setTypeface(null, android.graphics.Typeface.BOLD);
+            t.setPadding(dp(14), 0, dp(14), 0);
+            final int index = i;
+            final Runnable r = c.actions.get(i);
+            t.setOnClickListener(x -> {
+                if (index == c.selected) return;
+                for (int k = 0; k < views.size(); k++) {
+                    views.get(k).setTextColor(ctx.getColor(k == index ? R.color.text : R.color.text2));
+                    views.get(k).setTypeface(null, k == index ? android.graphics.Typeface.BOLD : android.graphics.Typeface.NORMAL);
+                }
+                slide(pill, t, true);
+                x.postDelayed(r, 230);
+            });
+            tabs.addView(t, new android.widget.LinearLayout.LayoutParams(-2, -1));
+            views.add(t);
+        }
+        row.addView(track, new android.widget.LinearLayout.LayoutParams(-2, -2));
+        final TextView sel = c.selected < views.size() ? views.get(c.selected) : null;
+        if (sel != null) track.post(() -> slide(pill, sel, false));
+    }
+
+    private void slide(View pill, View target, boolean animate) {
+        int x = target.getLeft(), w = target.getWidth();
+        if (w == 0) return;
+        if (!animate) {
+            pill.setTranslationX(x);
+            android.view.ViewGroup.LayoutParams lp = pill.getLayoutParams();
+            lp.width = w;
+            pill.setLayoutParams(lp);
+            return;
+        }
+        int fromW = pill.getWidth();
+        float fromX = pill.getTranslationX();
+        android.animation.ValueAnimator va = android.animation.ValueAnimator.ofFloat(0f, 1f);
+        va.setDuration(220);
+        va.setInterpolator(new android.view.animation.DecelerateInterpolator());
+        va.addUpdateListener(an -> {
+            float f = (float) an.getAnimatedValue();
+            pill.setTranslationX(fromX + (x - fromX) * f);
+            android.view.ViewGroup.LayoutParams lp = pill.getLayoutParams();
+            lp.width = Math.round(fromW + (w - fromW) * f);
+            pill.setLayoutParams(lp);
+        });
+        va.start();
     }
 
     private void bindShelf(View v, Shelf s) {

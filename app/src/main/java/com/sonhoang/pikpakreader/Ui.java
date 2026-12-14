@@ -239,6 +239,51 @@ public final class Ui {
             return this;
         }
 
+        /** Red row that only fires after a finger is held on it for about a second (#003). */
+        public Sheet hold(int icon, String label, Runnable r) {
+            LinearLayout row = row(a, icon, "Giữ để " + label, null, null, true, null);
+            android.graphics.drawable.ClipDrawable fill = new android.graphics.drawable.ClipDrawable(
+                    new android.graphics.drawable.ColorDrawable(0x55E50914), Gravity.START,
+                    android.graphics.drawable.ClipDrawable.HORIZONTAL);
+            row.setBackground(fill);
+            android.animation.ValueAnimator[] an = new android.animation.ValueAnimator[1];
+            Runnable done = closing(r);
+            row.setOnTouchListener((v, ev) -> {
+                switch (ev.getActionMasked()) {
+                    case android.view.MotionEvent.ACTION_DOWN: {
+                        if (an[0] != null) an[0].cancel();
+                        an[0] = android.animation.ValueAnimator.ofInt(fill.getLevel(), 10000);
+                        an[0].setDuration((10000 - fill.getLevel()) / 10);
+                        an[0].addUpdateListener(x -> fill.setLevel((int) x.getAnimatedValue()));
+                        an[0].addListener(new android.animation.AnimatorListenerAdapter() {
+                            boolean cancelled;
+                            @Override public void onAnimationCancel(android.animation.Animator x) { cancelled = true; }
+                            @Override public void onAnimationEnd(android.animation.Animator x) {
+                                if (!cancelled) {
+                                    v.performHapticFeedback(android.view.HapticFeedbackConstants.LONG_PRESS);
+                                    done.run();
+                                }
+                            }
+                        });
+                        an[0].start();
+                        return true;
+                    }
+                    case android.view.MotionEvent.ACTION_UP:
+                    case android.view.MotionEvent.ACTION_CANCEL: {
+                        if (an[0] != null) an[0].cancel();
+                        an[0] = android.animation.ValueAnimator.ofInt(fill.getLevel(), 0);
+                        an[0].setDuration(200);
+                        an[0].addUpdateListener(x -> fill.setLevel((int) x.getAnimatedValue()));
+                        an[0].start();
+                        return true;
+                    }
+                }
+                return true;
+            });
+            rows().add(row);
+            return this;
+        }
+
         /** A switch row; the sheet stays open. */
         public Sheet toggle(int icon, String label, String sub, boolean on, OnToggle t) {
             rows().add(switchRow(a, icon, label, sub, on, t));
@@ -370,6 +415,91 @@ public final class Ui {
             d.show();
             return d;
         }
+    }
+
+    // ------------------------------------------------------------------ slide to confirm (#462)
+
+    /** For big irreversible actions: drag the round knob to the end to confirm. */
+    public static void slideConfirm(Activity a, String title, String message, String label, Runnable yes) {
+        BottomSheetDialog d = new BottomSheetDialog(a);
+        LinearLayout box = new LinearLayout(a);
+        box.setOrientation(LinearLayout.VERTICAL);
+        box.setPadding(dp(a, 20), dp(a, 18), dp(a, 20), dp(a, 26));
+        TextView t = text(a, title, 18, a.getColor(R.color.text));
+        t.setTypeface(null, android.graphics.Typeface.BOLD);
+        box.addView(t);
+        if (message != null) {
+            TextView m = text(a, message, 14, a.getColor(R.color.text2));
+            m.setPadding(0, dp(a, 6), 0, 0);
+            m.setLineSpacing(0, 1.2f);
+            box.addView(m);
+        }
+        android.widget.FrameLayout track = new android.widget.FrameLayout(a);
+        GradientDrawable tb = new GradientDrawable();
+        tb.setColor(a.getColor(R.color.surface2));
+        tb.setCornerRadius(dp(a, 28));
+        track.setBackground(tb);
+        TextView hint = text(a, label + "  ›››", 14, a.getColor(R.color.text2));
+        hint.setGravity(Gravity.CENTER);
+        track.addView(hint, new android.widget.FrameLayout.LayoutParams(-1, -1));
+        TextView knob = text(a, "›", 22, 0xFFFFFFFF);
+        knob.setGravity(Gravity.CENTER);
+        GradientDrawable kb = new GradientDrawable();
+        kb.setShape(GradientDrawable.OVAL);
+        kb.setColor(a.getColor(R.color.red));
+        knob.setBackground(kb);
+        android.widget.FrameLayout.LayoutParams kl = new android.widget.FrameLayout.LayoutParams(dp(a, 48), dp(a, 48));
+        kl.gravity = Gravity.CENTER_VERTICAL;
+        kl.leftMargin = dp(a, 4);
+        track.addView(knob, kl);
+        LinearLayout.LayoutParams tl = new LinearLayout.LayoutParams(-1, dp(a, 56));
+        tl.topMargin = dp(a, 20);
+        box.addView(track, tl);
+        TextView cancel = text(a, "Huỷ", 15, a.getColor(R.color.accent));
+        cancel.setGravity(Gravity.CENTER);
+        cancel.setPadding(0, dp(a, 16), 0, 0);
+        cancel.setOnClickListener(v -> d.dismiss());
+        box.addView(cancel, new LinearLayout.LayoutParams(-1, -2));
+        float[] start = new float[1];
+        knob.setOnTouchListener((v, ev) -> {
+            float max = track.getWidth() - knob.getWidth() - dp(a, 8);
+            switch (ev.getActionMasked()) {
+                case android.view.MotionEvent.ACTION_DOWN:
+                    start[0] = ev.getRawX() - knob.getTranslationX();
+                    v.getParent().requestDisallowInterceptTouchEvent(true);
+                    return true;
+                case android.view.MotionEvent.ACTION_MOVE: {
+                    float x = Math.max(0, Math.min(max, ev.getRawX() - start[0]));
+                    knob.setTranslationX(x);
+                    hint.setAlpha(1f - x / Math.max(1, max));
+                    return true;
+                }
+                case android.view.MotionEvent.ACTION_UP:
+                case android.view.MotionEvent.ACTION_CANCEL:
+                    if (knob.getTranslationX() >= max * 0.92f) {
+                        knob.animate().translationX(max).setDuration(80).start();
+                        v.performHapticFeedback(android.view.HapticFeedbackConstants.LONG_PRESS);
+                        d.dismiss();
+                        yes.run();
+                    } else {
+                        knob.animate().translationX(0).setDuration(220).start();
+                        hint.animate().alpha(1f).setDuration(220).start();
+                    }
+                    return true;
+            }
+            return false;
+        });
+        d.setContentView(box);
+        View parent = (View) box.getParent();
+        if (parent != null) {
+            GradientDrawable bg = new GradientDrawable();
+            bg.setColor(a.getColor(R.color.surface));
+            float r = dp(a, 22);
+            bg.setCornerRadii(new float[]{r, r, r, r, 0, 0, 0, 0});
+            parent.setBackground(bg);
+        }
+        d.getBehavior().setDraggable(false);
+        d.show();
     }
 
     // ------------------------------------------------------------------ empty state

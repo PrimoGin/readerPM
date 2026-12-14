@@ -256,6 +256,22 @@
             </LinearLayout>
         </ScrollView>
 
+        <ScrollView
+            android:id="@+id/palette"
+            android:layout_width="match_parent"
+            android:layout_height="match_parent"
+            android:background="@color/bg"
+            android:visibility="gone">
+
+            <LinearLayout
+                android:id="@+id/paletteBox"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:orientation="vertical"
+                android:paddingTop="6dp"
+                android:paddingBottom="16dp" />
+        </ScrollView>
+
         <TextView
             android:id="@+id/playInApp"
             android:layout_width="wrap_content"

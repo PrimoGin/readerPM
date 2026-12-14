@@ -43,6 +43,11 @@ public class MovieActivity extends BaseActivity {
     /** Video played from "Tải tạm": asked about deleting it from the phone when the player closes. */
     private PikPakApi.PFile localOpen;
     private final java.util.Map<String, TextView> tempButtons = new java.util.HashMap<>();
+    private TextView tempMain;
+    private ImageView ribbon;
+    private com.google.android.material.tabs.TabLayout sectionTabs;
+    private final List<View> sectionTargets = new ArrayList<>();
+    private boolean tabsFromCode = false;
 
     private final androidx.activity.result.ActivityResultLauncher<Intent> subSearch = registerForActivityResult(
             new androidx.activity.result.contract.ActivityResultContracts.StartActivityForResult(), r -> {
@@ -90,6 +95,23 @@ public class MovieActivity extends BaseActivity {
         findViewById(R.id.back).setOnClickListener(v -> finish());
         play.setOnClickListener(v -> PlayerLauncher.play(this, entry, entry.videos.get(0), null, chosenSub));
         findViewById(R.id.actSave).setOnClickListener(v -> toggleSaved());
+        tempMain = findViewById(R.id.tempMain);
+        ribbon = findViewById(R.id.ribbon);
+        sectionTabs = findViewById(R.id.sectionTabs);
+        ribbon.setOnClickListener(v -> {
+            toggleSaved();
+            ribbon.setTranslationY(-dp(18));
+            ribbon.animate().translationY(0).setDuration(380)
+                    .setInterpolator(new android.view.animation.OvershootInterpolator(2.2f)).start();
+        });
+        tempMain.setOnClickListener(v -> tempClick(entry.videos.get(0)));
+        findViewById(R.id.playMore).setOnClickListener(v -> PlayerLauncher.choosePlayer(this,
+                p -> PlayerLauncher.play(this, entry, entry.videos.get(0), p, chosenSub)));
+        sectionTabs.addOnTabSelectedListener(new com.google.android.material.tabs.TabLayout.OnTabSelectedListener() {
+            @Override public void onTabSelected(com.google.android.material.tabs.TabLayout.Tab t) { if (!tabsFromCode) jumpTo(t.getPosition()); }
+            @Override public void onTabUnselected(com.google.android.material.tabs.TabLayout.Tab t) { }
+            @Override public void onTabReselected(com.google.android.material.tabs.TabLayout.Tab t) { jumpTo(t.getPosition()); }
+        });
         findViewById(R.id.actWatched).setOnClickListener(v -> {
             Prefs.setWatched(this, entry.key, !Prefs.isWatched(this, entry.key));
             renderMarks();
@@ -155,8 +177,66 @@ public class MovieActivity extends BaseActivity {
         renderMarks();
     }
 
+    /** Tabs that jump to the parts of the page (versions, info, actors, pictures). */
+    private void buildSectionTabs() {
+        tabsFromCode = true;
+        sectionTabs.removeAllTabs();
+        sectionTargets.clear();
+        addSection("Phiên bản", findViewById(R.id.versionsTitle));
+        View info = null, actors = null, pics = null;
+        for (int i = 0; i < details.getChildCount(); i++) {
+            View c = details.getChildAt(i);
+            Object tag = c.getTag();
+            if (info == null && !"actors".equals(tag) && !"pics".equals(tag)) info = c;
+            if ("actors".equals(tag)) actors = c;
+            if ("pics".equals(tag)) pics = c;
+        }
+        addSection("Thông tin", info);
+        addSection("Diễn viên", actors);
+        addSection("Ảnh", pics);
+        sectionTabs.setVisibility(sectionTargets.size() > 1 ? View.VISIBLE : View.GONE);
+        tabsFromCode = false;
+    }
+
+    private void addSection(String name, View target) {
+        if (target == null) return;
+        sectionTargets.add(target);
+        sectionTabs.addTab(sectionTabs.newTab().setText(name), false);
+    }
+
+    private void jumpTo(int i) {
+        if (i < 0 || i >= sectionTargets.size()) return;
+        androidx.core.widget.NestedScrollView sc = findViewById(R.id.scroll);
+        android.graphics.Rect r = new android.graphics.Rect();
+        View t = sectionTargets.get(i);
+        t.getDrawingRect(r);
+        ((android.view.ViewGroup) sc.getChildAt(0)).offsetDescendantRectToMyCoords(t, r);
+        sc.smoothScrollTo(0, Math.max(0, r.top - dp(70)));
+    }
+
+    /** Text and fill of the big "Tải tạm" button (first version). */
+    private void refreshTemp(PikPakApi.PFile v) {
+        TextView b = tempButtons.get(v.id);
+        if (b != null) b.setText(tempLabel(v));
+        if (tempMain == null || entry == null || !entry.videos.get(0).id.equals(v.id)) return;
+        String label = tempLabel(v).replace("Đã tải tạm ✓", "✓ Offline");
+        tempMain.setText(label);
+        long have;
+        long[] p = MediaCache.progress(v.id);
+        if (MediaCache.isRunning(v.id) && p != null && p[1] > 0) have = p[0] * 10000 / p[1];
+        else have = v.size > 0 ? Math.min(10000, MediaCache.cachedBytes(this, v.id, v.size) * 10000 / v.size) : 0;
+        android.graphics.drawable.Drawable bg = tempMain.getBackground();
+        if (bg instanceof android.graphics.drawable.LayerDrawable) {
+            android.graphics.drawable.Drawable clip = ((android.graphics.drawable.LayerDrawable) bg)
+                    .findDrawableByLayerId(android.R.id.progress);
+            if (clip != null) clip.setLevel((int) have);
+        }
+    }
+
     private void renderMarks() {
         boolean saved = Prefs.isSaved(this, entry.key);
+        if (ribbon != null) ribbon.setImageTintList(android.content.res.ColorStateList.valueOf(
+                saved ? getColor(R.color.accent) : 0x66FFFFFF));
         saveIcon.setImageResource(saved ? R.drawable.ic_bookmark : R.drawable.ic_bookmark_border);
         saveLabel.setText(saved ? "Đã lưu" : "Danh sách");
         boolean watched = Prefs.isWatched(this, entry.key);
@@ -210,7 +290,15 @@ public class MovieActivity extends BaseActivity {
             buttons.addView(button("Tải về", R.drawable.ic_download, false, x -> resolve(v, this::download)));
             buttons.addView(button("Phát bằng…", R.drawable.ic_open_in_new, false,
                     x -> PlayerLauncher.choosePlayer(this, p -> PlayerLauncher.play(this, entry, v, p, chosenSub))));
-            buttons.addView(button("Link", R.drawable.ic_link, false, x -> resolve(v, this::copyLink)));
+            buttons.addView(button("Link", R.drawable.ic_link, false, x -> resolve(v, f -> {
+                copyLink(f);
+                TextView tv = (TextView) x;
+                tv.setText("Đã chép ✓");
+                tv.setScaleX(0.9f);
+                tv.setScaleY(0.9f);
+                tv.animate().scaleX(1f).scaleY(1f).setDuration(220).start();
+                tv.postDelayed(() -> tv.setText("Link"), 1600);
+            })));
             if (share != null) {
                 buttons.addView(button("Lưu rồi phát", R.drawable.ic_download, false, x -> saveThenPlay(v)));
             }
@@ -256,6 +344,8 @@ public class MovieActivity extends BaseActivity {
             }
             versions.addView(card, lp);
         }
+        refreshTemp(entry.videos.get(0));
+        buildSectionTabs();
     }
 
     private void chooseSubtitle() {
@@ -337,8 +427,7 @@ public class MovieActivity extends BaseActivity {
 
     private void watchTemp(PikPakApi.PFile v) {
         MediaCache.listen(v.id, (done, total, finished, error) -> {
-            TextView b = tempButtons.get(v.id);
-            if (b != null) b.setText(tempLabel(v));
+            refreshTemp(v);
             if (finished && !isFinishing()) {
                 if (error != null && !(error instanceof java.io.InterruptedIOException)) {
                     toast("Tải tạm dừng: " + App.errorText(error) + ". Bấm lại để tải tiếp.");
@@ -444,8 +533,7 @@ public class MovieActivity extends BaseActivity {
                 Prefs.addOffline(this, o);
             } catch (Exception ignored) { }
             watchTemp(v);
-            TextView b = tempButtons.get(v.id);
-            if (b != null) b.setText(tempLabel(v));
+            refreshTemp(v);
             toast("Đang tải tạm, bạn có thể rời trang này (app vẫn mở)");
         });
     }
@@ -617,6 +705,7 @@ public class MovieActivity extends BaseActivity {
         }
         if (!m.actors.isEmpty()) {
             TextView h = heading("Diễn viên");
+            h.setTag("actors");
             details.addView(h);
             HorizontalScrollView hs = new HorizontalScrollView(this);
             hs.setHorizontalScrollBarEnabled(false);
@@ -627,7 +716,9 @@ public class MovieActivity extends BaseActivity {
             details.addView(hs);
         }
         if (!m.gallery.isEmpty()) {
-            details.addView(heading("Ảnh mẫu"));
+            TextView ph = heading("Ảnh mẫu");
+            ph.setTag("pics");
+            details.addView(ph);
             HorizontalScrollView hs = new HorizontalScrollView(this);
             hs.setHorizontalScrollBarEnabled(false);
             LinearLayout row = new LinearLayout(this);
@@ -658,6 +749,7 @@ public class MovieActivity extends BaseActivity {
             lp.topMargin = dp(18);
             details.addView(tr, lp);
         }
+        buildSectionTabs();
         source.setText("Nguồn: " + m.source + (m.titleVi.isEmpty() ? "" : " · dịch tự động bởi Google")
                 + "\nBấm Quản lý → \"Làm mới metadata\" nếu thông tin sai.");
     }

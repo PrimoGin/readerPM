@@ -87,9 +87,10 @@ public class MainActivity extends BaseActivity implements BrowseAdapter.Listener
 
         adapter = new BrowseAdapter(this, this);
         adapter.setGrid(Prefs.gridMode(this));
-        int cols = Math.max(2, (int) (getResources().getConfiguration().screenWidthDp / 150));
-        layout = new GridLayoutManager(this, cols);
-        layout.setSpanSizeLookup(adapter.spans(cols));
+        int wdp = getResources().getConfiguration().screenWidthDp;
+        int cardCols = Math.max(3, wdp / 125), tileCols = Math.max(2, wdp / 190);
+        layout = new GridLayoutManager(this, cardCols * tileCols);
+        layout.setSpanSizeLookup(adapter.spans(cardCols, tileCols));
         list.setLayoutManager(layout);
         list.setAdapter(adapter);
         swipe.setOnRefreshListener(() -> load(true));
@@ -135,6 +136,13 @@ public class MainActivity extends BaseActivity implements BrowseAdapter.Listener
             else if (lastFiles != null && share == null && ids.size() == 1) render(lastFiles, false);
             else adapter.refreshMarks();
         }
+    }
+
+    @Override
+    protected void onTitleChanged(CharSequence title, int color) {
+        super.onTitleChanged(title, color);
+        com.google.android.material.appbar.CollapsingToolbarLayout c = findViewById(R.id.collapsing);
+        if (c != null) c.setTitle(title);
     }
 
     @Override

@@ -148,7 +148,7 @@ public class OfflineActivity extends AppCompatActivity {
         });
         if (MediaCache.isRunning(id)) sheet.add("⏹  Dừng tải tạm", () -> { MediaCache.cancel(id); reload(); });
         sheet.add("📂  Mở thư mục tải về", () -> FolderPickActivity.openFolder(this));
-        sheet.add("🗑  Xoá khỏi máy", () -> delete(o));
+        sheet.group().hold(R.drawable.ic_delete, "xoá khỏi máy", () -> delete(o));
         sheet.show();
     }
 
@@ -191,16 +191,13 @@ public class OfflineActivity extends AppCompatActivity {
     @Override
     public boolean onOptionsItemSelected(MenuItem item) {
         if (item.getItemId() == 1) {
-            new AlertDialog.Builder(this)
-                    .setMessage("Xoá tất cả video tạm trên máy?")
-                    .setPositiveButton("Xoá hết", (d, w) -> {
+            Ui.slideConfirm(this, "Xoá tất cả video trên máy?", items.size() + " video tạm sẽ bị xoá khỏi máy.",
+                    "Trượt để xoá tất cả", () -> {
                         MediaCache.clearAll(this);
                         Prefs.clearOffline(this);
                         Ui.snack(this, "Đã xoá tất cả video tạm");
                         reload();
-                    })
-                    .setNegativeButton("Huỷ", null)
-                    .show();
+                    });
             return true;
         }
         if (item.getItemId() == 2) { SettingsDialog.show(this, this::reload); return true; }

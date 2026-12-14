@@ -207,6 +207,13 @@ public class BrowserActivity extends AppCompatActivity implements Gecko.Listener
             }
         }
 
+        /** Long press on a link, picture, video or audio. */
+        @Override
+        public void onContextMenu(@NonNull GeckoSession s, int screenX, int screenY,
+                                  @NonNull ContextElement el) {
+            contextMenu(el);
+        }
+
         @Override
         public void onCrash(@NonNull GeckoSession s) {
             Toast.makeText(BrowserActivity.this, "Trang bị lỗi, đang tải lại…", Toast.LENGTH_SHORT).show();
@@ -455,6 +462,83 @@ public class BrowserActivity extends AppCompatActivity implements Gecko.Listener
     private static int colorFor(String s) {
         int[] c = {0xFF7C5CFF, 0xFF1E88E5, 0xFF43A047, 0xFFF4511E, 0xFF8E24AA, 0xFF00897B, 0xFFE53935, 0xFF6D4C41};
         return c[Math.abs(s.hashCode() % c.length)];
+    }
+
+    // ------------------------------------------------------------------ long-press menu
+
+    private void contextMenu(GeckoSession.ContentDelegate.ContextElement el) {
+        List<String> labels = new ArrayList<>();
+        List<Runnable> acts = new ArrayList<>();
+        String src = el.srcUri, link = el.linkUri;
+        String title = el.title != null && !el.title.isEmpty() ? el.title
+                : el.altText != null && !el.altText.isEmpty() ? el.altText : null;
+
+        if (el.type == GeckoSession.ContentDelegate.ContextElement.TYPE_IMAGE && src != null) {
+            if (src.startsWith("http")) {
+                labels.add("💾  Lưu ảnh vào " + DownloadService.folderName(this));
+                acts.add(() -> saveImage(src));
+            }
+            labels.add("🖼  Mở ảnh");
+            acts.add(() -> session.loadUri(src));
+            labels.add("📋  Sao chép địa chỉ ảnh");
+            acts.add(() -> copy(src));
+        }
+        if ((el.type == GeckoSession.ContentDelegate.ContextElement.TYPE_VIDEO
+                || el.type == GeckoSession.ContentDelegate.ContextElement.TYPE_AUDIO)) {
+            String media0 = src != null && src.startsWith("http") ? src : null;
+            if (media0 == null && !media.isEmpty()) media0 = sortedMedia().get(0);   // blob: players
+            final String m = media0;
+            if (m != null) {
+                addMedia(m, currentUrl, "");
+                labels.add("▶  Phát trong app");
+                acts.add(() -> play(m, null));
+                labels.add("🔗  Link video (sao chép / mở bằng trình phát khác)");
+                acts.add(() -> {
+                    String[] info = media.get(m);
+                    PlayerLauncher.linkMenu(this, m, currentTitle, info == null ? currentUrl : info[0], userAgent,
+                            info == null ? "" : info[1]);
+                });
+            } else {
+                labels.add("▶  Video này chưa lấy được link: bấm phát trên trang trước");
+                acts.add(() -> { });
+            }
+        }
+        if (link != null && !link.isEmpty()) {
+            PikPakApi.Share sh = link.contains("mypikpak.com/s/") ? PikPakApi.Share.parse(link, null) : null;
+            if (sh != null) {
+                labels.add("☁  Mở link PikPak trong app");
+                acts.add(() -> openShare(sh));
+            }
+            labels.add("↗  Mở link");
+            acts.add(() -> { currentUrl = link; session.loadUri(link); });
+            labels.add("📋  Sao chép link");
+            acts.add(() -> copy(link));
+            labels.add("🔖  Ghim link vào trang đầu");
+            acts.add(() -> {
+                Prefs.setBookmark(this, link, title, true);
+                Toast.makeText(this, "Đã ghim", Toast.LENGTH_SHORT).show();
+            });
+        }
+        if (labels.isEmpty()) return;
+        String head = title != null ? title : link != null ? link : src;
+        new AlertDialog.Builder(this)
+                .setTitle(head != null && head.length() > 80 ? head.substring(0, 79) + "…" : head)
+                .setItems(labels.toArray(new String[0]), (d, w) -> acts.get(w).run())
+                .show();
+    }
+
+    private void copy(String text) {
+        android.content.ClipboardManager cm = (android.content.ClipboardManager) getSystemService(CLIPBOARD_SERVICE);
+        cm.setPrimaryClip(android.content.ClipData.newPlainText("link", text));
+        Toast.makeText(this, "Đã sao chép", Toast.LENGTH_SHORT).show();
+    }
+
+    private void saveImage(String src) {
+        String name = Uri.parse(src).getLastPathSegment();
+        if (name == null || name.isEmpty()) name = "image";
+        if (!name.matches("(?i).*\\.(jpe?g|png|gif|webp|bmp|avif|svg)$")) name = name + ".jpg";
+        DownloadService.enqueueUrl(this, src, name, 0);
+        Toast.makeText(this, "Đang lưu ảnh vào " + DownloadService.folderName(this), Toast.LENGTH_SHORT).show();
     }
 
     // ------------------------------------------------------------------ pop-up / redirect guard

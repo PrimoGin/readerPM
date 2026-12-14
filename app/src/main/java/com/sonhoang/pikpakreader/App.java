@@ -18,6 +18,7 @@ public class App extends Application {
     @Override
     public void onCreate() {
         super.onCreate();
+        CrashLog.install(this);
         api(this);
         AppDirs.migrate(this);
     }

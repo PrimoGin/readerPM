@@ -12,7 +12,14 @@ public final class NavBar {
     private NavBar() { }
 
     /** @param visible false on sub-screens (folders, share links…), where the bar is hidden */
+    private static boolean startupChecks = false;
+
     public static void attach(Activity a, int current, boolean visible) {
+        CrashLog.offer(a);
+        if (!startupChecks) {
+            startupChecks = true;
+            Updater.autoCheck(a);
+        }
         View v = a.findViewById(R.id.navBox);
         if (!(v instanceof BottomNavigationView)) return;
         BottomNavigationView nav = (BottomNavigationView) v;

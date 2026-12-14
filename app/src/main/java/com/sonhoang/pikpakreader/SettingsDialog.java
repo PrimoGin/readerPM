@@ -123,6 +123,8 @@ public final class SettingsDialog {
                 "Dịch tiêu đề & tag sang tiếng Việt: " + (Prefs.translateOn(a) ? "Bật" : "Tắt"),
                 "Tên miền JavBus (nguồn dự phòng): " + Prefs.javbusHost(a),
                 "Bộ nhớ đệm (xem & xoá)…",
+                "Kiểm tra bản mới (đang dùng " + CrashLog.version(a) + ")",
+                "Log lỗi gần nhất",
         };
         new AlertDialog.Builder(a)
                 .setTitle("Cài đặt")
@@ -216,9 +218,19 @@ public final class SettingsDialog {
                                     .show();
                             return;
                         }
-                        default:
+                        case 7:
                             cacheDialog(a, changed);
                             return;
+                        case 8:
+                            Updater.manualCheck(a);
+                            return;
+                        default: {
+                            String log = a.getSharedPreferences("settings", android.content.Context.MODE_PRIVATE)
+                                    .getString("last_crash", null);
+                            if (log == null) Toast.makeText(a, "Chưa có lỗi nào được ghi lại", Toast.LENGTH_SHORT).show();
+                            else CrashLog.show(a, log, false);
+                            return;
+                        }
                     }
                     if (changed != null) changed.run();
                     show(a, changed);

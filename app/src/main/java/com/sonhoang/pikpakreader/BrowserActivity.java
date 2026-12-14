@@ -71,6 +71,7 @@ public class BrowserActivity extends AppCompatActivity {
         banner = findViewById(R.id.banner);
         playBtn = findViewById(R.id.playInApp);
         playBtn.setOnClickListener(v -> playInApp());
+        playBtn.setOnLongClickListener(v -> { playWithChooser(); return true; });
         web.addJavascriptInterface(new Object() {
             @android.webkit.JavascriptInterface
             public void video(String src) { App.MAIN.post(() -> addMedia(src)); }
@@ -184,7 +185,7 @@ public class BrowserActivity extends AppCompatActivity {
         web.setDownloadListener((u, ua, disposition, mime, length) -> {
             if ((mime != null && mime.startsWith("video/")) || isMedia(u)) {
                 addMedia(u);
-                play(u);
+                play(u, null);
             } else {
                 Toast.makeText(this, "Trình duyệt này không tải file", Toast.LENGTH_SHORT).show();
             }
@@ -256,13 +257,32 @@ public class BrowserActivity extends AppCompatActivity {
         // prefer adaptive playlists, they carry the full video
         List<String> list = new ArrayList<>(media);
         list.sort((a, b) -> Integer.compare(rank(b), rank(a)));
-        if (list.size() == 1) { play(list.get(0)); return; }
+        if (list.size() == 1) { play(list.get(0), null); return; }
         String[] labels = new String[list.size()];
         for (int i = 0; i < labels.length; i++) labels[i] = describe(list.get(i));
         new AlertDialog.Builder(this)
                 .setTitle("Chọn luồng video")
-                .setItems(labels, (d, w) -> play(list.get(w)))
+                .setItems(labels, (d, w) -> play(list.get(w), null))
                 .show();
+    }
+
+    /** Pick any player (built-in or an installed app) for the page's video. */
+    private void playWithChooser() {
+        if (media.isEmpty()) {
+            Toast.makeText(this, "Chưa thấy video nào trên trang, hãy bấm phát video trước", Toast.LENGTH_SHORT).show();
+            return;
+        }
+        List<String> list = new ArrayList<>(media);
+        list.sort((a, b) -> Integer.compare(rank(b), rank(a)));
+        PlayerLauncher.choosePlayer(this, p -> {
+            if (list.size() == 1) { play(list.get(0), p); return; }
+            String[] labels = new String[list.size()];
+            for (int i = 0; i < labels.length; i++) labels[i] = describe(list.get(i));
+            new AlertDialog.Builder(this)
+                    .setTitle("Chọn luồng video")
+                    .setItems(labels, (d, w) -> play(list.get(w), p))
+                    .show();
+        });
     }
 
     private static int rank(String u) {
@@ -279,16 +299,22 @@ public class BrowserActivity extends AppCompatActivity {
         return kind + " · " + x.getHost() + "\n" + (last.length() > 48 ? last.substring(0, 47) + "…" : last);
     }
 
-    private void play(String u) {
+    /** @param player null = default from settings; VLC/Exo constant or an app's package name */
+    private void play(String u, String player) {
         web.evaluateJavascript("document.querySelectorAll('video').forEach(function(v){try{v.pause()}catch(e){}})", null);
         if (customView != null) web.getWebChromeClient().onHideCustomView();
         String referer = web.getUrl() == null ? "" : web.getUrl();
         String ua = web.getSettings().getUserAgentString();
         String cookie = CookieManager.getInstance().getCookie(u);
         String title = web.getTitle() == null ? "Video" : web.getTitle();
-        String player = Prefs.player(this);
-        if (Prefs.PLAYER_ASK.equals(player) || (!Prefs.PLAYER_VLC.equals(player) && !Prefs.PLAYER_EXO.equals(player))) {
-            player = Prefs.PLAYER_VLC;   // web streams go to a built-in player (they need the page's headers)
+        if (player == null) player = Prefs.player(this);
+        if (Prefs.PLAYER_ASK.equals(player)) {
+            PlayerLauncher.choosePlayer(this, p -> play(u, p));
+            return;
+        }
+        if (!Prefs.PLAYER_VLC.equals(player) && !Prefs.PLAYER_EXO.equals(player)) {
+            playExternal(u, player, title, referer, ua, cookie);
+            return;
         }
         Class<?> target = Prefs.PLAYER_EXO.equals(player) ? PlayerActivity.class : VlcPlayerActivity.class;
         startActivity(new Intent(this, target)
@@ -297,6 +323,30 @@ public class BrowserActivity extends AppCompatActivity {
                 .putExtra("referer", referer)
                 .putExtra("ua", ua)
                 .putExtra("cookie", cookie));
+    }
+
+    /** Installed player (MX Player, Just Player…) with the page's headers in MX Player's intent format. */
+    private void playExternal(String u, String pkg, String title, String referer, String ua, String cookie) {
+        String mime = u.contains(".m3u8") ? "application/x-mpegURL" : u.contains(".mpd") ? "application/dash+xml" : "video/*";
+        Intent i = new Intent(Intent.ACTION_VIEW);
+        i.setDataAndType(Uri.parse(u), mime);
+        i.setPackage(pkg);
+        i.putExtra("title", title);
+        List<String> h = new ArrayList<>();
+        if (referer != null && !referer.isEmpty()) { h.add("Referer"); h.add(referer); }
+        if (ua != null && !ua.isEmpty()) { h.add("User-Agent"); h.add(ua); }
+        if (cookie != null && !cookie.isEmpty()) { h.add("Cookie"); h.add(cookie); }
+        if (!h.isEmpty()) i.putExtra("headers", h.toArray(new String[0]));
+        try {
+            startActivity(i);
+        } catch (Exception e) {
+            try {   // some apps only register video/*
+                i.setDataAndType(Uri.parse(u), "video/*");
+                startActivity(i);
+            } catch (Exception e2) {
+                Toast.makeText(this, "Không mở được bằng app này", Toast.LENGTH_SHORT).show();
+            }
+        }
     }
 
     private void go(String text) {
@@ -421,8 +471,7 @@ public class BrowserActivity extends AppCompatActivity {
         List<JSONObject> bms = Prefs.bookmarks(this);
         List<String> labels = new ArrayList<>();
         labels.add((Prefs.adblockOn(this) ? "✓" : "○") + "  Chặn quảng cáo");
-        labels.add("▶  Phát bằng " + (Prefs.PLAYER_EXO.equals(Prefs.player(this)) ? "VLC" : "ExoPlayer")
-                + " (thử nếu trình kia lỗi)");
+        labels.add("▶  Phát video bằng trình phát khác… (MX, Just Player…)");
         labels.add("↻  Tải lại không dùng cache");
         labels.add("⇱  Mở bằng trình duyệt ngoài");
         for (JSONObject b : bms) labels.add("★  " + b.optString("title"));
@@ -432,15 +481,7 @@ public class BrowserActivity extends AppCompatActivity {
                         Prefs.setAdblockOn(this, !Prefs.adblockOn(this));
                         web.reload();
                     } else if (w == 1) {
-                        if (media.isEmpty()) {
-                            Toast.makeText(this, "Chưa thấy video nào trên trang, hãy bấm phát video trước",
-                                    Toast.LENGTH_SHORT).show();
-                            return;
-                        }
-                        String keep = Prefs.player(this);
-                        Prefs.setPlayer(this, Prefs.PLAYER_EXO.equals(keep) ? Prefs.PLAYER_VLC : Prefs.PLAYER_EXO);
-                        playInApp();
-                        Prefs.setPlayer(this, keep);
+                        playWithChooser();
                         return;
                     } else if (w == 2) {
                         web.clearCache(false);

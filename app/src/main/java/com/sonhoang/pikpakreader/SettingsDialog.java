@@ -12,6 +12,69 @@ public final class SettingsDialog {
 
     private SettingsDialog() { }
 
+    // ------------------------------------------------------------------ cache sizes and clearing
+
+    static long size(java.io.File f) {
+        if (f == null || !f.exists()) return 0;
+        if (f.isFile()) return f.length();
+        long s = 0;
+        java.io.File[] fs = f.listFiles();
+        if (fs != null) for (java.io.File x : fs) s += size(x);
+        return s;
+    }
+
+    static void wipe(java.io.File f) {
+        if (f == null || !f.exists()) return;
+        java.io.File[] fs = f.listFiles();
+        if (fs != null) for (java.io.File x : fs) {
+            if (x.isDirectory()) wipe(x);
+            //noinspection ResultOfMethodCallIgnored
+            x.delete();
+        }
+    }
+
+    private static void cacheDialog(Activity a, Runnable changed) {
+        final java.io.File img = new java.io.File(a.getCacheDir(), "img");
+        final java.io.File meta = new java.io.File(a.getFilesDir(), "meta");
+        final java.io.File subs = new java.io.File(a.getFilesDir(), "subs");
+        final java.io.File webCache = new java.io.File(a.getCacheDir(), "WebView");
+        final java.io.File webData = new java.io.File(a.getDataDir(), "app_webview");
+        App.bg(() -> new long[]{size(img), size(meta), size(subs), size(webCache) + size(webData)}, s -> {
+            String[] items = {
+                    "Ảnh bìa & ảnh thu nhỏ · " + App.humanSize(s[0]),
+                    "Metadata phim · " + App.humanSize(s[1]),
+                    "Phụ đề đã tải · " + App.humanSize(s[2]),
+                    "Dữ liệu duyệt web (cache, cookie, đăng nhập) · " + App.humanSize(s[3]),
+                    "Xoá tất cả ở trên",
+            };
+            new AlertDialog.Builder(a)
+                    .setTitle("Bộ nhớ đệm")
+                    .setMessage("Đệm khi xem video chỉ nằm trong RAM và tự xoá khi thoát trình phát. "
+                            + "Dưới đây là dữ liệu tạm được lưu trên máy.")
+                    .setItems(items, (d, w) -> new AlertDialog.Builder(a)
+                            .setMessage("Xoá \"" + items[w].replaceAll(" · .*$", "") + "\"?"
+                                    + (w == 2 || w == 4 ? "\nPhụ đề đã tải sẽ phải tìm lại." : "")
+                                    + (w == 3 || w == 4 ? "\nCác trang web sẽ bị đăng xuất." : ""))
+                            .setPositiveButton("Xoá", (d2, w2) -> {
+                                if (w == 0 || w == 4) wipe(img);
+                                if (w == 1 || w == 4) MetaFetcher.clearCache(a);
+                                if (w == 2 || w == 4) wipe(subs);
+                                if (w == 3 || w == 4) {
+                                    new android.webkit.WebView(a).clearCache(true);
+                                    android.webkit.CookieManager.getInstance().removeAllCookies(null);
+                                    android.webkit.WebStorage.getInstance().deleteAllData();
+                                }
+                                Toast.makeText(a, "Đã xoá", Toast.LENGTH_SHORT).show();
+                                if (changed != null) changed.run();
+                                cacheDialog(a, changed);
+                            })
+                            .setNegativeButton("Huỷ", null)
+                            .show())
+                    .setPositiveButton("Đóng", null)
+                    .show();
+        }, e -> Toast.makeText(a, App.errorText(e), Toast.LENGTH_SHORT).show());
+    }
+
     public static void show(Activity a, Runnable changed) {
         String[] items = {
                 "Trình phát mặc định: " + PlayerLauncher.label(a, Prefs.player(a)),
@@ -19,7 +82,7 @@ public final class SettingsDialog {
                 "Lấy metadata (ảnh bìa, diễn viên…): " + (Prefs.metadataOn(a) ? "Bật" : "Tắt"),
                 "Dịch tiêu đề & tag sang tiếng Việt: " + (Prefs.translateOn(a) ? "Bật" : "Tắt"),
                 "Tên miền JavBus (nguồn dự phòng): " + Prefs.javbusHost(a),
-                "Xoá cache metadata & ảnh",
+                "Bộ nhớ đệm & dữ liệu tạm…",
         };
         new AlertDialog.Builder(a)
                 .setTitle("Cài đặt")
@@ -78,12 +141,8 @@ public final class SettingsDialog {
                             return;
                         }
                         default:
-                            MetaFetcher.clearCache(a);
-                            java.io.File img = new java.io.File(a.getCacheDir(), "img");
-                            java.io.File[] fs = img.listFiles();
-                            if (fs != null) for (java.io.File f : fs) //noinspection ResultOfMethodCallIgnored
-                                f.delete();
-                            Toast.makeText(a, "Đã xoá. Kéo xuống để tải lại.", Toast.LENGTH_SHORT).show();
+                            cacheDialog(a, changed);
+                            return;
                     }
                     if (changed != null) changed.run();
                     show(a, changed);

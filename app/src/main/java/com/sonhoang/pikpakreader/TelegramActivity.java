@@ -29,6 +29,7 @@ import androidx.recyclerview.widget.LinearLayoutManager;
 import androidx.recyclerview.widget.RecyclerView;
 
 import com.google.android.material.appbar.MaterialToolbar;
+import com.google.android.material.textfield.TextInputLayout;
 
 import org.drinkless.tdlib.TdApi;
 
@@ -38,21 +39,23 @@ import java.util.Date;
 import java.util.List;
 import java.util.Locale;
 
-/** Telegram: log in with the user's own API keys and phone, then the chat list. */
+/** Telegram tab: log in with the user's own API keys and phone, then the chat list. */
 public class TelegramActivity extends BaseActivity implements Tg.Listener {
 
-    private static final String F_ALL = "all", F_CHANNEL = "channel", F_GROUP = "group", F_PRIVATE = "private";
     private static final int[] AVATAR_COLORS = {0xFF5B3FD1, 0xFFE5532D, 0xFF2EBD6B, 0xFF2A8BD6, 0xFFD6612A, 0xFFB0379B, 0xFF1F9C8F};
 
     private FrameLayout content;
     private View loginView, listView;
     private String shownStep = "";
-    private String filter = F_ALL;
+    private int filter;
     private String query = "";
-    private final List<TextView> pills = new ArrayList<>();
     private ChatAdapter adapter;
     private TextView emptyText;
-    private EditText search;
+    private View skeleton;
+    private MorphButton loginButton;
+    private TextInputLayout loginField;
+    private OtpView otp;
+    private View avatarButton;
 
     @Override
     protected void onCreate(Bundle savedInstanceState) {
@@ -64,9 +67,9 @@ public class TelegramActivity extends BaseActivity implements Tg.Listener {
         root.addView(bar, new LinearLayout.LayoutParams(-1, Ui.dp(this, 56)));
         setSupportActionBar(bar);
         setTitle("Telegram");
-        if (getSupportActionBar() != null) getSupportActionBar().setDisplayHomeAsUpEnabled(true);
         content = new FrameLayout(this);
         root.addView(content, new LinearLayout.LayoutParams(-1, 0, 1));
+        NavBar.addTo(this, root);
         setContentView(root);
         Tg.start(this);
     }
@@ -74,6 +77,7 @@ public class TelegramActivity extends BaseActivity implements Tg.Listener {
     @Override
     protected void onResume() {
         super.onResume();
+        NavBar.attach(this, R.id.nav_telegram, true);
         Tg.listen(this);
         render();
     }
@@ -90,10 +94,22 @@ public class TelegramActivity extends BaseActivity implements Tg.Listener {
     @Override
     public boolean onCreateOptionsMenu(Menu menu) {
         if (Tg.ready()) {
-            menu.add(0, 1, 0, "Dọn file Telegram đã tải").setIcon(R.drawable.ic_delete);
-            menu.add(0, 2, 0, "Đăng xuất Telegram").setIcon(R.drawable.ic_logout);
+            menu.add(0, 4, 0, "Kho file").setIcon(R.drawable.ic_folder).setShowAsAction(MenuItem.SHOW_AS_ACTION_ALWAYS);
+            MenuItem me = menu.add(0, 5, 1, "Tài khoản");
+            me.setShowAsAction(MenuItem.SHOW_AS_ACTION_ALWAYS);
+            View av = avatar(this, 34);
+            FrameLayout wrap = new FrameLayout(this);
+            wrap.setPadding(Ui.dp(this, 8), 0, Ui.dp(this, 12), 0);
+            wrap.addView(av, new FrameLayout.LayoutParams(Ui.dp(this, 34), Ui.dp(this, 34), Gravity.CENTER));
+            bindMe(av);
+            av.setOnClickListener(v -> accountMenu(v));
+            av.setContentDescription("Mở menu tài khoản Telegram");
+            Fx.press(av);
+            me.setActionView(wrap);
+            avatarButton = av;
+        } else if (Tg.hasKeys(this)) {
+            menu.add(0, 3, 0, "Đổi API ID / API hash");
         }
-        if (Tg.hasKeys(this)) menu.add(0, 3, 0, "Đổi API ID / API hash").setIcon(R.drawable.ic_key);
         return true;
     }
 
@@ -101,20 +117,55 @@ public class TelegramActivity extends BaseActivity implements Tg.Listener {
     public boolean onOptionsItemSelected(MenuItem item) {
         switch (item.getItemId()) {
             case android.R.id.home: finish(); return true;
-            case 1:
-                Tg.storageUsed(used -> Ui.slideConfirm(this, "Dọn file Telegram",
-                        "Xoá " + App.humanSize(used) + " video và ảnh Telegram đã tải trong app (file đã lưu vào thư mục Tải về vẫn giữ).",
-                        "Trượt để xoá", () -> { Tg.trim(0); Ui.snack(this, "Đã dọn file Telegram"); }));
-                return true;
-            case 2:
-                Ui.slideConfirm(this, "Đăng xuất Telegram", "Phiên đăng nhập trên máy này sẽ bị xoá.", "Trượt để đăng xuất", Tg::logOut);
-                return true;
-            case 3:
-                Ui.slideConfirm(this, "Đổi API ID / API hash", "App sẽ đăng xuất Telegram và hỏi lại API ID, API hash.",
-                        "Trượt để đổi", () -> { Tg.reset(this); shownStep = ""; render(); });
-                return true;
+            case 3: changeKeys(); return true;
+            case 4: startActivity(new Intent(this, TgFilesActivity.class)); return true;
         }
         return super.onOptionsItemSelected(item);
+    }
+
+    private void bindMe(View av) {
+        TdApi.User me = Tg.USERS.get(Tg.myId());
+        TextView letter = (TextView) ((FrameLayout) av).getChildAt(0);
+        ImageView iv = (ImageView) ((FrameLayout) av).getChildAt(1);
+        String n = me == null ? "T" : Tg.userName(me.id);
+        letter.setText(n.isEmpty() ? "T" : n.substring(0, n.offsetByCodePoints(0, 1)).toUpperCase(Locale.ROOT));
+        GradientDrawable bg = new GradientDrawable();
+        bg.setShape(GradientDrawable.OVAL);
+        bg.setColor(0xFF2AABEE);
+        letter.setBackground(bg);
+        if (me != null && me.profilePhoto != null) Tg.image(iv, me.profilePhoto.small, me.profilePhoto.minithumbnail, 160);
+    }
+
+    /** #408: who is signed in, and the account actions. */
+    private void accountMenu(View anchor) {
+        TdApi.User me = Tg.USERS.get(Tg.myId());
+        String phone = me == null || me.phoneNumber == null ? "" : "+" + me.phoneNumber;
+        new PopMenu(this)
+                .header(me == null ? "Telegram" : Tg.userName(me.id), phone)
+                .item(R.drawable.ic_bookmark, "Saved Messages", this::openSaved)
+                .item(R.drawable.ic_folder, "Kho file", () -> startActivity(new Intent(this, TgFilesActivity.class)))
+                .item(R.drawable.ic_delete, "Dọn file đã tải", this::cleanFiles)
+                .item(R.drawable.ic_key, "Đổi API ID / API hash", this::changeKeys)
+                .divider()
+                .item(R.drawable.ic_logout, 0, "Đăng xuất Telegram", null, false, true, () ->
+                        ConfirmDialog.show(this, "Đăng xuất Telegram?", "Phiên đăng nhập trên máy này sẽ bị xoá.", "Đăng xuất", Tg::logOut))
+                .show(anchor, false, true);
+    }
+
+    private void openSaved() {
+        Tg.savedChat(c -> startActivity(new Intent(this, TgChatActivity.class).putExtra("chat", c.id)),
+                e -> Ui.snack(this, App.errorText(e)));
+    }
+
+    private void cleanFiles() {
+        Tg.storageUsed(used -> ConfirmDialog.show(this, "Dọn file Telegram?",
+                "Xoá " + App.humanSize(used) + " video, ảnh và file Telegram đã tải trong app. File đã lưu vào thư mục Tải về vẫn giữ.",
+                "Dọn", () -> { Tg.trim(0); Ui.snack(this, "Đã dọn file Telegram"); }));
+    }
+
+    private void changeKeys() {
+        ConfirmDialog.show(this, "Đổi API ID / API hash?", "App sẽ đăng xuất Telegram và hỏi lại API ID, API hash.",
+                "Đổi", () -> { Tg.reset(this); shownStep = ""; render(); });
     }
 
     // ---- which screen ----------------------------------------------------------------------------
@@ -134,33 +185,49 @@ public class TelegramActivity extends BaseActivity implements Tg.Listener {
         else step = "wait";
         String err = Tg.takeError();
         if (!step.equals(shownStep)) {
+            String was = shownStep;
             shownStep = step;
-            content.removeAllViews();
-            listView = null;
-            loginView = null;
-            if (step.equals("ready")) {
-                listView = buildList();
-                content.addView(listView);
-            } else {
-                loginView = buildLogin(step, s);
-                content.addView(loginView);
-            }
-            invalidateOptionsMenu();
+            if ("code".equals(was) && otp != null && !step.equals("code")) otp.ok();
+            Runnable swap = () -> {
+                content.removeAllViews();
+                listView = null;
+                loginView = null;
+                otp = null;
+                loginButton = null;
+                loginField = null;
+                if (step.equals("ready")) {
+                    listView = buildList();
+                    content.addView(listView);
+                } else {
+                    loginView = buildLogin(step, Tg.state());
+                    content.addView(loginView);
+                    loginView.setAlpha(0f);
+                    loginView.setTranslationY(Ui.dp(this, 16));
+                    loginView.animate().alpha(1f).translationY(0).setDuration(450).setInterpolator(Fx.spring()).start();
+                }
+                invalidateOptionsMenu();
+                if (listView != null) refreshList();
+            };
+            // a finished step shows its check first (#438), then the next screen
+            if (loginButton != null && !was.isEmpty() && !was.equals("wait") && !step.equals("wait")) loginButton.ok(swap);
+            else if ("code".equals(was) && otp != null) content.postDelayed(swap, 500);
+            else swap.run();
         }
         if (err != null) loginError(err);
         if (listView != null) refreshList();
+        if (avatarButton != null) bindMe(avatarButton);
     }
 
     private void loginError(String err) {
+        if (loginButton != null) loginButton.idle();
+        if (otp != null) { otp.bad(); }
+        if (loginField != null) Fx.fieldError(loginField, err);
+        else if (otp == null) Ui.snack(this, err);
         TextView t = loginView == null ? null : loginView.findViewWithTag("error");
-        if (t != null) {
+        if (t != null && otp != null) {
             t.setText(err);
             t.setVisibility(View.VISIBLE);
-        } else {
-            Ui.snack(this, err);
         }
-        View btn = loginView == null ? null : loginView.findViewWithTag("button");
-        if (btn != null) { btn.setEnabled(true); btn.setAlpha(1f); }
     }
 
     // ---- login -------------------------------------------------------------------------------------
@@ -172,14 +239,15 @@ public class TelegramActivity extends BaseActivity implements Tg.Listener {
         box.setPadding(Ui.dp(this, 20), Ui.dp(this, 24), Ui.dp(this, 20), Ui.dp(this, 32));
 
         ImageView logo = new ImageView(this);
-        logo.setImageResource(R.drawable.ic_send);
+        logo.setImageResource(step.equals("code") ? R.drawable.ic_phone : step.equals("password") ? R.drawable.ic_lock
+                : step.equals("keys") ? R.drawable.ic_key : R.drawable.ic_send);
         logo.setImageTintList(android.content.res.ColorStateList.valueOf(0xFFFFFFFF));
-        logo.setPadding(Ui.dp(this, 18), Ui.dp(this, 18), Ui.dp(this, 14), Ui.dp(this, 18));
+        logo.setPadding(Ui.dp(this, 15), Ui.dp(this, 15), Ui.dp(this, 15), Ui.dp(this, 15));
         GradientDrawable lb = new GradientDrawable();
-        lb.setShape(GradientDrawable.OVAL);
+        lb.setCornerRadius(Ui.dp(this, 18));
         lb.setColor(0xFF2AABEE);
         logo.setBackground(lb);
-        box.addView(logo, new LinearLayout.LayoutParams(Ui.dp(this, 72), Ui.dp(this, 72)));
+        box.addView(logo, new LinearLayout.LayoutParams(Ui.dp(this, 58), Ui.dp(this, 58)));
 
         String title, sub;
         switch (step) {
@@ -208,7 +276,7 @@ public class TelegramActivity extends BaseActivity implements Tg.Listener {
                 title = "Đang kết nối Telegram…";
                 sub = "";
         }
-        TextView t = Ui.text(this, title, 20, getColor(R.color.text));
+        TextView t = Ui.text(this, title, 19, getColor(R.color.text));
         t.setTypeface(null, Typeface.BOLD);
         t.setGravity(Gravity.CENTER);
         t.setPadding(0, Ui.dp(this, 16), 0, Ui.dp(this, 6));
@@ -220,86 +288,90 @@ public class TelegramActivity extends BaseActivity implements Tg.Listener {
             st.setPadding(Ui.dp(this, 6), 0, Ui.dp(this, 6), Ui.dp(this, 18));
             box.addView(st);
         }
-
         TextView error = Ui.text(this, "", 13, 0xFFFF6B6B);
         error.setTag("error");
         error.setGravity(Gravity.CENTER);
         error.setVisibility(View.GONE);
-        error.setPadding(0, 0, 0, Ui.dp(this, 10));
+        error.setPadding(0, Ui.dp(this, 8), 0, Ui.dp(this, 4));
 
         switch (step) {
             case "keys": {
-                EditText id = field(box, "API ID (dãy số)", InputType.TYPE_CLASS_NUMBER);
-                EditText hash = field(box, "API hash", InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_VARIATION_VISIBLE_PASSWORD);
-                box.addView(error);
-                button(box, "Lưu và tiếp tục", b -> {
+                TextInputLayout id = Fx.field(this, box, "API ID (dãy số)", InputType.TYPE_CLASS_NUMBER);
+                TextInputLayout hash = Fx.field(this, box, "API hash (32 ký tự)", InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_VARIATION_PASSWORD);
+                loginButton = button(box, "Lưu và tiếp tục");
+                loginButton.setOnClickListener(b -> {
                     int apiId;
-                    try { apiId = Integer.parseInt(id.getText().toString().trim()); } catch (NumberFormatException e) { apiId = 0; }
-                    String h = hash.getText().toString().trim();
-                    if (apiId <= 0 || !h.matches("[0-9a-fA-F]{32}")) {
-                        loginError("API ID là dãy số, API hash gồm 32 ký tự 0-9 a-f");
-                        return false;
-                    }
+                    try { apiId = Integer.parseInt(Fx.text(id).trim()); } catch (NumberFormatException e) { apiId = 0; }
+                    String h = Fx.text(hash).trim();
+                    if (apiId <= 0) { Fx.fieldError(id, "API ID là dãy số"); return; }
+                    if (!h.matches("[0-9a-fA-F]{32}")) { Fx.fieldError(hash, "API hash gồm 32 ký tự 0-9 a-f"); return; }
+                    loginButton.busy();
                     Tg.saveKeys(this, apiId, h);
                     Tg.start(this);
                     render();
-                    return true;
                 });
                 link(box, "Mở my.telegram.org", () -> startActivity(new Intent(this, BrowserActivity.class)
                         .putExtra("url", "https://my.telegram.org/apps")));
+                link(box, "Nhập từ file đăng nhập", () -> startActivity(new Intent(this, CredActivity.class)));
                 break;
             }
             case "phone": {
-                EditText phone = field(box, "+84 912 345 678", InputType.TYPE_CLASS_PHONE);
-                phone.setText("+84");
-                phone.setSelection(phone.length());
-                box.addView(error);
-                button(box, "Gửi mã", b -> {
-                    String v = phone.getText().toString().replaceAll("[\\s.-]", "");
+                loginField = Fx.field(this, box, "Số điện thoại", InputType.TYPE_CLASS_PHONE);
+                if (loginField.getEditText() != null) {
+                    loginField.getEditText().setText("+84");
+                    loginField.getEditText().setSelection(3);
+                }
+                loginButton = button(box, "Gửi mã");
+                loginButton.setOnClickListener(b -> {
+                    String v = Fx.text(loginField).replaceAll("[\\s.-]", "");
                     if (v.startsWith("0")) v = "+84" + v.substring(1);
-                    if (v.length() < 8) { loginError("Số điện thoại chưa đủ"); return false; }
+                    if (v.length() < 8) { Fx.fieldError(loginField, "Số điện thoại chưa đủ"); return; }
+                    loginButton.busy();
                     Tg.setPhone(v, e -> loginError(App.errorText(e)));
-                    return true;
                 });
                 break;
             }
             case "code": {
-                EditText code = field(box, "Mã 5 số", InputType.TYPE_CLASS_NUMBER);
-                code.setGravity(Gravity.CENTER);
-                code.setLetterSpacing(0.5f);
-                code.setTextSize(22);
+                otp = new OtpView(this, codeLength(((TdApi.AuthorizationStateWaitCode) s).codeInfo), 0xFF2AABEE);
+                box.addView(otp, new LinearLayout.LayoutParams(-1, Ui.dp(this, 64)));
                 box.addView(error);
-                button(box, "Xác nhận", b -> {
-                    String v = code.getText().toString().trim();
-                    if (v.isEmpty()) return false;
-                    Tg.setCode(v, e -> loginError(App.errorText(e)));
-                    return true;
+                otp.setOnFull(code -> {
+                    error.setVisibility(View.GONE);
+                    Tg.setCode(code, e -> loginError(App.errorText(e)));
                 });
+                otp.postDelayed(otp::focus, 300);
                 link(box, "Gửi lại mã", () -> Tg.resendCode(e -> loginError(App.errorText(e))));
                 break;
             }
             case "password": {
-                EditText pw = field(box, "Mật khẩu", InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_VARIATION_PASSWORD);
-                box.addView(error);
-                button(box, "Đăng nhập", b -> {
-                    String v = pw.getText().toString();
-                    if (v.isEmpty()) return false;
+                loginField = Fx.field(this, box, "Mật khẩu 2 lớp", InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_VARIATION_PASSWORD);
+                loginButton = button(box, "Đăng nhập");
+                loginButton.setOnClickListener(b -> {
+                    String v = Fx.text(loginField);
+                    if (v.isEmpty()) { Fx.fieldError(loginField, "Nhập mật khẩu"); return; }
+                    loginButton.busy();
                     Tg.setPassword(v, e -> loginError(App.errorText(e)));
-                    return true;
                 });
                 break;
             }
             case "other":
-                box.addView(error);
                 link(box, "Đăng xuất và thử lại", Tg::logOut);
                 break;
             default:
                 box.addView(new ProgressBar(this), new LinearLayout.LayoutParams(Ui.dp(this, 40), Ui.dp(this, 40)));
-                box.addView(error);
         }
         NestedScrollView sv = new NestedScrollView(this);
         sv.addView(box);
         return sv;
+    }
+
+    private int codeLength(TdApi.AuthenticationCodeInfo info) {
+        try {
+            TdApi.AuthenticationCodeType t = info.type;
+            if (t instanceof TdApi.AuthenticationCodeTypeTelegramMessage) return Math.max(4, Math.min(8, ((TdApi.AuthenticationCodeTypeTelegramMessage) t).length));
+            if (t instanceof TdApi.AuthenticationCodeTypeSms) return Math.max(4, Math.min(8, ((TdApi.AuthenticationCodeTypeSms) t).length));
+        } catch (Exception ignored) { }
+        return 5;
     }
 
     private String codeHint(TdApi.AuthenticationCodeInfo info) {
@@ -312,49 +384,12 @@ public class TelegramActivity extends BaseActivity implements Tg.Listener {
         return "Nhập mã Telegram vừa gửi" + to + ".";
     }
 
-    private interface Submit { boolean go(View b); }
-
-    private EditText field(LinearLayout box, String hint, int type) {
-        EditText e = new EditText(this);
-        e.setHint(hint);
-        e.setInputType(type);
-        e.setSingleLine(true);
-        e.setTextSize(16);
-        e.setTextColor(getColor(R.color.text));
-        e.setHintTextColor(0xFF6B6B75);
-        GradientDrawable ib = new GradientDrawable();
-        ib.setColor(getColor(R.color.surface));
-        ib.setStroke(Ui.dp(this, 1), getColor(R.color.stroke));
-        ib.setCornerRadius(Ui.dp(this, 14));
-        e.setBackground(ib);
-        e.setPadding(Ui.dp(this, 14), Ui.dp(this, 13), Ui.dp(this, 14), Ui.dp(this, 13));
-        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(-1, -2);
-        lp.setMargins(0, 0, 0, Ui.dp(this, 10));
-        box.addView(e, lp);
-        return e;
-    }
-
-    private void button(LinearLayout box, String label, Submit s) {
-        TextView b = Ui.text(this, label, 16, 0xFFFFFFFF);
-        b.setTag("button");
-        b.setGravity(Gravity.CENTER);
-        b.setTypeface(null, Typeface.BOLD);
-        GradientDrawable bg = new GradientDrawable();
-        bg.setColor(0xFF2AABEE);
-        bg.setCornerRadius(Ui.dp(this, 25));
-        b.setBackground(bg);
-        b.setOnClickListener(v -> {
-            View err = loginView == null ? null : loginView.findViewWithTag("error");
-            if (err != null) err.setVisibility(View.GONE);
-            if (s.go(v)) {
-                v.setEnabled(false);
-                v.setAlpha(0.5f);
-                v.postDelayed(() -> { v.setEnabled(true); v.setAlpha(1f); }, 8000);
-            }
-        });
+    private MorphButton button(LinearLayout box, String label) {
+        MorphButton b = new MorphButton(this, label, 0xFF2AABEE);
         LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(-1, Ui.dp(this, 50));
-        lp.setMargins(0, Ui.dp(this, 4), 0, Ui.dp(this, 8));
+        lp.setMargins(0, Ui.dp(this, 6), 0, Ui.dp(this, 8));
         box.addView(b, lp);
+        return b;
     }
 
     private void link(LinearLayout box, String label, Runnable r) {
@@ -371,7 +406,7 @@ public class TelegramActivity extends BaseActivity implements Tg.Listener {
         LinearLayout col = new LinearLayout(this);
         col.setOrientation(LinearLayout.VERTICAL);
 
-        search = new EditText(this);
+        EditText search = new EditText(this);
         search.setHint("Tìm kênh, nhóm, người…");
         search.setSingleLine(true);
         search.setTextSize(14);
@@ -394,25 +429,21 @@ public class TelegramActivity extends BaseActivity implements Tg.Listener {
         sl.setMargins(Ui.dp(this, 12), Ui.dp(this, 2), Ui.dp(this, 12), Ui.dp(this, 8));
         col.addView(search, sl);
 
-        LinearLayout seg = new LinearLayout(this);
-        GradientDrawable segBg = new GradientDrawable();
-        segBg.setColor(getColor(R.color.surface));
-        segBg.setCornerRadius(Ui.dp(this, 20));
-        seg.setBackground(segBg);
-        seg.setPadding(Ui.dp(this, 3), Ui.dp(this, 3), Ui.dp(this, 3), Ui.dp(this, 3));
-        pills.clear();
-        for (String[] f : new String[][]{{F_ALL, "Tất cả"}, {F_CHANNEL, "Kênh"}, {F_GROUP, "Nhóm"}, {F_PRIVATE, "Riêng"}}) {
-            TextView tv = Ui.text(this, f[1], 13, getColor(R.color.text2));
-            tv.setGravity(Gravity.CENTER);
-            tv.setTag(f[0]);
-            tv.setOnClickListener(v -> { filter = (String) v.getTag(); paintPills(); refreshList(); });
-            seg.addView(tv, new LinearLayout.LayoutParams(0, Ui.dp(this, 34), 1));
-            pills.add(tv);
-        }
+        PillTabs pills = new PillTabs(this, new String[]{"Tất cả", "Kênh", "Nhóm", "Riêng"}, getColor(R.color.accent));
+        pills.setOnPick(i -> { filter = i; refreshList(); });
         LinearLayout.LayoutParams gl = new LinearLayout.LayoutParams(-1, -2);
         gl.setMargins(Ui.dp(this, 12), 0, Ui.dp(this, 12), Ui.dp(this, 6));
-        col.addView(seg, gl);
-        paintPills();
+        col.addView(pills, gl);
+        pills.select(filter, false);
+
+        LinearLayout quick = new LinearLayout(this);
+        quick.setPadding(Ui.dp(this, 12), Ui.dp(this, 2), Ui.dp(this, 12), Ui.dp(this, 6));
+        quick.addView(chip(R.drawable.ic_bookmark, "Saved Messages", this::openSaved), new LinearLayout.LayoutParams(0, Ui.dp(this, 40), 1));
+        View gap = new View(this);
+        quick.addView(gap, new LinearLayout.LayoutParams(Ui.dp(this, 8), 1));
+        quick.addView(chip(R.drawable.ic_folder, "Kho file", () -> startActivity(new Intent(this, TgFilesActivity.class))),
+                new LinearLayout.LayoutParams(0, Ui.dp(this, 40), 1));
+        col.addView(quick);
 
         FrameLayout frame = new FrameLayout(this);
         RecyclerView rv = new RecyclerView(this);
@@ -426,20 +457,69 @@ public class TelegramActivity extends BaseActivity implements Tg.Listener {
             }
         });
         frame.addView(rv, new FrameLayout.LayoutParams(-1, -1));
-        emptyText = Ui.text(this, "Đang tải danh sách chat…", 14, getColor(R.color.text2));
+        skeleton = skeletonRows();
+        frame.addView(skeleton, new FrameLayout.LayoutParams(-1, -2));
+        emptyText = Ui.text(this, "", 14, getColor(R.color.text2));
         emptyText.setGravity(Gravity.CENTER);
+        emptyText.setVisibility(View.GONE);
         frame.addView(emptyText, new FrameLayout.LayoutParams(-1, -2, Gravity.CENTER));
         col.addView(frame, new LinearLayout.LayoutParams(-1, 0, 1));
         return col;
     }
 
-    private void paintPills() {
-        for (TextView tv : pills) {
-            boolean on = filter.equals(tv.getTag());
-            tv.setTextColor(on ? 0xFFFFFFFF : getColor(R.color.text2));
-            if (on) tv.setBackgroundResource(R.drawable.bg_pill_on);
-            else tv.setBackground(null);
+    private View chip(int icon, String label, Runnable r) {
+        LinearLayout c = new LinearLayout(this);
+        c.setGravity(Gravity.CENTER);
+        GradientDrawable g = new GradientDrawable();
+        g.setColor(getColor(R.color.surface));
+        g.setCornerRadius(Ui.dp(this, 14));
+        c.setBackground(g);
+        ImageView iv = new ImageView(this);
+        iv.setImageResource(icon);
+        iv.setImageTintList(android.content.res.ColorStateList.valueOf(0xFF2AABEE));
+        LinearLayout.LayoutParams il = new LinearLayout.LayoutParams(Ui.dp(this, 18), Ui.dp(this, 18));
+        il.setMarginEnd(Ui.dp(this, 8));
+        c.addView(iv, il);
+        c.addView(Ui.text(this, label, 13, getColor(R.color.text)));
+        c.setOnClickListener(v -> r.run());
+        Fx.press(c);
+        return c;
+    }
+
+    /** #439: grey rows that breathe until the first chats arrive. */
+    private View skeletonRows() {
+        LinearLayout box = new LinearLayout(this);
+        box.setOrientation(LinearLayout.VERTICAL);
+        for (int i = 0; i < 8; i++) {
+            LinearLayout row = new LinearLayout(this);
+            row.setGravity(Gravity.CENTER_VERTICAL);
+            row.setPadding(Ui.dp(this, 14), Ui.dp(this, 10), Ui.dp(this, 14), Ui.dp(this, 10));
+            View av = new View(this);
+            GradientDrawable g = new GradientDrawable();
+            g.setShape(GradientDrawable.OVAL);
+            g.setColor(getColor(R.color.surface2));
+            av.setBackground(g);
+            LinearLayout.LayoutParams al = new LinearLayout.LayoutParams(Ui.dp(this, 48), Ui.dp(this, 48));
+            al.setMarginEnd(Ui.dp(this, 12));
+            row.addView(av, al);
+            LinearLayout c = new LinearLayout(this);
+            c.setOrientation(LinearLayout.VERTICAL);
+            View a1 = new View(this), a2 = new View(this);
+            for (View b : new View[]{a1, a2}) {
+                GradientDrawable bg = new GradientDrawable();
+                bg.setColor(getColor(R.color.surface2));
+                bg.setCornerRadius(Ui.dp(this, 7));
+                b.setBackground(bg);
+            }
+            c.addView(a1, new LinearLayout.LayoutParams(Ui.dp(this, 110 + (i % 3) * 40), Ui.dp(this, 14)));
+            LinearLayout.LayoutParams l2 = new LinearLayout.LayoutParams(-1, Ui.dp(this, 11));
+            l2.topMargin = Ui.dp(this, 9);
+            c.addView(a2, l2);
+            row.addView(c, new LinearLayout.LayoutParams(0, -2, 1));
+            box.addView(row);
+            Ui.pulse(row);
         }
+        return box;
     }
 
     private void refreshList() {
@@ -450,17 +530,19 @@ public class TelegramActivity extends BaseActivity implements Tg.Listener {
         for (TdApi.Chat ch : all) {
             boolean ok;
             switch (filter) {
-                case F_CHANNEL: ok = Tg.isChannel(ch); break;
-                case F_GROUP: ok = Tg.isGroup(ch); break;
-                case F_PRIVATE: ok = ch.type instanceof TdApi.ChatTypePrivate; break;
+                case 1: ok = Tg.isChannel(ch); break;
+                case 2: ok = Tg.isGroup(ch); break;
+                case 3: ok = ch.type instanceof TdApi.ChatTypePrivate; break;
                 default: ok = true;
             }
-            if (ok && !q.isEmpty()) ok = Library.fold(ch.title).contains(q);
+            if (ok && !q.isEmpty()) ok = Library.fold(Tg.title(ch)).contains(q);
             if (ok) out.add(ch);
         }
-        adapter.set(out);
-        emptyText.setVisibility(out.isEmpty() ? View.VISIBLE : View.GONE);
-        emptyText.setText(all.isEmpty() ? "Đang tải danh sách chat…" : "Không có chat nào khớp");
+        boolean first = adapter.getItemCount() == 0 && !out.isEmpty();
+        adapter.set(out, first);
+        if (!all.isEmpty() && skeleton != null) skeleton.setVisibility(View.GONE);
+        emptyText.setVisibility(!all.isEmpty() && out.isEmpty() ? View.VISIBLE : View.GONE);
+        emptyText.setText("Không có chat nào khớp");
         if (all.size() < 30) Tg.loadMoreChats();
     }
 
@@ -495,20 +577,21 @@ public class TelegramActivity extends BaseActivity implements Tg.Listener {
         FrameLayout f = (FrameLayout) v;
         TextView letter = (TextView) f.getChildAt(0);
         ImageView iv = (ImageView) f.getChildAt(1);
-        String t = ch.title == null ? "" : ch.title.trim();
+        String t = Tg.title(ch) == null ? "" : Tg.title(ch).trim();
         letter.setText(t.isEmpty() ? "?" : t.substring(0, t.offsetByCodePoints(0, 1)).toUpperCase(Locale.ROOT));
         GradientDrawable bg = new GradientDrawable();
         bg.setShape(GradientDrawable.OVAL);
-        bg.setColor(AVATAR_COLORS[(int) Math.abs(ch.id % AVATAR_COLORS.length)]);
+        bg.setColor(Tg.isSaved(ch) ? 0xFF2AABEE : AVATAR_COLORS[(int) Math.abs(ch.id % AVATAR_COLORS.length)]);
         letter.setBackground(bg);
-        if (ch.photo != null) Tg.image(iv, ch.photo.small, ch.photo.minithumbnail, 160);
+        if (ch.photo != null && !Tg.isSaved(ch)) Tg.image(iv, ch.photo.small, ch.photo.minithumbnail, 160);
         else { iv.setTag(R.id.image_url_tag, null); iv.setImageDrawable(null); }
     }
 
     private class ChatAdapter extends RecyclerView.Adapter<ChatAdapter.Holder> {
         private List<TdApi.Chat> items = new ArrayList<>();
+        private boolean reveal;
 
-        void set(List<TdApi.Chat> list) { items = list; notifyDataSetChanged(); }
+        void set(List<TdApi.Chat> list, boolean animate) { items = list; reveal = animate; notifyDataSetChanged(); }
 
         class Holder extends RecyclerView.ViewHolder {
             View avatar;
@@ -570,7 +653,7 @@ public class TelegramActivity extends BaseActivity implements Tg.Listener {
         public void onBindViewHolder(@NonNull Holder h, int position) {
             TdApi.Chat ch = items.get(position);
             bindAvatar(h.avatar, ch);
-            h.title.setText(ch.title);
+            h.title.setText(Tg.title(ch));
             String kind = Tg.isChannel(ch) ? "Kênh · " : Tg.isGroup(ch) ? "Nhóm · " : "";
             h.sub.setText(kind + Tg.preview(ch));
             h.time.setText(ch.lastMessage == null ? "" : when(ch.lastMessage.date));
@@ -578,6 +661,15 @@ public class TelegramActivity extends BaseActivity implements Tg.Listener {
             h.badge.setText(ch.unreadCount > 999 ? "999+" : String.valueOf(ch.unreadCount));
             h.itemView.setOnClickListener(v -> startActivity(new Intent(TelegramActivity.this, TgChatActivity.class)
                     .putExtra("chat", ch.id)));
+            h.itemView.setOnLongClickListener(v -> {
+                startActivity(new Intent(TelegramActivity.this, TgChatActivity.class).putExtra("chat", ch.id).putExtra("tab", 1));
+                return true;
+            });
+            if (reveal) Fx.reveal(h.itemView, position);
+        }
+
+        @Override public void onViewAttachedToWindow(@NonNull Holder h) {
+            if (!reveal) { h.itemView.setAlpha(1f); h.itemView.setTranslationY(0); h.itemView.setScaleX(1f); h.itemView.setScaleY(1f); }
         }
 
         @Override public int getItemCount() { return items.size(); }

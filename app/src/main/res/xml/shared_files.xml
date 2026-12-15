@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<paths>
+    <external-files-path name="telegram" path="telegram/" />
+    <files-path name="telegram_int" path="telegram/" />
+    <cache-path name="cache" path="." />
+</paths>

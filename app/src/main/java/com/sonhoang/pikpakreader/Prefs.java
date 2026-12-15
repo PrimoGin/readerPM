@@ -385,4 +385,14 @@ public final class Prefs {
         for (JSONObject o : list) if (!key.equals(o.optString("key"))) out.put(o);
         sp(c).edit().putString("saved", out.toString()).apply();
     }
+
+    // ---- browser search engine (Google by default, DuckDuckGo as the alternative)
+    public static boolean searchDdg(Context c) { return "ddg".equals(sp(c).getString("search", "google")); }
+    public static void setSearchDdg(Context c, boolean v) { sp(c).edit().putString("search", v ? "ddg" : "google").apply(); }
+    public static String searchName(Context c) { return searchDdg(c) ? "DuckDuckGo" : "Google"; }
+    public static String searchUrl(Context c, String q) {
+        String e;
+        try { e = java.net.URLEncoder.encode(q, "UTF-8"); } catch (Exception x) { e = q; }
+        return (searchDdg(c) ? "https://duckduckgo.com/?q=" : "https://www.google.com/search?q=") + e;
+    }
 }

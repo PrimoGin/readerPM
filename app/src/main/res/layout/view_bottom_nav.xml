@@ -1,89 +1,11 @@
 <?xml version="1.0" encoding="utf-8"?>
 <FrameLayout xmlns:android="http://schemas.android.com/apk/res/android"
-    xmlns:app="http://schemas.android.com/apk/res-auto"
     android:layout_width="match_parent"
-    android:layout_height="92dp"
+    android:layout_height="100dp"
     android:background="@color/bg">
 
-    <LinearLayout
+    <com.sonhoang.pikpakreader.NotchNav
+        android:id="@+id/navNotch"
         android:layout_width="match_parent"
-        android:layout_height="60dp"
-        android:layout_gravity="bottom"
-        android:layout_marginStart="12dp"
-        android:layout_marginEnd="12dp"
-        android:layout_marginBottom="8dp"
-        android:background="@drawable/bg_navbar"
-        android:gravity="center_vertical"
-        android:orientation="horizontal">
-
-        <LinearLayout
-            android:id="@+id/nav_library"
-            android:layout_width="0dp"
-            android:layout_height="match_parent"
-            android:layout_weight="1"
-            android:background="?attr/selectableItemBackgroundBorderless"
-            android:gravity="center"
-            android:orientation="vertical">
-
-            <ImageView
-                android:layout_width="22dp"
-                android:layout_height="22dp"
-                android:src="@drawable/ic_library"
-                app:tint="@color/text2" />
-
-            <TextView
-                android:layout_width="wrap_content"
-                android:layout_height="wrap_content"
-                android:layout_marginTop="3dp"
-                android:text="Thư viện"
-                android:textColor="@color/text2"
-                android:textSize="11sp" />
-        </LinearLayout>
-
-        <TextView
-            android:id="@+id/navWebLabel"
-            android:layout_width="84dp"
-            android:layout_height="match_parent"
-            android:gravity="center_horizontal|bottom"
-            android:paddingBottom="7dp"
-            android:text="Duyệt web"
-            android:textColor="@color/text2"
-            android:textSize="11sp" />
-
-        <LinearLayout
-            android:id="@+id/nav_offline"
-            android:layout_width="0dp"
-            android:layout_height="match_parent"
-            android:layout_weight="1"
-            android:background="?attr/selectableItemBackgroundBorderless"
-            android:gravity="center"
-            android:orientation="vertical">
-
-            <ImageView
-                android:layout_width="22dp"
-                android:layout_height="22dp"
-                android:src="@drawable/ic_offline"
-                app:tint="@color/text2" />
-
-            <TextView
-                android:layout_width="wrap_content"
-                android:layout_height="wrap_content"
-                android:layout_marginTop="3dp"
-                android:text="Ngoại tuyến"
-                android:textColor="@color/text2"
-                android:textSize="11sp" />
-        </LinearLayout>
-    </LinearLayout>
-
-    <ImageView
-        android:id="@+id/nav_web"
-        android:layout_width="54dp"
-        android:layout_height="54dp"
-        android:layout_gravity="top|center_horizontal"
-        android:background="@drawable/bg_nav_fab"
-        android:contentDescription="Duyệt web"
-        android:elevation="4dp"
-        android:padding="15dp"
-        android:src="@drawable/ic_globe"
-        app:tint="#FFFFFF" />
+        android:layout_height="match_parent" />
 </FrameLayout>

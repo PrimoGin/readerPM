@@ -14,10 +14,13 @@ public class App extends Application {
     private static PikPakApi api;
     public static final ExecutorService IO = Executors.newFixedThreadPool(4);
     public static final Handler MAIN = new Handler(Looper.getMainLooper());
+    /** The application context, for code that outlives a screen (the floating player). */
+    public static Context MAIN_CONTEXT;
 
     @Override
     public void onCreate() {
         super.onCreate();
+        MAIN_CONTEXT = getApplicationContext();
         CrashLog.install(this);
         try { DoneWorker.schedule(this); } catch (Exception ignored) { }
         api(this);

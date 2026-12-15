@@ -15,6 +15,7 @@ public class LoginActivity extends AppCompatActivity {
     private EditText user, pass, token;
     private View passwordGroup, tokenGroup, button, progress;
     private TextView error, switchMode;
+    private android.widget.CheckBox remember;
     private boolean tokenMode = false;
 
     private final ActivityResultLauncher<Intent> captcha = registerForActivityResult(
@@ -40,8 +41,28 @@ public class LoginActivity extends AppCompatActivity {
         error = findViewById(R.id.error);
         switchMode = findViewById(R.id.switchMode);
 
-        String last = App.api(this).username();
-        if (!last.isEmpty() && last.contains("@")) user.setText(last);
+        String last = getIntent().getStringExtra("user");
+        if (last == null || last.isEmpty()) last = App.api(this).username();
+        if (!last.isEmpty() && !last.equals("refresh token")) user.setText(last);
+        if (getIntent().getBooleanExtra("expired", false)) {
+            showError("Phiên đăng nhập PikPak đã hết hạn. Đăng nhập lại một lần, bật \"Ghi nhớ mật khẩu\" để app tự gia hạn lần sau.");
+            pass.requestFocus();
+        }
+        remember = new android.widget.CheckBox(this);
+        remember.setText("Ghi nhớ mật khẩu (mã hoá trên máy) để tự đăng nhập lại");
+        remember.setTextColor(getColor(R.color.text2));
+        remember.setTextSize(13);
+        remember.setChecked(true);
+        remember.setButtonTintList(android.content.res.ColorStateList.valueOf(getColor(R.color.accent)));
+        ((android.view.ViewGroup) passwordGroup).addView(remember);
+        TextView fromFile = new TextView(this);
+        fromFile.setText("Đăng nhập bằng file đăng nhập (.pkcred / JSON)");
+        fromFile.setTextColor(getColor(R.color.accent));
+        fromFile.setTextSize(14);
+        fromFile.setPadding(0, Ui.dp(this, 14), 0, Ui.dp(this, 6));
+        fromFile.setOnClickListener(v -> startActivity(new Intent(this, CredActivity.class)));
+        android.view.ViewGroup parent = (android.view.ViewGroup) switchMode.getParent();
+        parent.addView(fromFile, parent.indexOfChild(switchMode) + 1);
 
         button.setOnClickListener(v -> doLogin(null));
         switchMode.setOnClickListener(v -> {
@@ -70,7 +91,10 @@ public class LoginActivity extends AppCompatActivity {
         setBusy(true);
         App.bg(() -> {
             if (tokenMode) App.api(this).loginWithRefreshToken(t);
-            else App.api(this).login(u, p, captchaToken);
+            else {
+                App.api(this).login(u, p, captchaToken);
+                App.api(this).rememberPassword(remember.isChecked() ? p : null);
+            }
             return true;
         }, ok -> {
             startActivity(new Intent(this, MainActivity.class));

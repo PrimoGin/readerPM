@@ -151,6 +151,13 @@ public class VlcPlayerActivity extends AppCompatActivity {
             gd.onTouchEvent(ev);
             return true;
         });
+        findViewById(R.id.btnMini).setOnClickListener(v -> {
+            long pos = mp != null ? mp.getTime() : resumeAt;
+            if (url == null) return;
+            MiniPlayer.start(this, new android.content.Intent(getIntent()).putExtra("url", url), pos);
+            finish();
+            overridePendingTransition(0, 0);
+        });
         TextView sleepBtn = findViewById(R.id.btnSleep);
         sleepBtn.setOnClickListener(v -> {
             sleepIndex = (sleepIndex + 1) % SLEEP_MIN.length;

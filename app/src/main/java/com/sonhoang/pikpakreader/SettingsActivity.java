@@ -33,6 +33,7 @@ public class SettingsActivity extends AppCompatActivity {
         box.setPadding(0, 0, 0, Ui.dp(this, 24));
         sv.addView(box);
         root.addView(sv, new LinearLayout.LayoutParams(-1, 0, 1));
+        NavBar.addTo(this, root);
         setContentView(root);
     }
 
@@ -40,6 +41,7 @@ public class SettingsActivity extends AppCompatActivity {
     protected void onResume() {
         super.onResume();
         build();
+        NavBar.attach(this, R.id.nav_settings, true);
     }
 
     @Override
@@ -94,6 +96,8 @@ public class SettingsActivity extends AppCompatActivity {
 
         section("Duyệt web");
         g = group();
+        Ui.addRow(this, g, Ui.switchRow(this, R.drawable.ic_search, "Tìm bằng DuckDuckGo",
+                "Tắt: tìm bằng Google (mặc định)", Prefs.searchDdg(this), v -> Prefs.setSearchDdg(this, v)));
         Ui.addRow(this, g, Ui.switchRow(this, R.drawable.ic_block, "Chặn cửa sổ bật lên và chuyển hướng lạ",
                 null, Prefs.adblockOn(this), v -> Prefs.setAdblockOn(this, v)));
 
@@ -104,6 +108,15 @@ public class SettingsActivity extends AppCompatActivity {
                     Prefs.setDoneNotify(this, v);
                     DoneWorker.schedule(this);
                 }));
+
+        section("Tài khoản");
+        g = group();
+        Ui.addRow(this, g, Ui.row(this, R.drawable.ic_lock, "Xuất file đăng nhập",
+                "PikPak, Telegram API, NAS trong một file mã hoá", null, false,
+                () -> startActivity(new android.content.Intent(this, CredActivity.class).putExtra("export", true))));
+        Ui.addRow(this, g, Ui.row(this, R.drawable.ic_key, "Nhập file đăng nhập",
+                "Từ file .pkcred hoặc file JSON theo mẫu", null, false,
+                () -> startActivity(new android.content.Intent(this, CredActivity.class))));
 
         section("Ứng dụng");
         g = group();

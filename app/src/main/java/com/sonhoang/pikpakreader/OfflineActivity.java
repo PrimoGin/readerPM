@@ -36,7 +36,7 @@ public class OfflineActivity extends AppCompatActivity {
         super.onCreate(savedInstanceState);
         setContentView(R.layout.activity_offline);
         setSupportActionBar(findViewById(R.id.toolbar));
-        setTitle("Ngoại tuyến");
+        setTitle("Tải xuống");
         list = findViewById(R.id.list);
         summary = findViewById(R.id.summary);
         transfersChip = findViewById(R.id.transfersChip);

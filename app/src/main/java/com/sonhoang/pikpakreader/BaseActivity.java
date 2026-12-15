@@ -98,11 +98,11 @@ public abstract class BaseActivity extends AppCompatActivity {
         }
         if (e instanceof PikPakApi.ApiException) {
             PikPakApi.ApiException a = (PikPakApi.ApiException) e;
-            if (a.code == 4126 || a.code == 4011 || "invalid_grant".equals(a.reason)
-                    || "unauthenticated".equals(a.reason)) {
-                toast("Phiên đăng nhập hết hạn, đăng nhập lại nhé");
+            if (a.code == 4126 || a.code == 4011 || a.code == 7 || "invalid_grant".equals(a.reason)
+                    || "unauthenticated".equals(a.reason) || "permission_denied".equals(a.reason)) {
+                String who = api().username();
                 api().logout();
-                startActivity(new Intent(this, LoginActivity.class)
+                startActivity(new Intent(this, LoginActivity.class).putExtra("expired", true).putExtra("user", who)
                         .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_CLEAR_TASK));
                 finish();
                 return;

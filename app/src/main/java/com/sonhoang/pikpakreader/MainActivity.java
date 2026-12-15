@@ -621,32 +621,32 @@ public class MainActivity extends BaseActivity implements BrowseAdapter.Listener
     }
 
     /** Tap on the big title: PikPak or one of the NAS, plus adding a NAS and torrents. */
+    /** #037: the source switcher drops from the title like an account menu. */
     private void sourceSheet() {
-        Ui.Sheet sh = new Ui.Sheet(this).title("Chọn nguồn");
-        sh.add(R.drawable.ic_cloud, "PikPak", api().isLoggedIn() ? api().username() : "Chưa đăng nhập",
-                nas == null ? "✓" : null, false, () -> {
-                    if (nas != null) finish();
-                });
+        PopMenu pm = new PopMenu(this).section("Nguồn");
+        pm.item(R.drawable.ic_cloud, getColor(R.color.accent), "PikPak", api().isLoggedIn() ? api().username() : "Chưa đăng nhập",
+                nas == null, false, () -> { if (nas != null) finish(); });
         for (Nas n : Nas.all(this)) {
             boolean cur = nas != null && nas.id.equals(n.id);
             String route = n.route();
-            sh.add(R.drawable.ic_dns, n.name, n.typeLabel() + " · " + (n.lan.isEmpty() ? n.ts : n.lan)
-                    + (route.isEmpty() ? "" : " · " + route), cur ? "✓" : null, false, () -> {
+            pm.item(R.drawable.ic_dns, 0xFF2A8BD6, n.name, n.typeLabel() + " · " + (n.lan.isEmpty() ? n.ts : n.lan)
+                    + (route.isEmpty() ? "" : " · " + route), cur, false, () -> {
                         if (cur) return;
                         startActivity(new Intent(this, MainActivity.class).putExtra("nas", n.id));
                         if (nas != null) finish();
                     });
         }
-        sh.group()
-                .add(R.drawable.ic_add, "Thêm NAS / máy chủ", () -> startActivity(new Intent(this, NasEditActivity.class)))
-                .add(R.drawable.ic_download, "Torrent", "Gửi magnet về NAS, PikPak hoặc xem ngay trên máy", null, false,
-                        () -> startActivity(new Intent(this, TorrentActivity.class)));
-        sh.add(R.drawable.ic_send, "Telegram", Tg.hasKeys(this) && Tg.everLoggedIn(this) ? "Kênh, nhóm và video của bạn"
-                : "Đăng nhập để xem và phát video Telegram", null, false,
-                () -> startActivity(new Intent(this, TelegramActivity.class)));
-        if (nas != null) sh.add(R.drawable.ic_edit, "Sửa " + nas.name, () ->
+        pm.item(R.drawable.ic_send, 0xFF2AABEE, "Telegram", Tg.hasKeys(this) && Tg.everLoggedIn(this) ? "Kênh, nhóm, kho file"
+                : "Đăng nhập để xem video, file Telegram", false, false,
+                () -> NavBar.go(this, R.id.nav_telegram));
+        pm.divider()
+                .item(R.drawable.ic_add, "Thêm NAS / máy chủ", () -> startActivity(new Intent(this, NasEditActivity.class)))
+                .item(R.drawable.ic_download, "Torrent & ed2k", () -> startActivity(new Intent(this, TorrentActivity.class)));
+        if (nas != null) pm.item(R.drawable.ic_edit, "Sửa " + nas.name, () ->
                 startActivity(new Intent(this, NasEditActivity.class).putExtra("nas", nas.id)));
-        sh.show();
+        View anchor = findViewById(R.id.toolbar);
+        View title = findViewById(R.id.collapsing);
+        pm.show(title != null && title.getHeight() > anchor.getHeight() + 20 ? title : anchor, false, false);
     }
 
     static String magnetFrom(Intent i) {
@@ -718,29 +718,28 @@ public class MainActivity extends BaseActivity implements BrowseAdapter.Listener
     }
 
     /** "+": shortcuts that used to be chips on the home screen. */
+    /** #475: the + button opens into its menu. */
     private void addSheet() {
         int links = Prefs.shareLinks(this).size(), saved = Prefs.savedList(this).size(),
                 temps = Prefs.tempCopies(this).size(), active = Transfers.activeCount();
-        Ui.Sheet s = new Ui.Sheet(this).title("Thêm và lối tắt")
-                .add(R.drawable.ic_add, "Mở link chia sẻ", this::openShareDialog)
-                .add(R.drawable.ic_link, "Link chia sẻ đã lưu", null, String.valueOf(links), false,
+        PopMenu pm = new PopMenu(this)
+                .item(R.drawable.ic_add, 0xFF7C5CFF, "Mở link chia sẻ", null, false, false, this::openShareDialog)
+                .item(R.drawable.ic_link, 0xFF2F7BEA, "Link chia sẻ đã lưu", links + " link", false, false,
                         () -> startActivity(new Intent(this, MainActivity.class).putExtra("links", true)))
-                .add(R.drawable.ic_bookmark_border, "Danh sách của tôi", null, String.valueOf(saved), false,
+                .item(R.drawable.ic_bookmark_border, 0xFFD98C12, "Danh sách của tôi", saved + " phim", false, false,
                         () -> startActivity(new Intent(this, MainActivity.class).putExtra("saved", true)));
-        if (temps > 0) s.add(R.drawable.ic_folder, "Bản lưu tạm", null, String.valueOf(temps), false, this::tempCopiesDialog);
-        s.add(R.drawable.ic_dns, "Nguồn: PikPak, NAS", nas != null ? nas.name : "Đang xem PikPak", null, false, this::sourceSheet);
-        s.add(R.drawable.ic_download, "Torrent", "Magnet → NAS, PikPak hoặc xem trên máy", null, false,
+        if (temps > 0) pm.item(R.drawable.ic_folder, 0xFF119C72, "Bản lưu tạm", temps + " video", false, false, this::tempCopiesDialog);
+        pm.item(R.drawable.ic_download, 0xFF119C72, "Torrent & ed2k", "Magnet → NAS, PikPak hoặc xem trên máy", false, false,
                 () -> startActivity(new Intent(this, TorrentActivity.class)));
+        pm.divider();
         if (!savedMode && !linksMode) {
-            s.group().add(R.drawable.ic_image, "Lấy thông tin phim cả thư mục",
-                    MetaBatch.running ? MetaBatch.stage : "Ảnh bìa, diễn viên cho thư mục này và thư mục con",
-                    null, false, this::metaBatch);
+            pm.item(R.drawable.ic_image, 0, "Lấy thông tin phim cả thư mục",
+                    MetaBatch.running ? MetaBatch.stage : "Ảnh bìa, diễn viên cho thư mục này và thư mục con", false, false, this::metaBatch);
         }
-        s.group()
-                .add(R.drawable.ic_download, "Tải về và tiến độ", null, active > 0 ? String.valueOf(active) : null, false,
-                        () -> Transfers.show(this))
-                .add(R.drawable.ic_pie, "Dung lượng", () -> StorageDialog.show(this));
-        s.show();
+        pm.item(R.drawable.ic_download, 0, "Tải về và tiến độ", active > 0 ? active + " đang tải" : null, false, false, () -> Transfers.show(this))
+                .item(R.drawable.ic_pie, "Dung lượng", () -> StorageDialog.show(this));
+        View anchor = findViewById(20);
+        pm.show(anchor != null ? anchor : findViewById(R.id.toolbar), false, true);
     }
 
     private void openMovie(Library.Entry e) {

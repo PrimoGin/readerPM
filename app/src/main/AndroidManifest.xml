@@ -83,12 +83,21 @@
             android:theme="@style/Theme.PikPakReader.NoBar"
             android:windowSoftInputMode="adjustResize" />
         <activity
+            android:name=".CredActivity"
+            android:theme="@style/Theme.PikPakReader.NoBar"
+            android:windowSoftInputMode="adjustResize" />
+        <activity
             android:name=".TelegramActivity"
             android:theme="@style/Theme.PikPakReader.NoBar"
             android:windowSoftInputMode="adjustResize" />
         <activity
             android:name=".TgChatActivity"
-            android:theme="@style/Theme.PikPakReader.NoBar" />
+            android:theme="@style/Theme.PikPakReader.NoBar"
+            android:windowSoftInputMode="adjustResize" />
+        <activity
+            android:name=".TgFilesActivity"
+            android:theme="@style/Theme.PikPakReader.NoBar"
+            android:windowSoftInputMode="adjustResize" />
         <activity
             android:name=".NasEditActivity"
             android:theme="@style/Theme.PikPakReader.NoBar"
@@ -138,5 +147,14 @@
             android:supportsPictureInPicture="true"
             android:screenOrientation="sensorLandscape"
             android:theme="@style/Theme.PikPakReader.Fullscreen" />
+        <provider
+            android:name="androidx.core.content.FileProvider"
+            android:authorities="${applicationId}.files"
+            android:exported="false"
+            android:grantUriPermissions="true">
+            <meta-data
+                android:name="android.support.FILE_PROVIDER_PATHS"
+                android:resource="@xml/shared_files" />
+        </provider>
     </application>
 </manifest>

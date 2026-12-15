@@ -28,6 +28,7 @@ public class TorrentActivity extends BaseActivity {
     private static final String T_NAS = "nas", T_PIKPAK = "pikpak", T_PHONE = "phone";
 
     private EditText magnet;
+    private MorphButton add;
     private String target;
     private final List<TextView> targetTabs = new ArrayList<>();
     private TextView targetHint;
@@ -95,10 +96,7 @@ public class TorrentActivity extends BaseActivity {
         targetHint.setLineSpacing(0, 1.2f);
         box.addView(targetHint);
 
-        TextView add = Ui.text(this, "Thêm torrent", 16, 0xFFFFFFFF);
-        add.setGravity(Gravity.CENTER);
-        add.setTypeface(null, android.graphics.Typeface.BOLD);
-        add.setBackgroundResource(R.drawable.bg_pill_on);
+        add = new MorphButton(this, "Thêm torrent", getColor(R.color.accent));
         add.setOnClickListener(v -> addTorrent());
         LinearLayout.LayoutParams al = new LinearLayout.LayoutParams(-1, Ui.dp(this, 50));
         al.setMargins(Ui.dp(this, 14), Ui.dp(this, 2), Ui.dp(this, 14), Ui.dp(this, 6));
@@ -197,6 +195,7 @@ public class TorrentActivity extends BaseActivity {
         String m = magnet.getText().toString().trim();
         boolean ed2k = m.startsWith("ed2k://");
         if ((!m.startsWith("magnet:?") && !ed2k) || m.length() < 20) {
+            Fx.shake(magnet);
             toast("Dán link bắt đầu bằng magnet:? hoặc ed2k://");
             return;
         }
@@ -209,20 +208,24 @@ public class TorrentActivity extends BaseActivity {
             case T_NAS: {
                 Nas q = Nas.withQb(this);
                 if (q == null) { startActivity(new Intent(this, NasEditActivity.class)); return; }
-                App.bg(() -> { QBit.add(q, m); return true; }, ok -> {
+                add.busy();
+                App.bg(() -> { QBit.add(q, m); return true; }, ok -> add.ok(() -> {
+                    add.idle();
                     toast("Đã gửi về qBittorrent trên " + q.name);
                     magnet.setText("");
                     refresh();
-                }, e -> toast("Chưa gửi được: " + App.errorText(e)));
+                }), e -> { add.idle(); Fx.shake(magnet); toast("Chưa gửi được: " + App.errorText(e)); });
                 break;
             }
             case T_PIKPAK:
                 if (!api().isLoggedIn()) { toast("Đăng nhập PikPak trước (tab Thư viện)"); return; }
-                App.bg(() -> { api().addOffline(m); return true; }, ok -> {
+                add.busy();
+                App.bg(() -> { api().addOffline(m); return true; }, ok -> add.ok(() -> {
+                    add.idle();
                     toast("PikPak đã nhận, đang tải lên mây");
                     magnet.setText("");
                     refresh();
-                }, e -> toast("PikPak chưa nhận: " + App.errorText(e)));
+                }), e -> { add.idle(); Fx.shake(magnet); toast("PikPak chưa nhận: " + App.errorText(e)); });
                 break;
             default:
                 if (Prefs.torrentWifiOnly(this) && !TorrentStream.onWifi(this)) {

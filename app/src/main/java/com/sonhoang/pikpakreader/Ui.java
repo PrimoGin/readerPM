@@ -426,6 +426,15 @@ public final class Ui {
 
     /** For big irreversible actions: drag the round knob to the end to confirm. */
     public static void slideConfirm(Activity a, String title, String message, String label, Runnable yes) {
+        String act = label == null ? "Đồng ý" : label.replaceFirst("(?i)^trượt để\\s*", "").trim();
+        if (act.isEmpty()) act = "Đồng ý";
+        act = act.substring(0, 1).toUpperCase(java.util.Locale.ROOT) + act.substring(1);
+        ConfirmDialog.show(a, title, message, act, yes);
+    }
+
+    /** The old drag-to-confirm sheet (#462), kept for reference; replaced by {@link ConfirmDialog}. */
+    @SuppressWarnings("unused")
+    static void slideConfirmOld(Activity a, String title, String message, String label, Runnable yes) {
         BottomSheetDialog d = new BottomSheetDialog(a);
         LinearLayout box = new LinearLayout(a);
         box.setOrientation(LinearLayout.VERTICAL);

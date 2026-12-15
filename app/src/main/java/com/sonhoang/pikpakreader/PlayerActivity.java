@@ -66,9 +66,31 @@ public class PlayerActivity extends AppCompatActivity {
                         getIntent().getStringExtra("referer"), getIntent().getStringExtra("ua"),
                         getIntent().getStringExtra("cookie"));
             });
-            view.setControllerVisibilityListener((PlayerView.ControllerVisibilityListener) vis -> link.setVisibility(vis));
             linkView = link;
         }
+        // #347: keep watching in a small window over the rest of the app
+        android.widget.ImageView mini = new android.widget.ImageView(this);
+        mini.setImageResource(R.drawable.ic_pip);
+        mini.setImageTintList(android.content.res.ColorStateList.valueOf(0xFFFFFFFF));
+        mini.setBackgroundResource(R.drawable.bg_badge_dark);
+        int mp = Math.round(10 * getResources().getDisplayMetrics().density);
+        mini.setPadding(mp, mp, mp, mp);
+        mini.setContentDescription("Thu nhỏ, xem tiếp trong app");
+        android.widget.FrameLayout.LayoutParams ml = new android.widget.FrameLayout.LayoutParams(mp * 4, mp * 4,
+                android.view.Gravity.TOP | android.view.Gravity.START);
+        ml.setMargins(mp * 2, mp * 2, mp, mp);
+        root.addView(mini, ml);
+        mini.setOnClickListener(v -> {
+            long pos = player != null ? player.getCurrentPosition() : resumeAt;
+            MiniPlayer.start(this, new android.content.Intent(getIntent()).putExtra("url", url), pos);
+            finish();
+            overridePendingTransition(0, 0);
+        });
+        final View linkRef = linkView;
+        view.setControllerVisibilityListener((PlayerView.ControllerVisibilityListener) vis -> {
+            mini.setVisibility(vis);
+            if (linkRef != null) linkRef.setVisibility(vis);
+        });
         setContentView(root);
         pipReceiver = Pip.listen(this, () -> {
             if (player == null) return;

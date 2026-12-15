@@ -173,7 +173,7 @@ public class PikPakApi {
 
     public void logout() {
         for (String k : new String[]{"access_token", "refresh_token", "expiry", "user_id",
-                "captcha_token", "captcha_expiry", "username"}) {
+                "captcha_token", "captcha_expiry", "username", "password_enc"}) {
             store.put(k, "");
         }
     }
@@ -213,8 +213,16 @@ public class PikPakApi {
             body.put("username", username);
             body.put("password", password);
         } catch (JSONException e) { throw new IOException(e); }
-        JSONObject tok = checkError(http("POST", USER_HOST + "/v1/auth/signin?client_id=" + CLIENT_ID,
-                body.toString(), baseHeaders(false, null)));
+        JSONObject tok;
+        try {
+            tok = checkError(http("POST", USER_HOST + "/v1/auth/signin?client_id=" + CLIENT_ID,
+                    body.toString(), baseHeaders(false, null)));
+        } catch (ApiException e) {
+            if (e.code != 7 && !"permission_denied".equals(e.reason)) throw e;
+            body.remove("client_secret");   // same rule as the token refresh
+            tok = checkError(http("POST", USER_HOST + "/v1/auth/signin?client_id=" + CLIENT_ID,
+                    body.toString(), baseHeaders(false, null)));
+        }
         saveToken(tok);
         store.put("username", username);
         store.put("captcha_expiry", "0"); // drive calls get their own captcha token (old one passed along)
@@ -226,17 +234,66 @@ public class PikPakApi {
         if (username().isEmpty()) store.put("username", "refresh token");
     }
 
+    /**
+     * New access token from the refresh token. PikPak now refuses the web client when it sends the
+     * client secret with a browser user agent ("Do Not Save Your client_secret in browser"), so the
+     * request goes out without the secret first; the variant that worked is remembered. When the
+     * refresh token itself is dead and the user let the app remember the password, it signs in again.
+     */
     private void refresh(String refreshToken) throws IOException {
-        JSONObject body = new JSONObject();
-        try {
-            body.put("client_id", CLIENT_ID);
-            body.put("client_secret", CLIENT_SECRET);
-            body.put("grant_type", "refresh_token");
-            body.put("refresh_token", refreshToken);
-        } catch (JSONException e) { throw new IOException(e); }
-        JSONObject tok = checkError(http("POST", USER_HOST + "/v1/auth/token?client_id=" + CLIENT_ID,
-                body.toString(), baseHeaders(false, null)));
-        saveToken(tok);
+        int start = (int) parseLong(store.get("refresh_mode"));
+        IOException last = null;
+        for (int k = 0; k < 3; k++) {
+            int mode = (start + k) % 3;
+            JSONObject body = new JSONObject();
+            Map<String, String> h = baseHeaders(false, null);
+            try {
+                body.put("client_id", CLIENT_ID);
+                if (mode != 0) body.put("client_secret", CLIENT_SECRET);
+                body.put("grant_type", "refresh_token");
+                body.put("refresh_token", refreshToken);
+            } catch (JSONException e) { throw new IOException(e); }
+            if (mode == 1) { h.remove("User-Agent"); h.remove("Referer"); h.put("User-Agent", ""); }
+            try {
+                JSONObject tok = checkError(http("POST", USER_HOST + "/v1/auth/token?client_id=" + CLIENT_ID,
+                        body.toString(), h));
+                saveToken(tok);
+                store.put("refresh_mode", String.valueOf(mode));
+                return;
+            } catch (ApiException e) {
+                last = e;
+                // a dead refresh token fails the same way in every variant
+                if ("invalid_grant".equals(e.reason) || e.code == 4126 || e.code == 4011) break;
+            } catch (IOException e) {
+                throw e;   // network: no point trying the other variants
+            }
+        }
+        if (reLogin()) return;
+        throw last != null ? last : new IOException("Không làm mới được phiên đăng nhập");
+    }
+
+    /** Signs in again with the remembered password (encrypted on this phone); false if there is none. */
+    private boolean reLogin() throws IOException {
+        String u = username();
+        String p = Secret.dec(store.get("password_enc"));
+        if (u.isEmpty() || p == null || p.isEmpty() || u.equals("refresh token")) return false;
+        login(u, p, null);
+        return true;
+    }
+
+    /** Remember (encrypted) or forget the password used for silent re-login. */
+    public void rememberPassword(String password) {
+        store.put("password_enc", password == null || password.isEmpty() ? "" : Secret.enc(password));
+    }
+
+    /** For the login file: the refresh token and the remembered password (plain), if any. */
+    public String refreshTokenValue() { String v = store.get("refresh_token"); return v == null ? "" : v; }
+
+    public String rememberedPassword() { String p = Secret.dec(store.get("password_enc")); return p == null ? "" : p; }
+
+    public boolean remembersPassword() {
+        String p = store.get("password_enc");
+        return p != null && !p.isEmpty();
     }
 
     private void saveToken(JSONObject tok) throws IOException {

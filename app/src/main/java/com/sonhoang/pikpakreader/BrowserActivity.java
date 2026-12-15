@@ -1300,8 +1300,7 @@ public class BrowserActivity extends AppCompatActivity implements Gecko.Listener
         if (t.matches("^[a-zA-Z][a-zA-Z0-9+.-]*:.*")) target = t;
         else if (!t.contains(" ") && t.matches("^[^\\s]+\\.[a-zA-Z]{2,}(/.*)?$")) target = "https://" + t;
         else {
-            try { target = "https://duckduckgo.com/?q=" + URLEncoder.encode(t, "UTF-8"); }
-            catch (Exception e) { target = "https://duckduckgo.com/?q=" + t; }
+            target = Prefs.searchUrl(this, t);
         }
         url.clearFocus();
         findViewById(R.id.palette).setVisibility(View.GONE);
@@ -1649,6 +1648,40 @@ public class BrowserActivity extends AppCompatActivity implements Gecko.Listener
         box.addView(t);
     }
 
+    private String suggestFor = "";
+
+    /** Search suggestions from the chosen engine, added under "Đi tới" while the query is unchanged. */
+    private void suggest(String q, LinearLayout group) {
+        suggestFor = q;
+        App.bg(() -> {
+            String e = java.net.URLEncoder.encode(q, "UTF-8");
+            String api = Prefs.searchDdg(this) ? "https://duckduckgo.com/ac/?type=list&q=" + e
+                    : "https://suggestqueries.google.com/complete/search?client=firefox&hl=vi&q=" + e;
+            java.net.HttpURLConnection c = (java.net.HttpURLConnection) new java.net.URL(api).openConnection();
+            c.setConnectTimeout(4000);
+            c.setReadTimeout(4000);
+            c.setRequestProperty("User-Agent", "Mozilla/5.0");
+            java.io.InputStream in = c.getInputStream();
+            java.io.ByteArrayOutputStream bo = new java.io.ByteArrayOutputStream();
+            byte[] b = new byte[8192];
+            for (int n; (n = in.read(b)) > 0; ) bo.write(b, 0, n);
+            in.close();
+            org.json.JSONArray arr = new org.json.JSONArray(bo.toString("UTF-8")).getJSONArray(1);
+            java.util.List<String> out = new java.util.ArrayList<>();
+            for (int k = 0; k < arr.length() && out.size() < 5; k++) {
+                String s2 = arr.optString(k);
+                if (!s2.isEmpty() && !s2.equalsIgnoreCase(q)) out.add(s2);
+            }
+            return out;
+        }, list -> {
+            if (!q.equals(suggestFor) || group.getParent() == null) return;
+            for (String s2 : list) {
+                Ui.addRow(this, group, Ui.row(this, R.drawable.ic_search, s2, null, null, false,
+                        () -> { hidePalette(); go(Prefs.searchUrl(this, s2)); }));
+            }
+        }, e -> { });
+    }
+
     private void renderPalette(String q) {
         LinearLayout box = findViewById(R.id.paletteBox);
         box.removeAllViews();
@@ -1690,12 +1723,12 @@ public class BrowserActivity extends AppCompatActivity implements Gecko.Listener
             boolean looksUrl = !q.contains(" ") && q.matches("^[^\\s]+\\.[a-zA-Z]{2,}(/.*)?$");
             if (looksUrl) Ui.addRow(this, gg, Ui.row(this, R.drawable.ic_globe, "Mở " + q, null, null, false,
                     () -> { hidePalette(); go(q); }));
-            Ui.addRow(this, gg, Ui.row(this, R.drawable.ic_search, "Tìm \"" + q + "\" trên DuckDuckGo", null, null, false,
+            Ui.addRow(this, gg, Ui.row(this, R.drawable.ic_search, "Tìm \"" + q + "\" trên " + Prefs.searchName(this), null, null, false,
                     () -> {
                         hidePalette();
-                        try { go("https://duckduckgo.com/?q=" + URLEncoder.encode(q, "UTF-8")); }
-                        catch (Exception e) { go(q); }
+                        go(Prefs.searchUrl(this, q));
                     }));
+            if (!looksUrl) suggest(q, gg);
         }
         if (box.getChildCount() == 0) {
             TextView t = Ui.text(this, "Gõ địa chỉ hoặc từ khoá. Thẻ đang mở, trang đã ghim và lịch sử sẽ hiện ở đây.",

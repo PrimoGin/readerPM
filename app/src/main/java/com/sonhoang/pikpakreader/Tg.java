@@ -44,6 +44,50 @@ public final class Tg {
     private static final Map<Integer, TdApi.File> FILES = new ConcurrentHashMap<>();
     private static final Map<Integer, List<App.Done<TdApi.File>>> FILE_WAIT = new ConcurrentHashMap<>();
     private static final List<Listener> LISTENERS = new CopyOnWriteArrayList<>();
+    public static final Map<Long, TdApi.User> USERS = new ConcurrentHashMap<>();
+    private static volatile long myId;
+
+    /** New, sent, changed and deleted messages, for the open chat (called on the main thread). */
+    public interface MessageListener {
+        void added(TdApi.Message m);
+        void replaced(long oldId, TdApi.Message m);
+        void deleted(long chatId, long[] ids);
+        void content(long chatId, long messageId, TdApi.MessageContent c);
+    }
+
+    private static final List<MessageListener> MSG = new CopyOnWriteArrayList<>();
+    private static final List<Listener> FILE_LISTENERS = new CopyOnWriteArrayList<>();
+
+    public static void listenMessages(MessageListener l) { MSG.add(l); }
+
+    public static void unlistenMessages(MessageListener l) { MSG.remove(l); }
+
+    /** Called (throttled) while files download, to redraw progress. */
+    public static void listenFiles(Listener l) { FILE_LISTENERS.add(l); }
+
+    public static void unlistenFiles(Listener l) { FILE_LISTENERS.remove(l); }
+
+    private static boolean fileQueued;
+
+    private static void fileChanged() {
+        synchronized (Tg.class) {
+            if (fileQueued) return;
+            fileQueued = true;
+        }
+        App.MAIN.postDelayed(() -> {
+            synchronized (Tg.class) { fileQueued = false; }
+            for (Listener l : FILE_LISTENERS) l.changed();
+        }, 250);
+    }
+
+    public static long myId() { return myId; }
+
+    public static String userName(long id) {
+        TdApi.User u = USERS.get(id);
+        if (u == null) return "";
+        String n = ((u.firstName == null ? "" : u.firstName) + " " + (u.lastName == null ? "" : u.lastName)).trim();
+        return n.isEmpty() ? "Người dùng" : n;
+    }
     private static final LruCache<Integer, Bitmap> BITMAPS = new LruCache<Integer, Bitmap>(24 * 1024 * 1024) {
         @Override protected int sizeOf(Integer k, Bitmap b) { return b.getByteCount(); }
     };
@@ -190,9 +234,25 @@ public final class Tg {
             TdApi.UpdateChatReadInbox u = (TdApi.UpdateChatReadInbox) o;
             TdApi.Chat ch = CHATS.get(u.chatId);
             if (ch != null) { ch.unreadCount = u.unreadCount; changed(); }
+        } else if (o instanceof TdApi.UpdateUser) {
+            TdApi.User u = ((TdApi.UpdateUser) o).user;
+            USERS.put(u.id, u);
+        } else if (o instanceof TdApi.UpdateNewMessage) {
+            TdApi.Message m = ((TdApi.UpdateNewMessage) o).message;
+            App.MAIN.post(() -> { for (MessageListener l : MSG) l.added(m); });
+        } else if (o instanceof TdApi.UpdateMessageSendSucceeded) {
+            TdApi.UpdateMessageSendSucceeded u = (TdApi.UpdateMessageSendSucceeded) o;
+            App.MAIN.post(() -> { for (MessageListener l : MSG) l.replaced(u.oldMessageId, u.message); });
+        } else if (o instanceof TdApi.UpdateDeleteMessages) {
+            TdApi.UpdateDeleteMessages u = (TdApi.UpdateDeleteMessages) o;
+            if (u.isPermanent) App.MAIN.post(() -> { for (MessageListener l : MSG) l.deleted(u.chatId, u.messageIds); });
+        } else if (o instanceof TdApi.UpdateMessageContent) {
+            TdApi.UpdateMessageContent u = (TdApi.UpdateMessageContent) o;
+            App.MAIN.post(() -> { for (MessageListener l : MSG) l.content(u.chatId, u.messageId, u.newContent); });
         } else if (o instanceof TdApi.UpdateFile) {
             TdApi.File f = ((TdApi.UpdateFile) o).file;
             FILES.put(f.id, f);
+            fileChanged();
             if (f.local != null && f.local.isDownloadingCompleted) {
                 List<App.Done<TdApi.File>> w = FILE_WAIT.remove(f.id);
                 if (w != null) for (App.Done<TdApi.File> d : w) App.MAIN.post(() -> d.ok(f));
@@ -233,6 +293,9 @@ public final class Tg {
             });
         } else if (s instanceof TdApi.AuthorizationStateReady) {
             sp(app).edit().putBoolean("ready_once", true).apply();
+            client.send(new TdApi.GetMe(), r -> {
+                if (r instanceof TdApi.User) { myId = ((TdApi.User) r).id; USERS.put(myId, (TdApi.User) r); changed(); }
+            });
             client.send(new TdApi.LoadChats(new TdApi.ChatListMain(), 200), r -> changed());
             trim(3L << 30);
         } else if (s instanceof TdApi.AuthorizationStateClosed) {
@@ -319,6 +382,12 @@ public final class Tg {
 
         public long size() { return file == null ? 0 : file.size > 0 ? file.size : file.expectedSize; }
 
+        /** File extension in upper case ("EPUB"), or "" */
+        public String ext() {
+            int dot = name.lastIndexOf('.');
+            return dot > 0 && dot >= name.length() - 6 ? name.substring(dot + 1).toUpperCase(Locale.ROOT) : "";
+        }
+
         public String title() {
             String cap = caption.trim();
             if (!cap.isEmpty()) {
@@ -383,6 +452,15 @@ public final class Tg {
             x.thumb = an.animation.thumbnail == null ? null : an.animation.thumbnail.file;
             x.mini = an.animation.minithumbnail;
             x.caption = an.caption == null ? "" : an.caption.text;
+        } else if (c instanceof TdApi.MessageAudio) {
+            TdApi.MessageAudio au = (TdApi.MessageAudio) c;
+            x.kind = Media.FILE;
+            x.file = au.audio.audio;
+            x.name = au.audio.fileName == null || au.audio.fileName.isEmpty()
+                    ? (au.audio.performer + " - " + au.audio.title + ".mp3") : au.audio.fileName;
+            x.mime = au.audio.mimeType == null ? "" : au.audio.mimeType;
+            x.duration = au.audio.duration;
+            x.caption = au.caption == null ? "" : au.caption.text;
         } else if (c instanceof TdApi.MessagePhoto) {
             TdApi.MessagePhoto p = (TdApi.MessagePhoto) c;
             x.kind = Media.PHOTO;
@@ -412,13 +490,178 @@ public final class Tg {
         TdApi.Message m = ch.lastMessage;
         if (m == null) return "";
         Media x = media(m);
-        if (x == null) return "Tin nhắn";
+        if (x == null) return other(m.content);
         switch (x.kind) {
             case Media.VIDEO: return "🎬 " + (x.size() > 0 ? App.humanSize(x.size()) + " · " : "") + x.title();
             case Media.PHOTO: return "🖼 " + (x.caption.isEmpty() ? "Ảnh" : x.title());
             case Media.FILE: return "📄 " + x.title();
             default: return x.caption.replace('\n', ' ');
         }
+    }
+
+    // ---- chat actions --------------------------------------------------------------------------
+
+    private static TdApi.InputMessageReplyTo replyTo(long messageId) {
+        if (messageId == 0) return null;
+        TdApi.InputMessageReplyToMessage r = new TdApi.InputMessageReplyToMessage();
+        r.messageId = messageId;
+        return r;
+    }
+
+    public static void sendText(long chatId, String text, long reply, App.Fail fail) {
+        TdApi.InputMessageText t = new TdApi.InputMessageText();
+        t.text = new TdApi.FormattedText(text, new TdApi.TextEntity[0]);
+        t.clearDraft = true;
+        TdApi.SendMessage m = new TdApi.SendMessage();
+        m.chatId = chatId;
+        m.replyTo = replyTo(reply);
+        m.inputMessageContent = t;
+        send(m, null, fail);
+    }
+
+    public static void sendFile(long chatId, String path, String caption, long reply, App.Fail fail) {
+        TdApi.InputDocument doc = new TdApi.InputDocument();
+        doc.document = new TdApi.InputFileLocal(path);
+        doc.disableContentTypeDetection = false;
+        TdApi.InputMessageDocument d = new TdApi.InputMessageDocument();
+        d.document = doc;
+        d.caption = new TdApi.FormattedText(caption == null ? "" : caption, new TdApi.TextEntity[0]);
+        TdApi.SendMessage m = new TdApi.SendMessage();
+        m.chatId = chatId;
+        m.replyTo = replyTo(reply);
+        m.inputMessageContent = d;
+        send(m, null, fail);
+    }
+
+    public static void forward(long toChat, long fromChat, long[] ids, App.Done<TdApi.Object> ok, App.Fail fail) {
+        TdApi.ForwardMessages f = new TdApi.ForwardMessages();
+        f.chatId = toChat;
+        f.fromChatId = fromChat;
+        f.messageIds = ids;
+        send(f, ok, fail);
+    }
+
+    public static void delete(long chatId, long[] ids, App.Fail fail) {
+        send(new TdApi.DeleteMessages(chatId, ids, true), null, fail);
+    }
+
+    public static void markRead(long chatId, long[] ids) {
+        TdApi.ViewMessages v = new TdApi.ViewMessages();
+        v.chatId = chatId;
+        v.messageIds = ids;
+        v.forceRead = true;
+        send(v, null, null);
+    }
+
+    /** "Saved Messages" (the chat with yourself). */
+    public static void savedChat(App.Done<TdApi.Chat> done, App.Fail fail) {
+        if (myId == 0) { fail.err(new IOException("Chưa sẵn sàng")); return; }
+        TdApi.CreatePrivateChat c = new TdApi.CreatePrivateChat();
+        c.userId = myId;
+        c.force = false;
+        send(c, r -> { CHATS.put(((TdApi.Chat) r).id, (TdApi.Chat) r); done.ok((TdApi.Chat) r); }, fail);
+    }
+
+    public static boolean isSaved(TdApi.Chat ch) {
+        return myId != 0 && ch.type instanceof TdApi.ChatTypePrivate && ((TdApi.ChatTypePrivate) ch.type).userId == myId;
+    }
+
+    public static String title(TdApi.Chat ch) { return isSaved(ch) ? "Saved Messages" : ch.title; }
+
+    /** Messages with files in every chat whose text or file name matches. */
+    public static void searchAll(String query, TdApi.SearchMessagesFilter filter, String offset,
+                                 App.Done<TdApi.FoundMessages> done, App.Fail fail) {
+        TdApi.SearchMessages s = new TdApi.SearchMessages();
+        s.query = query;
+        s.offset = offset == null ? "" : offset;
+        s.limit = 100;
+        s.filter = filter;
+        send(s, r -> done.ok((TdApi.FoundMessages) r), fail);
+    }
+
+    /** Downloads a whole file (higher priority) and calls back when it is complete. */
+    public static void download(TdApi.File f, App.Done<TdApi.File> done) { fetch(f, 16, done); }
+
+    public static void cancel(TdApi.File f) {
+        Client c = client;
+        if (c != null && f != null) c.send(new TdApi.CancelDownloadFile(f.id, false), r -> { });
+    }
+
+    public static boolean downloaded(TdApi.File f) {
+        TdApi.File l = latest(f);
+        return l != null && l.local != null && l.local.isDownloadingCompleted && new File(l.local.path).exists();
+    }
+
+    /** 0..1 while downloading, -1 when not started. */
+    public static float progress(TdApi.File f) {
+        TdApi.File l = latest(f);
+        if (l == null || l.local == null) return -1;
+        if (l.local.isDownloadingCompleted) return 1f;
+        if (!l.local.isDownloadingActive && l.local.downloadedSize == 0) return -1;
+        long total = l.size > 0 ? l.size : l.expectedSize;
+        return total <= 0 ? 0f : Math.min(1f, l.local.downloadedSize / (float) total);
+    }
+
+    /** Opens a downloaded file with an app on the phone (ebook reader, archive app…). */
+    public static void openWith(android.app.Activity a, TdApi.File f, String name, String mime) {
+        TdApi.File l = latest(f);
+        try {
+            File file = new File(l.local.path);
+            android.net.Uri uri = androidx.core.content.FileProvider.getUriForFile(a, a.getPackageName() + ".files", file);
+            String type = mime == null || mime.isEmpty() || mime.equals("application/octet-stream") ? guessMime(name) : mime;
+            android.content.Intent i = new android.content.Intent(android.content.Intent.ACTION_VIEW)
+                    .setDataAndType(uri, type)
+                    .addFlags(android.content.Intent.FLAG_GRANT_READ_URI_PERMISSION);
+            a.startActivity(android.content.Intent.createChooser(i, "Mở " + name));
+        } catch (Exception e) {
+            Ui.snack(a, "Không có app nào mở được file này");
+        }
+    }
+
+    public static String guessMime(String name) {
+        String n = name == null ? "" : name.toLowerCase(Locale.ROOT);
+        if (n.endsWith(".epub")) return "application/epub+zip";
+        if (n.endsWith(".pdf")) return "application/pdf";
+        if (n.endsWith(".mobi") || n.endsWith(".azw") || n.endsWith(".azw3")) return "application/x-mobipocket-ebook";
+        if (n.endsWith(".fb2")) return "application/x-fictionbook+xml";
+        if (n.endsWith(".djvu")) return "image/vnd.djvu";
+        if (n.endsWith(".txt") || n.endsWith(".srt") || n.endsWith(".ass") || n.endsWith(".vtt")) return "text/plain";
+        if (n.endsWith(".zip")) return "application/zip";
+        if (n.endsWith(".rar")) return "application/vnd.rar";
+        if (n.endsWith(".7z")) return "application/x-7z-compressed";
+        if (n.endsWith(".apk")) return "application/vnd.android.package-archive";
+        if (n.endsWith(".mp3") || n.endsWith(".m4a") || n.endsWith(".flac")) return "audio/*";
+        String ext = android.webkit.MimeTypeMap.getFileExtensionFromUrl(n.replace(' ', '_'));
+        String m = ext == null ? null : android.webkit.MimeTypeMap.getSingleton().getMimeTypeFromExtension(ext);
+        return m == null ? "*/*" : m;
+    }
+
+    /** Colour of the file-type tile in lists and bubbles. */
+    public static int extColor(String ext) {
+        switch (ext) {
+            case "EPUB": case "FB2": return 0xFF2A8BD6;
+            case "PDF": case "DJVU": return 0xFFD6612A;
+            case "MOBI": case "AZW": case "AZW3": return 0xFFB0379B;
+            case "ZIP": case "RAR": case "7Z": return 0xFF8A6D1F;
+            case "SRT": case "ASS": case "VTT": return 0xFF1F9C8F;
+            case "APK": return 0xFF3DA35D;
+            case "MP3": case "M4A": case "FLAC": return 0xFFE5532D;
+            default: return 0xFF5B5B6B;
+        }
+    }
+
+    /** Words for content the app does not show (sticker, voice, poll…). */
+    public static String other(TdApi.MessageContent c) {
+        if (c instanceof TdApi.MessageSticker) return "Sticker";
+        if (c instanceof TdApi.MessageVoiceNote) return "Tin nhắn thoại";
+        if (c instanceof TdApi.MessageVideoNote) return "Video tròn";
+        if (c instanceof TdApi.MessagePoll) return "Bình chọn";
+        if (c instanceof TdApi.MessageContact) return "Danh bạ";
+        if (c instanceof TdApi.MessageLocation) return "Vị trí";
+        if (c instanceof TdApi.MessageCall) return "Cuộc gọi";
+        if (c instanceof TdApi.MessageChatAddMembers || c instanceof TdApi.MessageChatJoinByLink) return "Đã tham gia nhóm";
+        if (c instanceof TdApi.MessagePinMessage) return "Đã ghim một tin";
+        return "Tin nhắn";
     }
 
     // ---- files & images ------------------------------------------------------------------------

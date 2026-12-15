@@ -320,6 +320,23 @@ public class PikPakApi {
 
     // ------------------------------------------------------------------ drive
 
+    /** One item of the drive by id (its name, parent…). */
+    public PFile file(String id) throws IOException {
+        return parseFile(drive("GET", "/drive/v1/files/" + id, new LinkedHashMap<>()));
+    }
+
+    /** The folder path of an item, like "Phim / 2024" (root folders first); "" at the root. */
+    public String folderPath(String parentId) throws IOException {
+        List<String> names = new ArrayList<>();
+        String id = parentId;
+        for (int i = 0; i < 6 && id != null && !id.isEmpty(); i++) {
+            PFile f = file(id);
+            names.add(0, f.name == null ? "?" : f.name);
+            id = f.parentId;
+        }
+        return String.join(" / ", names);
+    }
+
     /** List all completed, non-trashed items in a folder ("" = root). Folders first, then by name. */
     public List<PFile> list(String parentId) throws IOException {
         List<PFile> out = new ArrayList<>();

@@ -453,7 +453,6 @@ public class MainActivity extends BaseActivity implements BrowseAdapter.Listener
         for (Library.Entry e : pool.values()) if (!e.videos.isEmpty() && !Prefs.isWatched(this, e.key)) left.add(e);
         if (left.isEmpty()) { Ui.snack(this, "Không còn phim chưa xem"); return; }
         java.util.Collections.shuffle(left);
-        if (left.size() > 60) left = new ArrayList<>(left.subList(0, 60));
         PickDeck.show(this, left, this::playNow, this::openMovie);
     }
 

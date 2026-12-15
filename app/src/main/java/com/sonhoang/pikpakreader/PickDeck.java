@@ -27,7 +27,9 @@ public final class PickDeck {
     public interface OnPick { void pick(Library.Entry e); }
 
     private final Activity a;
-    private final List<Library.Entry> items;
+    private final List<Library.Entry> all;
+    private List<Library.Entry> items = new java.util.ArrayList<>();
+    private LinearLayout chips;
     private final OnPick onPlay, onOpen;
     private final float d;
     private Dialog dialog;
@@ -36,7 +38,7 @@ public final class PickDeck {
 
     private PickDeck(Activity a, List<Library.Entry> items, OnPick onPlay, OnPick onOpen) {
         this.a = a;
-        this.items = items;
+        this.all = items;
         this.onPlay = onPlay;
         this.onOpen = onOpen;
         d = a.getResources().getDisplayMetrics().density;
@@ -68,6 +70,14 @@ public final class PickDeck {
         TextView hint = Ui.text(a, "Vuốt phải để phát, vuốt trái để bỏ qua. Chạm thẻ để xem chi tiết.", 13, a.getColor(R.color.text2));
         hint.setPadding(0, dp(4), 0, dp(14));
         col.addView(hint);
+        // which sources the deck draws from
+        android.widget.HorizontalScrollView hs = new android.widget.HorizontalScrollView(a);
+        hs.setHorizontalScrollBarEnabled(false);
+        chips = new LinearLayout(a);
+        hs.addView(chips);
+        LinearLayout.LayoutParams cl = new LinearLayout.LayoutParams(-1, -2);
+        cl.bottomMargin = dp(14);
+        col.addView(hs, cl);
         stack = new FrameLayout(a);
         stack.setClipChildren(false);
         col.addView(stack, new LinearLayout.LayoutParams(-1, 0, 1));
@@ -82,8 +92,46 @@ public final class PickDeck {
         dialog.setContentView(col);
         if (dialog.getWindow() != null) dialog.getWindow().setBackgroundDrawable(new ColorDrawable(a.getColor(R.color.bg)));
         dialog.show();
+        deal();
+    }
+
+    private void deal() {
+        items = new java.util.ArrayList<>();
+        for (Library.Entry e : all) if (Where.deckUses(a, Where.kind(e))) items.add(e);
+        if (items.size() > 60) items = new java.util.ArrayList<>(items.subList(0, 60));
+        next = 0;
+        stack.removeAllViews();
+        renderChips();
         for (int i = 0; i < 3; i++) addCard();
         layout(false);
+        if (items.isEmpty()) Toasts.show(a, "Không có phim chưa xem trong các nguồn đang bật");
+    }
+
+    private void renderChips() {
+        chips.removeAllViews();
+        for (String k : new String[]{Where.PIKPAK, Where.SHARE, Where.NAS}) {
+            int n = 0;
+            for (Library.Entry e : all) if (k.equals(Where.kind(e))) n++;
+            if (n == 0) continue;
+            boolean on = Where.deckUses(a, k);
+            TextView c = Ui.text(a, (on ? "✓  " : "") + Where.kindLabel(k) + " · " + n, 13,
+                    on ? Color.WHITE : a.getColor(R.color.text2));
+            c.setTypeface(null, Typeface.BOLD);
+            c.setPadding(dp(14), dp(7), dp(14), dp(7));
+            GradientDrawable g = new GradientDrawable();
+            g.setCornerRadius(dp(16));
+            if (on) g.setColor(a.getColor(R.color.accent));
+            else { g.setColor(a.getColor(R.color.surface2)); }
+            c.setBackground(g);
+            LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(-2, -2);
+            lp.rightMargin = dp(8);
+            c.setOnClickListener(v -> {
+                Where.setDeckUses(a, k, !on);
+                Fx.press(v);
+                deal();
+            });
+            chips.addView(c, lp);
+        }
     }
 
     private View roundButton(String label, int color, Runnable r) {
@@ -240,7 +288,7 @@ public final class PickDeck {
                     addCard();
                     layout(true);
                     if (stack.getChildCount() == 0) {
-                        Toasts.show(a, "Hết phim chưa xem trong thư mục này");
+                        Toasts.show(a, "Hết phim chưa xem trong các nguồn đang bật");
                         dialog.dismiss();
                     }
                 }).start();

@@ -80,6 +80,7 @@ final class Preview {
         if (Prefs.isWatched(a, e.key)) info.append(" · đã xem");
         else if (p > 0) info.append(" · đã xem ").append(Math.round(p * 100)).append("%");
         if (m != null && !m.actorNames().isEmpty()) info.append("\n").append(m.actorNames());
+        body.addView(Where.badge(a, e, null));
         TextView t3 = Ui.text(a, info.toString(), 12, a.getColor(R.color.text2));
         t3.setPadding(0, Ui.dp(a, 4), 0, Ui.dp(a, 12));
         t3.setMaxLines(3);

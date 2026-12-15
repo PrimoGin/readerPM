@@ -107,6 +107,19 @@ public class MovieActivity extends BaseActivity {
         lp.topMargin = dp(8);
         col.addView(stars, col.indexOfChild(title) + 1, lp);
         renderStars(false);
+        // where the files are: PikPak (with the folder), a share link, or a NAS
+        LinearLayout where = Where.badge(this, entry, share);
+        LinearLayout.LayoutParams wl = new LinearLayout.LayoutParams(-2, -2);
+        wl.gravity = Gravity.CENTER_HORIZONTAL;
+        wl.topMargin = dp(8);
+        col.addView(where, col.indexOfChild(stars) + 1, wl);
+        PikPakApi.PFile first = entry.videos.get(0);
+        if (share == null && Where.PIKPAK.equals(Where.kind(entry)) && first.parentId != null) {
+            TextView wt = (TextView) where.getTag();
+            App.bg(() -> api().folderPath(first.parentId), p -> {
+                if (!isFinishing()) wt.setText("PikPak · " + (p.isEmpty() ? "thư mục gốc" : p));
+            }, e -> { });
+        }
     }
 
     private void renderStars(boolean animate) {

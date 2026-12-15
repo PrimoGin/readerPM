@@ -28,6 +28,43 @@ public final class Fx {
 
     private Fx() { }
 
+    /** #022: a ring of little dots bursting out of a button (the heart). */
+    public static void burst(View from) {
+        if (reduced(from.getContext()) || !(from.getRootView() instanceof android.view.ViewGroup)) return;
+        android.view.ViewGroup root = (android.view.ViewGroup) from.getRootView();
+        int[] p = new int[2], q = new int[2];
+        from.getLocationInWindow(p);
+        root.getLocationInWindow(q);
+        float cx = p[0] - q[0] + from.getWidth() / 2f, cy = p[1] - q[1] + from.getHeight() / 2f;
+        float d = from.getResources().getDisplayMetrics().density;
+        int[] colors = {0xFFFF4D6D, 0xFFFFB54D, 0xFF9C8BFF};
+        android.graphics.drawable.GradientDrawable[] dots = new android.graphics.drawable.GradientDrawable[10];
+        for (int i = 0; i < dots.length; i++) {
+            dots[i] = new android.graphics.drawable.GradientDrawable();
+            dots[i].setShape(android.graphics.drawable.GradientDrawable.OVAL);
+            dots[i].setColor(colors[i % 3]);
+            root.getOverlay().add(dots[i]);
+        }
+        ValueAnimator a = ValueAnimator.ofFloat(0, 1);
+        a.setDuration(600);
+        a.setInterpolator(ease());
+        a.addUpdateListener(v -> {
+            float t = (float) v.getAnimatedValue(), r = (from.getWidth() / 2f + 4 * d) + 26 * d * t, s = 4 * d * (1 - 0.7f * t);
+            for (int i = 0; i < dots.length; i++) {
+                double ang = Math.PI * 2 * i / dots.length;
+                float x = cx + (float) Math.cos(ang) * r, y = cy + (float) Math.sin(ang) * r;
+                dots[i].setBounds((int) (x - s), (int) (y - s), (int) (x + s), (int) (y + s));
+                dots[i].setAlpha((int) (255 * (1 - t)));
+            }
+        });
+        a.addListener(new android.animation.AnimatorListenerAdapter() {
+            @Override public void onAnimationEnd(android.animation.Animator an) {
+                for (android.graphics.drawable.Drawable x : dots) root.getOverlay().remove(x);
+            }
+        });
+        a.start();
+    }
+
     /** --ux-ease: cubic-bezier(.2,.8,.2,1) */
     public static Interpolator ease() { return new PathInterpolator(.2f, .8f, .2f, 1f); }
 

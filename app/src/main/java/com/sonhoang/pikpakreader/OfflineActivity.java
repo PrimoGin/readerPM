@@ -44,6 +44,9 @@ public class OfflineActivity extends AppCompatActivity {
         if (getIntent().getBooleanExtra("transfers", false)) list.post(() -> Transfers.show(this));
         list.setLayoutManager(new LinearLayoutManager(this));
         list.setAdapter(new Adapter());
+        ListFx.pull(list, s -> { reload(); s.setRefreshing(false); });
+        ListFx.swipeToDelete(list, p -> p < items.size(), p -> delete(items.get(p)));
+        BackToTop.attach(list);
     }
 
     @Override

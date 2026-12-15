@@ -224,7 +224,7 @@ public class BrowseAdapter extends RecyclerView.Adapter<RecyclerView.ViewHolder>
         }
         Library.Entry e = (Library.Entry) o;
         reveal(h.itemView, position);
-        h.itemView.setOnClickListener(v -> listener.onEntry(e));
+        h.itemView.setOnClickListener(v -> { if (!unveil(e, h)) listener.onEntry(e); });
         h.itemView.setOnLongClickListener(v -> { listener.onEntryLong(e); return true; });
         if (h instanceof RowVH) bindRow((RowVH) h, e);
         else bindMovie((MovieVH) h, e);
@@ -330,7 +330,7 @@ public class BrowseAdapter extends RecyclerView.Adapter<RecyclerView.ViewHolder>
             }
             @Override public void onBindViewHolder(@NonNull MovieVH h, int p) {
                 Library.Entry e = s.items.get(p);
-                h.itemView.setOnClickListener(x -> listener.onEntry(e));
+                h.itemView.setOnClickListener(x -> { if (!unveil(e, h)) listener.onEntry(e); });
                 h.itemView.setOnLongClickListener(x -> { listener.onEntryLong(e); return true; });
                 bindMovie(h, e);
             }
@@ -368,6 +368,23 @@ public class BrowseAdapter extends RecyclerView.Adapter<RecyclerView.ViewHolder>
         }
     }
 
+    /** Posters shown on purpose in discreet mode (#258: tap one to see just that one). */
+    private static final java.util.Set<String> SHOWN = new java.util.HashSet<>();
+
+    static void hideAgain() { SHOWN.clear(); }
+
+    private boolean veiled(Library.Entry e) {
+        return e.type == Library.MOVIE && Prefs.privacyMode(ctx) && !SHOWN.contains(e.key);
+    }
+
+    /** In discreet mode the first tap on a blurred movie shows it; returns true when it did. */
+    private boolean unveil(Library.Entry e, RecyclerView.ViewHolder h) {
+        if (!veiled(e) || !(h instanceof MovieVH)) return false;
+        SHOWN.add(e.key);
+        bindMovie((MovieVH) h, e);
+        return true;
+    }
+
     private void bindMovie(MovieVH h, Library.Entry e) {
         String code = Prefs.metaCode(ctx, e);
         MovieMeta m = code == null ? null : metas.get(code);
@@ -400,6 +417,12 @@ public class BrowseAdapter extends RecyclerView.Adapter<RecyclerView.ViewHolder>
             if (h.title != null) h.title.setText(e.code != null ? Library.stripExt(e.videos.get(0).name) : "");
         }
         h.sub.setText(sub);
+        boolean veil = veiled(e);
+        if (veil) {
+            // discreet: the code only, no title or names
+            h.sub.setText(App.humanSize(e.totalSize()));
+            if (h.title != null) h.title.setText("");
+        }
 
         String badge = null;
         if (e.videos.size() > 1) badge = e.videos.size() + " bản";
@@ -423,7 +446,7 @@ public class BrowseAdapter extends RecyclerView.Adapter<RecyclerView.ViewHolder>
         } else {
             ImageLoader.load(h.poster, e.thumbnail(), ImageLoader.FULL, 400);
         }
-        Fx.privacy(h.poster, p > 0 && !Prefs.isWatched(ctx, e.key) && Prefs.blurResume(ctx));
+        Fx.privacy(h.poster, veil || (p > 0 && !Prefs.isWatched(ctx, e.key) && Prefs.blurResume(ctx)));
     }
 
     static String icon(PikPakApi.PFile f) {

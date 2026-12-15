@@ -782,7 +782,7 @@ public class TgChatActivity extends BaseActivity implements Tg.MessageListener, 
                 h.play.setVisibility(x.kind == Tg.Media.VIDEO ? View.VISIBLE : View.GONE);
                 h.badge.setVisibility(x.kind == Tg.Media.VIDEO ? View.VISIBLE : View.GONE);
                 h.badge.setText((x.duration > 0 ? duration(x.duration) + " · " : "") + App.humanSize(x.size()));
-                h.pic.setOnClickListener(v -> { if (x.kind == Tg.Media.PHOTO) showPhoto(x); else sheet(x); });
+                h.pic.setOnClickListener(v -> { if (x.kind == Tg.Media.PHOTO) showPhoto(x, h.image); else sheet(x); });
                 h.pic.setOnLongClickListener(v -> { messageSheet(m); return true; });
             }
             boolean file = x != null && x.file != null && !media;
@@ -967,6 +967,16 @@ public class TgChatActivity extends BaseActivity implements Tg.MessageListener, 
         }, e -> Ui.snack(this, App.errorText(e)));
     }
 
+    /** #061: the picture grows out of its bubble or tile; long-press it for the full viewer. */
+    private void showPhoto(Tg.Media m, ImageView from) {
+        if (m.file == null) return;
+        if (from == null || from.getDrawable() == null) { showPhoto(m); return; }
+        Lightbox.show(this, from, big -> App.bg(() -> LocalServer.url(Tg.source(m)), url -> {
+            ImageView tmp = new ImageView(this);
+            ImageLoader.load(tmp, url, ImageLoader.FULL, 2048, b -> { if (b != null) big.setImageBitmap(b); });
+        }, e -> { }), () -> showPhoto(m));
+    }
+
     private void showPhoto(Tg.Media m) {
         if (m.file == null) return;
         App.bg(() -> LocalServer.url(Tg.source(m)), url -> {
@@ -1135,7 +1145,7 @@ public class TgChatActivity extends BaseActivity implements Tg.MessageListener, 
                 h.title.setText(m.name.isEmpty() ? m.title() : m.name);
                 bindRowState(h, m);
             }
-            h.itemView.setOnClickListener(v -> open(m));
+            h.itemView.setOnClickListener(v -> { if (m.kind == Tg.Media.PHOTO) showPhoto(m, h.image); else open(m); });
             h.itemView.setOnLongClickListener(v -> { sheet(m); return true; });
         }
 

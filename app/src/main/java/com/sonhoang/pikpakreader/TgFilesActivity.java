@@ -126,6 +126,7 @@ public class TgFilesActivity extends BaseActivity implements Tg.Listener {
             }
         });
         frame.addView(list, new FrameLayout.LayoutParams(-1, -1));
+        BackToTop.attach(list);
         skeleton = skeletonRows();
         frame.addView(skeleton, new FrameLayout.LayoutParams(-1, -2));
         emptyText = Ui.text(this, "", 14, getColor(R.color.text2));

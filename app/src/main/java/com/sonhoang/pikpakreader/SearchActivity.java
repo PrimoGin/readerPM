@@ -9,6 +9,7 @@ import android.os.Looper;
 import android.text.Editable;
 import android.text.TextWatcher;
 import android.view.Gravity;
+import android.view.View;
 import android.view.inputmethod.EditorInfo;
 import android.view.inputmethod.InputMethodManager;
 import android.widget.EditText;
@@ -35,6 +36,7 @@ public class SearchActivity extends AppCompatActivity implements BrowseAdapter.L
     private BrowseAdapter adapter;
     private final Handler handler = new Handler(Looper.getMainLooper());
     private int seq;
+    private LinearLayout actorBox, emptyBox;
 
     @Override
     protected void onCreate(Bundle savedInstanceState) {
@@ -78,6 +80,14 @@ public class SearchActivity extends AppCompatActivity implements BrowseAdapter.L
         status = Ui.text(this, "", 12, getColor(R.color.text2));
         status.setPadding(Ui.dp(this, 20), 0, Ui.dp(this, 20), Ui.dp(this, 6));
         root.addView(status);
+        actorBox = new LinearLayout(this);
+        actorBox.setOrientation(LinearLayout.VERTICAL);
+        root.addView(actorBox);
+        emptyBox = new LinearLayout(this);
+        emptyBox.setOrientation(LinearLayout.VERTICAL);
+        emptyBox.setGravity(Gravity.CENTER_HORIZONTAL);
+        emptyBox.setVisibility(View.GONE);
+        root.addView(emptyBox);
 
         RecyclerView list = new RecyclerView(this);
         list.setClipToPadding(false);
@@ -92,6 +102,27 @@ public class SearchActivity extends AppCompatActivity implements BrowseAdapter.L
         list.setAdapter(adapter);
         root.addView(list, new LinearLayout.LayoutParams(-1, 0, 1));
         setContentView(root);
+        // #274: the field grows out of the magnifier
+        if (!Fx.reduced(this)) field.post(() -> {
+            int full = field.getWidth(), small = Ui.dp(this, 46);
+            if (full <= small) return;
+            LinearLayout.LayoutParams fl = (LinearLayout.LayoutParams) field.getLayoutParams();
+            input.setAlpha(0f);
+            cancel.setAlpha(0f);
+            Fx.anim(small, full, 520, Fx.spring(), a -> {
+                fl.weight = 0;
+                fl.width = Math.round((float) a.getAnimatedValue());
+                field.setLayoutParams(fl);
+            }).addListener(new android.animation.AnimatorListenerAdapter() {
+                @Override public void onAnimationEnd(android.animation.Animator an) {
+                    fl.weight = 1;
+                    fl.width = 0;
+                    field.setLayoutParams(fl);
+                }
+            });
+            input.animate().alpha(1f).setStartDelay(180).setDuration(220).start();
+            cancel.animate().alpha(1f).setStartDelay(240).setDuration(220).start();
+        });
 
         input.addTextChangedListener(new TextWatcher() {
             @Override public void beforeTextChanged(CharSequence s, int a, int b, int c) { }
@@ -138,6 +169,8 @@ public class SearchActivity extends AppCompatActivity implements BrowseAdapter.L
         final int my = ++seq;
         String q = query.trim();
         if (q.isEmpty()) {
+            actorBox.removeAllViews();
+            emptyBox.setVisibility(View.GONE);
             List<Object> top = new ArrayList<>();
             List<String> r = recent();
             if (!r.isEmpty()) {
@@ -155,20 +188,136 @@ public class SearchActivity extends AppCompatActivity implements BrowseAdapter.L
             if (my != seq) return;
             List<Object> top = new ArrayList<>();
             LinkedHashMap<String, Integer> actors = MovieIndex.actors(hits, q);
-            if (!actors.isEmpty()) {
-                top.add("Diễn viên");
-                BrowseAdapter.Chips chips = new BrowseAdapter.Chips();
-                for (Map.Entry<String, Integer> a : actors.entrySet()) {
-                    chips.add("👤  " + a.getKey() + " · " + a.getValue(), () -> { input.setText(a.getKey()); remember(a.getKey()); });
-                }
-                top.add(chips);
-            }
+            showActors(actors, q);
             List<Library.Entry> entries = new ArrayList<>();
             for (MovieIndex.Hit h : hits) entries.add(h.entry);
             if (!entries.isEmpty()) top.add("Phim · " + entries.size());
             adapter.submit(top, entries, false);
-            status.setText(entries.isEmpty() ? "Không thấy phim nào khớp \"" + q + "\"" : "");
+            status.setText("");
+            if (entries.isEmpty()) loosen(q, my); else emptyBox.setVisibility(View.GONE);
         }, e -> status.setText(App.errorText(e)));
+    }
+
+    // ---- actors as rows: picture letter, name, how many movies ------------------------------------
+
+    private void showActors(LinkedHashMap<String, Integer> actors, String q) {
+        actorBox.removeAllViews();
+        if (actors.isEmpty()) return;
+        TextView h = Ui.text(this, "Diễn viên", 13, getColor(R.color.text2));
+        h.setPadding(Ui.dp(this, 18), Ui.dp(this, 4), 0, Ui.dp(this, 2));
+        actorBox.addView(h);
+        int n = 0;
+        for (Map.Entry<String, Integer> a : actors.entrySet()) {
+            if (n++ >= 3) break;
+            String name = a.getKey();
+            LinearLayout row = new LinearLayout(this);
+            row.setGravity(Gravity.CENTER_VERTICAL);
+            row.setPadding(Ui.dp(this, 16), Ui.dp(this, 7), Ui.dp(this, 16), Ui.dp(this, 7));
+            row.setBackgroundResource(android.R.drawable.list_selector_background);
+            TextView av = Ui.text(this, name.substring(0, 1).toUpperCase(java.util.Locale.ROOT), 17, getColor(R.color.text));
+            av.setGravity(Gravity.CENTER);
+            av.setTypeface(null, android.graphics.Typeface.BOLD);
+            GradientDrawable ab = new GradientDrawable();
+            ab.setShape(GradientDrawable.OVAL);
+            ab.setColor(getColor(R.color.surface2));
+            av.setBackground(ab);
+            row.addView(av, new LinearLayout.LayoutParams(Ui.dp(this, 42), Ui.dp(this, 42)));
+            LinearLayout txt = new LinearLayout(this);
+            txt.setOrientation(LinearLayout.VERTICAL);
+            txt.setPadding(Ui.dp(this, 12), 0, 0, 0);
+            TextView nm = Ui.text(this, name, 15, getColor(R.color.text));
+            nm.setTypeface(null, android.graphics.Typeface.BOLD);
+            txt.addView(nm);
+            txt.addView(Ui.text(this, a.getValue() + " phim app đã thấy", 12, getColor(R.color.text2)));
+            row.addView(txt, new LinearLayout.LayoutParams(0, -2, 1));
+            row.addView(Ui.text(this, "›", 20, getColor(R.color.text2)));
+            row.setOnClickListener(v -> {
+                if (name.equalsIgnoreCase(q)) return;
+                input.setText(name);
+                input.setSelection(name.length());
+                remember(name);
+            });
+            actorBox.addView(row);
+        }
+    }
+
+    // ---- #092: nothing found, so offer looser searches that do find something ----------------------
+    // Ported from Lucian UX/UI Prompt #092 · MIT License (c) 2026 Seokwoooo · https://lucianlabs.dev/uxui-prompt/
+
+    private static List<String> looser(String q) {
+        List<String> out = new ArrayList<>();
+        String t = q.trim();
+        java.util.regex.Matcher m = java.util.regex.Pattern.compile("(?i)^([a-z]{2,6})\\s*-?\\s*0*(\\d{2,5})$").matcher(t);
+        if (m.find()) {
+            out.add(m.group(1).toUpperCase(java.util.Locale.ROOT) + "-" + m.group(2));
+            out.add(m.group(1).toUpperCase(java.util.Locale.ROOT));
+        }
+        String[] words = t.split("\\s+");
+        if (words.length > 1) {
+            out.add(String.join(" ", java.util.Arrays.copyOf(words, words.length - 1)));
+            for (String w : words) if (w.length() >= 3) out.add(w);
+        }
+        if (t.length() >= 5 && words.length == 1 && out.isEmpty()) out.add(t.substring(0, t.length() - 1));
+        List<String> uniq = new ArrayList<>();
+        for (String s : out) if (!s.equalsIgnoreCase(t) && !uniq.contains(s)) uniq.add(s);
+        return uniq;
+    }
+
+    private void loosen(String q, int my) {
+        App.bg(() -> {
+            LinkedHashMap<String, Integer> found = new LinkedHashMap<>();
+            for (String v : looser(q)) {
+                int n = MovieIndex.search(this, v, 300).size();
+                if (n > 0) found.put(v, n);
+                if (found.size() >= 3) break;
+            }
+            return found;
+        }, found -> {
+            if (my != seq) return;
+            emptyBox.removeAllViews();
+            TextView mag = Ui.text(this, "🔍", 30, getColor(R.color.text));
+            mag.setGravity(Gravity.CENTER);
+            GradientDrawable mb = new GradientDrawable();
+            mb.setShape(GradientDrawable.OVAL);
+            mb.setColor(getColor(R.color.surface));
+            mag.setBackground(mb);
+            LinearLayout.LayoutParams ml = new LinearLayout.LayoutParams(Ui.dp(this, 76), Ui.dp(this, 76));
+            ml.topMargin = Ui.dp(this, 26);
+            emptyBox.addView(mag, ml);
+            if (!Fx.reduced(this)) {
+                android.animation.ObjectAnimator sw = android.animation.ObjectAnimator.ofFloat(mag, View.TRANSLATION_X, -Ui.dp(this, 10), Ui.dp(this, 10));
+                sw.setDuration(1200);
+                sw.setRepeatMode(android.animation.ValueAnimator.REVERSE);
+                sw.setRepeatCount(android.animation.ValueAnimator.INFINITE);
+                sw.setInterpolator(new android.view.animation.AccelerateDecelerateInterpolator());
+                sw.start();
+            }
+            TextView t = Ui.text(this, "Không thấy phim nào khớp \"" + q + "\"", 16, getColor(R.color.text));
+            t.setTypeface(null, android.graphics.Typeface.BOLD);
+            t.setGravity(Gravity.CENTER);
+            t.setPadding(Ui.dp(this, 24), Ui.dp(this, 12), Ui.dp(this, 24), Ui.dp(this, 4));
+            emptyBox.addView(t);
+            TextView sub = Ui.text(this, found.isEmpty()
+                    ? "App chỉ tìm trong các phim đã thấy. Mở thêm thư mục hoặc dùng \"Lấy thông tin phim cả thư mục\" để app biết nhiều phim hơn."
+                    : "Tìm rộng hơn sẽ có:", 13, getColor(R.color.text2));
+            sub.setGravity(Gravity.CENTER);
+            sub.setPadding(Ui.dp(this, 28), 0, Ui.dp(this, 28), Ui.dp(this, 12));
+            emptyBox.addView(sub);
+            int i = 0;
+            for (Map.Entry<String, Integer> f : found.entrySet()) {
+                TextView b = Ui.text(this, "Tìm \"" + f.getKey() + "\" → " + f.getValue() + " phim", 14, getColor(R.color.text));
+                b.setGravity(Gravity.CENTER);
+                b.setTypeface(null, android.graphics.Typeface.BOLD);
+                b.setPadding(Ui.dp(this, 16), Ui.dp(this, 10), Ui.dp(this, 16), Ui.dp(this, 10));
+                b.setBackgroundResource(R.drawable.bg_chip);
+                LinearLayout.LayoutParams bl = new LinearLayout.LayoutParams(-2, -2);
+                bl.topMargin = Ui.dp(this, 8);
+                b.setOnClickListener(v -> { input.setText(f.getKey()); input.setSelection(f.getKey().length()); });
+                emptyBox.addView(b, bl);
+                Fx.reveal(b, i++);
+            }
+            emptyBox.setVisibility(View.VISIBLE);
+        }, e -> { });
     }
 
     @Override

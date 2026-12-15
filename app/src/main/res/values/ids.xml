@@ -8,4 +8,7 @@
     <item name="nav_settings" type="id" />
     <item name="glass_floated" type="id" />
     <item name="glass_padded" type="id" />
+    <item name="toast_host" type="id" />
+    <item name="back_top" type="id" />
+    <item name="nav_autohide" type="id" />
 </resources>

@@ -45,6 +45,85 @@ public class MovieActivity extends BaseActivity {
     private final java.util.Map<String, TextView> tempButtons = new java.util.HashMap<>();
     private TextView tempMain;
     private ImageView ribbon;
+    private ImageView heart;
+    private LinearLayout stars;
+    private long lastHave = -1;
+
+    /** #016 / actor chips: a movie chosen in the actor's list opens on its own page. */
+    private final androidx.activity.result.ActivityResultLauncher<Intent> actorSearch = registerForActivityResult(
+            new androidx.activity.result.contract.ActivityResultContracts.StartActivityForResult(), r -> {
+                if (r.getResultCode() != RESULT_OK || r.getData() == null) return;
+                try {
+                    Library.Entry e = Library.fromSaved(new org.json.JSONObject(r.getData().getStringExtra("entry")));
+                    if (e == null) return;
+                    PikPakApi.Share sh = e.shareId != null && !e.shareId.isEmpty() ? new PikPakApi.Share(e.shareId, e.sharePass) : null;
+                    startActivity(new Intent(this, MovieActivity.class).putExtra("entry", e).putExtra("share", sh));
+                } catch (Exception ex) { toast(App.errorText(ex)); }
+            });
+
+    /** #022: a round heart on the cover; filled and red when the movie is in the saved list. */
+    private void addHeart() {
+        if (!(ribbon.getParent() instanceof FrameLayout)) return;
+        FrameLayout hero = (FrameLayout) ribbon.getParent();
+        ribbon.setVisibility(View.GONE);
+        heart = new ImageView(this);
+        heart.setPadding(dp(14), dp(14), dp(14), dp(14));
+        heart.setContentDescription("Yêu thích");
+        heart.setElevation(dp(6));
+        FrameLayout.LayoutParams lp = new FrameLayout.LayoutParams(dp(52), dp(52), Gravity.BOTTOM | Gravity.END);
+        lp.rightMargin = dp(18);
+        lp.bottomMargin = dp(70);
+        hero.addView(heart, lp);
+        heart.setOnClickListener(v -> {
+            boolean was = Prefs.isSaved(this, entry.key);
+            toggleSaved();
+            Fx.popScale(heart);
+            if (!was) Fx.burst(heart);
+        });
+    }
+
+    /** #016: the user's own stars, kept on the phone. */
+    private void addStars() {
+        if (!(title.getParent() instanceof LinearLayout)) return;
+        LinearLayout col = (LinearLayout) title.getParent();
+        stars = new LinearLayout(this);
+        stars.setGravity(Gravity.CENTER);
+        for (int i = 1; i <= 5; i++) {
+            final int n = i;
+            ImageView st = new ImageView(this);
+            st.setPadding(dp(3), dp(3), dp(3), dp(3));
+            st.setContentDescription(n + " sao");
+            st.setOnClickListener(v -> {
+                int now = Prefs.rating(this, entry.key) == n ? 0 : n;
+                Prefs.setRating(this, entry.key, now);
+                renderStars(true);
+            });
+            stars.addView(st, new LinearLayout.LayoutParams(dp(32), dp(32)));
+        }
+        TextView label = Ui.text(this, "", 12, getColor(R.color.text2));
+        label.setPadding(dp(8), 0, 0, 0);
+        stars.addView(label);
+        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(-1, -2);
+        lp.topMargin = dp(8);
+        col.addView(stars, col.indexOfChild(title) + 1, lp);
+        renderStars(false);
+    }
+
+    private void renderStars(boolean animate) {
+        if (stars == null) return;
+        int r = Prefs.rating(this, entry.key);
+        for (int i = 0; i < 5; i++) {
+            ImageView st = (ImageView) stars.getChildAt(i);
+            st.setImageResource(i < r ? R.drawable.ic_star : R.drawable.ic_star_border);
+            st.setImageTintList(android.content.res.ColorStateList.valueOf(i < r ? 0xFFFFB54D : getColor(R.color.hint)));
+            if (animate && i < r && !Fx.reduced(this)) {
+                st.setScaleX(0.6f);
+                st.setScaleY(0.6f);
+                st.animate().scaleX(1).scaleY(1).setStartDelay(i * 45L).setDuration(380).setInterpolator(Fx.pop()).start();
+            }
+        }
+        ((TextView) stars.getChildAt(5)).setText(r == 0 ? "Đánh giá của bạn" : r + "/5");
+    }
     private com.google.android.material.tabs.TabLayout sectionTabs;
     private final List<View> sectionTargets = new ArrayList<>();
     private boolean tabsFromCode = false;
@@ -105,6 +184,8 @@ public class MovieActivity extends BaseActivity {
                     .setInterpolator(new android.view.animation.OvershootInterpolator(2.2f)).start();
         });
         tempMain.setOnClickListener(v -> tempClick(entry.videos.get(0)));
+        addHeart();
+        addStars();
         findViewById(R.id.playMore).setOnClickListener(v -> PlayerLauncher.choosePlayer(this,
                 p -> PlayerLauncher.play(this, entry, entry.videos.get(0), p, chosenSub)));
         sectionTabs.addOnTabSelectedListener(new com.google.android.material.tabs.TabLayout.OnTabSelectedListener() {
@@ -231,6 +312,9 @@ public class MovieActivity extends BaseActivity {
                     .findDrawableByLayerId(android.R.id.progress);
             if (clip != null) clip.setLevel((int) have);
         }
+        // #004: the bar fills the button; when it is full the button pops once
+        if (lastHave >= 0 && lastHave < 10000 && have >= 10000) Fx.popScale(tempMain);
+        lastHave = have;
     }
 
     private void renderMarks() {
@@ -238,6 +322,14 @@ public class MovieActivity extends BaseActivity {
         if (ribbon != null) ribbon.setImageTintList(android.content.res.ColorStateList.valueOf(
                 saved ? getColor(R.color.accent) : 0x66FFFFFF));
         saveIcon.setImageResource(saved ? R.drawable.ic_bookmark : R.drawable.ic_bookmark_border);
+        if (heart != null) {
+            heart.setImageResource(saved ? R.drawable.ic_favorite : R.drawable.ic_favorite_border);
+            heart.setImageTintList(android.content.res.ColorStateList.valueOf(0xFFFFFFFF));
+            GradientDrawable hb = new GradientDrawable();
+            hb.setShape(GradientDrawable.OVAL);
+            hb.setColor(saved ? 0xFFFF4D6D : 0x99000000);
+            heart.setBackground(hb);
+        }
         saveLabel.setText(saved ? "Đã lưu" : "Danh sách");
         boolean watched = Prefs.isWatched(this, entry.key);
         watchedIcon.setImageResource(watched ? R.drawable.ic_check_circle : R.drawable.ic_check_circle_outline);
@@ -810,6 +902,12 @@ public class MovieActivity extends BaseActivity {
         frame.addView(photo, new FrameLayout.LayoutParams(-1, -1));
         if (!a.photo.isEmpty()) ImageLoader.load(photo, a.photo, ImageLoader.FULL, 300);
         box.addView(frame, new LinearLayout.LayoutParams(dp(96), dp(96)));
+        // every movie of this actor the app knows
+        final String who = a.name.isEmpty() ? a.nameJa : a.name;
+        if (!who.isEmpty()) box.setOnClickListener(v -> {
+            Fx.press(v);
+            actorSearch.launch(new Intent(this, SearchActivity.class).putExtra("q", who));
+        });
 
         TextView name = new TextView(this);
         name.setText(n);

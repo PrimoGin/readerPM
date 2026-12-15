@@ -84,6 +84,7 @@ public class MainActivity extends BaseActivity implements BrowseAdapter.Listener
         findViewById(R.id.toolbar).setOnClickListener(v -> { if (ids.size() == 1 && !savedMode && !linksMode && share == null) sourceSheet(); });
         swipe = findViewById(R.id.swipe);
         list = findViewById(R.id.list);
+        BackToTop.attach(list);
         indexBar = findViewById(R.id.indexBar);
         indexBubble = findViewById(R.id.indexBubble);
         indexBar.setListener((letter, y) -> {
@@ -96,8 +97,7 @@ public class MainActivity extends BaseActivity implements BrowseAdapter.Listener
             indexBubble.setVisibility(View.VISIBLE);
         });
         crumbs = findViewById(R.id.crumbs);
-        swipe.setColorSchemeColors(getColor(R.color.accent));
-        swipe.setProgressBackgroundColorSchemeColor(getColor(R.color.surface2));
+        ListFx.style(swipe);
 
         adapter = new BrowseAdapter(this, this);
         adapter.setGrid(Prefs.gridMode(this));
@@ -176,12 +176,17 @@ public class MainActivity extends BaseActivity implements BrowseAdapter.Listener
 
     @Override
     public boolean onCreateOptionsMenu(Menu menu) {
+        boolean priv = Prefs.privacyMode(this);
+        menu.add(0, 22, 0, priv ? "Tắt chế độ kín đáo" : "Chế độ kín đáo")
+                .setIcon(priv ? R.drawable.ic_visibility_off : R.drawable.ic_visibility)
+                .setShowAsAction(MenuItem.SHOW_AS_ACTION_ALWAYS);
         menu.add(0, 21, 0, "Tìm kiếm").setIcon(R.drawable.ic_search).setShowAsAction(MenuItem.SHOW_AS_ACTION_ALWAYS);
         menu.add(0, 20, 0, "Thêm").setIcon(R.drawable.ic_add).setShowAsAction(MenuItem.SHOW_AS_ACTION_ALWAYS);
         menu.add(0, 6, 0, Prefs.gridMode(this) ? "Xem dạng danh sách" : "Xem dạng lưới ảnh bìa")
                 .setIcon(Prefs.gridMode(this) ? R.drawable.ic_view_list : R.drawable.ic_view_grid)
                 .setShowAsAction(MenuItem.SHOW_AS_ACTION_ALWAYS);
         int active = Transfers.activeCount();
+        if (!linksMode) menu.add(0, 23, 1, "Xem gì hôm nay?");
         menu.add(0, 11, 2, active > 0 ? "Đang tải (" + active + ")" : "Tải về & tiến độ");
         menu.add(0, 12, 2, "Dung lượng");
         if (!savedMode && !linksMode) menu.add(0, 13, 2, "Lấy thông tin phim cả thư mục");
@@ -230,6 +235,16 @@ public class MainActivity extends BaseActivity implements BrowseAdapter.Listener
             case 13: metaBatch(); return true;
             case 14: startActivity(new Intent(this, NasEditActivity.class).putExtra("nas", nas.id)); return true;
             case 20: addSheet(); return true;
+            case 22: {
+                boolean on = !Prefs.privacyMode(this);
+                Prefs.setPrivacyMode(this, on);
+                BrowseAdapter.hideAgain();
+                adapter.notifyDataSetChanged();
+                invalidateOptionsMenu();
+                Ui.snack(this, on ? "Chế độ kín đáo: ảnh bìa mờ, chạm một ảnh để xem riêng ảnh đó" : "Đã tắt chế độ kín đáo");
+                return true;
+            }
+            case 23: pickDeck(); return true;
             case 21: search.launch(new Intent(this, SearchActivity.class)); return true;
         }
         return super.onOptionsItemSelected(item);
@@ -323,6 +338,7 @@ public class MainActivity extends BaseActivity implements BrowseAdapter.Listener
     /** Draw a folder listing; the root of the user's own drive also gets shortcuts and shelves. */
     private void render(List<PikPakApi.PFile> files, boolean scrollTop) {
         List<Library.Entry> all = Library.build(files);
+        shown = all;
         final PikPakApi.Share idxShare = share;
         if (!savedMode && !linksMode) App.bg(() -> { MovieIndex.add(this, all, idxShare); return true; }, x -> { }, x -> { });
         int[] counts = new int[FILTERS.length];
@@ -396,6 +412,25 @@ public class MainActivity extends BaseActivity implements BrowseAdapter.Listener
     }
 
     private String lastFolder = "";
+    /** What the folder holds now (for "Xem gì hôm nay?"). */
+    private List<Library.Entry> shown = new ArrayList<>();
+
+    /** #053: a deck of the movies here not watched yet, in random order. */
+    private void pickDeck() {
+        List<Library.Entry> left = new ArrayList<>();
+        for (Library.Entry e : shown) if (e.type == Library.MOVIE && !Prefs.isWatched(this, e.key)) left.add(e);
+        for (JSONObject o : Prefs.savedList(this)) {
+            Library.Entry e = Library.fromSaved(o);
+            if (e == null || e.type != Library.MOVIE || Prefs.isWatched(this, e.key)) continue;
+            boolean dup = false;
+            for (Library.Entry x : left) if (x.key.equals(e.key)) { dup = true; break; }
+            if (!dup) left.add(e);
+        }
+        if (left.isEmpty()) { Ui.snack(this, "Không còn phim chưa xem ở đây"); return; }
+        java.util.Collections.shuffle(left);
+        if (left.size() > 40) left = new ArrayList<>(left.subList(0, 40));
+        PickDeck.show(this, left, this::playNow, this::openMovie);
+    }
 
     // ------------------------------------------------------------------ "Đang xem dở" bar
 

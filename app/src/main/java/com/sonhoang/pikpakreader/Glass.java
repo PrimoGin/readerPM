@@ -98,14 +98,30 @@ public final class Glass {
                 col.setClipChildren(false);
             }
         }
-        padLists(col, h);
+        padLists(col, h, navBox);
         if (!Boolean.TRUE.equals(col.getTag(R.id.glass_padded))) {
             col.setTag(R.id.glass_padded, true);
-            col.getViewTreeObserver().addOnGlobalLayoutListener(() -> padLists(col, h));
+            col.getViewTreeObserver().addOnGlobalLayoutListener(() -> padLists(col, h, navBox));
         }
     }
 
-    private static void padLists(View v, int h) {
+    /**
+     * #212: scrolling a list down slides the tab bar away, scrolling up (or reaching the top)
+     * brings it back, so more of the list shows.
+     * Ported from Lucian UX/UI Prompt #212 · MIT License (c) 2026 Seokwoooo · https://lucianlabs.dev/uxui-prompt/
+     */
+    static void scrolled(View list, View nav, int dy) {
+        boolean atTop = !list.canScrollVertically(-1);
+        boolean hide = !atTop && dy > 0;
+        if (Math.abs(dy) < 4 && !atTop) return;
+        Object was = nav.getTag(R.id.nav_autohide);
+        if (Boolean.valueOf(hide).equals(was)) return;
+        nav.setTag(R.id.nav_autohide, hide);
+        nav.animate().translationY(hide ? nav.getHeight() : 0).setDuration(hide ? 260 : 420)
+                .setInterpolator(hide ? Fx.inOut() : Fx.spring()).start();
+    }
+
+    private static void padLists(View v, int h, View nav) {
         if (v.getVisibility() == View.GONE) return;
         if (v instanceof RecyclerView || v instanceof NestedScrollView || v instanceof ScrollView
                 || v instanceof android.widget.AbsListView) {
@@ -113,12 +129,22 @@ public final class Glass {
                 v.setTag(R.id.glass_padded, true);
                 v.setPadding(v.getPaddingLeft(), v.getPaddingTop(), v.getPaddingRight(), v.getPaddingBottom() + h);
                 if (v instanceof ViewGroup) ((ViewGroup) v).setClipToPadding(false);
+                if (v instanceof RecyclerView) {
+                    ((RecyclerView) v).addOnScrollListener(new RecyclerView.OnScrollListener() {
+                        @Override public void onScrolled(RecyclerView r, int dx, int dy) { scrolled(r, nav, dy); }
+                    });
+                } else if (v instanceof NestedScrollView) {
+                    ((NestedScrollView) v).setOnScrollChangeListener((NestedScrollView.OnScrollChangeListener)
+                            (sv, x, y, ox, oy) -> scrolled(sv, nav, y - oy));
+                } else {
+                    v.setOnScrollChangeListener((sv, x, y, ox, oy) -> scrolled(sv, nav, y - oy));
+                }
             }
             return;
         }
         if (v instanceof ViewGroup) {
             ViewGroup g = (ViewGroup) v;
-            for (int i = 0; i < g.getChildCount(); i++) padLists(g.getChildAt(i), h);
+            for (int i = 0; i < g.getChildCount(); i++) padLists(g.getChildAt(i), h, nav);
         }
     }
 }

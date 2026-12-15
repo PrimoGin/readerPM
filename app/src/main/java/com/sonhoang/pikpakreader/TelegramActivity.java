@@ -459,6 +459,12 @@ public class TelegramActivity extends BaseActivity implements Tg.Listener {
             }
         });
         frame.addView(rv, new FrameLayout.LayoutParams(-1, -1));
+        ListFx.pull(rv, s -> {
+            Tg.loadMoreChats();
+            refreshList();
+            s.postDelayed(() -> s.setRefreshing(false), 700);
+        });
+        BackToTop.attach(rv);
         skeleton = skeletonRows();
         frame.addView(skeleton, new FrameLayout.LayoutParams(-1, -2));
         emptyText = Ui.text(this, "", 14, getColor(R.color.text2));
@@ -666,12 +672,103 @@ public class TelegramActivity extends BaseActivity implements Tg.Listener {
             h.badge.setText(ch.unreadCount > 999 ? "999+" : String.valueOf(ch.unreadCount));
             h.itemView.setOnClickListener(v -> startActivity(new Intent(TelegramActivity.this, TgChatActivity.class)
                     .putExtra("chat", ch.id)));
-            h.itemView.setOnLongClickListener(v -> {
-                startActivity(new Intent(TelegramActivity.this, TgChatActivity.class).putExtra("chat", ch.id).putExtra("tab", 1));
-                return true;
-            });
+            h.itemView.setOnLongClickListener(v -> { peek(ch); return true; });
         }
 
         @Override public int getItemCount() { return items.size(); }
+    }
+
+    // ---- #358 long-press peek -----------------------------------------------------------------
+    // Ported from Lucian UX/UI Prompt #358 · MIT License (c) 2026 Seokwoooo · https://lucianlabs.dev/uxui-prompt/
+
+    /** A few of the newest messages, without opening the chat (nothing is marked read). */
+    private void peek(TdApi.Chat ch) {
+        android.app.Dialog d = new android.app.Dialog(this);
+        d.requestWindowFeature(android.view.Window.FEATURE_NO_TITLE);
+        LinearLayout card = new LinearLayout(this);
+        card.setOrientation(LinearLayout.VERTICAL);
+        card.setPadding(Ui.dp(this, 14), Ui.dp(this, 14), Ui.dp(this, 14), Ui.dp(this, 10));
+        GlassView glass = new GlassView(this).corners(Ui.dp(this, 22));
+        glass.addView(card, new FrameLayout.LayoutParams(-1, -2));
+        TextView title = Ui.text(this, Tg.title(ch), 16, getColor(R.color.text));
+        title.setTypeface(null, android.graphics.Typeface.BOLD);
+        title.setSingleLine(true);
+        title.setEllipsize(android.text.TextUtils.TruncateAt.END);
+        card.addView(title);
+        TextView kind = Ui.text(this, Tg.isChannel(ch) ? "Kênh" : Tg.isGroup(ch) ? "Nhóm" : "Chat riêng", 12, getColor(R.color.text2));
+        kind.setPadding(0, 0, 0, Ui.dp(this, 8));
+        card.addView(kind);
+        LinearLayout msgs = new LinearLayout(this);
+        msgs.setOrientation(LinearLayout.VERTICAL);
+        TextView wait = Ui.text(this, "Đang tải…", 13, getColor(R.color.text2));
+        msgs.addView(wait);
+        card.addView(msgs);
+        LinearLayout menu = Ui.group(this);
+        Ui.addRow(this, menu, Ui.row(this, R.drawable.ic_send, "Mở chat", null, null, false, () -> {
+            d.dismiss();
+            startActivity(new Intent(this, TgChatActivity.class).putExtra("chat", ch.id));
+        }));
+        Ui.addRow(this, menu, Ui.row(this, R.drawable.ic_folder, "Mở phần Video và File", null, null, false, () -> {
+            d.dismiss();
+            startActivity(new Intent(this, TgChatActivity.class).putExtra("chat", ch.id).putExtra("tab", 1));
+        }));
+        if (ch.unreadCount > 0 && ch.lastMessage != null) {
+            Ui.addRow(this, menu, Ui.row(this, R.drawable.ic_check_circle, "Đánh dấu đã đọc", null, null, false, () -> {
+                d.dismiss();
+                Tg.markRead(ch.id, new long[]{ch.lastMessage.id});
+            }));
+        }
+        LinearLayout.LayoutParams ml = new LinearLayout.LayoutParams(-1, -2);
+        ml.topMargin = Ui.dp(this, 10);
+        card.addView(menu, ml);
+        FrameLayout host = new FrameLayout(this);
+        FrameLayout.LayoutParams gl = new FrameLayout.LayoutParams(-1, -2, Gravity.CENTER);
+        gl.leftMargin = gl.rightMargin = Ui.dp(this, 18);
+        host.addView(glass, gl);
+        host.setOnClickListener(v -> d.dismiss());
+        d.setContentView(host);
+        android.view.Window w = d.getWindow();
+        if (w != null) {
+            w.setLayout(-1, -1);
+            w.setBackgroundDrawable(new android.graphics.drawable.ColorDrawable(0));
+            w.setDimAmount(0.45f);
+            if (android.os.Build.VERSION.SDK_INT >= 31) {
+                w.addFlags(android.view.WindowManager.LayoutParams.FLAG_BLUR_BEHIND);
+                w.getAttributes().setBlurBehindRadius(Ui.dp(this, 18));
+            }
+        }
+        d.show();
+        if (!Fx.reduced(this)) {
+            glass.setScaleX(0.86f);
+            glass.setScaleY(0.86f);
+            glass.setAlpha(0f);
+            glass.animate().scaleX(1).scaleY(1).alpha(1).setDuration(420).setInterpolator(Fx.spring()).start();
+        }
+        Tg.send(new TdApi.GetChatHistory(ch.id, 0, 0, 6, false), r -> {
+            TdApi.Message[] got = ((TdApi.Messages) r).messages;
+            msgs.removeAllViews();
+            if (got.length == 0) { msgs.addView(Ui.text(this, "Chưa có tin nhắn", 13, getColor(R.color.text2))); return; }
+            for (int i = Math.min(got.length, 5) - 1; i >= 0; i--) msgs.addView(peekBubble(got[i]));
+        }, e -> wait.setText(App.errorText(e)));
+    }
+
+    private View peekBubble(TdApi.Message m) {
+        Tg.Media x = Tg.media(m);
+        String t = x == null ? Tg.other(m.content) : (x.caption != null && !x.caption.trim().isEmpty() ? x.caption
+                : x.fileName() + (x.size() > 0 ? " · " + App.humanSize(x.size()) : ""));
+        if (t == null || t.trim().isEmpty()) t = "…";
+        TextView b = Ui.text(this, t.trim(), 13, getColor(R.color.text));
+        b.setMaxLines(3);
+        b.setEllipsize(android.text.TextUtils.TruncateAt.END);
+        b.setPadding(Ui.dp(this, 10), Ui.dp(this, 7), Ui.dp(this, 10), Ui.dp(this, 7));
+        android.graphics.drawable.GradientDrawable g = new android.graphics.drawable.GradientDrawable();
+        g.setColor(getColor(R.color.surface2));
+        float r = Ui.dp(this, 14), s = Ui.dp(this, 4);
+        g.setCornerRadii(new float[]{r, r, r, r, r, r, s, s});
+        b.setBackground(g);
+        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(-2, -2);
+        lp.topMargin = Ui.dp(this, 5);
+        b.setLayoutParams(lp);
+        return b;
     }
 }

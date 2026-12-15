@@ -225,6 +225,7 @@ public class DownloadService extends Service {
             finishPending(target);
             j.done = done;
             j.state = 2;
+            Island.show("Đã lưu: " + j.name, true);
             nm.notify(id, new NotificationCompat.Builder(this, CHANNEL)
                     .setSmallIcon(android.R.drawable.stat_sys_download_done)
                     .setContentTitle("Đã lưu: " + j.name)
@@ -238,6 +239,7 @@ public class DownloadService extends Service {
             if (j.cancelled) { j.state = 4; return; }
             j.state = 3;
             j.error = App.errorText(e);
+            Island.show("Lưu lỗi: " + j.name, false);
             nm.notify(id, new NotificationCompat.Builder(this, CHANNEL)
                     .setSmallIcon(android.R.drawable.stat_notify_error)
                     .setContentTitle("Lưu lỗi: " + j.name)

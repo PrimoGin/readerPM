@@ -80,6 +80,7 @@ public class DoneWorker extends Worker {
     }
 
     private static void notify(Context c, int i, String title, String name) {
+        Island.show(title + " · " + name, true);
         NotificationManager nm = c.getSystemService(NotificationManager.class);
         if (Build.VERSION.SDK_INT >= 26) {
             nm.createNotificationChannel(new NotificationChannel("done", "Tải xong", NotificationManager.IMPORTANCE_DEFAULT));

@@ -245,6 +245,6 @@ public abstract class BaseActivity extends AppCompatActivity {
 
     public void toast(String s) {
         if (isFinishing()) Toast.makeText(this, s, Toast.LENGTH_SHORT).show();
-        else Ui.snack(this, s);
+        else Toasts.show(this, s);
     }
 }

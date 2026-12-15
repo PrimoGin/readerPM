@@ -48,7 +48,10 @@ public class PlayerActivity extends AppCompatActivity {
         view.setBackgroundColor(0xFF000000);
         view.setShowSubtitleButton(true);
         android.widget.FrameLayout root = new android.widget.FrameLayout(this);
-        root.addView(view, new android.widget.FrameLayout.LayoutParams(-1, -1));
+        // brightness / volume drags and the speed ring
+        PlayerGestures gestures = new PlayerGestures(this, () -> player);
+        gestures.addView(view, 0, new android.widget.FrameLayout.LayoutParams(-1, -1));
+        root.addView(gestures, new android.widget.FrameLayout.LayoutParams(-1, -1));
         if (getIntent().getBooleanExtra("web", false)) {
             // "Link" for videos coming from the browser: copy the stream or open it in another player
             android.widget.TextView link = new android.widget.TextView(this);
@@ -88,9 +91,16 @@ public class PlayerActivity extends AppCompatActivity {
             finish();
             overridePendingTransition(0, 0);
         });
+        View speed = gestures.speedButton();
+        android.widget.FrameLayout.LayoutParams sl = new android.widget.FrameLayout.LayoutParams(-2, mp * 4,
+                android.view.Gravity.TOP | android.view.Gravity.START);
+        sl.setMargins(mp * 7, mp * 2, mp, mp);
+        speed.setPadding(mp, 0, mp, 0);
+        root.addView(speed, sl);
         final View linkRef = linkView;
         view.setControllerVisibilityListener((PlayerView.ControllerVisibilityListener) vis -> {
             mini.setVisibility(vis);
+            speed.setVisibility(vis);
             if (linkRef != null) linkRef.setVisibility(vis);
         });
         setContentView(root);

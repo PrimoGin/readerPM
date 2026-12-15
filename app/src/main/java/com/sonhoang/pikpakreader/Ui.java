@@ -29,7 +29,8 @@ public final class Ui {
 
     // ------------------------------------------------------------------ snackbar
 
-    public static void snack(Activity a, String msg) { snack(a, msg, null, null); }
+    /** A short message: the stacking toasts (#070). Snackbars stay for messages with an action. */
+    public static void snack(Activity a, String msg) { Toasts.show(a, msg); }
 
     /** Short message at the bottom (above the tab bar); swipe sideways to dismiss where the screen allows. */
     public static Snackbar snack(Activity a, String msg, String action, Runnable onAction) {
@@ -429,6 +430,19 @@ public final class Ui {
             d.getBehavior().setSkipCollapsed(true);
             d.getBehavior().setState(com.google.android.material.bottomsheet.BottomSheetBehavior.STATE_EXPANDED);
             d.show();
+            // #336: a long sheet rests at half the screen and snaps to three heights (low, half, full)
+            // Ported from Lucian UX/UI Prompt #336 · MIT License (c) 2026 Seokwoooo · https://lucianlabs.dev/uxui-prompt/
+            glass.post(() -> {
+                int screen = a.getResources().getDisplayMetrics().heightPixels;
+                if (glass.getHeight() < screen * 0.72f) return;
+                com.google.android.material.bottomsheet.BottomSheetBehavior<?> b = d.getBehavior();
+                b.setFitToContents(false);
+                b.setSkipCollapsed(false);
+                b.setHalfExpandedRatio(0.55f);
+                b.setPeekHeight((int) (screen * 0.3f), false);
+                b.setExpandedOffset(dp(a, 40));
+                b.setState(com.google.android.material.bottomsheet.BottomSheetBehavior.STATE_HALF_EXPANDED);
+            });
             return d;
         }
     }

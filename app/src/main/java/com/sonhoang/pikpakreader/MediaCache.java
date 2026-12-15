@@ -122,6 +122,7 @@ public final class MediaCache {
             PROGRESS.put(fileId, new long[]{done, size});
             Progress p = LISTENERS.get(fileId);
             if (p != null) App.MAIN.post(() -> p.on(done, size, true, error));
+            if (error == null && size > 0 && done >= size) Island.show("Tải tạm xong · " + App.humanSize(size), true);
         });
     }
 

@@ -82,6 +82,14 @@ public final class Prefs {
     public static boolean blurResume(Context c) { return sp(c).getBoolean("blur_resume", true); }
     public static void setBlurResume(Context c, boolean v) { sp(c).edit().putBoolean("blur_resume", v).apply(); }
 
+    /** #396: discreet mode, switched with the eye in the Library: every poster blurred, codes only. */
+    public static boolean privacyMode(Context c) { return sp(c).getBoolean("privacy_mode", false); }
+    public static void setPrivacyMode(Context c, boolean v) { sp(c).edit().putBoolean("privacy_mode", v).apply(); }
+
+    /** #016: the user's own stars for a movie, 0 = none. */
+    public static int rating(Context c, String key) { return sp(c).getInt("rate_" + key, 0); }
+    public static void setRating(Context c, String key, int v) { sp(c).edit().putInt("rate_" + key, v).apply(); }
+
     public static void setResumeBarHidden(Context c, String key) { sp(c).edit().putString("resume_bar_hidden", key).apply(); }
 
     // ------------------------------------------------------------------ browser tabs and history

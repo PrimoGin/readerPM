@@ -49,6 +49,8 @@ public class LiquidTabBar extends FrameLayout {
     private final Layer layer;
     private int[] ids = new int[0];
     private Drawable[] icons = new Drawable[0];
+    /** The filled look of each icon, for the selected tab (falls back to the outline). */
+    private Drawable[] filled = new Drawable[0];
     private String[] labels = new String[0];
     private OnTab onTab;
     private int current = -1;
@@ -83,6 +85,12 @@ public class LiquidTabBar extends FrameLayout {
         this.labels = labels;
         icons = new Drawable[iconRes.length];
         for (int i = 0; i < iconRes.length; i++) icons[i] = getContext().getDrawable(iconRes[i]).mutate();
+        layer.invalidate();
+    }
+
+    public void setSelectedIcons(int[] iconRes) {
+        filled = new Drawable[iconRes.length];
+        for (int i = 0; i < iconRes.length; i++) filled[i] = getContext().getDrawable(iconRes[i]).mutate();
         layer.invalidate();
     }
 
@@ -289,7 +297,7 @@ public class LiquidTabBar extends FrameLayout {
                 float m = bend ? 1f : 1f + 0.28f * ss * Math.max(0f, 1f - Math.abs(cx - x) / (44 * d));
                 int size = (int) (24 * d * m);
                 float iy = cy - 9 * d * m;
-                Drawable ic = icons[i];
+                Drawable ic = i == sel && i < filled.length ? filled[i] : icons[i];
                 ic.setTint(i == sel ? accent : plain);
                 ic.setBounds((int) (cx - size / 2f), (int) (iy - size / 2f), (int) (cx + size / 2f), (int) (iy + size / 2f));
                 ic.draw(c);

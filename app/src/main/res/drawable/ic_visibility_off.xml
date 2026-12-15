@@ -1,9 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- PikPak Reader line icons (4.4.1): one stroke weight, rounded ends -->
+<!-- Uicons by Flaticon (https://www.flaticon.com/uicons): fi-rr-eye-crossed -->
 <vector xmlns:android="http://schemas.android.com/apk/res/android"
     android:width="24dp" android:height="24dp" android:viewportWidth="24" android:viewportHeight="24"
     android:tint="?attr/colorControlNormal">
-    <path android:fillColor="#00000000" android:strokeColor="#FFFFFFFF" android:strokeWidth="1.9" android:strokeLineCap="round" android:strokeLineJoin="round" android:pathData="M2.6,12c2.2,-4.2 5.4,-6.4 9.4,-6.4s7.2,2.2 9.4,6.4c-2.2,4.2 -5.4,6.4 -9.4,6.4s-7.2,-2.2 -9.4,-6.4z" />
-    <path android:fillColor="#00000000" android:strokeColor="#FFFFFFFF" android:strokeWidth="1.9" android:strokeLineCap="round" android:strokeLineJoin="round" android:pathData="M12,9a3,3 0 1,0 0,6a3,3 0 1,0 0,-6z" />
-    <path android:fillColor="#00000000" android:strokeColor="#FFFFFFFF" android:strokeWidth="1.9" android:strokeLineCap="round" android:strokeLineJoin="round" android:pathData="M4,4l16,16" />
+    <path android:fillColor="#FFFFFFFF" android:pathData="M21.48 9.83Q20.33 7.95 18.65 6.54L21 4.19Q21.21 3.92 21.21 3.58Q21.21 3.24 20.97 3.01Q20.74 2.77 20.4 2.77Q20.06 2.77 19.8 2.98L17.24 5.53Q14.82 4.12 12 4.12Q8.57 4.12 5.82 6.2Q3.87 7.61 2.52 9.83Q1.92 10.84 1.92 11.98Q1.92 13.12 2.52 14.13Q3.67 16.01 5.35 17.42L3 19.78Q2.66 20.11 2.79 20.58Q2.93 21.05 3.4 21.19Q3.87 21.32 4.2 20.99L6.76 18.43Q9.18 19.84 12 19.84Q15.43 19.84 18.18 17.76Q20.13 16.35 21.48 14.13Q22.08 13.12 22.08 11.98Q22.08 10.84 21.48 9.83ZM3.94 13.26Q3.6 12.65 3.6 11.98Q3.6 11.31 3.94 10.7Q5.15 8.76 6.76 7.55Q9.11 5.8 12 5.8Q14.15 5.8 16.03 6.81L14.28 8.49Q13.08 7.68 11.6 7.81Q10.12 7.95 9.04 9.02Q7.97 10.1 7.83 11.58Q7.7 13.06 8.51 14.27L6.56 16.21Q5.01 15 3.94 13.26ZM14.55 11.98Q14.55 13.06 13.81 13.8Q13.08 14.53 12 14.47Q11.46 14.47 10.92 14.27L14.28 10.91Q14.49 11.44 14.49 11.98ZM9.51 11.98Q9.51 10.91 10.22 10.17Q10.92 9.43 12 9.43Q12.54 9.49 13.08 9.7L9.72 13.06Q9.51 12.52 9.51 11.98ZM20.06 13.26Q18.85 15.21 17.24 16.42Q14.89 18.16 12 18.16Q9.85 18.16 7.97 17.16L9.72 15.48Q10.92 16.28 12.4 16.15Q13.88 16.01 14.96 14.94Q16.03 13.86 16.17 12.38Q16.3 10.91 15.49 9.7L17.44 7.75Q18.99 8.96 20.06 10.7Q20.4 11.31 20.4 11.98Q20.4 12.65 20.06 13.26Z" />
 </vector>

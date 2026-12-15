@@ -1,6 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
+<!-- Uicons by Flaticon (https://www.flaticon.com/uicons): fi-rr-ban -->
 <vector xmlns:android="http://schemas.android.com/apk/res/android"
     android:width="24dp" android:height="24dp" android:viewportWidth="24" android:viewportHeight="24"
     android:tint="?attr/colorControlNormal">
-    <path android:fillColor="@android:color/white" android:pathData="M12,2C6.48,2 2,6.48 2,12s4.48,10 10,10 10,-4.48 10,-10S17.52,2 12,2zM4,12c0,-4.42 3.58,-8 8,-8 1.85,0 3.55,0.63 4.9,1.69L5.69,16.9C4.63,15.55 4,13.85 4,12zM12,20c-1.85,0 -3.55,-0.63 -4.9,-1.69L18.31,7.1C19.37,8.45 20,10.15 20,12c0,4.42 -3.58,8 -8,8z" />
+    <path android:fillColor="#FFFFFFFF" android:pathData="M12 1.92Q9.24 1.92 6.93 3.26Q4.61 4.61 3.26 6.93Q1.92 9.24 1.92 12Q1.92 14.76 3.26 17.07Q4.61 19.39 6.93 20.74Q9.24 22.08 12 22.08Q14.76 22.08 17.07 20.74Q19.39 19.39 20.74 17.07Q22.08 14.76 22.08 12Q22.08 9.24 20.74 6.93Q19.39 4.61 17.07 3.26Q14.76 1.92 12 1.92ZM12 3.6Q13.48 3.6 14.82 4.1Q16.17 4.61 17.31 5.48L5.48 17.31Q3.94 15.43 3.67 13.01Q3.4 10.59 4.44 8.4Q5.48 6.22 7.53 4.91Q9.58 3.6 12 3.6ZM12 20.4Q10.52 20.4 9.18 19.9Q7.83 19.39 6.69 18.52L18.52 6.69Q20.06 8.57 20.33 10.99Q20.6 13.41 19.56 15.6Q18.52 17.78 16.47 19.09Q14.42 20.4 12 20.4Z" />
 </vector>

@@ -34,6 +34,8 @@ public final class NavBar {
         nav.setTabs(new int[]{R.id.nav_library, R.id.nav_telegram, R.id.nav_web, R.id.nav_offline, R.id.nav_settings},
                 new int[]{R.drawable.ic_library, R.drawable.ic_send, R.drawable.ic_globe, R.drawable.ic_download, R.drawable.ic_settings},
                 new String[]{"Thư viện", "Telegram", "Duyệt web", "Tải xuống", "Cài đặt"});
+        nav.setSelectedIcons(new int[]{R.drawable.ic_library_fill, R.drawable.ic_send_fill, R.drawable.ic_globe_fill,
+                R.drawable.ic_download_fill, R.drawable.ic_settings_fill});
         nav.setOnTab(id -> go(a, id));
         int from = lastTab;
         lastTab = current;

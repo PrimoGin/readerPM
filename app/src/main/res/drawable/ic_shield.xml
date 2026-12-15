@@ -1,6 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
+<!-- Uicons by Flaticon (https://www.flaticon.com/uicons): fi-rr-shield-check -->
 <vector xmlns:android="http://schemas.android.com/apk/res/android"
     android:width="24dp" android:height="24dp" android:viewportWidth="24" android:viewportHeight="24"
     android:tint="?attr/colorControlNormal">
-    <path android:fillColor="#FFFFFFFF" android:pathData="M12,1L3,5v6c0,5.55 3.84,10.74 9,12 5.16,-1.26 9,-6.45 9,-12V5l-9,-4zM10,17l-4,-4 1.41,-1.41L10,14.17l6.59,-6.59L18,9l-8,8z" />
+    <path android:fillColor="#FFFFFFFF" android:pathData="M17.51 3.73 12.27 1.99Q12 1.85 11.73 1.99L6.49 3.73Q5.21 4.14 4.41 5.25Q3.6 6.36 3.6 7.7V12Q3.6 14.82 5.62 17.38Q7.09 19.26 9.45 20.74Q10.66 21.54 11.66 22.01Q12 22.15 12.34 22.01Q13.34 21.54 14.55 20.74Q16.91 19.26 18.38 17.38Q20.4 14.82 20.4 12V7.7Q20.4 6.36 19.59 5.25Q18.79 4.14 17.51 3.73ZM18.72 12Q18.72 14.08 17.31 16.03Q16.23 17.51 14.35 18.85Q13.21 19.66 12 20.33Q10.79 19.66 9.65 18.85Q7.77 17.51 6.69 16.03Q5.28 14.08 5.28 12V7.7Q5.28 6.89 5.75 6.22Q6.22 5.55 7.03 5.28L12 3.67L16.97 5.28Q17.78 5.55 18.25 6.22Q18.72 6.89 18.72 7.7ZM14.76 8.91 11.26 12.4 9.38 10.45Q9.04 10.12 8.57 10.22Q8.1 10.32 7.97 10.79Q7.83 11.26 8.17 11.6L10.12 13.61Q10.52 14.15 11.19 14.15H11.26Q11.93 14.15 12.4 13.68L15.96 10.12Q16.23 9.85 16.23 9.48Q16.23 9.11 15.96 8.88Q15.7 8.64 15.36 8.64Q15.02 8.64 14.76 8.91Z" />
 </vector>

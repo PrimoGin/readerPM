@@ -1,12 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- PikPak Reader line icons (4.4.1): one stroke weight, rounded ends -->
+<!-- Uicons by Flaticon (https://www.flaticon.com/uicons): fi-rr-list -->
 <vector xmlns:android="http://schemas.android.com/apk/res/android"
     android:width="24dp" android:height="24dp" android:viewportWidth="24" android:viewportHeight="24"
     android:tint="?attr/colorControlNormal">
-    <path android:fillColor="#00000000" android:strokeColor="#FFFFFFFF" android:strokeWidth="1.9" android:strokeLineCap="round" android:strokeLineJoin="round" android:pathData="M9,6.5h11" />
-    <path android:fillColor="#00000000" android:strokeColor="#FFFFFFFF" android:strokeWidth="1.9" android:strokeLineCap="round" android:strokeLineJoin="round" android:pathData="M9,12h11" />
-    <path android:fillColor="#00000000" android:strokeColor="#FFFFFFFF" android:strokeWidth="1.9" android:strokeLineCap="round" android:strokeLineJoin="round" android:pathData="M9,17.5h11" />
-    <path android:fillColor="#00000000" android:strokeColor="#FFFFFFFF" android:strokeWidth="1.9" android:strokeLineCap="round" android:strokeLineJoin="round" android:pathData="M4.6,6.5h0.1" />
-    <path android:fillColor="#00000000" android:strokeColor="#FFFFFFFF" android:strokeWidth="1.9" android:strokeLineCap="round" android:strokeLineJoin="round" android:pathData="M4.6,12h0.1" />
-    <path android:fillColor="#00000000" android:strokeColor="#FFFFFFFF" android:strokeWidth="1.9" android:strokeLineCap="round" android:strokeLineJoin="round" android:pathData="M4.6,17.5h0.1" />
+    <path android:fillColor="#FFFFFFFF" android:pathData="M7.83 6.98H21.27Q21.61 6.98 21.84 6.74Q22.08 6.51 22.08 6.14Q22.08 5.77 21.84 5.53Q21.61 5.3 21.27 5.3H7.83Q7.43 5.3 7.2 5.53Q6.96 5.77 6.96 6.14Q6.96 6.51 7.2 6.74Q7.43 6.98 7.83 6.98ZM21.27 11.14H7.83Q7.43 11.14 7.2 11.41Q6.96 11.68 6.96 12.02Q6.96 12.35 7.2 12.62Q7.43 12.89 7.83 12.89H21.27Q21.61 12.89 21.84 12.62Q22.08 12.35 22.08 12.02Q22.08 11.68 21.84 11.41Q21.61 11.14 21.27 11.14ZM21.27 17.06H7.83Q7.43 17.06 7.2 17.29Q6.96 17.53 6.96 17.9Q6.96 18.27 7.2 18.5Q7.43 18.74 7.83 18.74H21.27Q21.61 18.74 21.84 18.5Q22.08 18.27 22.08 17.9Q22.08 17.53 21.84 17.29Q21.61 17.06 21.27 17.06ZM1.92 6.1Q1.92 6.84 2.42 7.35Q2.93 7.85 3.6 7.85Q4.27 7.85 4.78 7.35Q5.28 6.84 5.28 6.14Q5.28 5.43 4.78 4.96Q4.27 4.49 3.6 4.46Q2.93 4.42 2.42 4.93Q1.92 5.43 1.92 6.17ZM1.92 12.02Q1.92 12.69 2.42 13.19Q2.93 13.7 3.6 13.7Q4.27 13.7 4.78 13.19Q5.28 12.69 5.28 12.02Q5.28 11.35 4.78 10.84Q4.27 10.34 3.6 10.34Q2.93 10.34 2.42 10.84Q1.92 11.35 1.92 12.02ZM1.92 17.86Q1.92 18.6 2.42 19.07Q2.93 19.54 3.6 19.54Q4.27 19.54 4.78 19.07Q5.28 18.6 5.28 17.9Q5.28 17.19 4.78 16.69Q4.27 16.18 3.6 16.18Q2.93 16.18 2.42 16.69Q1.92 17.19 1.92 17.86Z" />
 </vector>

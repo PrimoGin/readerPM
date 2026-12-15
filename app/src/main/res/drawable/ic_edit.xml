@@ -1,6 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
+<!-- Uicons by Flaticon (https://www.flaticon.com/uicons): fi-rr-pencil -->
 <vector xmlns:android="http://schemas.android.com/apk/res/android"
     android:width="24dp" android:height="24dp" android:viewportWidth="24" android:viewportHeight="24"
     android:tint="?attr/colorControlNormal">
-    <path android:fillColor="@android:color/white" android:pathData="M3,17.25V21h3.75L17.81,9.94l-3.75,-3.75L3,17.25zM20.71,7.04c0.39,-0.39 0.39,-1.02 0,-1.41l-2.34,-2.34c-0.39,-0.39 -1.02,-0.39 -1.41,0l-1.83,1.83 3.75,3.75 1.83,-1.83z" />
+    <path android:fillColor="#FFFFFFFF" android:pathData="M21.17 2.83Q20.23 1.95 18.99 1.95Q17.75 1.95 16.87 2.83L3.16 16.54Q2.56 17.07 2.26 17.85Q1.95 18.62 1.95 19.49V21.17Q1.95 21.58 2.19 21.81Q2.42 22.05 2.76 22.05H4.51Q5.38 22.05 6.15 21.74Q6.93 21.44 7.46 20.84L21.17 7.13Q22.05 6.25 22.05 5.01Q22.05 3.77 21.17 2.83ZM6.32 19.63Q5.58 20.37 4.51 20.37H3.63V19.49Q3.63 18.42 4.37 17.68L14.72 7.33L16.67 9.28ZM19.96 5.99 17.88 8.07 15.93 6.12 18.01 4.04Q18.42 3.63 18.99 3.63Q19.56 3.63 19.96 4.04Q20.37 4.44 20.37 5.01Q20.37 5.58 19.96 5.99Z" />
 </vector>

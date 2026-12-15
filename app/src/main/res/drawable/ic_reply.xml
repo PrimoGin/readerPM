@@ -1,3 +1,7 @@
-<vector xmlns:android="http://schemas.android.com/apk/res/android" android:width="24dp" android:height="24dp" android:viewportWidth="24" android:viewportHeight="24" android:tint="?attr/colorControlNormal">
-    <path android:fillColor="#FFFFFFFF" android:pathData="M10,9V5l-7,7 7,7v-4.1c5,0 8.5,1.6 11,5.1 -1,-5 -4,-10 -11,-11z" />
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Uicons by Flaticon (https://www.flaticon.com/uicons): fi-rr-reply-all -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="24dp" android:height="24dp" android:viewportWidth="24" android:viewportHeight="24"
+    android:tint="?attr/colorControlNormal">
+    <path android:fillColor="#FFFFFFFF" android:pathData="M17.91 8.64H9.11L14.35 3.4Q14.55 3.2 14.55 2.83Q14.55 2.46 14.32 2.22Q14.08 1.99 13.75 1.99Q13.41 1.99 13.14 2.26L7.09 8.24Q6.62 8.77 6.62 9.45Q6.62 10.12 7.09 10.66L13.14 16.7Q13.41 16.91 13.75 16.91Q14.08 16.91 14.32 16.67Q14.55 16.44 14.55 16.1Q14.55 15.76 14.35 15.49L9.18 10.32H17.91Q18.92 10.32 19.66 11.06Q20.4 11.8 20.4 12.81V21.21Q20.4 21.61 20.64 21.84Q20.87 22.08 21.24 22.08Q21.61 22.08 21.84 21.84Q22.08 21.61 22.08 21.21V12.81Q22.08 11.73 21.51 10.76Q20.94 9.78 19.96 9.21Q18.99 8.64 17.85 8.64ZM4.07 10.59Q3.6 10.12 3.6 9.41Q3.6 8.71 4.07 8.24L8.98 3.33Q9.18 3.13 9.18 2.76Q9.18 2.39 8.94 2.16Q8.71 1.92 8.37 1.92Q8.04 1.92 7.77 2.19L2.93 7.03Q1.92 7.97 1.92 9.38Q1.92 10.79 2.93 11.8L7.77 16.64Q8.04 16.84 8.37 16.84Q8.71 16.84 8.94 16.6Q9.18 16.37 9.18 16.03Q9.18 15.7 8.98 15.43Z" />
 </vector>

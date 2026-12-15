@@ -1,8 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- PikPak Reader line icons (4.4.1): one stroke weight, rounded ends -->
+<!-- Uicons by Flaticon (https://www.flaticon.com/uicons): fi-rr-plus -->
 <vector xmlns:android="http://schemas.android.com/apk/res/android"
     android:width="24dp" android:height="24dp" android:viewportWidth="24" android:viewportHeight="24"
     android:tint="?attr/colorControlNormal">
-    <path android:fillColor="#00000000" android:strokeColor="#FFFFFFFF" android:strokeWidth="1.9" android:strokeLineCap="round" android:strokeLineJoin="round" android:pathData="M12,5v14" />
-    <path android:fillColor="#00000000" android:strokeColor="#FFFFFFFF" android:strokeWidth="1.9" android:strokeLineCap="round" android:strokeLineJoin="round" android:pathData="M5,12h14" />
+    <path android:fillColor="#FFFFFFFF" android:pathData="M21.27 11.13H12.87V2.73Q12.87 2.39 12.6 2.16Q12.34 1.92 12 1.92Q11.66 1.92 11.4 2.16Q11.13 2.39 11.13 2.73V11.13H2.79Q2.39 11.19 2.16 11.43Q1.92 11.66 1.92 12Q1.92 12.34 2.16 12.6Q2.39 12.87 2.73 12.87H11.19V21.21Q11.19 21.61 11.43 21.84Q11.66 22.08 12 22.08Q12.34 22.08 12.57 21.84Q12.81 21.61 12.81 21.21V12.81H21.27Q21.61 12.87 21.84 12.6Q22.08 12.34 22.08 12Q22.08 11.66 21.84 11.4Q21.61 11.13 21.27 11.13Z" />
 </vector>

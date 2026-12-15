@@ -146,6 +146,10 @@ public class SettingsActivity extends AppCompatActivity {
                 "Đang dùng " + CrashLog.version(this), null, false, () -> Updater.manualCheck(this)));
         Ui.addRow(this, g, Ui.row(this, R.drawable.ic_bug, "Log lỗi gần nhất", null, null, false,
                 () -> SettingsDialog.lastCrash(this)));
+        // the icons' licence asks for this credit, visible in the app
+        Ui.addRow(this, g, Ui.row(this, R.drawable.ic_info, "Nguồn icon", "Uicons by Flaticon · flaticon.com/uicons",
+                null, false, () -> startActivity(new android.content.Intent(android.content.Intent.ACTION_VIEW,
+                        android.net.Uri.parse("https://www.flaticon.com/uicons")))));
     }
 
     private interface Pick { void on(int i); }

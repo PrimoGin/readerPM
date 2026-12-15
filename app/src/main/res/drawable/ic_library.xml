@@ -1,9 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- PikPak Reader line icons (4.4.1): one stroke weight, rounded ends -->
+<!-- Uicons by Flaticon (https://www.flaticon.com/uicons): fi-rr-clapperboard-play -->
 <vector xmlns:android="http://schemas.android.com/apk/res/android"
     android:width="24dp" android:height="24dp" android:viewportWidth="24" android:viewportHeight="24"
     android:tint="?attr/colorControlNormal">
-    <path android:fillColor="#00000000" android:strokeColor="#FFFFFFFF" android:strokeWidth="1.9" android:strokeLineCap="round" android:strokeLineJoin="round" android:pathData="M7,3.5h10" />
-    <path android:fillColor="#00000000" android:strokeColor="#FFFFFFFF" android:strokeWidth="1.9" android:strokeLineCap="round" android:strokeLineJoin="round" android:pathData="M6.2,6.5h11.6a3.2,3.2 0 0 1 3.2,3.2v7.6a3.2,3.2 0 0 1 -3.2,3.2h-11.6a3.2,3.2 0 0 1 -3.2,-3.2v-7.6a3.2,3.2 0 0 1 3.2,-3.2z" />
-    <path android:fillColor="#00000000" android:strokeColor="#FFFFFFFF" android:strokeWidth="1.9" android:strokeLineCap="round" android:strokeLineJoin="round" android:pathData="M10.5,10.6v5.8l4.8,-2.9z" />
+    <path android:fillColor="#FFFFFFFF" android:pathData="M17.91 2.76H6.15Q5.01 2.76 4.04 3.33Q3.06 3.9 2.49 4.88Q1.92 5.85 1.92 6.99V17.07Q1.92 18.22 2.49 19.19Q3.06 20.16 4.04 20.7Q5.01 21.24 6.15 21.24H17.91Q18.99 21.24 19.96 20.7Q20.94 20.16 21.51 19.19Q22.08 18.22 22.08 17.07V6.99Q22.08 5.85 21.51 4.88Q20.94 3.9 19.96 3.33Q18.99 2.76 17.91 2.76ZM20.4 7.8H17.11L19.73 5.25Q20.4 5.99 20.4 6.99ZM18.12 4.51 14.76 7.8H11.87L15.23 4.44ZM12.87 4.44 9.72 7.67 9.58 7.87H6.62L9.98 4.44ZM6.15 4.44H7.63L4.27 7.8H3.6V6.99Q3.6 5.92 4.34 5.21Q5.08 4.51 6.15 4.51ZM17.91 19.56H6.15Q5.08 19.56 4.34 18.85Q3.6 18.15 3.6 17.07V9.48H20.4V17.07Q20.4 18.15 19.66 18.89Q18.92 19.63 17.85 19.63ZM14.55 15.19 10.66 17.28Q10.25 17.54 9.85 17.31Q9.45 17.07 9.45 16.6V12.44Q9.45 12.03 9.85 11.8Q10.25 11.56 10.66 11.76L14.55 13.85Q14.96 14.12 14.96 14.55Q14.96 14.99 14.55 15.19Z" />
 </vector>

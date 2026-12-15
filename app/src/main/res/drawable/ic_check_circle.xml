@@ -1,6 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
+<!-- Uicons by Flaticon (https://www.flaticon.com/uicons): fi-sr-check-circle -->
 <vector xmlns:android="http://schemas.android.com/apk/res/android"
     android:width="24dp" android:height="24dp" android:viewportWidth="24" android:viewportHeight="24"
     android:tint="?attr/colorControlNormal">
-    <path android:fillColor="#FFFFFFFF" android:pathData="M12,2C6.48,2 2,6.48 2,12s4.48,10 10,10 10,-4.48 10,-10S17.52,2 12,2zM10,17l-5,-5 1.41,-1.41L10,14.17l7.59,-7.59L19,8l-9,9z" />
+    <path android:fillColor="#FFFFFFFF" android:pathData="M12 1.92Q9.24 1.92 6.93 3.26Q4.61 4.61 3.26 6.93Q1.92 9.24 1.92 12Q1.92 14.76 3.26 17.07Q4.61 19.39 6.93 20.74Q9.24 22.08 12 22.08Q14.76 22.08 17.07 20.74Q19.39 19.39 20.74 17.07Q22.08 14.76 22.08 12Q22.08 9.24 20.74 6.93Q19.39 4.61 17.07 3.26Q14.76 1.92 12 1.92ZM17.24 10.72 13.48 14.42Q12.54 15.36 11.16 15.36Q9.78 15.36 8.77 14.42L7.23 12.87Q6.96 12.6 6.96 12.27Q6.96 11.93 7.2 11.66Q7.43 11.4 7.8 11.4Q8.17 11.4 8.37 11.66L9.98 13.21Q10.45 13.68 11.13 13.68Q11.8 13.68 12.34 13.21L16.03 9.58Q16.3 9.31 16.64 9.31Q16.97 9.31 17.21 9.55Q17.44 9.78 17.44 10.15Q17.44 10.52 17.24 10.72Z" />
 </vector>

@@ -1,11 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- PikPak Reader line icons (4.4.1): one stroke weight, rounded ends -->
+<!-- Uicons by Flaticon (https://www.flaticon.com/uicons): fi-rr-globe -->
 <vector xmlns:android="http://schemas.android.com/apk/res/android"
     android:width="24dp" android:height="24dp" android:viewportWidth="24" android:viewportHeight="24"
     android:tint="?attr/colorControlNormal">
-    <path android:fillColor="#00000000" android:strokeColor="#FFFFFFFF" android:strokeWidth="1.9" android:strokeLineCap="round" android:strokeLineJoin="round" android:pathData="M12,3a9,9 0 1,0 0,18a9,9 0 1,0 0,-18z" />
-    <path android:fillColor="#00000000" android:strokeColor="#FFFFFFFF" android:strokeWidth="1.9" android:strokeLineCap="round" android:strokeLineJoin="round" android:pathData="M12,3c-2.4,2.6 -3.6,5.6 -3.6,9s1.2,6.4 3.6,9" />
-    <path android:fillColor="#00000000" android:strokeColor="#FFFFFFFF" android:strokeWidth="1.9" android:strokeLineCap="round" android:strokeLineJoin="round" android:pathData="M12,3c2.4,2.6 3.6,5.6 3.6,9s-1.2,6.4 -3.6,9" />
-    <path android:fillColor="#00000000" android:strokeColor="#FFFFFFFF" android:strokeWidth="1.9" android:strokeLineCap="round" android:strokeLineJoin="round" android:pathData="M3.6,9h16.8" />
-    <path android:fillColor="#00000000" android:strokeColor="#FFFFFFFF" android:strokeWidth="1.9" android:strokeLineCap="round" android:strokeLineJoin="round" android:pathData="M3.6,15h16.8" />
+    <path android:fillColor="#FFFFFFFF" android:pathData="M12 1.92Q9.24 1.92 6.93 3.26Q4.61 4.61 3.26 6.93Q1.92 9.24 1.92 12Q1.92 14.76 3.26 17.07Q4.61 19.39 6.93 20.74Q9.24 22.08 12 22.08Q14.76 22.08 17.07 20.74Q19.39 19.39 20.74 17.07Q22.08 14.76 22.08 12Q22.08 9.24 20.74 6.93Q19.39 4.61 17.07 3.26Q14.76 1.92 12 1.92ZM19.26 7.77H16.57Q15.63 5.68 14.22 3.87Q15.76 4.34 17.11 5.35Q18.45 6.36 19.26 7.77ZM15.76 12Q15.76 13.28 15.36 14.55H8.64Q8.24 13.28 8.24 12Q8.24 10.72 8.64 9.51H15.36Q15.76 10.72 15.76 12ZM9.31 16.17H14.69Q13.61 18.32 12 20.06Q10.39 18.32 9.31 16.17ZM9.31 7.77Q10.39 5.68 12 3.94Q13.61 5.68 14.69 7.77ZM9.85 3.87Q8.37 5.68 7.43 7.83H4.74Q5.55 6.36 6.89 5.35Q8.24 4.34 9.78 3.87ZM4 9.45H6.89Q6.56 10.72 6.56 12Q6.56 13.28 6.89 14.55H4Q3.2 12 4 9.45ZM4.74 16.17H7.43Q8.37 18.32 9.78 20.13Q8.24 19.66 6.89 18.65Q5.55 17.64 4.74 16.23ZM14.22 20.13Q15.63 18.32 16.57 16.17H19.26Q18.45 17.64 17.11 18.65Q15.76 19.66 14.22 20.13ZM20 14.49H17.11Q17.44 13.28 17.44 12Q17.44 10.72 17.11 9.45H20Q20.8 12 20 14.55Z" />
 </vector>

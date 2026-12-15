@@ -181,6 +181,7 @@ public final class MiniPlayer {
             ov.addView(close, cl);
             card.addView(ov, new FrameLayout.LayoutParams(-1, -1));
             overlay = ov;
+            hideOverlay = () -> ov.animate().alpha(0f).setDuration(250).withEndAction(() -> ov.setVisibility(View.GONE)).start();
             playBtn.setOnClickListener(v -> { if (exo != null) { if (exo.isPlaying()) exo.pause(); else exo.play(); } showOverlay(); });
             full.setOnClickListener(v -> expand(activity));
             close.setOnClickListener(v -> stop(activity));
@@ -345,8 +346,7 @@ public final class MiniPlayer {
             overlay.postDelayed(hideOverlay, 2500);
         }
 
-        final Runnable hideOverlay = () -> overlay.animate().alpha(0f).setDuration(250)
-                .withEndAction(() -> overlay.setVisibility(View.GONE)).start();
+        Runnable hideOverlay;
 
         void paintPlay() {
             playBtn.setImageResource(exo != null && exo.isPlaying() ? R.drawable.ic_pause : R.drawable.ic_play);

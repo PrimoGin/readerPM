@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <style name="Theme.PikPakReader" parent="Theme.Material3.Dark">
+    <style name="Theme.PikPakReader" parent="Theme.Material3.DayNight">
         <item name="colorPrimary">@color/accent</item>
         <item name="colorOnPrimary">#FFFFFF</item>
         <item name="colorSecondary">@color/accent</item>
@@ -10,6 +10,7 @@
         <item name="android:windowBackground">@color/bg</item>
         <item name="android:statusBarColor">@color/bg</item>
         <item name="android:navigationBarColor">@color/bg</item>
+        <item name="android:windowLightStatusBar">@bool/light_bars</item>
         <item name="actionBarStyle">@style/PikPakActionBar</item>
         <item name="alertDialogTheme">@style/PikPakDialog</item>
         <item name="materialAlertDialogTheme">@style/PikPakDialog</item>
@@ -30,7 +31,7 @@
         <item name="elevation">0dp</item>
     </style>
 
-    <style name="Theme.PikPakReader.NoBar" parent="Theme.Material3.Dark.NoActionBar">
+    <style name="Theme.PikPakReader.NoBar" parent="Theme.Material3.DayNight.NoActionBar">
         <item name="colorPrimary">@color/accent</item>
         <item name="colorOnPrimary">#FFFFFF</item>
         <item name="colorSurface">@color/surface</item>
@@ -38,6 +39,8 @@
         <item name="android:windowBackground">@color/bg</item>
         <item name="android:statusBarColor">@color/bg</item>
         <item name="android:navigationBarColor">@color/bg</item>
+        <item name="android:windowLightStatusBar">@bool/light_bars</item>
+        <item name="colorOnSurface">@color/text</item>
         <item name="alertDialogTheme">@style/PikPakDialog</item>
         <item name="materialAlertDialogTheme">@style/PikPakDialog</item>
         <item name="colorSecondary">@color/accent</item>

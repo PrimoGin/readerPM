@@ -1,11 +1,11 @@
 <?xml version="1.0" encoding="utf-8"?>
 <FrameLayout xmlns:android="http://schemas.android.com/apk/res/android"
     android:layout_width="match_parent"
-    android:layout_height="112dp"
-    android:background="@color/bg">
+    android:layout_height="96dp"
+    android:clipChildren="false">
 
-    <com.sonhoang.pikpakreader.NotchNav
-        android:id="@+id/navNotch"
+    <com.sonhoang.pikpakreader.LiquidTabBar
+        android:id="@+id/navTabs"
         android:layout_width="match_parent"
         android:layout_height="match_parent" />
 </FrameLayout>

@@ -1,0 +1,124 @@
+package com.sonhoang.pikpakreader;
+
+import android.app.Activity;
+import android.app.UiModeManager;
+import android.content.Context;
+import android.content.SharedPreferences;
+import android.content.res.Configuration;
+import android.os.Build;
+import android.view.View;
+import android.view.ViewGroup;
+import android.widget.LinearLayout;
+import android.widget.ScrollView;
+
+import androidx.appcompat.app.AppCompatDelegate;
+import androidx.core.widget.NestedScrollView;
+import androidx.recyclerview.widget.RecyclerView;
+
+/** Light / dark theme and the glass settings (how see-through the frosted bars are). */
+public final class Glass {
+
+    private Glass() { }
+
+    public static final int CLEAR = 0, MEDIUM = 1, FROSTED = 2;
+    public static final int THEME_DARK = 0, THEME_LIGHT = 1, THEME_SYSTEM = 2;
+
+    private static SharedPreferences sp(Context c) { return c.getSharedPreferences("settings", Context.MODE_PRIVATE); }
+
+    public static int level(Context c) { return sp(c).getInt("glass_level", CLEAR); }
+
+    public static void setLevel(Context c, int v) { sp(c).edit().putInt("glass_level", v).apply(); }
+
+    /** Live blur can be turned off (old or slow phones): the bars are then frosted and still. */
+    public static boolean enabled(Context c) { return sp(c).getBoolean("glass_live", true); }
+
+    public static void setEnabled(Context c, boolean v) { sp(c).edit().putBoolean("glass_live", v).apply(); }
+
+    public static int theme(Context c) { return sp(c).getInt("theme", THEME_DARK); }
+
+    public static void setTheme(Context c, int t) {
+        sp(c).edit().putInt("theme", t).apply();
+        applyTheme(c);
+    }
+
+    /** Applies the saved theme to the whole app (call in Application.onCreate and after a change). */
+    public static void applyTheme(Context c) {
+        int t = theme(c);
+        int compat = t == THEME_LIGHT ? AppCompatDelegate.MODE_NIGHT_NO
+                : t == THEME_DARK ? AppCompatDelegate.MODE_NIGHT_YES : AppCompatDelegate.MODE_NIGHT_FOLLOW_SYSTEM;
+        if (Build.VERSION.SDK_INT >= 31) {
+            UiModeManager um = (UiModeManager) c.getSystemService(Context.UI_MODE_SERVICE);
+            if (um != null) um.setApplicationNightMode(t == THEME_LIGHT ? UiModeManager.MODE_NIGHT_NO
+                    : t == THEME_DARK ? UiModeManager.MODE_NIGHT_YES : UiModeManager.MODE_NIGHT_AUTO);
+        }
+        AppCompatDelegate.setDefaultNightMode(compat);
+    }
+
+    public static boolean dark(Context c) {
+        return (c.getResources().getConfiguration().uiMode & Configuration.UI_MODE_NIGHT_MASK) == Configuration.UI_MODE_NIGHT_YES;
+    }
+
+    /** The tint over the blurred copy: the clearer the glass, the lighter the tint. */
+    public static int tint(Context c) {
+        int lv = level(c);
+        boolean live = enabled(c);
+        if (dark(c)) {
+            int a = !live ? 0xE6 : lv == CLEAR ? 0x40 : lv == MEDIUM ? 0x70 : 0xBA;
+            return (a << 24) | 0x1C1C24;
+        }
+        int a = !live ? 0xEB : lv == CLEAR ? 0x55 : lv == MEDIUM ? 0x8C : 0xCC;
+        return (a << 24) | 0xFFFFFF;
+    }
+
+    public static int line(Context c) { return dark(c) ? 0x2EFFFFFF : 0xD9FFFFFF; }
+
+    public static int shine(Context c) { return dark(c) ? 0x1FFFFFFF : 0x66FFFFFF; }
+
+    /** Height of the floating bottom bar, in px (content scrolls under it). */
+    public static int barHeight(Context c) { return Ui.dp(c, 96); }
+
+    /**
+     * Lets the screen's content run under the floating bottom bar: the part with weight in the
+     * screen's column reaches the bottom, and its lists get room at the end so the last row
+     * can scroll above the bar.
+     */
+    public static void floatUnder(Activity a, View navBox) {
+        if (!(navBox.getParent() instanceof LinearLayout)) return;
+        LinearLayout col = (LinearLayout) navBox.getParent();
+        int h = barHeight(a);
+        for (int i = 0; i < col.getChildCount(); i++) {
+            View v = col.getChildAt(i);
+            if (v == navBox) break;
+            LinearLayout.LayoutParams lp = (LinearLayout.LayoutParams) v.getLayoutParams();
+            if (lp.weight > 0 && !Boolean.TRUE.equals(v.getTag(R.id.glass_floated))) {
+                // the content reaches under the bar; what sits between them (the resume bar) keeps its place
+                lp.bottomMargin = -h;
+                v.setLayoutParams(lp);
+                v.setTag(R.id.glass_floated, true);
+                col.setClipChildren(false);
+            }
+        }
+        padLists(col, h);
+        if (!Boolean.TRUE.equals(col.getTag(R.id.glass_padded))) {
+            col.setTag(R.id.glass_padded, true);
+            col.getViewTreeObserver().addOnGlobalLayoutListener(() -> padLists(col, h));
+        }
+    }
+
+    private static void padLists(View v, int h) {
+        if (v.getVisibility() == View.GONE) return;
+        if (v instanceof RecyclerView || v instanceof NestedScrollView || v instanceof ScrollView
+                || v instanceof android.widget.AbsListView) {
+            if (!Boolean.TRUE.equals(v.getTag(R.id.glass_padded))) {
+                v.setTag(R.id.glass_padded, true);
+                v.setPadding(v.getPaddingLeft(), v.getPaddingTop(), v.getPaddingRight(), v.getPaddingBottom() + h);
+                if (v instanceof ViewGroup) ((ViewGroup) v).setClipToPadding(false);
+            }
+            return;
+        }
+        if (v instanceof ViewGroup) {
+            ViewGroup g = (ViewGroup) v;
+            for (int i = 0; i < g.getChildCount(); i++) padLists(g.getChildAt(i), h);
+        }
+    }
+}

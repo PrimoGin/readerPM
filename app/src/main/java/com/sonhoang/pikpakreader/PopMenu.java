@@ -36,17 +36,15 @@ public class PopMenu {
     public PopMenu(Activity a) {
         this.a = a;
         d = a.getResources().getDisplayMetrics().density;
-        card = new FrameLayout(a);
-        GradientDrawable bg = new GradientDrawable();
-        bg.setColor(a.getColor(R.color.surface));
-        bg.setStroke((int) d, a.getColor(R.color.stroke));
-        bg.setCornerRadius(20 * d);
-        card.setBackground(bg);
+        card = new GlassView(a).corners(20 * d);
+        card.setOutlineProvider(new android.view.ViewOutlineProvider() {
+            @Override public void getOutline(View v, android.graphics.Outline o) { o.setRoundRect(0, 0, v.getWidth(), v.getHeight(), 20 * d); }
+        });
         card.setPadding((int) (6 * d), (int) (6 * d), (int) (6 * d), (int) (6 * d));
         card.setElevation(16 * d);
         hl = new View(a);
         GradientDrawable hb = new GradientDrawable();
-        hb.setColor(a.getColor(R.color.surface2));
+        hb.setColor(Glass.dark(a) ? 0x24FFFFFF : 0x14000000);
         hb.setCornerRadius(14 * d);
         hl.setBackground(hb);
         hl.setAlpha(0f);
@@ -100,7 +98,7 @@ public class PopMenu {
         row.setGravity(Gravity.CENTER_VERTICAL);
         row.setMinimumHeight((int) ((sub == null ? 46 : 54) * d));
         row.setPadding((int) (10 * d), (int) (4 * d), (int) (12 * d), (int) (4 * d));
-        int fg = danger ? 0xFFFF6B6B : a.getColor(R.color.text);
+        int fg = danger ? a.getColor(R.color.danger) : a.getColor(R.color.text);
         ImageView iv = new ImageView(a);
         iv.setImageResource(icon);
         int box = (int) (32 * d);
@@ -113,7 +111,7 @@ public class PopMenu {
             iv.setImageTintList(android.content.res.ColorStateList.valueOf(0xFFFFFFFF));
         } else {
             iv.setPadding((int) (5 * d), (int) (5 * d), (int) (5 * d), (int) (5 * d));
-            iv.setImageTintList(android.content.res.ColorStateList.valueOf(danger ? fg : 0xFFC9C9D1));
+            iv.setImageTintList(android.content.res.ColorStateList.valueOf(danger ? fg : a.getColor(R.color.icon2)));
         }
         LinearLayout.LayoutParams il = new LinearLayout.LayoutParams(box, box);
         il.setMarginEnd((int) (12 * d));

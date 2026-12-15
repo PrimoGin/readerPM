@@ -83,7 +83,7 @@ public class TgFilesActivity extends BaseActivity implements Tg.Listener {
         search.setImeOptions(EditorInfo.IME_ACTION_SEARCH);
         search.setTextSize(15);
         search.setTextColor(getColor(R.color.text));
-        search.setHintTextColor(0xFF6B6B75);
+        search.setHintTextColor(getColor(R.color.hint));
         search.setCompoundDrawablesRelativeWithIntrinsicBounds(R.drawable.ic_search, 0, 0, 0);
         search.setCompoundDrawablePadding(Ui.dp(this, 8));
         if (search.getCompoundDrawablesRelative()[0] != null) search.getCompoundDrawablesRelative()[0].setTint(0xFF8A8A94);
@@ -330,7 +330,7 @@ public class TgFilesActivity extends BaseActivity implements Tg.Listener {
         if (i < 0 || fold.length() != name.length()) return name;
         SpannableString s = new SpannableString(name);
         s.setSpan(new StyleSpan(Typeface.BOLD), i, i + q.length(), Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
-        s.setSpan(new ForegroundColorSpan(0xFFFFFFFF), i, i + q.length(), Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
+        s.setSpan(new ForegroundColorSpan(getColor(R.color.accent)), i, i + q.length(), Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
         return s;
     }
 
@@ -359,7 +359,7 @@ public class TgFilesActivity extends BaseActivity implements Tg.Listener {
             row.addView(h.ring, il);
             LinearLayout mid = new LinearLayout(a);
             mid.setOrientation(LinearLayout.VERTICAL);
-            h.title = Ui.text(a, "", 14, 0xFFC9C9D1);
+            h.title = Ui.text(a, "", 14, getColor(R.color.text));
             h.title.setMaxLines(2);
             h.title.setEllipsize(TextUtils.TruncateAt.MIDDLE);
             mid.addView(h.title);

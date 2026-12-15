@@ -43,11 +43,6 @@ public final class ConfirmDialog {
         LinearLayout card = new LinearLayout(a);
         card.setOrientation(LinearLayout.VERTICAL);
         card.setPadding((int) (22 * d), (int) (22 * d), (int) (22 * d), (int) (20 * d));
-        GradientDrawable bg = new GradientDrawable();
-        bg.setColor(a.getColor(R.color.surface));
-        bg.setStroke((int) d, a.getColor(R.color.stroke));
-        bg.setCornerRadius(20 * d);
-        card.setBackground(bg);
 
         int tileSize = (int) (60 * d), iconSize = (int) (38 * d);
         FrameLayout tile = new FrameLayout(a);
@@ -120,17 +115,20 @@ public final class ConfirmDialog {
         card.addView(btns);
 
         FrameLayout host = new FrameLayout(a);
-        host.addView(card, new FrameLayout.LayoutParams((int) Math.min(320 * d, a.getResources().getDisplayMetrics().widthPixels - 48 * d), -2, Gravity.CENTER));
+        GlassView glass = new GlassView(a).corners(20 * d);
+        glass.addView(card, new FrameLayout.LayoutParams(-1, -2));
+        host.addView(glass, new FrameLayout.LayoutParams((int) Math.min(320 * d, a.getResources().getDisplayMetrics().widthPixels - 48 * d), -2, Gravity.CENTER));
         dlg.setContentView(host);
         Window w = dlg.getWindow();
         if (w != null) {
             w.setBackgroundDrawable(new ColorDrawable(0));
             w.setLayout(-1, -2);
+            w.setDimAmount(0.35f);
         }
         boolean[] busy = {false};
         Runnable close = () -> {
             if (Fx.reduced(a)) { if (dlg.isShowing()) dlg.dismiss(); return; }
-            card.animate().translationY(10 * d).scaleX(.92f).scaleY(.92f).alpha(0f).setDuration(320)
+            glass.animate().translationY(10 * d).scaleX(.92f).scaleY(.92f).alpha(0f).setDuration(320)
                     .setInterpolator(new android.view.animation.PathInterpolator(.5f, 0f, .75f, 0f))
                     .withEndAction(() -> { if (dlg.isShowing()) dlg.dismiss(); }).start();
         };
@@ -175,11 +173,11 @@ public final class ConfirmDialog {
         });
         dlg.show();
         if (!Fx.reduced(a)) {
-            card.setTranslationY(14 * d);
-            card.setScaleX(.9f);
-            card.setScaleY(.9f);
-            card.setAlpha(0f);
-            card.animate().translationY(0).scaleX(1f).scaleY(1f).alpha(1f).setDuration(550)
+            glass.setTranslationY(14 * d);
+            glass.setScaleX(.9f);
+            glass.setScaleY(.9f);
+            glass.setAlpha(0f);
+            glass.animate().translationY(0).scaleX(1f).scaleY(1f).alpha(1f).setDuration(550)
                     .setInterpolator(new android.view.animation.PathInterpolator(.3f, 1.45f, .5f, 1f)).start();
         }
     }

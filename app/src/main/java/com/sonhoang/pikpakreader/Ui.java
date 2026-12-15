@@ -105,6 +105,14 @@ public final class Ui {
         return g;
     }
 
+    /** A group's card inside a glass sheet: a faint layer instead of a solid surface. */
+    static android.graphics.drawable.Drawable glassGroup(Context c) {
+        GradientDrawable g = new GradientDrawable();
+        g.setColor(Glass.dark(c) ? 0x1AFFFFFF : 0x8CFFFFFF);
+        g.setCornerRadius(dp(c, 16));
+        return g;
+    }
+
     /** Adds a row to a group, with a hairline above it unless it is the first. */
     public static void addRow(Activity a, LinearLayout group, View row) {
         if (group.getChildCount() > 0) {
@@ -131,7 +139,7 @@ public final class Ui {
         if (icon != 0) {
             ImageView iv = new ImageView(a);
             iv.setImageResource(icon);
-            iv.setImageTintList(android.content.res.ColorStateList.valueOf(danger ? color : 0xFFC9C9D1));
+            iv.setImageTintList(android.content.res.ColorStateList.valueOf(danger ? color : a.getColor(R.color.icon2)));
             LinearLayout.LayoutParams il = new LinearLayout.LayoutParams(dp(a, 22), dp(a, 22));
             il.setMarginEnd(dp(a, 14));
             row.addView(iv, il);
@@ -322,10 +330,10 @@ public final class Ui {
                 if (tiles) b.setBackgroundResource(R.drawable.bg_group);
                 ImageView iv = new ImageView(a);
                 iv.setImageResource(it.icon);
-                int c = it.enabled ? a.getColor(R.color.text) : 0xFF5A5A64;
+                int c = it.enabled ? a.getColor(R.color.text) : a.getColor(R.color.hint);
                 iv.setImageTintList(android.content.res.ColorStateList.valueOf(c));
                 b.addView(iv, new LinearLayout.LayoutParams(dp(a, 22), dp(a, 22)));
-                TextView t = text(a, it.label, 12, it.enabled ? a.getColor(R.color.text) : 0xFF5A5A64);
+                TextView t = text(a, it.label, 12, it.enabled ? a.getColor(R.color.text) : a.getColor(R.color.hint));
                 t.setGravity(Gravity.CENTER);
                 t.setMaxLines(1);
                 t.setPadding(0, dp(a, 5), 0, 0);
@@ -406,15 +414,18 @@ public final class Ui {
             }
             androidx.core.widget.NestedScrollView sv = new androidx.core.widget.NestedScrollView(a);
             sv.addView(box);
-            d.setContentView(sv);
-            View parent = (View) sv.getParent();
-            if (parent != null) {
-                GradientDrawable bg = new GradientDrawable();
-                bg.setColor(a.getColor(R.color.surface));
-                float r = dp(a, 22);
-                bg.setCornerRadii(new float[]{r, r, r, r, 0, 0, 0, 0});
-                parent.setBackground(bg);
+            // frosted glass: the screen behind shows through, blurred
+            float r = dp(a, 22);
+            GlassView glass = new GlassView(a).corners(r, r, 0, 0);
+            glass.addView(sv, new android.widget.FrameLayout.LayoutParams(-1, -2));
+            for (int i = 0; i < box.getChildCount(); i++) {
+                View g = box.getChildAt(i);
+                if (g instanceof LinearLayout && g.getBackground() != null && g.getClipToOutline()) g.setBackground(glassGroup(a));
             }
+            d.setContentView(glass);
+            View parent = (View) glass.getParent();
+            if (parent != null) parent.setBackgroundColor(0);
+            if (d.getWindow() != null) d.getWindow().setDimAmount(0.3f);
             d.getBehavior().setSkipCollapsed(true);
             d.getBehavior().setState(com.google.android.material.bottomsheet.BottomSheetBehavior.STATE_EXPANDED);
             d.show();

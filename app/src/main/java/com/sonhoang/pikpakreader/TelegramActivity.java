@@ -412,7 +412,7 @@ public class TelegramActivity extends BaseActivity implements Tg.Listener {
         search.setSingleLine(true);
         search.setTextSize(14);
         search.setTextColor(getColor(R.color.text));
-        search.setHintTextColor(0xFF6B6B75);
+        search.setHintTextColor(getColor(R.color.hint));
         search.setCompoundDrawablesRelativeWithIntrinsicBounds(R.drawable.ic_search, 0, 0, 0);
         search.setCompoundDrawablePadding(Ui.dp(this, 8));
         if (search.getCompoundDrawablesRelative()[0] != null) search.getCompoundDrawablesRelative()[0].setTint(0xFF8A8A94);

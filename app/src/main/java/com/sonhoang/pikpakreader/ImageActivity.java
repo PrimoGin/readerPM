@@ -36,6 +36,8 @@ public class ImageActivity extends AppCompatActivity {
 
     @Override
     protected void onCreate(Bundle savedInstanceState) {
+        // players and the picture viewer stay dark in the light theme too
+        getDelegate().setLocalNightMode(androidx.appcompat.app.AppCompatDelegate.MODE_NIGHT_YES);
         super.onCreate(savedInstanceState);
         ids = getIntent().getStringArrayListExtra("ids");
         names = getIntent().getStringArrayListExtra("names");

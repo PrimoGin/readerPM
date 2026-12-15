@@ -109,6 +109,19 @@ public class SettingsActivity extends AppCompatActivity {
                     DoneWorker.schedule(this);
                 }));
 
+        section("Giao diện");
+        g = group();
+        String[] themes = {"Tối", "Sáng", "Theo máy"};
+        Ui.addRow(this, g, Ui.row(this, R.drawable.ic_image, "Chế độ màu", themes[Glass.theme(this)], null, false,
+                () -> choose("Chế độ màu", themes, Glass.theme(this), i -> Glass.setTheme(this, i))));
+        String[] levels = {"Trong", "Vừa", "Đục"};
+        Ui.addRow(this, g, Ui.row(this, R.drawable.ic_pip, "Độ trong của kính", levels[Glass.level(this)]
+                        + " · thanh dưới, menu, bảng chọn", null, false,
+                () -> choose("Độ trong của kính", levels, Glass.level(this), i -> { Glass.setLevel(this, i); recreate(); })));
+        Ui.addRow(this, g, Ui.switchRow(this, R.drawable.ic_speed, "Làm mờ trực tiếp",
+                "Tắt nếu máy bị giật: kính thành mờ đục, không thấy nội dung phía sau", Glass.enabled(this),
+                v -> { Glass.setEnabled(this, v); recreate(); }));
+
         section("Tài khoản");
         g = group();
         Ui.addRow(this, g, Ui.row(this, R.drawable.ic_lock, "Xuất file đăng nhập",
@@ -124,5 +137,16 @@ public class SettingsActivity extends AppCompatActivity {
                 "Đang dùng " + CrashLog.version(this), null, false, () -> Updater.manualCheck(this)));
         Ui.addRow(this, g, Ui.row(this, R.drawable.ic_bug, "Log lỗi gần nhất", null, null, false,
                 () -> SettingsDialog.lastCrash(this)));
+    }
+
+    private interface Pick { void on(int i); }
+
+    private void choose(String title, String[] options, int current, Pick p) {
+        Ui.Sheet sh = new Ui.Sheet(this).title(title);
+        for (int i = 0; i < options.length; i++) {
+            final int k = i;
+            sh.add(i == current ? R.drawable.ic_check : 0, options[i], null, null, false, () -> p.on(k));
+        }
+        sh.show();
     }
 }

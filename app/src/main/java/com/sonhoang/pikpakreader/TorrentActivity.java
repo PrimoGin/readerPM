@@ -63,7 +63,7 @@ public class TorrentActivity extends BaseActivity {
         magnet.setTextSize(14);
         magnet.setMaxLines(4);
         magnet.setTextColor(getColor(R.color.text));
-        magnet.setHintTextColor(0xFF6B6B75);
+        magnet.setHintTextColor(getColor(R.color.hint));
         GradientDrawable ib = new GradientDrawable();
         ib.setColor(getColor(R.color.surface));
         ib.setStroke(Ui.dp(this, 1), getColor(R.color.stroke));

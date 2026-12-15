@@ -6,7 +6,7 @@ import android.view.View;
 import android.view.ViewGroup;
 import android.widget.LinearLayout;
 
-/** Bottom bar (#041 notch) with the five top-level places. */
+/** Bottom bar (liquid glass) with the five top-level places. */
 public final class NavBar {
 
     private NavBar() { }
@@ -25,8 +25,12 @@ public final class NavBar {
         View v = a.findViewById(R.id.navBox);
         if (v == null) return;
         v.setVisibility(visible ? View.VISIBLE : View.GONE);
-        NotchNav nav = v.findViewById(R.id.navNotch);
+        LiquidTabBar nav = v.findViewById(R.id.navTabs);
         if (nav == null) return;
+        // the bar floats over the screen so its glass shows the content scrolling under it; the
+        // web page (a video-like surface) cannot be seen through, so there it keeps its own strip
+        if (!(a instanceof BrowserActivity)) Glass.floatUnder(a, v);
+        else v.setBackgroundColor(a.getColor(R.color.bg));
         nav.setTabs(new int[]{R.id.nav_library, R.id.nav_telegram, R.id.nav_web, R.id.nav_offline, R.id.nav_settings},
                 new int[]{R.drawable.ic_library, R.drawable.ic_send, R.drawable.ic_globe, R.drawable.ic_download, R.drawable.ic_settings},
                 new String[]{"Thư viện", "Telegram", "Duyệt web", "Tải xuống", "Cài đặt"});
@@ -40,7 +44,7 @@ public final class NavBar {
     public static void addTo(Activity a, LinearLayout root) {
         View bar = a.getLayoutInflater().inflate(R.layout.view_bottom_nav, root, false);
         bar.setId(R.id.navBox);
-        root.addView(bar, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, Ui.dp(a, 112)));
+        root.addView(bar, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, Ui.dp(a, 96)));
     }
 
     public static void go(Activity a, int id) {

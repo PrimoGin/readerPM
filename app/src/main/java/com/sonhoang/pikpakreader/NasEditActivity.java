@@ -172,7 +172,7 @@ public class NasEditActivity extends AppCompatActivity {
         e.setText(value);
         e.setTextSize(15);
         e.setTextColor(getColor(R.color.text));
-        e.setHintTextColor(0xFF6B6B75);
+        e.setHintTextColor(getColor(R.color.hint));
         GradientDrawable bg = new GradientDrawable();
         bg.setColor(getColor(R.color.surface));
         bg.setStroke(Ui.dp(this, 1), getColor(R.color.stroke));

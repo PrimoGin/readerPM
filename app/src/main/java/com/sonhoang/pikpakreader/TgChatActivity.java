@@ -400,7 +400,7 @@ public class TgChatActivity extends BaseActivity implements Tg.MessageListener, 
         input.setMaxLines(5);
         input.setInputType(InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_FLAG_MULTI_LINE | InputType.TYPE_TEXT_FLAG_CAP_SENTENCES);
         input.setTextColor(getColor(R.color.text));
-        input.setHintTextColor(0xFF6B6B75);
+        input.setHintTextColor(getColor(R.color.hint));
         GradientDrawable g = new GradientDrawable();
         g.setColor(getColor(R.color.surface));
         g.setCornerRadius(Ui.dp(this, 20));
@@ -651,7 +651,7 @@ public class TgChatActivity extends BaseActivity implements Tg.MessageListener, 
             h.name = Ui.text(a, "", 12, 0xFF2AABEE);
             h.name.setTypeface(null, Typeface.BOLD);
             h.bubble.addView(h.name);
-            h.quote = Ui.text(a, "", 12, 0xFFDADAE6);
+            h.quote = Ui.text(a, "", 12, getColor(R.color.text2));
             h.quote.setMaxLines(2);
             h.quote.setEllipsize(TextUtils.TruncateAt.END);
             h.quote.setPadding(Ui.dp(a, 8), Ui.dp(a, 2), Ui.dp(a, 4), Ui.dp(a, 2));
@@ -700,7 +700,7 @@ public class TgChatActivity extends BaseActivity implements Tg.MessageListener, 
             h.fileName.setMaxLines(2);
             h.fileName.setEllipsize(TextUtils.TruncateAt.MIDDLE);
             ft.addView(h.fileName);
-            h.fileSub = Ui.text(a, "", 12, 0xFFB9B9C6);
+            h.fileSub = Ui.text(a, "", 12, getColor(R.color.bubble_meta));
             ft.addView(h.fileSub);
             h.fileRow.addView(ft, new LinearLayout.LayoutParams(0, -2, 1));
             h.bubble.addView(h.fileRow, new LinearLayout.LayoutParams(Ui.dp(a, 250), -2));
@@ -709,7 +709,7 @@ public class TgChatActivity extends BaseActivity implements Tg.MessageListener, 
             h.text.setAutoLinkMask(android.text.util.Linkify.WEB_URLS);
             h.text.setLinkTextColor(0xFF7DC4FF);
             h.bubble.addView(h.text);
-            h.meta = Ui.text(a, "", 10, 0xFFB9B9C6);
+            h.meta = Ui.text(a, "", 10, getColor(R.color.bubble_meta));
             LinearLayout.LayoutParams ml = new LinearLayout.LayoutParams(-2, -2);
             ml.gravity = Gravity.END;
             h.bubble.addView(h.meta, ml);
@@ -744,12 +744,20 @@ public class TgChatActivity extends BaseActivity implements Tg.MessageListener, 
             float r = Ui.dp(a, 16), s = Ui.dp(a, 5);
             bg.setCornerRadii(out ? new float[]{r, r, r, r, s, s, r, r} : new float[]{r, r, r, r, r, r, s, s});
             boolean flash = m.id == flashId;
-            bg.setColor(flash ? 0xFF4A4A8A : out ? 0xFF5B44D6 : 0xFF1E1E26);
+            int inColor = getColor(R.color.bubble_in);
+            bg.setColor(flash ? 0xFF8A7BEA : out ? 0xFF5B44D6 : inColor);
             h.bubble.setBackground(bg);
             if (flash) {
                 flashId = 0;
-                h.bubble.postDelayed(() -> { bg.setColor(out ? 0xFF5B44D6 : 0xFF1E1E26); h.bubble.invalidate(); }, 1200);
+                h.bubble.postDelayed(() -> { bg.setColor(out ? 0xFF5B44D6 : inColor); h.bubble.invalidate(); }, 1200);
             }
+            // the purple (sent) bubble keeps white text in both themes
+            int ink = out ? 0xFFFFFFFF : getColor(R.color.text), ink2 = out ? 0xCCFFFFFF : getColor(R.color.bubble_meta);
+            h.text.setTextColor(ink);
+            h.fileName.setTextColor(ink);
+            h.fileSub.setTextColor(ink2);
+            h.meta.setTextColor(ink2);
+            h.quote.setTextColor(out ? 0xE6FFFFFF : getColor(R.color.text2));
             boolean showName = !out && Tg.isGroup(chat);
             h.name.setVisibility(showName ? View.VISIBLE : View.GONE);
             h.name.setText(sender(m));
@@ -758,7 +766,7 @@ public class TgChatActivity extends BaseActivity implements Tg.MessageListener, 
                 TdApi.Message q = byId.get(rt.messageId);
                 h.quote.setText(q != null ? (q.isOutgoing ? "Bạn" : sender(q)) + ": " + oneLine(q) : "Trả lời một tin nhắn");
                 GradientDrawable qb = new GradientDrawable();
-                qb.setColor(0x22FFFFFF);
+                qb.setColor(out ? 0x26FFFFFF : (Glass.dark(a) ? 0x1AFFFFFF : 0x0F000000));
                 qb.setCornerRadius(Ui.dp(a, 6));
                 h.quote.setBackground(qb);
                 h.quote.setVisibility(View.VISIBLE);

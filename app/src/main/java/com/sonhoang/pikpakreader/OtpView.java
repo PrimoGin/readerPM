@@ -68,7 +68,7 @@ public class OtpView extends FrameLayout {
         input.setTextColor(0x00000000);
         input.setBackground(null);
         input.setAlpha(0.01f);
-        if (android.os.Build.VERSION.SDK_INT >= 26) input.setAutofillHints(View.AUTOFILL_HINT_SMS_OTP);
+        if (android.os.Build.VERSION.SDK_INT >= 26) input.setAutofillHints("smsOTPCode");
         addView(input, new LayoutParams(-1, -1));
         input.addTextChangedListener(new TextWatcher() {
             @Override public void beforeTextChanged(CharSequence s, int a, int b, int x) { }

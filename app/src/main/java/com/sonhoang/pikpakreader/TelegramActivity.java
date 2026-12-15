@@ -147,11 +147,11 @@ public class TelegramActivity extends BaseActivity implements Tg.Listener {
             }
             invalidateOptionsMenu();
         }
-        if (err != null) showError(err);
+        if (err != null) loginError(err);
         if (listView != null) refreshList();
     }
 
-    private void showError(String err) {
+    private void loginError(String err) {
         TextView t = loginView == null ? null : loginView.findViewWithTag("error");
         if (t != null) {
             t.setText(err);
@@ -237,7 +237,7 @@ public class TelegramActivity extends BaseActivity implements Tg.Listener {
                     try { apiId = Integer.parseInt(id.getText().toString().trim()); } catch (NumberFormatException e) { apiId = 0; }
                     String h = hash.getText().toString().trim();
                     if (apiId <= 0 || !h.matches("[0-9a-fA-F]{32}")) {
-                        showError("API ID là dãy số, API hash gồm 32 ký tự 0-9 a-f");
+                        loginError("API ID là dãy số, API hash gồm 32 ký tự 0-9 a-f");
                         return false;
                     }
                     Tg.saveKeys(this, apiId, h);
@@ -257,8 +257,8 @@ public class TelegramActivity extends BaseActivity implements Tg.Listener {
                 button(box, "Gửi mã", b -> {
                     String v = phone.getText().toString().replaceAll("[\\s.-]", "");
                     if (v.startsWith("0")) v = "+84" + v.substring(1);
-                    if (v.length() < 8) { showError("Số điện thoại chưa đủ"); return false; }
-                    Tg.setPhone(v, e -> showError(App.errorText(e)));
+                    if (v.length() < 8) { loginError("Số điện thoại chưa đủ"); return false; }
+                    Tg.setPhone(v, e -> loginError(App.errorText(e)));
                     return true;
                 });
                 break;
@@ -272,10 +272,10 @@ public class TelegramActivity extends BaseActivity implements Tg.Listener {
                 button(box, "Xác nhận", b -> {
                     String v = code.getText().toString().trim();
                     if (v.isEmpty()) return false;
-                    Tg.setCode(v, e -> showError(App.errorText(e)));
+                    Tg.setCode(v, e -> loginError(App.errorText(e)));
                     return true;
                 });
-                link(box, "Gửi lại mã", () -> Tg.resendCode(e -> showError(App.errorText(e))));
+                link(box, "Gửi lại mã", () -> Tg.resendCode(e -> loginError(App.errorText(e))));
                 break;
             }
             case "password": {
@@ -284,7 +284,7 @@ public class TelegramActivity extends BaseActivity implements Tg.Listener {
                 button(box, "Đăng nhập", b -> {
                     String v = pw.getText().toString();
                     if (v.isEmpty()) return false;
-                    Tg.setPassword(v, e -> showError(App.errorText(e)));
+                    Tg.setPassword(v, e -> loginError(App.errorText(e)));
                     return true;
                 });
                 break;

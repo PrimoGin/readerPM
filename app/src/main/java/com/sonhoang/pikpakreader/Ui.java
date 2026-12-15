@@ -106,7 +106,7 @@ public final class Ui {
     }
 
     /** A group's card inside a glass sheet: a faint layer instead of a solid surface. */
-    static android.graphics.drawable.Drawable glassGroup(Context c) {
+    static android.graphics.drawable.Drawable glassGroup(android.content.Context c) {
         GradientDrawable g = new GradientDrawable();
         g.setColor(Glass.dark(c) ? 0x1AFFFFFF : 0x8CFFFFFF);
         g.setCornerRadius(dp(c, 16));

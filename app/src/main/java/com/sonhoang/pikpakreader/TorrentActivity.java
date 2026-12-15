@@ -423,6 +423,16 @@ public class TorrentActivity extends BaseActivity {
                         Stream.play(this, TorrentStream.source(j), j.fileName(), null, null);
                     }, () -> new Ui.Sheet(this).header(j.name, j.info(), null, 0)
                             .add(R.drawable.ic_play, "Xem", () -> { if (j.ready()) Stream.play(this, TorrentStream.source(j), j.fileName(), null, null); })
+                            .add(R.drawable.ic_download, j.saved ? "Đã lưu vào " + DownloadService.folderName(this)
+                                            : j.keep ? "Sẽ lưu vào " + DownloadService.folderName(this) + " khi tải xong"
+                                            : j.complete() ? "Lưu vào " + DownloadService.folderName(this) : "Tải hết rồi lưu vào máy",
+                                    "File giữ lại sau khi xoá torrent", null, false, () -> {
+                                        if (j.saved || j.keep) return;
+                                        TorrentStream.keep(this, j);
+                                        toast(j.complete() ? "Đang lưu ra " + DownloadService.folderName(this)
+                                                : "Tải xong sẽ tự lưu ra " + DownloadService.folderName(this));
+                                        renderPhone();
+                                    })
                             .add(R.drawable.ic_stop, "Dừng và xoá file trên máy", null, null, true, () -> { TorrentStream.stop(j); renderPhone(); })
                             .show()));
         }

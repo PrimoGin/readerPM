@@ -186,7 +186,7 @@ public class MainActivity extends BaseActivity implements BrowseAdapter.Listener
                 .setIcon(Prefs.gridMode(this) ? R.drawable.ic_view_list : R.drawable.ic_view_grid)
                 .setShowAsAction(MenuItem.SHOW_AS_ACTION_ALWAYS);
         int active = Transfers.activeCount();
-        if (!linksMode) menu.add(0, 23, 1, "Xem gì hôm nay?");
+        menu.add(0, 23, 1, "Xem gì hôm nay?");
         menu.add(0, 11, 2, active > 0 ? "Đang tải (" + active + ")" : "Tải về & tiến độ");
         menu.add(0, 12, 2, "Dung lượng");
         if (!savedMode && !linksMode) menu.add(0, 13, 2, "Lấy thông tin phim cả thư mục");
@@ -416,20 +416,44 @@ public class MainActivity extends BaseActivity implements BrowseAdapter.Listener
     /** What the folder holds now (for "Xem gì hôm nay?"). */
     private List<Library.Entry> shown = new ArrayList<>();
 
-    /** #053: a deck of the movies here not watched yet, in random order. */
+    /** #053: a deck of every movie not watched yet, from all folders, in random order. */
     private void pickDeck() {
-        List<Library.Entry> left = new ArrayList<>();
-        for (Library.Entry e : shown) if (e.type == Library.MOVIE && !Prefs.isWatched(this, e.key)) left.add(e);
+        boolean scanned = getSharedPreferences("settings", MODE_PRIVATE).getLong("drive_scanned", 0) > 0;
+        if (!scanned && nas == null && api().isLoggedIn()) {
+            new Ui.Sheet(this).title("Xem gì hôm nay?")
+                    .add(R.drawable.ic_search, "Quét cả PikPak một lần",
+                            "Đọc mọi thư mục để lấy đủ phim (lần đầu mất vài phút, những lần sau không cần)", null, false, this::scanThenDeck)
+                    .add(R.drawable.ic_play, "Dùng các phim app đã biết", MovieIndex.size(this) + " phim từ các thư mục đã mở", null, false, this::openDeck)
+                    .show();
+            return;
+        }
+        openDeck();
+    }
+
+    private void scanThenDeck() {
+        Ui.snack(this, "Đang quét PikPak… có thể dùng app bình thường trong lúc chờ");
+        int[] last = {0};
+        App.bg(() -> MovieIndex.scanDrive(this, api(), n -> {
+            if (n - last[0] >= 50) { last[0] = n; Island.show("Đã quét " + n + " thư mục", true); }
+        }), n -> {
+            Island.show("Quét xong " + n + " thư mục · " + MovieIndex.size(this) + " phim", true);
+            if (!isFinishing()) openDeck();
+        }, e -> Ui.snack(this, "Quét chưa xong: " + App.errorText(e)));
+    }
+
+    private void openDeck() {
+        java.util.LinkedHashMap<String, Library.Entry> pool = new java.util.LinkedHashMap<>();
+        for (Library.Entry e : MovieIndex.all(this)) pool.put(e.key, e);
+        for (Library.Entry e : shown) if (e.type == Library.MOVIE) pool.put(e.key, e);
         for (JSONObject o : Prefs.savedList(this)) {
             Library.Entry e = Library.fromSaved(o);
-            if (e == null || e.type != Library.MOVIE || Prefs.isWatched(this, e.key)) continue;
-            boolean dup = false;
-            for (Library.Entry x : left) if (x.key.equals(e.key)) { dup = true; break; }
-            if (!dup) left.add(e);
+            if (e != null && e.type == Library.MOVIE) pool.put(e.key, e);
         }
-        if (left.isEmpty()) { Ui.snack(this, "Không còn phim chưa xem ở đây"); return; }
+        List<Library.Entry> left = new ArrayList<>();
+        for (Library.Entry e : pool.values()) if (!e.videos.isEmpty() && !Prefs.isWatched(this, e.key)) left.add(e);
+        if (left.isEmpty()) { Ui.snack(this, "Không còn phim chưa xem"); return; }
         java.util.Collections.shuffle(left);
-        if (left.size() > 40) left = new ArrayList<>(left.subList(0, 40));
+        if (left.size() > 60) left = new ArrayList<>(left.subList(0, 60));
         PickDeck.show(this, left, this::playNow, this::openMovie);
     }
 

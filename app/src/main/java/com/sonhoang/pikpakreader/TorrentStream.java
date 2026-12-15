@@ -40,6 +40,19 @@ public final class TorrentStream {
 
         public boolean ready() { return th != null && file >= 0; }
 
+        /** Set when the user wants the finished video kept (copied to the download folder). */
+        public volatile boolean keep, saved;
+
+        public boolean complete() {
+            try {
+                if (th == null || file < 0) return false;
+                long[] p = th.fileProgress();
+                return p != null && file < p.length && p[file] >= fileSize && fileSize > 0;
+            } catch (Exception e) {
+                return progress() >= 0.999f;
+            }
+        }
+
         public float progress() {
             try { return th == null ? 0 : th.status().progress(); } catch (Exception e) { return 0; }
         }
@@ -157,6 +170,29 @@ public final class TorrentStream {
             j.failed = true;
             j.state = "Lỗi: " + App.errorText(e);
         }
+    }
+
+    /**
+     * Keeps the video: when every piece is on the phone it is copied to the download folder
+     * (Download/PikPak) like any saved file; the torrent's own copy goes when it is stopped.
+     */
+    public static void keep(Context ctx, Job j) {
+        Context c = ctx.getApplicationContext();
+        if (j.keep) return;
+        j.keep = true;
+        new Thread(() -> {
+            while (!j.stopped && !j.failed && !j.complete()) {
+                try { Thread.sleep(4000); } catch (InterruptedException e) { return; }
+            }
+            if (j.stopped || j.failed || j.saved) return;
+            try {
+                String url = LocalServer.url(source(j));
+                j.saved = true;
+                DownloadService.enqueueUrl(c, url, j.fileName(), j.fileSize);
+            } catch (Exception e) {
+                Island.show("Không lưu được: " + App.errorText(e), false);
+            }
+        }, "torrent-keep").start();
     }
 
     public static void stop(Job j) {

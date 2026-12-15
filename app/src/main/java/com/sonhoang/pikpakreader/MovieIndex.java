@@ -74,6 +74,42 @@ public final class MovieIndex {
 
     public static synchronized int size(Context c) { return load(c).size(); }
 
+    /** Every movie the app has seen, in any folder. */
+    public static List<Library.Entry> all(Context c) {
+        List<JSONObject> all;
+        synchronized (MovieIndex.class) { all = new ArrayList<>(load(c).values()); }
+        List<Library.Entry> out = new ArrayList<>();
+        for (JSONObject o : all) {
+            Library.Entry e = Library.fromSaved(o);
+            if (e != null && !e.videos.isEmpty()) out.add(e);
+        }
+        return out;
+    }
+
+    /**
+     * Walks the whole PikPak drive once so every movie is known (for search and "Xem gì hôm nay").
+     * Runs off the UI thread; {@code progress} gets the folders read so far.
+     */
+    public static int scanDrive(Context ctx, PikPakApi api, java.util.function.IntConsumer progress) throws Exception {
+        Context c = ctx.getApplicationContext();
+        java.util.ArrayDeque<String> todo = new java.util.ArrayDeque<>();
+        java.util.HashSet<String> seen = new java.util.HashSet<>();
+        todo.add("");
+        int folders = 0;
+        while (!todo.isEmpty() && folders < 4000) {
+            String id = todo.poll();
+            if (!seen.add(id)) continue;
+            List<PikPakApi.PFile> files;
+            try { files = api.list(id); } catch (Exception e) { if (folders == 0) throw e; continue; }
+            folders++;
+            for (PikPakApi.PFile f : files) if (f.isFolder()) todo.add(f.id);
+            add(c, Library.build(files), null);
+            if (progress != null) progress.accept(folders);
+        }
+        c.getSharedPreferences("settings", Context.MODE_PRIVATE).edit().putLong("drive_scanned", System.currentTimeMillis()).apply();
+        return folders;
+    }
+
     public static class Hit {
         public Library.Entry entry;
         public JSONObject saved;

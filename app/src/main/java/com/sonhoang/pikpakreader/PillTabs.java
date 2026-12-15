@@ -42,7 +42,8 @@ public class PillTabs extends FrameLayout {
         pb.setColor(accent);
         pb.setCornerRadius(999);
         pill.setBackground(pb);
-        addView(pill, new LayoutParams(0, -1));
+        // a fixed height: a plain View asked to match a wrap-content parent would take all the room
+        addView(pill, new LayoutParams(0, (int) (34 * d)));
         row = new LinearLayout(c);
         addView(row, new LayoutParams(-1, (int) (34 * d)));
         for (int i = 0; i < labels.length; i++) {

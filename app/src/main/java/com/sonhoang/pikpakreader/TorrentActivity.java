@@ -30,7 +30,7 @@ public class TorrentActivity extends BaseActivity {
     private EditText magnet;
     private MorphButton add;
     private String target;
-    private final List<TextView> targetTabs = new ArrayList<>();
+    private PillTabs seg;
     private TextView targetHint;
     private LinearLayout nasBox, pikpakBox, phoneBox;
     private final Handler handler = new Handler(Looper.getMainLooper());
@@ -74,20 +74,9 @@ public class TorrentActivity extends BaseActivity {
         ml.setMargins(Ui.dp(this, 14), Ui.dp(this, 4), Ui.dp(this, 14), Ui.dp(this, 12));
         box.addView(magnet, ml);
 
-        LinearLayout seg = new LinearLayout(this);
-        GradientDrawable sb = new GradientDrawable();
-        sb.setColor(getColor(R.color.surface));
-        sb.setCornerRadius(Ui.dp(this, 22));
-        seg.setBackground(sb);
-        seg.setPadding(Ui.dp(this, 4), Ui.dp(this, 4), Ui.dp(this, 4), Ui.dp(this, 4));
-        for (String[] t : new String[][]{{T_NAS, "NAS qBittorrent"}, {T_PIKPAK, "PikPak"}, {T_PHONE, "Trên máy"}}) {
-            TextView tv = Ui.text(this, t[1], 13, getColor(R.color.text2));
-            tv.setGravity(Gravity.CENTER);
-            tv.setTag(t[0]);
-            tv.setOnClickListener(v -> setTarget((String) v.getTag()));
-            seg.addView(tv, new LinearLayout.LayoutParams(0, Ui.dp(this, 38), 1));
-            targetTabs.add(tv);
-        }
+        String[] keys = {T_NAS, T_PIKPAK, T_PHONE};
+        seg = new PillTabs(this, new String[]{"NAS qBittorrent", "PikPak", "Trên máy"}, getColor(R.color.accent));
+        seg.setOnPick(i -> setTarget(keys[i]));
         LinearLayout.LayoutParams sl = new LinearLayout.LayoutParams(-1, -2);
         sl.setMargins(Ui.dp(this, 14), 0, Ui.dp(this, 14), Ui.dp(this, 6));
         box.addView(seg, sl);
@@ -169,12 +158,7 @@ public class TorrentActivity extends BaseActivity {
     private void setTarget(String t) {
         target = t;
         getSharedPreferences("settings", MODE_PRIVATE).edit().putString("torrent_target", t).apply();
-        for (TextView tv : targetTabs) {
-            boolean on = t.equals(tv.getTag());
-            tv.setTextColor(getColor(on ? R.color.text : R.color.text2));
-            tv.setTypeface(null, on ? android.graphics.Typeface.BOLD : android.graphics.Typeface.NORMAL);
-            tv.setBackgroundResource(on ? R.drawable.bg_pill_on : 0);
-        }
+        seg.select(T_NAS.equals(t) ? 0 : T_PIKPAK.equals(t) ? 1 : 2, false);
         Nas q = Nas.withQb(this);
         switch (t) {
             case T_NAS:

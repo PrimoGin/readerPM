@@ -132,13 +132,13 @@ public class BrowserActivity extends AppCompatActivity implements Gecko.Listener
         star.setOnClickListener(v -> toggleBookmark());
         findViewById(R.id.bMenu).setOnClickListener(v -> menu());
         banner.setOnClickListener(v -> bannerClick());
-        playBtn.setOnClickListener(v -> playInApp());
+        playBtn.setOnClickListener(v -> mediaSheet());
         playBtn.setOnLongClickListener(v -> {
             new Ui.Sheet(this)
                     .add(R.drawable.ic_open_in_new, "Phát bằng trình phát khác…", this::playWithChooser)
                     .add(R.drawable.ic_download, "Lưu video về máy", () -> {
                         List<String> direct = new ArrayList<>();
-                        for (String u : sortedMedia()) if (isDirectFile(u)) direct.add(u);
+                        for (String u : sortedMedia()) if (isDirect(u)) direct.add(u);
                         if (direct.isEmpty()) {
                             Toast.makeText(this, "Trang này phát dạng luồng chia nhỏ (HLS/DASH), không có file video trực tiếp để lưu",
                                     Toast.LENGTH_LONG).show();
@@ -313,8 +313,8 @@ public class BrowserActivity extends AppCompatActivity implements Gecko.Listener
             startPage.setVisibility(View.GONE);
             url.setText(t.url);
             if (fresh) session.loadUri(t.url);
-            playBtn.setText(media.size() <= 1 ? "▶  Phát trong app" : "▶  Phát trong app (" + media.size() + ")");
-            playBtn.setVisibility(media.isEmpty() || fullScreen ? View.GONE : View.VISIBLE);
+            shownMediaCount = media.size();
+            paintMediaButton();
             showInfoBanner();
         }
         updateUrlIcon();
@@ -829,6 +829,7 @@ public class BrowserActivity extends AppCompatActivity implements Gecko.Listener
     private void resetPage() {
         banner.setVisibility(View.GONE);
         media.clear();
+        shownMediaCount = 0;
         playBtn.setVisibility(View.GONE);
         pageShares.clear();
         pageCode = JavCode.find(currentUrl);
@@ -862,7 +863,10 @@ public class BrowserActivity extends AppCompatActivity implements Gecko.Listener
                     }
                 }
             }
-            addMedia(m.optString("url"), m.optString("referer"), m.optString("cookie"));
+            String mu = m.optString("url");
+            if (m.optLong("size") > 0) mediaSize.put(mu, m.optLong("size"));
+            if (m.optBoolean("stream")) streams.add(mu);
+            addMedia(mu, m.optString("referer"), m.optString("cookie"));
         } else if ("page".equals(type)) {
             if (!sameDocument(currentUrl, m.optString("url", currentUrl))) return;
             JSONArray links = m.optJSONArray("links");
@@ -1122,6 +1126,10 @@ public class BrowserActivity extends AppCompatActivity implements Gecko.Listener
         return !(p.endsWith(".m3u8") || p.endsWith(".mpd") || u.toLowerCase(Locale.ROOT).contains(".m3u8?"));
     }
 
+    private boolean isDirect(String u) {
+        return isDirectFile(u) && !streams.contains(u);
+    }
+
     private void saveVideo(String u) {
         String[] info = media.get(u);
         String referer = info != null && !info[0].isEmpty() ? info[0] : currentUrl;
@@ -1206,9 +1214,14 @@ public class BrowserActivity extends AppCompatActivity implements Gecko.Listener
         return q.contains("mime=video") || q.contains(".m3u8?");
     }
 
+    private final Map<String, Long> mediaSize = new java.util.concurrent.ConcurrentHashMap<>();
+    private final java.util.Set<String> streams = java.util.Collections.synchronizedSet(new java.util.HashSet<>());
+    private int shownMediaCount;
+
     private void addMedia(String u, String referer, String cookie) {
         if (u == null || !u.startsWith("http")) return;
         if (AdBlock.blocked(Uri.parse(u))) return;   // known ad networks' preroll clips
+        if (!media.containsKey(u) && isDirectFile(u) && !mediaSize.containsKey(u)) probeSize(u, referer, cookie);
         String[] info = media.remove(u);
         if (info == null) info = new String[]{referer == null || referer.isEmpty() ? currentUrl : referer,
                 cookie == null ? "" : cookie};
@@ -1219,8 +1232,84 @@ public class BrowserActivity extends AppCompatActivity implements Gecko.Listener
         media.clear();
         int n = 0;
         for (Map.Entry<String, String[]> e : next.entrySet()) { if (n++ >= 12) break; media.put(e.getKey(), e.getValue()); }
-        playBtn.setText(media.size() == 1 ? "▶  Phát trong app" : "▶  Phát trong app (" + media.size() + ")");
-        playBtn.setVisibility(fullScreen ? View.GONE : View.VISIBLE);
+        paintMediaButton();
+    }
+
+    /** The floating "video found" button, like a download manager's: count, and whether it can be saved. */
+    private void paintMediaButton() {
+        int direct = 0;
+        for (String u : media.keySet()) if (isDirect(u)) direct++;
+        boolean any = !media.isEmpty();
+        playBtn.setText(direct > 0 ? "⬇  Tải video" + (media.size() > 1 ? " · " + media.size() : "")
+                : "▶  Video trên trang" + (media.size() > 1 ? " · " + media.size() : ""));
+        playBtn.setVisibility(any && !fullScreen ? View.VISIBLE : View.GONE);
+        if (any && media.size() != shownMediaCount) {
+            if (shownMediaCount == 0) {
+                playBtn.setScaleX(.6f);
+                playBtn.setScaleY(.6f);
+                playBtn.setAlpha(0f);
+                playBtn.animate().scaleX(1f).scaleY(1f).alpha(1f).setDuration(450).setInterpolator(Fx.pop()).start();
+            } else {
+                Fx.popScale(playBtn);
+            }
+        }
+        shownMediaCount = media.size();
+    }
+
+    /** File size of a direct video (HEAD, with the page's cookie), for the list. */
+    private void probeSize(String u, String referer, String cookie) {
+        App.bg(() -> {
+            java.net.HttpURLConnection c = (java.net.HttpURLConnection) new java.net.URL(u).openConnection();
+            c.setRequestMethod("HEAD");
+            c.setConnectTimeout(6000);
+            c.setReadTimeout(6000);
+            c.setInstanceFollowRedirects(true);
+            if (userAgent != null) c.setRequestProperty("User-Agent", userAgent);
+            if (referer != null && !referer.isEmpty()) c.setRequestProperty("Referer", referer);
+            if (cookie != null && !cookie.isEmpty()) c.setRequestProperty("Cookie", cookie);
+            long len = c.getContentLengthLong();
+            String ct = c.getContentType();
+            c.disconnect();
+            if (ct != null && ct.toLowerCase(Locale.ROOT).contains("mpegurl")) streams.add(u);
+            return len;
+        }, len -> { if (len > 0) mediaSize.put(u, len); }, e -> { });
+    }
+
+    /** Everything found on the page: saving a whole file is one tap; streams can be watched. */
+    private void mediaSheet() {
+        if (media.isEmpty()) return;
+        List<String> list = sortedMedia();
+        list.sort((a, b) -> {
+            boolean da = isDirect(a), db = isDirect(b);
+            if (da != db) return da ? -1 : 1;
+            return Long.compare(mediaSize.getOrDefault(b, 0L), mediaSize.getOrDefault(a, 0L));
+        });
+        Ui.Sheet sh = new Ui.Sheet(this).header(currentTitle.isEmpty() ? "Video trên trang" : currentTitle,
+                media.size() + " video tìm thấy trên trang này", null, 0);
+        boolean anyStream = false;
+        for (String u : list) {
+            Uri x = Uri.parse(u);
+            String last = x.getLastPathSegment() == null ? "" : x.getLastPathSegment();
+            if (last.length() > 42) last = last.substring(0, 41) + "…";
+            if (isDirect(u)) {
+                Long size = mediaSize.get(u);
+                String ext = last.matches("(?i).*\\.(mp4|webm|mkv|mov|m4v|flv)$") ? last.substring(last.lastIndexOf('.') + 1).toUpperCase(Locale.ROOT) : "Video";
+                sh.add(R.drawable.ic_download, ext + (size != null ? " · " + App.humanSize(size) : ""),
+                        x.getHost() + (last.isEmpty() ? "" : " · " + last), "Tải", false, () -> saveVideo(u));
+            } else {
+                anyStream = true;
+                sh.add(R.drawable.ic_play, (u.contains(".mpd") ? "DASH" : "HLS") + " · dạng luồng",
+                        "Chỉ xem được, không tải trực tiếp · " + x.getHost(), "Phát", false, () -> play(u, null));
+            }
+        }
+        sh.group()
+                .add(R.drawable.ic_play, "Phát trong app", this::playInApp)
+                .add(R.drawable.ic_open_in_new, "Phát bằng trình phát khác…", this::playWithChooser);
+        if (anyStream) {
+            sh.group().add(R.drawable.ic_info, "Vì sao luồng không tải được?",
+                    "Trang phát video thành nhiều mảnh nhỏ (HLS/DASH), không có file trọn vẹn để lưu", null, false, () -> { });
+        }
+        sh.show();
     }
 
     private List<String> sortedMedia() {

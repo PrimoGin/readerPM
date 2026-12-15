@@ -182,13 +182,9 @@ public class NotchNav extends View {
                 if (p >= 0 && p == hit) {
                     performHapticFeedback(HapticFeedbackConstants.VIRTUAL_KEY);
                     if (p != current) {
-                        int from = current;
-                        current = p;
-                        target = center(p);
-                        if (Fx.reduced(getContext())) { x = target; invalidate(); } else run();
-                        int id = ids[p];
-                        postDelayed(() -> { if (onTab != null) onTab.tab(id); }, Fx.reduced(getContext()) ? 0 : 160);
-                        NavBar.lastTab = ids[from];
+                        // the next screen's bar springs the bubble over from this tab
+                        NavBar.lastTab = ids[current];
+                        if (onTab != null) onTab.tab(ids[p]);
                     }
                 }
                 return true;

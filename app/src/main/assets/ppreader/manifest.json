@@ -1,7 +1,7 @@
 {
   "manifest_version": 2,
   "name": "PikPak Reader helper",
-  "version": "1.0",
+  "version": "1.1",
   "description": "Finds videos and PikPak links on pages for PikPak Reader.",
   "browser_specific_settings": { "gecko": { "id": "ppreader@sonhoang" } },
   "permissions": [

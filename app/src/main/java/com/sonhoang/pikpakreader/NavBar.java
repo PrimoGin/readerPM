@@ -40,7 +40,7 @@ public final class NavBar {
     public static void addTo(Activity a, LinearLayout root) {
         View bar = a.getLayoutInflater().inflate(R.layout.view_bottom_nav, root, false);
         bar.setId(R.id.navBox);
-        root.addView(bar, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, Ui.dp(a, 100)));
+        root.addView(bar, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, Ui.dp(a, 112)));
     }
 
     public static void go(Activity a, int id) {

@@ -71,6 +71,26 @@ public final class Fx {
                 .setDuration(600).setInterpolator(ease()).start();
     }
 
+    /**
+     * #251 for lists: rows rise and fade in one after another, run by the list itself (a layout
+     * animation), so RecyclerView never sees a half-animated row.
+     */
+    public static void revealList(androidx.recyclerview.widget.RecyclerView rv) {
+        if (reduced(rv.getContext())) return;
+        float d = rv.getResources().getDisplayMetrics().density;
+        android.view.animation.AnimationSet set = new android.view.animation.AnimationSet(true);
+        android.view.animation.AlphaAnimation fade = new android.view.animation.AlphaAnimation(0f, 1f);
+        fade.setDuration(500);
+        android.view.animation.TranslateAnimation rise = new android.view.animation.TranslateAnimation(0, 0, 26 * d, 0);
+        rise.setDuration(600);
+        set.addAnimation(fade);
+        set.addAnimation(rise);
+        set.setInterpolator(ease());
+        android.view.animation.LayoutAnimationController c = new android.view.animation.LayoutAnimationController(set, 0.08f);
+        rv.setLayoutAnimation(c);
+        rv.scheduleLayoutAnimation();
+    }
+
     /** A press that sinks a little and springs back. */
     public static void press(View v) {
         v.setOnTouchListener((x, e) -> {

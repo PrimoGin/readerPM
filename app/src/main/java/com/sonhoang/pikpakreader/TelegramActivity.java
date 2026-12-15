@@ -56,6 +56,7 @@ public class TelegramActivity extends BaseActivity implements Tg.Listener {
     private TextInputLayout loginField;
     private OtpView otp;
     private View avatarButton;
+    private RecyclerView chatList;
 
     @Override
     protected void onCreate(Bundle savedInstanceState) {
@@ -447,6 +448,7 @@ public class TelegramActivity extends BaseActivity implements Tg.Listener {
 
         FrameLayout frame = new FrameLayout(this);
         RecyclerView rv = new RecyclerView(this);
+        chatList = rv;
         LinearLayoutManager lm = new LinearLayoutManager(this);
         rv.setLayoutManager(lm);
         adapter = new ChatAdapter();
@@ -589,9 +591,12 @@ public class TelegramActivity extends BaseActivity implements Tg.Listener {
 
     private class ChatAdapter extends RecyclerView.Adapter<ChatAdapter.Holder> {
         private List<TdApi.Chat> items = new ArrayList<>();
-        private boolean reveal;
 
-        void set(List<TdApi.Chat> list, boolean animate) { items = list; reveal = animate; notifyDataSetChanged(); }
+        void set(List<TdApi.Chat> list, boolean animate) {
+            items = list;
+            notifyDataSetChanged();
+            if (animate && chatList != null) Fx.revealList(chatList);
+        }
 
         class Holder extends RecyclerView.ViewHolder {
             View avatar;
@@ -665,11 +670,6 @@ public class TelegramActivity extends BaseActivity implements Tg.Listener {
                 startActivity(new Intent(TelegramActivity.this, TgChatActivity.class).putExtra("chat", ch.id).putExtra("tab", 1));
                 return true;
             });
-            if (reveal) Fx.reveal(h.itemView, position);
-        }
-
-        @Override public void onViewAttachedToWindow(@NonNull Holder h) {
-            if (!reveal) { h.itemView.setAlpha(1f); h.itemView.setTranslationY(0); h.itemView.setScaleX(1f); h.itemView.setScaleY(1f); }
         }
 
         @Override public int getItemCount() { return items.size(); }

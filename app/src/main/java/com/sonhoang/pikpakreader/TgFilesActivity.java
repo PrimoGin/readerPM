@@ -51,6 +51,7 @@ public class TgFilesActivity extends BaseActivity implements Tg.Listener {
     };
 
     private EditText search;
+    private RecyclerView list;
     private PillTabs pills;
     private int kind = 0;
     private String query = "";
@@ -112,7 +113,7 @@ public class TgFilesActivity extends BaseActivity implements Tg.Listener {
         pills.setOnPick(i -> { kind = i; reload(); });
 
         FrameLayout frame = new FrameLayout(this);
-        RecyclerView list = new RecyclerView(this);
+        list = new RecyclerView(this);
         LinearLayoutManager lm = new LinearLayoutManager(this);
         list.setLayoutManager(lm);
         list.setPadding(0, 0, 0, Ui.dp(this, 24));
@@ -283,6 +284,7 @@ public class TgFilesActivity extends BaseActivity implements Tg.Listener {
         int before = items.size();
         items.addAll(add);
         adapter.notifyItemRangeInserted(before, add.size());
+        if (before == 0 && !add.isEmpty()) Fx.revealList(list);
         if (items.isEmpty() && ended) {
             emptyText.setText(query.isEmpty() ? "Chưa thấy file " + KINDS[kind][0].toLowerCase(Locale.ROOT) + " nào trong các chat"
                     : "Không có file nào khớp \"" + query + "\"");
@@ -391,7 +393,6 @@ public class TgFilesActivity extends BaseActivity implements Tg.Listener {
             h.itemView.setOnClickListener(v -> tap(m));
             h.action.setOnClickListener(v -> tap(m));
             h.itemView.setOnLongClickListener(v -> { sheet(m); return true; });
-            Fx.reveal(h.itemView, position);
         }
 
         private void state(Holder h, Tg.Media m) {

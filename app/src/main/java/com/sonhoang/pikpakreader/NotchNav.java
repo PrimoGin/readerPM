@@ -127,7 +127,7 @@ public class NotchNav extends View {
     protected void onDraw(Canvas c) {
         if (ids.length == 0) return;
         float w = getWidth(), h = getHeight();
-        float barH = 64 * d, m = 12 * d, top = h - barH - 8 * d;
+        float barH = 64 * d, m = 12 * d, top = h - barH - 8 * d;   // view is 112dp: room above for the bubble
         r.set(m, top, w - m, h - 8 * d);
         float notchR = 36 * d, bubbleR = 27 * d;
         // bar with a round bite out of the top edge under the bubble

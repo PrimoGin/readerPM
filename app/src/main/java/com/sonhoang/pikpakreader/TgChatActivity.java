@@ -901,6 +901,7 @@ public class TgChatActivity extends BaseActivity implements Tg.MessageListener, 
                 if (x != null && x.kind != Tg.Media.TEXT) items.add(x);
             }
             adapter.notifyItemRangeInserted(before, items.size() - before);
+            if (before == 0) Fx.revealList(grid);
             if (items.isEmpty() && ended) {
                 emptyText.setText(tab == T_VIDEO ? "Chat này chưa có video" : tab == T_PHOTO ? "Chưa có ảnh" : "Chưa có file");
                 emptyText.setVisibility(View.VISIBLE);
@@ -1122,7 +1123,6 @@ public class TgChatActivity extends BaseActivity implements Tg.MessageListener, 
                 h.sub.setVisibility(video ? View.VISIBLE : View.GONE);
                 h.title.setText(m.title());
                 h.sub.setText(App.humanSize(m.size()) + " · " + TelegramActivity.when(m.date));
-                Fx.reveal(h.itemView, position);
             } else {
                 h.title.setText(m.name.isEmpty() ? m.title() : m.name);
                 bindRowState(h, m);

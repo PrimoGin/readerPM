@@ -6,30 +6,49 @@ on:
 jobs:
   tdlib:
     runs-on: ubuntu-latest
-    timeout-minutes: 330
+    timeout-minutes: 350
     permissions:
       contents: write
+    env:
+      NDK: 23.2.8568313
     steps:
-      - name: Free disk space
+      - name: Tools, disk and swap
         run: |
-          sudo rm -rf /usr/share/dotnet /usr/local/lib/android/sdk/ndk /opt/ghc /usr/local/.ghcup || true
-          df -h /
+          sudo rm -rf /usr/share/dotnet /opt/ghc /usr/local/.ghcup || true
+          sudo apt-get update -q && sudo apt-get install -yq gperf php-cli
+          # TDLib needs several GB of RAM per compiler; swap keeps the runner from being killed.
+          sudo swapoff -a || true
+          sudo fallocate -l 14G /swapfile2 && sudo chmod 600 /swapfile2 && sudo mkswap /swapfile2 && sudo swapon /swapfile2
+          free -h; nproc; df -h /
       - name: Fetch TDLib
         run: |
           git clone --depth 1 https://github.com/tdlib/td.git td
-          cd td && git log -1 --format='%H %cd' > ../td-version.txt && cat ../td-version.txt
-          grep -m1 -o 'TDLib VERSION [0-9.]*' CMakeLists.txt || true
-      - name: Build for Android (Docker, Java interface)
+          cd td && git log -1 --format='%H %cd' > ../td-version.txt
+          grep -m1 -o 'TDLib VERSION [0-9.]*' CMakeLists.txt >> ../td-version.txt
+          cat ../td-version.txt
+      - name: Android SDK and OpenSSL
         working-directory: td/example/android
         run: |
-          docker build --output tdlib . 2>&1 | tail -n 60
-          ls -la tdlib
+          ./fetch-sdk.sh SDK $NDK > /tmp/sdk.log 2>&1 || (tail -50 /tmp/sdk.log; exit 1)
+          ./build-openssl.sh SDK $NDK openssl OpenSSL_1_1_1w > /tmp/ssl.log 2>&1 || (tail -50 /tmp/ssl.log; exit 1)
+          ls openssl
+      - name: Build TDLib (arm64-v8a, armeabi-v7a)
+        working-directory: td/example/android
+        env:
+          CMAKE_BUILD_PARALLEL_LEVEL: '2'
+        run: |
+          ./build-tdlib.sh SDK $NDK openssl c++_static Java 21 "arm64-v8a armeabi-v7a" > /tmp/td.log 2>&1 || (tail -80 /tmp/td.log; exit 1)
+          tail -5 /tmp/td.log
+          STRIP=$(ls -d SDK/ndk/$NDK/toolchains/llvm/prebuilt/*/bin/llvm-strip | head -1)
+          for f in tdlib/libs/*/*.so; do $STRIP --strip-unneeded "$f"; done
+          rm -rf tdlib/javadoc
+          ls -laR tdlib/libs
       - name: Pack
         run: |
           mkdir -p out
-          cp td/example/android/tdlib/tdlib.zip out/tdlib-android.zip
+          cd td/example/android && zip -qr ../../../out/tdlib-android.zip tdlib && cd -
           cp td-version.txt out/
-          unzip -l out/tdlib-android.zip | grep -E "\.so|Client.java|TdApi.java" | head -20
+          unzip -l out/tdlib-android.zip | grep -E "\.so|\.java"
       - uses: softprops/action-gh-release@v2
         with:
           tag_name: tdlib

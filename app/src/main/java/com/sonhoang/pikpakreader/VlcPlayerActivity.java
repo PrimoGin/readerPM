@@ -140,16 +140,31 @@ public class VlcPlayerActivity extends AppCompatActivity {
                 return true;
             }
             @Override public boolean onDoubleTap(@NonNull MotionEvent e) {
+                // right half: 10 s ahead, left half: 10 s back (double taps in a row add up)
                 float x = e.getX(), w = findViewById(R.id.root).getWidth();
-                if (x < w / 3) seekBy(-10_000);
-                else if (x > w * 2 / 3) seekBy(10_000);
-                else togglePlay();
+                seekBy(x < w / 2 ? -10_000 : 10_000);
                 return true;
+            }
+            @Override public void onLongPress(@NonNull MotionEvent e) {
+                // hold the screen: 2x until the finger lifts
+                if (mp == null || !mp.isPlaying() || swipeMode > 0) return;
+                holding2x = true;
+                mp.setRate(2f);
+                findViewById(R.id.root).performHapticFeedback(android.view.HapticFeedbackConstants.LONG_PRESS);
+                seekHint.setText("2×  ▸▸");
+                seekHint.setVisibility(View.VISIBLE);
+                handler.removeCallbacks(hideHint);
             }
         });
         View touch = findViewById(R.id.root);
         touch.setOnTouchListener((v, ev) -> {
-            if (swipe(v, ev)) return true;
+            int act = ev.getActionMasked();
+            if (holding2x && (act == MotionEvent.ACTION_UP || act == MotionEvent.ACTION_CANCEL)) {
+                holding2x = false;
+                if (mp != null) mp.setRate(SPEEDS[speedIndex]);
+                flash(SPEEDS[speedIndex] == 1f ? "1×" : SPEEDS[speedIndex] + "×");
+            }
+            if (!holding2x && swipe(v, ev)) return true;
             gd.onTouchEvent(ev);
             return true;
         });
@@ -471,12 +486,19 @@ public class VlcPlayerActivity extends AppCompatActivity {
         scheduleHide();
     }
 
+    private boolean holding2x;
+    private long lastSeekAt, seekSum;
+
     private void seekBy(long d) {
         if (mp == null) return;
+        long now = System.currentTimeMillis();
+        if (now - lastSeekAt > 1000 || Long.signum(seekSum) != Long.signum(d)) seekSum = 0;
+        seekSum += d;
+        lastSeekAt = now;
         long t = Math.max(0, mp.getTime() + d);
         if (length > 0) t = Math.min(t, length - 1000);
         mp.setTime(t);
-        flash((d > 0 ? "+" : "−") + Math.abs(d / 1000) + "s  ·  " + MovieActivity.time(t));
+        flash((d > 0 ? "▸▸  +" : "◂◂  −") + Math.abs(seekSum / 1000) + " giây  ·  " + MovieActivity.time(t));
     }
 
     private void flash(String s) {

@@ -240,6 +240,7 @@ public class MainActivity extends BaseActivity implements BrowseAdapter.Listener
                 Prefs.setPrivacyMode(this, on);
                 BrowseAdapter.hideAgain();
                 adapter.notifyDataSetChanged();
+                updateResumeBar();
                 invalidateOptionsMenu();
                 Ui.snack(this, on ? "Chế độ kín đáo: ảnh bìa mờ, chạm một ảnh để xem riêng ảnh đó" : "Đã tắt chế độ kín đáo");
                 return true;
@@ -462,7 +463,7 @@ public class MainActivity extends BaseActivity implements BrowseAdapter.Listener
         MovieMeta m = e.code == null ? null : MetaFetcher.cached(this, e.code);
         if (m != null && !m.cover.isEmpty()) ImageLoader.load(thumb, m.cover, ImageLoader.FULL, 300);
         else ImageLoader.load(thumb, e.thumbnail(), ImageLoader.FULL, 300);
-        Fx.privacy(thumb, Prefs.blurResume(this));
+        Fx.privacy(thumb, Prefs.privacyMode(this));
         findViewById(R.id.resumeOpen).setOnClickListener(v -> openMovie(e));
         findViewById(R.id.resumePlay).setOnClickListener(v -> {
             if (Stream.isNas(e)) nasPlay(f, e, null);

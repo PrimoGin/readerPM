@@ -21,8 +21,9 @@ import androidx.media3.common.Player;
 
 /**
  * Player gestures: drag up or down on the left half for brightness, on the right half for volume
- * (a slim bar shows the level), and a speed ring (#463) that steps 1× → 1.25× → 1.5× → 2× → 0.75×.
- * Taps still reach the player (show or hide its controls).
+ * (a slim bar shows the level); double-tap the right half to jump 10 s ahead, the left half 10 s
+ * back (taps in a row add up); hold the screen to play at 2× until you let go; and a speed ring
+ * (#463) that steps 1× → 1.25× → 1.5× → 2× → 0.75×. A single tap shows or hides the controls.
  * Ported from Lucian UX/UI Prompt #463 · MIT License (c) 2026 Seokwoooo · https://lucianlabs.dev/uxui-prompt/
  */
 @SuppressLint("ViewConstructor")
@@ -35,13 +36,46 @@ public final class PlayerGestures extends FrameLayout {
     private final AudioManager audio;
     private final int slop;
     private final Hud hud;
+    private final androidx.media3.ui.PlayerView pv;
+    private final android.view.GestureDetector taps;
     private float downX, downY, startLevel;
-    private boolean dragging, left;
+    private boolean dragging, left, holding, owned;
+    private float heldSpeed = 1f;
+    private long lastSeekAt;
+    private int seekSide, seekSum;
 
-    public PlayerGestures(Activity a, PlayerRef ref) {
+    public PlayerGestures(Activity a, PlayerRef ref, androidx.media3.ui.PlayerView pv) {
         super(a);
         this.a = a;
         this.ref = ref;
+        this.pv = pv;
+        taps = new android.view.GestureDetector(a, new android.view.GestureDetector.SimpleOnGestureListener() {
+            @Override public boolean onDown(@NonNull MotionEvent e) { return true; }
+
+            @Override public boolean onSingleTapConfirmed(@NonNull MotionEvent e) {
+                if (!owned) return false;
+                // taps in a row right after a jump keep jumping
+                if (System.currentTimeMillis() - lastSeekAt < 900 && side(e) == seekSide) { seek(seekSide); return true; }
+                if (pv.isControllerFullyVisible()) pv.hideController(); else pv.showController();
+                return true;
+            }
+
+            @Override public boolean onDoubleTap(@NonNull MotionEvent e) {
+                seek(side(e));
+                return true;
+            }
+
+            @Override public void onLongPress(@NonNull MotionEvent e) {
+                if (dragging) return;
+                Player p = ref.get();
+                if (p == null || !p.isPlaying()) return;
+                holding = true;
+                heldSpeed = p.getPlaybackParameters().speed;
+                p.setPlaybackParameters(new PlaybackParameters(2f));
+                pv.performHapticFeedback(android.view.HapticFeedbackConstants.LONG_PRESS);
+                hud.fast(true);
+            }
+        });
         audio = (AudioManager) a.getSystemService(Context.AUDIO_SERVICE);
         slop = ViewConfiguration.get(a).getScaledTouchSlop() * 2;
         hud = new Hud(a);
@@ -56,6 +90,46 @@ public final class PlayerGestures extends FrameLayout {
         if (hud != null && child != hud) hud.bringToFront();
     }
 
+    private int side(MotionEvent e) { return e.getX() < getWidth() / 2f ? -1 : 1; }
+
+    private void seek(int dir) {
+        Player p = ref.get();
+        if (p == null) return;
+        long now = System.currentTimeMillis();
+        if (now - lastSeekAt > 900 || dir != seekSide) seekSum = 0;
+        seekSide = dir;
+        seekSum += 10;
+        lastSeekAt = now;
+        long to = Math.max(0, p.getCurrentPosition() + dir * 10_000L);
+        long dur = p.getDuration();
+        if (dur > 0) to = Math.min(to, dur - 500);
+        p.seekTo(to);
+        hud.seek(dir, (dir > 0 ? "+" : "−") + seekSum + " giây");
+    }
+
+    @Override
+    public boolean dispatchTouchEvent(MotionEvent e) {
+        if (e.getActionMasked() == MotionEvent.ACTION_DOWN) {
+            // while the controls are hidden every touch is ours (a tap brings them back);
+            // while they show, their buttons get the touch and only drags, double taps and holds are ours
+            owned = !pv.isControllerFullyVisible();
+        }
+        taps.onTouchEvent(e);
+        int act = e.getActionMasked();
+        if ((act == MotionEvent.ACTION_UP || act == MotionEvent.ACTION_CANCEL) && holding) {
+            holding = false;
+            Player p = ref.get();
+            if (p != null) p.setPlaybackParameters(new PlaybackParameters(heldSpeed));
+            hud.fast(false);
+        }
+        if (owned && !dragging) {
+            onInterceptTouchEvent(e);
+            if (dragging) return onTouchEvent(e) || true;
+            return true;
+        }
+        return super.dispatchTouchEvent(e);
+    }
+
     @Override
     public boolean onInterceptTouchEvent(MotionEvent e) {
         switch (e.getActionMasked()) {
@@ -68,7 +142,7 @@ public final class PlayerGestures extends FrameLayout {
                 float dx = e.getX() - downX, dy = e.getY() - downY;
                 // the middle band only: the top and bottom hold the controls and the seek bar
                 boolean inBand = downY > getHeight() * 0.15f && downY < getHeight() * 0.8f;
-                if (inBand && Math.abs(dy) > slop && Math.abs(dy) > Math.abs(dx) * 1.6f) {
+                if (!holding && inBand && Math.abs(dy) > slop && Math.abs(dy) > Math.abs(dx) * 1.6f) {
                     dragging = true;
                     left = downX < getWidth() / 2f;
                     startLevel = left ? brightness() : volume();
@@ -151,7 +225,9 @@ public final class PlayerGestures extends FrameLayout {
         private final Paint track = new Paint(Paint.ANTI_ALIAS_FLAG), fill = new Paint(Paint.ANTI_ALIAS_FLAG),
                 ring = new Paint(Paint.ANTI_ALIAS_FLAG), text = new Paint(Paint.ANTI_ALIAS_FLAG), dim = new Paint(Paint.ANTI_ALIAS_FLAG);
         private final RectF r = new RectF();
-        private boolean showLeft, showSpeed;
+        private boolean showLeft, showSpeed, showSeek, showFast;
+        private int seekDir;
+        private String seekText = "";
         private float level;
         private String speedText = "";
         private float spin;
@@ -170,11 +246,36 @@ public final class PlayerGestures extends FrameLayout {
             text.setTextSize(22 * d);
             text.setFakeBoldText(true);
             text.setTextSize(22 * d);
-            dim.setColor(0x99000000);
+            dim.setColor(0x66000000);
             setWillNotDraw(false);
         }
 
+        void seek(int dir, String t) {
+            showSpeed = false;
+            showSeek = true;
+            seekDir = dir;
+            seekText = t;
+            animate().cancel();
+            setAlpha(1f);
+            invalidate();
+            removeCallbacks(fadeSeek);
+            postDelayed(fadeSeek, 700);
+        }
+
+        private final Runnable fadeSeek = () -> animate().alpha(0f).setDuration(260).withEndAction(() -> showSeek = false).start();
+
+        void fast(boolean on) {
+            showFast = on;
+            showSeek = false;
+            showSpeed = false;
+            animate().cancel();
+            if (on) setAlpha(1f); else animate().alpha(0f).setDuration(200).withEndAction(() -> showFast = false).start();
+            invalidate();
+        }
+
         void level(boolean left, float v) {
+            showSeek = false;
+            showFast = false;
             showSpeed = false;
             showLeft = left;
             level = v;
@@ -202,6 +303,24 @@ public final class PlayerGestures extends FrameLayout {
         @Override
         protected void onDraw(@NonNull Canvas c) {
             float d = getResources().getDisplayMetrics().density, w = getWidth(), h = getHeight();
+            if (showFast) {
+                // a pill at the top: "2× ▸▸" while the screen is held
+                text.setTextSize(15 * d);
+                r.set(w / 2 - 52 * d, 28 * d, w / 2 + 52 * d, 64 * d);
+                c.drawRoundRect(r, 18 * d, 18 * d, dim);
+                c.drawText("2×  ▸▸", w / 2, 52 * d, text);
+                text.setTextSize(22 * d);
+                return;
+            }
+            if (showSeek) {
+                // a soft half-disc on the tapped side with the jump so far
+                float cx = seekDir > 0 ? w : 0;
+                c.drawCircle(cx, h / 2, h * 0.62f, dim);
+                text.setTextSize(17 * d);
+                c.drawText((seekDir > 0 ? "▸▸  " : "◂◂  ") + seekText, seekDir > 0 ? w * 0.8f : w * 0.2f, h / 2 + 6 * d, text);
+                text.setTextSize(22 * d);
+                return;
+            }
             if (showSpeed) {
                 float cx = w / 2, cy = h / 2, rad = 46 * d;
                 c.drawCircle(cx, cy, rad, dim);

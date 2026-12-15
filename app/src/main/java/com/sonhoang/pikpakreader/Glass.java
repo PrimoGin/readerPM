@@ -86,23 +86,45 @@ public final class Glass {
         if (!(navBox.getParent() instanceof LinearLayout)) return;
         LinearLayout col = (LinearLayout) navBox.getParent();
         int h = barHeight(a);
-        for (int i = 0; i < col.getChildCount(); i++) {
-            View v = col.getChildAt(i);
-            if (v == navBox) break;
-            LinearLayout.LayoutParams lp = (LinearLayout.LayoutParams) v.getLayoutParams();
-            if (lp.weight > 0 && !Boolean.TRUE.equals(v.getTag(R.id.glass_floated))) {
-                // the content reaches under the bar; what sits between them (the resume bar) keeps its place
-                lp.bottomMargin = -h;
-                v.setLayoutParams(lp);
-                v.setTag(R.id.glass_floated, true);
-                col.setClipChildren(false);
-            }
-        }
+        col.setClipChildren(false);
+        overlap(col, navBox, h);
         padLists(col, h, navBox);
         if (!Boolean.TRUE.equals(col.getTag(R.id.glass_padded))) {
             col.setTag(R.id.glass_padded, true);
-            col.getViewTreeObserver().addOnGlobalLayoutListener(() -> padLists(col, h, navBox));
+            col.getViewTreeObserver().addOnGlobalLayoutListener(() -> {
+                overlap(col, navBox, h);
+                padLists(col, h, navBox);
+            });
         }
+    }
+
+    /**
+     * The bar sits at the very bottom over the content. A LinearLayout ignores a negative margin on
+     * the stretching child (the bar then floated a bar's height too high), so the bar itself takes
+     * the negative top margin; a strip shown just above it (the resume bar) keeps clear of it.
+     */
+    private static void overlap(LinearLayout col, View navBox, int h) {
+        View lastAbove = null;
+        int navAt = col.indexOfChild(navBox);
+        for (int i = 0; i < navAt; i++) {
+            View v = col.getChildAt(i);
+            LinearLayout.LayoutParams lp = (LinearLayout.LayoutParams) v.getLayoutParams();
+            if (Boolean.TRUE.equals(v.getTag(R.id.glass_floated)) && lp.bottomMargin != 0) {
+                lp.bottomMargin = 0;   // undo the old way
+                v.setLayoutParams(lp);
+            }
+            if (lp.weight > 0) { v.setTag(R.id.glass_floated, true); lastAbove = null; }
+            else if (v.getVisibility() != View.GONE) lastAbove = v;
+        }
+        for (int i = 0; i < navAt; i++) {
+            View v = col.getChildAt(i);
+            LinearLayout.LayoutParams lp = (LinearLayout.LayoutParams) v.getLayoutParams();
+            if (lp.weight > 0) continue;
+            int want = v == lastAbove ? h : 0;
+            if (lp.bottomMargin != want) { lp.bottomMargin = want; v.setLayoutParams(lp); }
+        }
+        LinearLayout.LayoutParams nl = (LinearLayout.LayoutParams) navBox.getLayoutParams();
+        if (nl.topMargin != -h) { nl.topMargin = -h; navBox.setLayoutParams(nl); }
     }
 
     /**

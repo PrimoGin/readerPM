@@ -49,7 +49,7 @@ public class PlayerActivity extends AppCompatActivity {
         view.setShowSubtitleButton(true);
         android.widget.FrameLayout root = new android.widget.FrameLayout(this);
         // brightness / volume drags and the speed ring
-        PlayerGestures gestures = new PlayerGestures(this, () -> player);
+        PlayerGestures gestures = new PlayerGestures(this, () -> player, view);
         gestures.addView(view, 0, new android.widget.FrameLayout.LayoutParams(-1, -1));
         root.addView(gestures, new android.widget.FrameLayout.LayoutParams(-1, -1));
         if (getIntent().getBooleanExtra("web", false)) {

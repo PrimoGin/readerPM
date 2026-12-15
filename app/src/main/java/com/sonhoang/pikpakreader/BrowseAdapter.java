@@ -446,7 +446,7 @@ public class BrowseAdapter extends RecyclerView.Adapter<RecyclerView.ViewHolder>
         } else {
             ImageLoader.load(h.poster, e.thumbnail(), ImageLoader.FULL, 400);
         }
-        Fx.privacy(h.poster, veil || (p > 0 && !Prefs.isWatched(ctx, e.key) && Prefs.blurResume(ctx)));
+        Fx.privacy(h.poster, veil);
     }
 
     static String icon(PikPakApi.PFile f) {

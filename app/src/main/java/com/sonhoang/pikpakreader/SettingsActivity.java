@@ -127,8 +127,9 @@ public class SettingsActivity extends AppCompatActivity {
         Ui.addRow(this, g, Ui.switchRow(this, R.drawable.ic_lock, "Giấu phim đang xem dở",
                 "Không hiện \"Tiếp tục xem\" và thanh Đang xem dở ở Thư viện. Vẫn xem được trong mục lọc Đang xem dở",
                 Prefs.privateHome(this), v -> Prefs.setPrivateHome(this, v)));
-        Ui.addRow(this, g, Ui.switchRow(this, R.drawable.ic_image, "Làm mờ ảnh bìa phim đang xem dở",
-                "Ảnh rõ lại khi mở phim", Prefs.blurResume(this), v -> Prefs.setBlurResume(this, v)));
+        Ui.addRow(this, g, Ui.row(this, R.drawable.ic_visibility_off, "Chế độ kín đáo",
+                "Bật, tắt bằng icon con mắt ở Thư viện: mắt gạch thì mọi ảnh bìa (cả phim đang xem dở) mờ, mắt mở thì hiện rõ",
+                null, false, null));
 
         section("Tài khoản");
         g = group();

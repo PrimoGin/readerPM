@@ -73,7 +73,52 @@ public final class Cred {
             }
             root.put("nas", arr);
         }
+        // the rest of the app's own data: settings, saved list, watched marks, stars, where each video was left
+        JSONObject set = new JSONObject();
+        for (java.util.Map.Entry<String, ?> e : c.getSharedPreferences("settings", Context.MODE_PRIVATE).getAll().entrySet()) {
+            if (PRIVATE_KEYS.contains(e.getKey())) continue;   // NAS logins travel only in "nas"
+            Object v = e.getValue();
+            JSONObject x = new JSONObject();
+            if (v instanceof Boolean) x.put("b", v);
+            else if (v instanceof Integer) x.put("i", v);
+            else if (v instanceof Long) x.put("l", v);
+            else if (v instanceof Float) x.put("f", ((Float) v).doubleValue());
+            else if (v instanceof String) x.put("s", v);
+            else if (v instanceof java.util.Set) x.put("ss", new JSONArray((java.util.Set<?>) v));
+            else continue;
+            set.put(e.getKey(), x);
+        }
+        if (set.length() > 0) root.put("settings", set);
         return root;
+    }
+
+    /** Settings keys that are never copied with the app data. */
+    private static final java.util.Set<String> PRIVATE_KEYS = new java.util.HashSet<>(java.util.Arrays.asList("nas_list"));
+
+    /** Writes the app data back (each key replaces the phone's own). */
+    public static void applySettings(Context c, JSONObject doc) throws Exception {
+        JSONObject set = doc.optJSONObject("settings");
+        if (set == null) return;
+        android.content.SharedPreferences.Editor ed = c.getSharedPreferences("settings", Context.MODE_PRIVATE).edit();
+        java.util.Iterator<String> it = set.keys();
+        while (it.hasNext()) {
+            String k = it.next();
+            if (PRIVATE_KEYS.contains(k)) continue;
+            JSONObject x = set.optJSONObject(k);
+            if (x == null) continue;
+            if (x.has("b")) ed.putBoolean(k, x.optBoolean("b"));
+            else if (x.has("i")) ed.putInt(k, x.optInt("i"));
+            else if (x.has("l")) ed.putLong(k, x.optLong("l"));
+            else if (x.has("f")) ed.putFloat(k, (float) x.optDouble("f"));
+            else if (x.has("s")) ed.putString(k, x.optString("s"));
+            else if (x.has("ss")) {
+                java.util.Set<String> ss = new java.util.HashSet<>();
+                JSONArray a = x.optJSONArray("ss");
+                for (int i = 0; a != null && i < a.length(); i++) ss.add(a.optString(i));
+                ed.putStringSet(k, ss);
+            }
+        }
+        ed.commit();
     }
 
     public static byte[] encrypt(JSONObject doc, String password) throws Exception {
@@ -129,6 +174,7 @@ public final class Cred {
                         ? (p.optString("refresh_token").isEmpty() ? "" : " (refresh token)") : " (tài khoản + mật khẩu)"),
                 t == null ? null : "Telegram API ID " + t.optInt("api_id") + ", API hash",
                 n == null || n.length() == 0 ? null : n.length() + " NAS" + (qb > 0 ? " + qBittorrent" : ""),
+                doc.optJSONObject("settings") == null ? null : "Cài đặt và dữ liệu xem (đã lưu, đã xem, điểm sao, xem tới đâu)",
         };
     }
 

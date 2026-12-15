@@ -93,6 +93,19 @@ public class SettingsActivity extends AppCompatActivity {
                 "Tiêu đề và tag của phim lấy mới", Prefs.translateOn(this), v -> Prefs.setTranslateOn(this, v)));
         Ui.addRow(this, g, Ui.row(this, R.drawable.ic_dns, "Tên miền JavBus (nguồn dự phòng)", Prefs.javbusHost(this),
                 null, false, () -> SettingsDialog.editJavbus(this, re)));
+        long scanned = getSharedPreferences("settings", MODE_PRIVATE).getLong("drive_scanned", 0);
+        Ui.addRow(this, g, Ui.row(this, R.drawable.ic_refresh, "Quét lại cả PikPak",
+                (scanned > 0 ? "Lần cuối " + new java.text.SimpleDateFormat("dd/MM HH:mm", java.util.Locale.ROOT)
+                        .format(new java.util.Date(scanned)) : "Chưa quét") + " · app biết " + MovieIndex.size(this)
+                        + " phim (cho Tìm kiếm và Xem gì hôm nay)", null, false, () -> {
+                    if (!App.api(this).isLoggedIn()) { Toasts.show(this, "Hãy đăng nhập PikPak trước"); return; }
+                    Toasts.show(this, "Đang quét PikPak… cứ dùng app bình thường");
+                    int[] last = {0};
+                    App.bg(() -> MovieIndex.scanDrive(this, App.api(this), n -> {
+                        if (n - last[0] >= 50) { last[0] = n; Island.show("Đã quét " + n + " thư mục", true); }
+                    }), n -> Island.show("Quét xong " + n + " thư mục · " + MovieIndex.size(this) + " phim", true),
+                            e -> Toasts.show(this, "Quét chưa xong: " + App.errorText(e)));
+                }));
 
         section("Duyệt web");
         g = group();

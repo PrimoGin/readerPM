@@ -116,6 +116,14 @@
                 <data android:scheme="magnet" />
                 <data android:scheme="ed2k" />
             </intent-filter>
+            <!-- .torrent files opened from a file manager or a browser download -->
+            <intent-filter>
+                <action android:name="android.intent.action.VIEW" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <data android:scheme="content" />
+                <data android:scheme="file" />
+                <data android:mimeType="application/x-bittorrent" />
+            </intent-filter>
         </activity>
         <activity
             android:name=".SettingsActivity"

@@ -39,7 +39,7 @@ public class CredActivity extends AppCompatActivity {
     private String fileName = "";
     private JSONObject doc;
     private TextInputLayout pass, pass2;
-    private CheckBox cPik, cTg, cNas;
+    private CheckBox cPik, cTg, cNas, cSet;
     private MorphButton go;
     private TextView fileRow, fileSub;
 
@@ -217,7 +217,8 @@ public class CredActivity extends AppCompatActivity {
         cPik = parts[0] == null ? null : check(parts[0], true);
         cTg = parts[1] == null ? null : check(parts[1], true);
         cNas = parts[2] == null ? null : check(parts[2], true);
-        if (cPik == null && cTg == null && cNas == null) {
+        cSet = parts.length > 3 && parts[3] != null ? check(parts[3], true) : null;
+        if (cPik == null && cTg == null && cNas == null && cSet == null) {
             note("File này không có thông tin đăng nhập nào app dùng được.");
             return;
         }
@@ -230,7 +231,13 @@ public class CredActivity extends AppCompatActivity {
     private void apply() {
         go.busy();
         boolean tg = cTg != null && cTg.isChecked(), nas = cNas != null && cNas.isChecked();
-        App.bg(() -> { Cred.applyLocal(this, doc, tg, nas); return true; }, ok -> {
+        boolean set = cSet != null && cSet.isChecked();
+        App.bg(() -> {
+            if (set) Cred.applySettings(this, doc);
+            Cred.applyLocal(this, doc, tg, nas);
+            return true;
+        }, ok -> {
+            if (set) Glass.applyTheme(getApplicationContext());
             if (cPik != null && cPik.isChecked()) signIn(null);
             else done();
         }, e -> fail("Không nhập được: " + App.errorText(e)));
@@ -285,7 +292,8 @@ public class CredActivity extends AppCompatActivity {
         cTg = Tg.hasKeys(this) ? check("Telegram API ID, API hash", true) : null;
         int n = Nas.all(this).size();
         cNas = n > 0 ? check(n + " NAS (kèm mật khẩu SMB/FTP/WebDAV, qBittorrent)", true) : null;
-        if (cPik == null && cTg == null && cNas == null) {
+        cSet = check("Cài đặt và dữ liệu xem (đã lưu, đã xem, điểm sao, xem tới đâu)", true);
+        if (cPik == null && cTg == null && cNas == null && cSet == null) {
             note("Chưa có gì để xuất: hãy đăng nhập PikPak, Telegram hoặc thêm NAS trước.");
             return;
         }
@@ -313,6 +321,7 @@ public class CredActivity extends AppCompatActivity {
             if (cPik == null || !cPik.isChecked()) all.remove("pikpak");
             if (cTg == null || !cTg.isChecked()) all.remove("telegram");
             if (cNas == null || !cNas.isChecked()) all.remove("nas");
+            if (cSet == null || !cSet.isChecked()) all.remove("settings");
             byte[] out = Cred.encrypt(all, pw);
             try (OutputStream os = getContentResolver().openOutputStream(uri, "wt")) {
                 if (os == null) throw new Exception("Không ghi được file");

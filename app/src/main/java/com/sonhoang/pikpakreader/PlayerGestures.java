@@ -41,6 +41,9 @@ public final class PlayerGestures extends FrameLayout {
     private float downX, downY, startLevel;
     private boolean dragging, left, holding, owned;
     private float heldSpeed = 1f;
+    private boolean locked, seeking;
+    private long seekFrom, seekTo;
+    private Runnable onLockedTouch;
     private long lastSeekAt;
     private int seekSide, seekSum;
 
@@ -107,8 +110,32 @@ public final class PlayerGestures extends FrameLayout {
         hud.seek(dir, (dir > 0 ? "+" : "−") + seekSum + " giây");
     }
 
+    public boolean isLocked() { return locked; }
+
+    /** Locked: every touch is swallowed (the lock button lives outside this view). */
+    public void setLocked(boolean on) { locked = on; }
+
+    public void setOnLockedTouch(Runnable r) { onLockedTouch = r; }
+
+    /** A short line in the middle of the picture (fit mode, sleep timer…). */
+    public void flash(String text) {
+        hud.seekPreview(text, "");
+        hud.removeCallbacks(hud.fadeLater);
+        hud.postDelayed(hud.fadeLater, 900);
+    }
+
+    private static String clock(long ms) {
+        long s = Math.max(0, ms / 1000);
+        return s >= 3600 ? String.format(java.util.Locale.ROOT, "%d:%02d:%02d", s / 3600, s / 60 % 60, s % 60)
+                : String.format(java.util.Locale.ROOT, "%d:%02d", s / 60, s % 60);
+    }
+
     @Override
     public boolean dispatchTouchEvent(MotionEvent e) {
+        if (locked) {
+            if (e.getActionMasked() == MotionEvent.ACTION_UP && onLockedTouch != null) onLockedTouch.run();
+            return true;
+        }
         if (e.getActionMasked() == MotionEvent.ACTION_DOWN) {
             // while the controls are hidden every touch is ours (a tap brings them back);
             // while they show, their buttons get the touch and only drags, double taps and holds are ours
@@ -142,6 +169,15 @@ public final class PlayerGestures extends FrameLayout {
                 float dx = e.getX() - downX, dy = e.getY() - downY;
                 // the middle band only: the top and bottom hold the controls and the seek bar
                 boolean inBand = downY > getHeight() * 0.15f && downY < getHeight() * 0.8f;
+                // sideways: drag to seek, the time shows while dragging
+                Player pl = ref.get();
+                if (!holding && inBand && pl != null && pl.getDuration() > 0 && Math.abs(dx) > slop && Math.abs(dx) > Math.abs(dy) * 1.6f) {
+                    dragging = true;
+                    seeking = true;
+                    seekFrom = pl.getCurrentPosition();
+                    downX = e.getX();
+                    return true;
+                }
                 if (!holding && inBand && Math.abs(dy) > slop && Math.abs(dy) > Math.abs(dx) * 1.6f) {
                     dragging = true;
                     left = downX < getWidth() / 2f;
@@ -162,6 +198,16 @@ public final class PlayerGestures extends FrameLayout {
         if (!dragging) return false;
         switch (e.getActionMasked()) {
             case MotionEvent.ACTION_MOVE: {
+                if (seeking) {
+                    Player p = ref.get();
+                    long dur = p == null ? 0 : p.getDuration();
+                    // a full screen width is 3 minutes (or the whole video if shorter)
+                    long span = Math.min(dur, 180_000L);
+                    seekTo = Math.max(0, Math.min(dur - 500, seekFrom + (long) ((e.getX() - downX) / getWidth() * span)));
+                    long diff = seekTo - seekFrom;
+                    hud.seekPreview(clock(seekTo) + " / " + clock(dur), (diff >= 0 ? "+" : "−") + clock(Math.abs(diff)));
+                    return true;
+                }
                 float level = Math.max(0, Math.min(1, startLevel + (downY - e.getY()) / (getHeight() * 0.6f)));
                 if (left) setBrightness(level); else setVolume(level);
                 hud.level(left, level);
@@ -170,6 +216,11 @@ public final class PlayerGestures extends FrameLayout {
             case MotionEvent.ACTION_UP:
             case MotionEvent.ACTION_CANCEL:
                 dragging = false;
+                if (seeking) {
+                    seeking = false;
+                    Player p = ref.get();
+                    if (p != null && e.getActionMasked() == MotionEvent.ACTION_UP) p.seekTo(seekTo);
+                }
                 hud.fade();
                 return true;
         }
@@ -225,7 +276,8 @@ public final class PlayerGestures extends FrameLayout {
         private final Paint track = new Paint(Paint.ANTI_ALIAS_FLAG), fill = new Paint(Paint.ANTI_ALIAS_FLAG),
                 ring = new Paint(Paint.ANTI_ALIAS_FLAG), text = new Paint(Paint.ANTI_ALIAS_FLAG), dim = new Paint(Paint.ANTI_ALIAS_FLAG);
         private final RectF r = new RectF();
-        private boolean showLeft, showSpeed, showSeek, showFast;
+        private boolean showLeft, showSpeed, showSeek, showFast, showPreview;
+        private String previewBig = "", previewSmall = "";
         private int seekDir;
         private String seekText = "";
         private float level;
@@ -251,6 +303,7 @@ public final class PlayerGestures extends FrameLayout {
         }
 
         void seek(int dir, String t) {
+            showPreview = false;
             showSpeed = false;
             showSeek = true;
             seekDir = dir;
@@ -265,6 +318,7 @@ public final class PlayerGestures extends FrameLayout {
         private final Runnable fadeSeek = () -> animate().alpha(0f).setDuration(260).withEndAction(() -> showSeek = false).start();
 
         void fast(boolean on) {
+            showPreview = false;
             showFast = on;
             showSeek = false;
             showSpeed = false;
@@ -274,6 +328,7 @@ public final class PlayerGestures extends FrameLayout {
         }
 
         void level(boolean left, float v) {
+            showPreview = false;
             showSeek = false;
             showFast = false;
             showSpeed = false;
@@ -285,6 +340,7 @@ public final class PlayerGestures extends FrameLayout {
         }
 
         void speed(String s) {
+            showPreview = false;
             showSpeed = true;
             speedText = s;
             animate().cancel();
@@ -298,11 +354,36 @@ public final class PlayerGestures extends FrameLayout {
             postDelayed(this::fade, 900);
         }
 
+        final Runnable fadeLater = this::fade;
+
+        void seekPreview(String big, String small) {
+            showSpeed = false;
+            showSeek = false;
+            showFast = false;
+            showPreview = true;
+            previewBig = big;
+            previewSmall = small;
+            animate().cancel();
+            setAlpha(1f);
+            invalidate();
+        }
+
         void fade() { animate().alpha(0f).setStartDelay(500).setDuration(300).start(); }
 
         @Override
         protected void onDraw(@NonNull Canvas c) {
             float d = getResources().getDisplayMetrics().density, w = getWidth(), h = getHeight();
+            if (showPreview) {
+                text.setTextSize((previewSmall.isEmpty() ? 18 : 24) * d);
+                float half = Math.max(110 * d, text.measureText(previewBig) / 2 + 20 * d);
+                r.set(w / 2 - half, h / 2 - (previewSmall.isEmpty() ? 30 : 44) * d, w / 2 + half, h / 2 + (previewSmall.isEmpty() ? 20 : 40) * d);
+                c.drawRoundRect(r, 18 * d, 18 * d, dim);
+                c.drawText(previewBig, w / 2, h / 2 + 2 * d, text);
+                text.setTextSize(14 * d);
+                c.drawText(previewSmall, w / 2, h / 2 + 26 * d, text);
+                text.setTextSize(22 * d);
+                return;
+            }
             if (showFast) {
                 // a pill at the top: "2× ▸▸" while the screen is held
                 text.setTextSize(15 * d);

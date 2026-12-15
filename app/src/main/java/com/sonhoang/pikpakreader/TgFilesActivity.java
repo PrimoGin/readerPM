@@ -48,7 +48,9 @@ public class TgFilesActivity extends BaseActivity implements Tg.Listener {
             {"Phụ đề", "srt", "ass", "vtt"},
             {"APK", "apk"},
             {"Tất cả"},
+            {"Đã tải"},
     };
+    private static final int HISTORY_KIND = 5;
 
     private EditText search;
     private RecyclerView list;
@@ -212,7 +214,9 @@ public class TgFilesActivity extends BaseActivity implements Tg.Listener {
             emptyText.setVisibility(View.VISIBLE);
             return;
         }
-        if (query.isEmpty() && KINDS[kind].length > 1) {
+        if (kind == HISTORY_KIND) {
+            loadHistory();
+        } else if (query.isEmpty() && KINDS[kind].length > 1) {
             byExtensions();
         } else if (query.isEmpty()) {
             skeleton.setVisibility(View.GONE);
@@ -241,7 +245,33 @@ public class TgFilesActivity extends BaseActivity implements Tg.Listener {
         }
     }
 
+    /** Files downloaded before (from Kho file or a chat), newest first; still filtered by what is typed. */
+    private void loadHistory() {
+        final int gen = generation;
+        List<long[]> h = Tg.history(this);
+        if (h.isEmpty()) { show(new ArrayList<>(), true); return; }
+        Tg.Media[] got = new Tg.Media[h.size()];
+        int[] left = {h.size()};
+        String q = query.toLowerCase(Locale.ROOT);
+        for (int i = 0; i < h.size(); i++) {
+            final int at = i;
+            Tg.send(new TdApi.GetMessage(h.get(i)[0], h.get(i)[1]), r -> {
+                Tg.Media x = Tg.media((TdApi.Message) r);
+                if (x != null && x.file != null && (q.isEmpty() || x.name.toLowerCase(Locale.ROOT).contains(q))) got[at] = x;
+                if (--left[0] == 0 && gen == generation) finishHistory(got);
+            }, e -> { if (--left[0] == 0 && gen == generation) finishHistory(got); });
+        }
+    }
+
+    private void finishHistory(Tg.Media[] got) {
+        List<Tg.Media> list = new ArrayList<>();
+        for (Tg.Media m : got) if (m != null) list.add(m);
+        ended = true;
+        show(list, false);
+    }
+
     private void loadMore() {
+        if (kind == HISTORY_KIND) return;
         if (loading || ended || query.isEmpty()) return;
         loading = true;
         final int gen = generation;
@@ -287,7 +317,7 @@ public class TgFilesActivity extends BaseActivity implements Tg.Listener {
         adapter.notifyItemRangeInserted(before, add.size());
         if (before == 0 && !add.isEmpty()) Fx.revealList(list);
         if (items.isEmpty() && ended) {
-            emptyText.setText(query.isEmpty() ? "Chưa thấy file " + KINDS[kind][0].toLowerCase(Locale.ROOT) + " nào trong các chat"
+            emptyText.setText(kind == HISTORY_KIND ? "Chưa tải file nào từ Telegram" : query.isEmpty() ? "Chưa thấy file " + KINDS[kind][0].toLowerCase(Locale.ROOT) + " nào trong các chat"
                     : "Không có file nào khớp \"" + query + "\"");
             emptyText.setVisibility(View.VISIBLE);
         }
@@ -300,7 +330,11 @@ public class TgFilesActivity extends BaseActivity implements Tg.Listener {
         float p = Tg.progress(m.file);
         if (p >= 0 && p < 1) { Tg.cancel(m.file); Ui.snack(this, "Đã dừng tải"); return; }
         Tg.download(m.file, f -> {
-            if (!isFinishing()) Ui.snack(this, "Đã tải " + m.fileName(), "Mở", () -> Tg.openWith(this, f, m.fileName(), m.mime));
+            Tg.remember(this, m);
+            if (isFinishing()) return;
+            // an ebook opens straight in the reading app
+            if (Tg.isEbook(m) && Island.front() == this) { Tg.openWith(this, f, m.fileName(), m.mime); return; }
+            Ui.snack(this, "Đã tải " + m.fileName(), "Mở", () -> Tg.openWith(this, f, m.fileName(), m.mime));
         });
         changed();
     }

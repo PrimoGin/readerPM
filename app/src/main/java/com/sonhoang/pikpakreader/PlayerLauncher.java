@@ -251,6 +251,17 @@ public final class PlayerLauncher {
                     .putExtra("resume", resume)
                     .putStringArrayListExtra("subUrls", subUrls)
                     .putStringArrayListExtra("subNames", subNames);
+            if (!vlc && e != null && e.videos.size() > 1 && !Stream.isNas(e)) {
+                // the next version / episode plays when this one ends
+                ArrayList<String> ids = new ArrayList<>(), names = new ArrayList<>();
+                boolean after = false;
+                for (PikPakApi.PFile v : e.videos) {
+                    if (after) { ids.add(v.id); names.add(v.name); }
+                    if (v.id.equals(file.id)) after = true;
+                }
+                i.putStringArrayListExtra("nextIds", ids).putStringArrayListExtra("nextNames", names);
+                if (act.share != null) i.putExtra("share", act.share);
+            }
             act.startActivity(i);
             return;
         }

@@ -90,6 +90,11 @@ public class TorrentActivity extends BaseActivity {
         LinearLayout.LayoutParams al = new LinearLayout.LayoutParams(-1, Ui.dp(this, 50));
         al.setMargins(Ui.dp(this, 14), Ui.dp(this, 2), Ui.dp(this, 14), Ui.dp(this, 6));
         box.addView(add, al);
+        TextView openFile = Ui.text(this, "Hoặc mở file .torrent (tải trên máy)", 14, getColor(R.color.accent));
+        openFile.setGravity(Gravity.CENTER);
+        openFile.setPadding(0, Ui.dp(this, 6), 0, Ui.dp(this, 10));
+        openFile.setOnClickListener(v -> pickTorrent.launch(new String[]{"application/x-bittorrent", "application/octet-stream"}));
+        box.addView(openFile);
 
         phoneBox = section(box);
         nasBox = section(box);
@@ -99,6 +104,10 @@ public class TorrentActivity extends BaseActivity {
         if (m == null) m = MainActivity.magnetFrom(getIntent());
         if (m == null) m = clipboardMagnet();
         if (m != null) magnet.setText(m);
+        if (Intent.ACTION_VIEW.equals(getIntent().getAction()) && getIntent().getData() != null
+                && !"magnet".equals(getIntent().getData().getScheme()) && !"ed2k".equals(getIntent().getData().getScheme())) {
+            openTorrentFile(getIntent().getData());
+        }
         setTarget(m != null && m.startsWith("ed2k://") ? T_PIKPAK : Nas.withQb(this) != null ? T_NAS
                 : getSharedPreferences("settings", MODE_PRIVATE).getString("torrent_target", T_PIKPAK));
     }
@@ -423,6 +432,9 @@ public class TorrentActivity extends BaseActivity {
                         Stream.play(this, TorrentStream.source(j), j.fileName(), null, null);
                     }, () -> new Ui.Sheet(this).header(j.name, j.info(), null, 0)
                             .add(R.drawable.ic_play, "Xem", () -> { if (j.ready()) Stream.play(this, TorrentStream.source(j), j.fileName(), null, null); })
+                            .add(R.drawable.ic_view_list, "Chọn video khác" + (j.videos.size() > 1 ? " (" + j.videos.size() + " video)" : ""),
+                                    j.videos.size() > 1 ? "Đang tải: " + j.fileName() : "Torrent này chỉ có một video", null, false,
+                                    () -> { if (j.videos.size() > 1) chooseVideo(j); })
                             .add(R.drawable.ic_download, j.saved ? "Đã lưu vào " + DownloadService.folderName(this)
                                             : j.keep ? "Sẽ lưu vào " + DownloadService.folderName(this) + " khi tải xong"
                                             : j.complete() ? "Lưu vào " + DownloadService.folderName(this) : "Tải hết rồi lưu vào máy",
@@ -441,5 +453,53 @@ public class TorrentActivity extends BaseActivity {
                     Prefs.setTorrentWifiOnly(this, v);
                     setTarget(target);
                 }));
+    }
+
+    // ---- .torrent files: downloaded on the phone ----------------------------------------------
+
+    private final androidx.activity.result.ActivityResultLauncher<String[]> pickTorrent = registerForActivityResult(
+            new androidx.activity.result.contract.ActivityResultContracts.OpenDocument(), u -> { if (u != null) openTorrentFile(u); });
+
+    private void openTorrentFile(android.net.Uri u) {
+        if (Prefs.torrentWifiOnly(this) && !TorrentStream.onWifi(this)) {
+            toast("Đang dùng 4G: bật wifi, hoặc tắt \"Chỉ khi có wifi\" ở cuối trang");
+            return;
+        }
+        App.bg(() -> {
+            java.io.File dir = AppDirs.sub(this, "torrent-files");
+            String name = "file";
+            try (android.database.Cursor c = getContentResolver().query(u, null, null, null, null)) {
+                if (c != null && c.moveToFirst()) {
+                    int k = c.getColumnIndex(android.provider.OpenableColumns.DISPLAY_NAME);
+                    if (k >= 0 && c.getString(k) != null) name = c.getString(k);
+                }
+            } catch (Exception ignored) { }
+            java.io.File f = new java.io.File(dir, System.currentTimeMillis() + ".torrent");
+            try (java.io.InputStream in = getContentResolver().openInputStream(u);
+                 java.io.OutputStream out = new java.io.FileOutputStream(f)) {
+                byte[] b = new byte[65536];
+                int n;
+                while ((n = in.read(b)) > 0) out.write(b, 0, n);
+            }
+            TorrentStream.startFile(this, f, name.replaceAll("\\.torrent$", ""));
+            return name;
+        }, name -> {
+            setTarget(T_PHONE);
+            toast("Đang tải " + name + " trên máy");
+            refresh();
+        }, e -> toast("Không mở được file torrent: " + App.errorText(e)));
+    }
+
+    /** A torrent with several videos: pick which one to download and watch. */
+    private void chooseVideo(TorrentStream.Job j) {
+        Ui.Sheet sh = new Ui.Sheet(this).title("Chọn video trong torrent");
+        for (int idx : j.videos) {
+            sh.add(idx == j.file ? R.drawable.ic_check : R.drawable.ic_play, j.videoName(idx), App.humanSize(j.videoSize(idx)), null, false, () -> {
+                TorrentStream.choose(j, idx);
+                toast("Đã chuyển sang " + j.videoName(idx));
+                renderPhone();
+            });
+        }
+        sh.show();
     }
 }

@@ -598,7 +598,11 @@ public class TgChatActivity extends BaseActivity implements Tg.MessageListener, 
             return;
         }
         Tg.download(x.file, f -> {
-            if (!isFinishing()) Ui.snack(this, "Đã tải " + x.fileName(), "Mở", () -> Tg.openWith(this, f, x.fileName(), x.mime));
+            Tg.remember(this, x);
+            if (isFinishing()) return;
+            // an ebook opens straight in the reading app
+            if (Tg.isEbook(x) && Island.front() == this) { Tg.openWith(this, f, x.fileName(), x.mime); return; }
+            Ui.snack(this, "Đã tải " + x.fileName(), "Mở", () -> Tg.openWith(this, f, x.fileName(), x.mime));
         });
         changed();
     }

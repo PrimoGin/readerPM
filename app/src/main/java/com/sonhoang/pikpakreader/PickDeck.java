@@ -27,8 +27,10 @@ public final class PickDeck {
     public interface OnPick { void pick(Library.Entry e); }
 
     private final Activity a;
-    private final List<Library.Entry> all;
-    private List<Library.Entry> items = new java.util.ArrayList<>();
+    /** Library.Entry (PikPak, link, NAS) or Tg.Media (a Telegram video). */
+    private final List<Object> all = new java.util.ArrayList<>();
+    private List<Object> items = new java.util.ArrayList<>();
+    private boolean tgLoaded, tgFinished;
     private LinearLayout chips;
     private final OnPick onPlay, onOpen;
     private final float d;
@@ -38,7 +40,7 @@ public final class PickDeck {
 
     private PickDeck(Activity a, List<Library.Entry> items, OnPick onPlay, OnPick onOpen) {
         this.a = a;
-        this.all = items;
+        this.all.addAll(items);
         this.onPlay = onPlay;
         this.onOpen = onOpen;
         d = a.getResources().getDisplayMetrics().density;
@@ -93,28 +95,115 @@ public final class PickDeck {
         if (dialog.getWindow() != null) dialog.getWindow().setBackgroundDrawable(new ColorDrawable(a.getColor(R.color.bg)));
         dialog.show();
         deal();
+        loadTelegram();
+    }
+
+    static final String TG = "telegram";
+
+    private static String kindOf(Object o) { return o instanceof Library.Entry ? Where.kind((Library.Entry) o) : TG; }
+
+    private static String keyOf(Object o) {
+        if (o instanceof Library.Entry) return ((Library.Entry) o).key;
+        Tg.Media m = (Tg.Media) o;
+        return "tg_" + m.chatId + "_" + m.messageId;
+    }
+
+    /** Telegram videos from the chosen chats (Saved Messages by default), shuffled into the deck. */
+    private void loadTelegram() {
+        if (tgLoaded || !Tg.ready()) return;
+        tgLoaded = true;
+        java.util.Set<Long> chats = tgChats(a);
+        if (chats.isEmpty()) { tgFinished = true; return; }
+        int[] left = {chats.size()};
+        List<Object> got = java.util.Collections.synchronizedList(new java.util.ArrayList<>());
+        for (long id : chats) {
+            org.drinkless.tdlib.TdApi.SearchChatMessages q = new org.drinkless.tdlib.TdApi.SearchChatMessages();
+            q.chatId = id;
+            q.query = "";
+            q.fromMessageId = 0;
+            q.offset = 0;
+            q.limit = 60;
+            q.filter = new org.drinkless.tdlib.TdApi.SearchMessagesFilterVideo();
+            Tg.send(q, r -> {
+                for (org.drinkless.tdlib.TdApi.Message m : ((org.drinkless.tdlib.TdApi.FoundChatMessages) r).messages) {
+                    Tg.Media x = Tg.media(m);
+                    if (x != null && x.file != null && x.kind == Tg.Media.VIDEO && !Prefs.isWatched(a, keyOf(x))) got.add(x);
+                }
+                if (--left[0] == 0) tgDone(got);
+            }, e -> { if (--left[0] == 0) tgDone(got); });
+        }
+    }
+
+    private void tgDone(List<Object> got) {
+        App.MAIN.post(() -> tgDoneMain(got));
+    }
+
+    private void tgDoneMain(List<Object> got) {
+        tgFinished = true;
+        if (!dialog.isShowing()) return;
+        if (got.isEmpty()) { if (stack.getChildCount() == 0) deal(); else renderChips(); return; }
+        java.util.Random rnd = new java.util.Random();
+        for (Object o : got) all.add(rnd.nextInt(all.size() + 1), o);
+        if (Where.deckUses(a, TG) && stack.getChildCount() == 0) deal(); else renderChips();
+    }
+
+    /** The Telegram chats the deck reads videos from. */
+    static java.util.Set<Long> tgChats(android.content.Context c) {
+        java.util.Set<Long> out = new java.util.LinkedHashSet<>();
+        for (String s : c.getSharedPreferences("settings", android.content.Context.MODE_PRIVATE)
+                .getStringSet("deck_tg_chats", new java.util.HashSet<>())) {
+            try { out.add(Long.parseLong(s)); } catch (Exception ignored) { }
+        }
+        if (out.isEmpty() && Tg.myId() != 0) out.add(Tg.myId());   // Saved Messages
+        return out;
+    }
+
+    private void pickChats() {
+        java.util.Set<Long> on = tgChats(a);
+        List<org.drinkless.tdlib.TdApi.Chat> chats = new java.util.ArrayList<>(Tg.mainChats());
+        Ui.Sheet sh = new Ui.Sheet(a).title("Lấy video Telegram từ các chat");
+        for (org.drinkless.tdlib.TdApi.Chat ch : chats) {
+            if (chats.indexOf(ch) >= 60) break;
+            boolean sel = on.contains(ch.id);
+            sh.add(sel ? R.drawable.ic_check_circle : R.drawable.ic_check_circle_outline, Tg.title(ch),
+                    Tg.isChannel(ch) ? "Kênh" : Tg.isGroup(ch) ? "Nhóm" : "Chat riêng", null, false, () -> {
+                        java.util.Set<String> ids = new java.util.HashSet<>();
+                        for (long x : tgChats(a)) ids.add(String.valueOf(x));
+                        if (sel) ids.remove(String.valueOf(ch.id)); else ids.add(String.valueOf(ch.id));
+                        a.getSharedPreferences("settings", android.content.Context.MODE_PRIVATE).edit().putStringSet("deck_tg_chats", ids).apply();
+                        // reload the Telegram cards with the new chats
+                        for (int i = all.size() - 1; i >= 0; i--) if (all.get(i) instanceof Tg.Media) all.remove(i);
+                        tgLoaded = false;
+                        tgFinished = false;
+                        loadTelegram();
+                        pickChats();
+                    });
+        }
+        sh.show();
     }
 
     private void deal() {
         items = new java.util.ArrayList<>();
-        for (Library.Entry e : all) if (Where.deckUses(a, Where.kind(e))) items.add(e);
+        for (Object e : all) if (Where.deckUses(a, kindOf(e))) items.add(e);
         if (items.size() > 60) items = new java.util.ArrayList<>(items.subList(0, 60));
         next = 0;
         stack.removeAllViews();
         renderChips();
         for (int i = 0; i < 3; i++) addCard();
         layout(false);
-        if (items.isEmpty()) Toasts.show(a, "Không có phim chưa xem trong các nguồn đang bật");
+        boolean waiting = Where.deckUses(a, TG) && Tg.ready() && !tgFinished;
+        if (items.isEmpty() && !waiting) Toasts.show(a, "Không có phim chưa xem trong các nguồn đang bật");
     }
 
     private void renderChips() {
         chips.removeAllViews();
-        for (String k : new String[]{Where.PIKPAK, Where.SHARE, Where.NAS}) {
+        for (String k : new String[]{Where.PIKPAK, Where.SHARE, Where.NAS, TG}) {
             int n = 0;
-            for (Library.Entry e : all) if (k.equals(Where.kind(e))) n++;
-            if (n == 0) continue;
+            for (Object e : all) if (k.equals(kindOf(e))) n++;
+            if (n == 0 && !(TG.equals(k) && Tg.ready())) continue;
             boolean on = Where.deckUses(a, k);
-            TextView c = Ui.text(a, (on ? "✓  " : "") + Where.kindLabel(k) + " · " + n, 13,
+            String label = TG.equals(k) ? "Telegram" : Where.kindLabel(k);
+            TextView c = Ui.text(a, (on ? "✓  " : "") + label + " · " + n, 13,
                     on ? Color.WHITE : a.getColor(R.color.text2));
             c.setTypeface(null, Typeface.BOLD);
             c.setPadding(dp(14), dp(7), dp(14), dp(7));
@@ -131,6 +220,13 @@ public final class PickDeck {
                 deal();
             });
             chips.addView(c, lp);
+            if (TG.equals(k)) {
+                TextView pick = Ui.text(a, "Chọn chat…", 13, a.getColor(R.color.accent));
+                pick.setTypeface(null, Typeface.BOLD);
+                pick.setPadding(dp(6), dp(7), dp(14), dp(7));
+                pick.setOnClickListener(v -> pickChats());
+                chips.addView(pick, lp);
+            }
         }
     }
 
@@ -152,9 +248,11 @@ public final class PickDeck {
     /** Adds the next movie underneath the others. */
     private void addCard() {
         if (next >= items.size()) return;
-        Library.Entry e = items.get(next++);
+        Object item = items.get(next++);
         FrameLayout card = new FrameLayout(a);
-        card.setTag(e);
+        card.setTag(item);
+        Library.Entry e = item instanceof Library.Entry ? (Library.Entry) item : null;
+        Tg.Media tg = item instanceof Tg.Media ? (Tg.Media) item : null;
         GradientDrawable bg = new GradientDrawable();
         bg.setColor(a.getColor(R.color.surface2));
         bg.setCornerRadius(dp(22));
@@ -164,8 +262,9 @@ public final class PickDeck {
         ImageView img = new ImageView(a);
         img.setScaleType(ImageView.ScaleType.CENTER_CROP);
         card.addView(img, new FrameLayout.LayoutParams(-1, -1));
-        MovieMeta m = e.code == null ? null : MetaFetcher.cached(a, e.code);
-        if (m != null && !m.cover.isEmpty()) ImageLoader.load(img, m.cover, ImageLoader.POSTER, 900);
+        MovieMeta m = e == null || e.code == null ? null : MetaFetcher.cached(a, e.code);
+        if (tg != null) Tg.image(img, tg.thumb, tg.mini, 900);
+        else if (m != null && !m.cover.isEmpty()) ImageLoader.load(img, m.cover, ImageLoader.POSTER, 900);
         else ImageLoader.load(img, e.thumbnail(), ImageLoader.FULL, 700);
         boolean veil = Prefs.privacyMode(a);
         Fx.privacy(img, veil);
@@ -175,10 +274,17 @@ public final class PickDeck {
         LinearLayout txt = new LinearLayout(a);
         txt.setOrientation(LinearLayout.VERTICAL);
         txt.setPadding(dp(18), 0, dp(18), dp(18));
-        TextView code = Ui.text(a, e.name(), 24, Color.WHITE);
+        TextView code = Ui.text(a, tg != null ? tg.title() : e.name(), tg != null ? 18 : 24, Color.WHITE);
+        code.setMaxLines(2);
         code.setTypeface(null, Typeface.BOLD);
         txt.addView(code);
-        String sub = !veil && m != null ? m.displayTitle() : App.humanSize(e.totalSize());
+        String sub;
+        if (tg != null) {
+            org.drinkless.tdlib.TdApi.Chat ch = Tg.CHATS.get(tg.chatId);
+            sub = "Telegram · " + (ch == null ? "" : Tg.title(ch)) + " · " + App.humanSize(tg.size());
+        } else {
+            sub = (!veil && m != null ? m.displayTitle() + "\n" : "") + Where.label(a, e, null) + " · " + App.humanSize(e.totalSize());
+        }
         TextView s = Ui.text(a, sub, 13, 0xCCFFFFFF);
         s.setMaxLines(2);
         txt.addView(s);
@@ -251,9 +357,10 @@ public final class PickDeck {
                 case MotionEvent.ACTION_CANCEL: {
                     float dx = ev.getRawX() - start[0];
                     if (!moved[0] && ev.getActionMasked() == MotionEvent.ACTION_UP) {
-                        Library.Entry e = (Library.Entry) v.getTag();
+                        Object o = v.getTag();
                         dialog.dismiss();
-                        onOpen.pick(e);
+                        if (o instanceof Library.Entry) onOpen.pick((Library.Entry) o);
+                        else openChat((Tg.Media) o);
                         return true;
                     }
                     if (Math.abs(dx) > dp(110)) fling(v, Math.signum(dx));
@@ -274,7 +381,7 @@ public final class PickDeck {
     }
 
     private void fling(View v, float dir) {
-        Library.Entry e = (Library.Entry) v.getTag();
+        Object o = v.getTag();
         stamps(v, dir * dp(120));
         v.setOnTouchListener(null);
         v.animate().translationX(dir * stack.getWidth() * 1.4f).rotation(dir * 25).setDuration(320)
@@ -282,7 +389,8 @@ public final class PickDeck {
                     stack.removeView(v);
                     if (dir > 0) {
                         dialog.dismiss();
-                        onPlay.pick(e);
+                        if (o instanceof Library.Entry) onPlay.pick((Library.Entry) o);
+                        else playTg((Tg.Media) o);
                         return;
                     }
                     addCard();
@@ -292,5 +400,13 @@ public final class PickDeck {
                         dialog.dismiss();
                     }
                 }).start();
+    }
+
+    private void playTg(Tg.Media m) {
+        Stream.play(a, Tg.source(m), m.title(), keyOf(m), null);
+    }
+
+    private void openChat(Tg.Media m) {
+        a.startActivity(new android.content.Intent(a, TgChatActivity.class).putExtra("chat", m.chatId).putExtra("tab", 1));
     }
 }

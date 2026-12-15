@@ -40,6 +40,11 @@ public final class TorrentStream {
 
         public boolean ready() { return th != null && file >= 0; }
 
+        /** The video files of the torrent (index in the torrent), largest first. */
+        public final java.util.List<Integer> videos = new java.util.ArrayList<>();
+        public String videoName(int i) { try { return ti.files().fileName(i); } catch (Exception e) { return "?"; } }
+        public long videoSize(int i) { try { return ti.files().fileSize(i); } catch (Exception e) { return 0; } }
+
         /** Set when the user wants the finished video kept (copied to the download folder). */
         public volatile boolean keep, saved;
 
@@ -93,6 +98,33 @@ public final class TorrentStream {
         return nc != null && nc.hasCapability(NetworkCapabilities.NET_CAPABILITY_NOT_METERED);
     }
 
+    /** A .torrent file (copied into the app first). */
+    public static Job startFile(Context ctx, File torrent, String name) {
+        Job j = start(ctx, "file:" + torrent.getAbsolutePath());
+        if (name != null && !name.isEmpty()) j.name = name;
+        return j;
+    }
+
+    /** Switch the torrent to another of its video files (the other files are not downloaded). */
+    public static void choose(Job j, int index) {
+        if (j.th == null || j.ti == null) return;
+        try {
+            FileStorage fs = j.ti.files();
+            Priority[] prio = new Priority[fs.numFiles()];
+            for (int i = 0; i < prio.length; i++) prio[i] = i == index ? Priority.DEFAULT : Priority.IGNORE;
+            j.th.prioritizeFiles(prio);
+            j.fileOffset = fs.fileOffset(index);
+            j.fileSize = fs.fileSize(index);
+            j.file = index;
+            j.saved = false;
+            j.keep = false;
+            int pl = j.ti.pieceLength();
+            int first = (int) (j.fileOffset / pl), last = (int) ((j.fileOffset + j.fileSize - 1) / pl);
+            for (int p = first; p <= Math.min(last, first + 4); p++) j.th.piecePriority(p, Priority.TOP_PRIORITY);
+            for (int p = Math.max(first, last - 1); p <= last; p++) j.th.piecePriority(p, Priority.TOP_PRIORITY);
+        } catch (Exception ignored) { }
+    }
+
     public static Job start(Context ctx, String magnet) {
         Context c = ctx.getApplicationContext();
         for (Job j : JOBS) if (j.magnet.equals(magnet) && !j.stopped && !j.failed) return j;
@@ -105,6 +137,7 @@ public final class TorrentStream {
     }
 
     static String nameOf(String magnet) {
+        if (magnet.startsWith("file:")) return new File(magnet).getName().replaceAll("\\.torrent$", "");
         if (magnet.startsWith("ed2k://")) {
             String[] p = magnet.split("\\|");
             if (p.length > 2) return android.net.Uri.decode(p[2]);
@@ -120,7 +153,9 @@ public final class TorrentStream {
     private static void run(Job j) {
         try {
             SessionManager s = session();
-            byte[] data = s.fetchMagnet(j.magnet, 120, j.dir);
+            byte[] data = j.magnet.startsWith("file:")
+                    ? java.nio.file.Files.readAllBytes(new File(j.magnet.substring(5)).toPath())
+                    : s.fetchMagnet(j.magnet, 120, j.dir);
             if (j.stopped) return;
             if (data == null) {
                 j.failed = true;
@@ -135,7 +170,9 @@ public final class TorrentStream {
                 String n = fs.fileName(i).toLowerCase(Locale.ROOT);
                 boolean video = n.matches(".*\\.(mp4|mkv|avi|mov|wmv|webm|m4v|ts|m2ts|flv|rmvb|mpg|mpeg)$");
                 if (video && fs.fileSize(i) > bestSize) { best = i; bestSize = fs.fileSize(i); }
+                if (video) j.videos.add(i);
             }
+            java.util.Collections.sort(j.videos, (x, y) -> Long.compare(fs.fileSize(y), fs.fileSize(x)));
             if (best < 0) {
                 j.failed = true;
                 j.state = "Torrent này không có file video";

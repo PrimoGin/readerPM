@@ -46,6 +46,7 @@ public class MovieActivity extends BaseActivity {
     private TextView tempMain;
     private ImageView ribbon;
     private ImageView heart;
+    private boolean heroVeiled;
     private LinearLayout stars;
     private long lastHave = -1;
 
@@ -267,6 +268,14 @@ public class MovieActivity extends BaseActivity {
         if (!tags.isEmpty()) metaBadge.setText(tags.get(0));
         metaLine.setText(first.durationSec > 0 ? (first.durationSec / 60) + " phút" : "");
         ImageLoader.load(heroImage, entry.thumbnail(), ImageLoader.FULL, 1200);
+        // discreet mode (the eye in the Library): the cover stays blurred until tapped
+        heroVeiled = Prefs.privacyMode(this);
+        Fx.privacy(heroImage, heroVeiled);
+        heroImage.setOnClickListener(v -> {
+            if (!heroVeiled) return;
+            heroVeiled = false;
+            Fx.privacy(heroImage, false);
+        });
         renderVersions();
         renderMarks();
     }

@@ -582,6 +582,44 @@ public final class Tg {
     /** Downloads a whole file (higher priority) and calls back when it is complete. */
     public static void download(TdApi.File f, App.Done<TdApi.File> done) { fetch(f, 16, done); }
 
+    // ---- downloaded files (the "Đã tải" tab of Kho file) ----------------------------------------
+
+    private static final String HISTORY = "tg_downloaded";
+
+    /** Remembers a finished download (newest first, at most 300). */
+    public static void remember(android.content.Context c, Media m) {
+        try {
+            android.content.SharedPreferences sp = c.getSharedPreferences("telegram", android.content.Context.MODE_PRIVATE);
+            org.json.JSONArray old = new org.json.JSONArray(sp.getString(HISTORY, "[]"));
+            org.json.JSONArray out = new org.json.JSONArray();
+            out.put(new org.json.JSONObject().put("c", m.chatId).put("m", m.messageId).put("n", m.fileName())
+                    .put("at", System.currentTimeMillis()));
+            for (int i = 0; i < old.length() && out.length() < 300; i++) {
+                org.json.JSONObject o = old.optJSONObject(i);
+                if (o != null && !(o.optLong("c") == m.chatId && o.optLong("m") == m.messageId)) out.put(o);
+            }
+            sp.edit().putString(HISTORY, out.toString()).apply();
+        } catch (Exception ignored) { }
+    }
+
+    /** The remembered downloads as {chatId, messageId} pairs, newest first. */
+    public static List<long[]> history(android.content.Context c) {
+        List<long[]> out = new ArrayList<>();
+        try {
+            org.json.JSONArray a = new org.json.JSONArray(c.getSharedPreferences("telegram", android.content.Context.MODE_PRIVATE)
+                    .getString(HISTORY, "[]"));
+            for (int i = 0; i < a.length(); i++) {
+                org.json.JSONObject o = a.optJSONObject(i);
+                if (o != null) out.add(new long[]{o.optLong("c"), o.optLong("m")});
+            }
+        } catch (Exception ignored) { }
+        return out;
+    }
+
+    public static boolean isEbook(Media m) {
+        return m != null && m.ext().matches("EPUB|PDF|MOBI|AZW3|AZW|FB2|DJVU|CBZ|CBR");
+    }
+
     public static void cancel(TdApi.File f) {
         Client c = client;
         if (c != null && f != null) c.send(new TdApi.CancelDownloadFile(f.id, false), r -> { });

@@ -81,10 +81,14 @@ public class PlayerActivity extends AppCompatActivity {
         int mp = Math.round(10 * getResources().getDisplayMetrics().density);
         mini.setPadding(mp, mp, mp, mp);
         mini.setContentDescription("Thu nhỏ, xem tiếp trong app");
-        android.widget.FrameLayout.LayoutParams ml = new android.widget.FrameLayout.LayoutParams(mp * 4, mp * 4,
+        // the top-left tools: mini player, speed, picture fit, sleep timer, lock
+        android.widget.LinearLayout tools = new android.widget.LinearLayout(this);
+        tools.setGravity(android.view.Gravity.CENTER_VERTICAL);
+        android.widget.FrameLayout.LayoutParams tl = new android.widget.FrameLayout.LayoutParams(-2, -2,
                 android.view.Gravity.TOP | android.view.Gravity.START);
-        ml.setMargins(mp * 2, mp * 2, mp, mp);
-        root.addView(mini, ml);
+        tl.setMargins(mp * 2, mp * 2, mp, mp);
+        root.addView(tools, tl);
+        tools.addView(mini, new android.widget.LinearLayout.LayoutParams(mp * 4, mp * 4));
         mini.setOnClickListener(v -> {
             long pos = player != null ? player.getCurrentPosition() : resumeAt;
             MiniPlayer.start(this, new android.content.Intent(getIntent()).putExtra("url", url), pos);
@@ -92,15 +96,64 @@ public class PlayerActivity extends AppCompatActivity {
             overridePendingTransition(0, 0);
         });
         View speed = gestures.speedButton();
-        android.widget.FrameLayout.LayoutParams sl = new android.widget.FrameLayout.LayoutParams(-2, mp * 4,
-                android.view.Gravity.TOP | android.view.Gravity.START);
-        sl.setMargins(mp * 7, mp * 2, mp, mp);
         speed.setPadding(mp, 0, mp, 0);
-        root.addView(speed, sl);
+        tools.addView(speed, toolLp(mp));
+        android.widget.TextView fit = toolText("⤢", mp);
+        fit.setContentDescription("Khung hình");
+        fit.setOnClickListener(v -> {
+            int[] modes = {androidx.media3.ui.AspectRatioFrameLayout.RESIZE_MODE_FIT,
+                    androidx.media3.ui.AspectRatioFrameLayout.RESIZE_MODE_ZOOM,
+                    androidx.media3.ui.AspectRatioFrameLayout.RESIZE_MODE_FILL};
+            String[] names = {"Vừa khung", "Lấp đầy (cắt viền)", "Kéo giãn"};
+            fitMode = (fitMode + 1) % modes.length;
+            view.setResizeMode(modes[fitMode]);
+            gestures.flash(names[fitMode]);
+        });
+        tools.addView(fit, toolLp(mp));
+        android.widget.TextView sleep = toolText("⏾", mp);
+        sleep.setContentDescription("Hẹn giờ tắt");
+        sleep.setOnClickListener(v -> {
+            int[] mins = {0, 15, 30, 45, 60, 90};
+            sleepIdx = (sleepIdx + 1) % mins.length;
+            handler.removeCallbacks(sleepStop);
+            if (mins[sleepIdx] > 0) {
+                handler.postDelayed(sleepStop, mins[sleepIdx] * 60_000L);
+                sleep.setText("⏾ " + mins[sleepIdx] + "'");
+                gestures.flash("Tự dừng sau " + mins[sleepIdx] + " phút");
+            } else {
+                sleep.setText("⏾");
+                gestures.flash("Tắt hẹn giờ");
+            }
+        });
+        tools.addView(sleep, toolLp(mp));
+        android.widget.ImageView lock = new android.widget.ImageView(this);
+        lock.setImageResource(R.drawable.ic_lock);
+        lock.setImageTintList(android.content.res.ColorStateList.valueOf(0xFFFFFFFF));
+        lock.setBackgroundResource(R.drawable.bg_badge_dark);
+        lock.setPadding(mp, mp, mp, mp);
+        lock.setContentDescription("Khoá màn hình");
+        tools.addView(lock, toolLp(mp));
+        lock.setOnClickListener(v -> {
+            boolean on = !gestures.isLocked();
+            gestures.setLocked(on);
+            lock.setImageResource(on ? R.drawable.ic_lock : R.drawable.ic_lock_open);
+            if (on) {
+                view.hideController();
+                for (int k = 0; k < tools.getChildCount(); k++) tools.getChildAt(k).setVisibility(tools.getChildAt(k) == lock ? View.VISIBLE : View.GONE);
+                gestures.flash("Đã khoá màn hình · chạm ổ khoá để mở");
+                lock.postDelayed(() -> { if (gestures.isLocked()) lock.animate().alpha(0.25f).setDuration(400).start(); }, 2500);
+            } else {
+                lock.setAlpha(1f);
+                for (int k = 0; k < tools.getChildCount(); k++) tools.getChildAt(k).setVisibility(View.VISIBLE);
+                view.showController();
+            }
+        });
+        gestures.setOnLockedTouch(() -> lock.animate().alpha(1f).setDuration(150).withEndAction(() ->
+                lock.postDelayed(() -> { if (gestures.isLocked()) lock.animate().alpha(0.25f).setDuration(400).start(); }, 2000)).start());
         final View linkRef = linkView;
         view.setControllerVisibilityListener((PlayerView.ControllerVisibilityListener) vis -> {
-            mini.setVisibility(vis);
-            speed.setVisibility(vis);
+            if (gestures.isLocked()) return;
+            tools.setVisibility(vis);
             if (linkRef != null) linkRef.setVisibility(vis);
         });
         setContentView(root);
@@ -124,6 +177,97 @@ public class PlayerActivity extends AppCompatActivity {
         String name = getIntent().getStringExtra("name");
         if (name != null) Toast.makeText(this, name, Toast.LENGTH_SHORT).show();
         hideBars();
+    }
+
+    private int fitMode, sleepIdx;
+    private final android.os.Handler handler = new android.os.Handler(android.os.Looper.getMainLooper());
+    private final Runnable sleepStop = () -> { if (player != null) player.pause(); };
+    private boolean nextShown;
+
+    private android.widget.LinearLayout.LayoutParams toolLp(int mp) {
+        android.widget.LinearLayout.LayoutParams lp = new android.widget.LinearLayout.LayoutParams(-2, mp * 4);
+        lp.setMarginStart(mp);
+        if (lp.width == -2) lp.width = android.view.ViewGroup.LayoutParams.WRAP_CONTENT;
+        return lp;
+    }
+
+    private android.widget.TextView toolText(String s, int mp) {
+        android.widget.TextView t = new android.widget.TextView(this);
+        t.setText(s);
+        t.setTextColor(0xFFFFFFFF);
+        t.setTextSize(15);
+        t.setGravity(android.view.Gravity.CENTER);
+        t.setBackgroundResource(R.drawable.bg_badge_dark);
+        t.setMinWidth(mp * 4);
+        t.setPadding(mp, 0, mp, 0);
+        return t;
+    }
+
+    /** The movie's next version / episode, when this one ends: a card with a 5-second countdown. */
+    private void offerNext() {
+        java.util.ArrayList<String> ids = getIntent().getStringArrayListExtra("nextIds");
+        java.util.ArrayList<String> names = getIntent().getStringArrayListExtra("nextNames");
+        if (ids == null || ids.isEmpty() || nextShown) return;
+        nextShown = true;
+        String id = ids.get(0), name = names != null && !names.isEmpty() ? names.get(0) : "";
+        float d = getResources().getDisplayMetrics().density;
+        android.widget.TextView card = new android.widget.TextView(this);
+        card.setTextColor(0xFFFFFFFF);
+        card.setTextSize(14);
+        card.setTypeface(null, android.graphics.Typeface.BOLD);
+        card.setBackgroundResource(R.drawable.bg_badge_dark);
+        card.setPadding((int) (16 * d), (int) (12 * d), (int) (16 * d), (int) (12 * d));
+        card.setMaxWidth((int) (320 * d));
+        card.setMaxLines(3);
+        android.widget.FrameLayout.LayoutParams lp = new android.widget.FrameLayout.LayoutParams(-2, -2,
+                android.view.Gravity.BOTTOM | android.view.Gravity.END);
+        lp.setMargins(0, 0, (int) (24 * d), (int) (90 * d));
+        ((android.widget.FrameLayout) view.getParent().getParent()).addView(card, lp);
+        int[] left = {5};
+        Runnable[] tick = new Runnable[1];
+        tick[0] = () -> {
+            if (card.getParent() == null) return;
+            if (left[0] <= 0) { card.setVisibility(View.GONE); playNext(id, name, ids, names); return; }
+            card.setText("▶  Bản tiếp theo sau " + left[0] + " giây\n" + name + "\nChạm để phát ngay · vuốt đi để bỏ");
+            left[0]--;
+            handler.postDelayed(tick[0], 1000);
+        };
+        card.setOnClickListener(v -> { left[0] = 0; handler.removeCallbacks(tick[0]); tick[0].run(); });
+        card.setOnLongClickListener(v -> { ((android.view.ViewGroup) card.getParent()).removeView(card); return true; });
+        card.setOnTouchListener(new View.OnTouchListener() {
+            float x0;
+            @Override public boolean onTouch(View v, android.view.MotionEvent e) {
+                if (e.getActionMasked() == android.view.MotionEvent.ACTION_DOWN) x0 = e.getRawX();
+                if (e.getActionMasked() == android.view.MotionEvent.ACTION_UP && Math.abs(e.getRawX() - x0) > 60 * d) {
+                    ((android.view.ViewGroup) card.getParent()).removeView(card);
+                    return true;
+                }
+                return false;
+            }
+        });
+        tick[0].run();
+    }
+
+    private void playNext(String id, String name, java.util.ArrayList<String> ids, java.util.ArrayList<String> names) {
+        PikPakApi.Share sh = (PikPakApi.Share) getIntent().getSerializableExtra("share");
+        App.bg(() -> sh == null ? App.api(this).getFile(id) : App.api(this).shareFile(sh, id), f -> {
+            if (isFinishing()) return;
+            String link = f.bestLink(true);
+            if (link == null || link.isEmpty()) { Toast.makeText(this, "PikPak chưa cấp link cho bản tiếp theo", Toast.LENGTH_LONG).show(); return; }
+            ids.remove(0);
+            if (names != null && !names.isEmpty()) names.remove(0);
+            getIntent().putStringArrayListExtra("nextIds", ids).putStringArrayListExtra("nextNames", names);
+            nextShown = false;
+            release();
+            url = link;
+            fallback = f.bestLink(false);
+            fileId = f.id;
+            getIntent().putExtra("orig", f.originalLink());
+            resumeAt = Prefs.resumeMs(this, f.id);
+            triedFallback = false;
+            start();
+            Toast.makeText(this, name, Toast.LENGTH_SHORT).show();
+        }, e -> Toast.makeText(this, "Không mở được bản tiếp theo: " + App.errorText(e), Toast.LENGTH_LONG).show());
     }
 
     private void hideBars() {
@@ -169,6 +313,11 @@ public class PlayerActivity extends AppCompatActivity {
             public void onIsPlayingChanged(boolean playing) {
                 int[] s = videoSize();
                 Pip.update(PlayerActivity.this, playing, s[0], s[1]);
+            }
+
+            @Override
+            public void onPlaybackStateChanged(int state) {
+                if (state == Player.STATE_ENDED) offerNext();
             }
 
             @Override
@@ -278,6 +427,7 @@ public class PlayerActivity extends AppCompatActivity {
 
     @Override
     protected void onDestroy() {
+        handler.removeCallbacksAndMessages(null);
         Pip.stop(this, pipReceiver);
         super.onDestroy();
     }

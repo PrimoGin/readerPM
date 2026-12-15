@@ -14,6 +14,17 @@ import android.view.animation.PathInterpolator;
  * widgets are ported from (MIT License (c) 2026 Seokwoooo, https://lucianlabs.dev/uxui-prompt/).
  */
 public final class Fx {
+    /** Blurs (or, before Android 12, darkens) a picture for privacy; off again with on=false. */
+    static void privacy(android.widget.ImageView v, boolean on) {
+        if (android.os.Build.VERSION.SDK_INT >= 31) {
+            float r = v.getResources().getDisplayMetrics().density * 16;
+            v.setRenderEffect(on ? android.graphics.RenderEffect.createBlurEffect(r, r, android.graphics.Shader.TileMode.CLAMP) : null);
+        } else {
+            v.setColorFilter(on ? 0xE6202028 : 0, android.graphics.PorterDuff.Mode.SRC_ATOP);
+            if (!on) v.clearColorFilter();
+        }
+    }
+
 
     private Fx() { }
 

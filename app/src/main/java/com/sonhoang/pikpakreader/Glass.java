@@ -25,9 +25,9 @@ public final class Glass {
 
     private static SharedPreferences sp(Context c) { return c.getSharedPreferences("settings", Context.MODE_PRIVATE); }
 
-    public static int level(Context c) { return sp(c).getInt("glass_level", CLEAR); }
+    public static int level(Context c) { return sp(c).getInt("glass_level2", MEDIUM); }
 
-    public static void setLevel(Context c, int v) { sp(c).edit().putInt("glass_level", v).apply(); }
+    public static void setLevel(Context c, int v) { sp(c).edit().putInt("glass_level2", v).apply(); }
 
     /** Live blur can be turned off (old or slow phones): the bars are then frosted and still. */
     public static boolean enabled(Context c) { return sp(c).getBoolean("glass_live", true); }
@@ -63,10 +63,10 @@ public final class Glass {
         int lv = level(c);
         boolean live = enabled(c);
         if (dark(c)) {
-            int a = !live ? 0xE6 : lv == CLEAR ? 0x40 : lv == MEDIUM ? 0x70 : 0xBA;
+            int a = !live ? 0xE6 : lv == CLEAR ? 0x99 : lv == MEDIUM ? 0xC4 : 0xE2;
             return (a << 24) | 0x1C1C24;
         }
-        int a = !live ? 0xEB : lv == CLEAR ? 0x55 : lv == MEDIUM ? 0x8C : 0xCC;
+        int a = !live ? 0xEB : lv == CLEAR ? 0xAA : lv == MEDIUM ? 0xD0 : 0xEB;
         return (a << 24) | 0xFFFFFF;
     }
 

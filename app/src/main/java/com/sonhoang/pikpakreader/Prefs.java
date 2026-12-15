@@ -74,6 +74,14 @@ public final class Prefs {
 
     /** Key of the movie whose "Đang xem dở" bar was closed (comes back for another movie). */
     public static String resumeBarHidden(Context c) { return sp(c).getString("resume_bar_hidden", ""); }
+    /** Privacy: what was being watched stays off the Library's front page (still under the "Đang xem dở" chip). */
+    public static boolean privateHome(Context c) { return sp(c).getBoolean("private_home", true); }
+    public static void setPrivateHome(Context c, boolean v) { sp(c).edit().putBoolean("private_home", v).apply(); }
+
+    /** Privacy: posters of movies being watched are blurred until opened. */
+    public static boolean blurResume(Context c) { return sp(c).getBoolean("blur_resume", true); }
+    public static void setBlurResume(Context c, boolean v) { sp(c).edit().putBoolean("blur_resume", v).apply(); }
+
     public static void setResumeBarHidden(Context c, String key) { sp(c).edit().putString("resume_bar_hidden", key).apply(); }
 
     // ------------------------------------------------------------------ browser tabs and history

@@ -650,12 +650,12 @@ public class TgChatActivity extends BaseActivity implements Tg.MessageListener, 
             h.bubble.setPadding(Ui.dp(a, 10), Ui.dp(a, 7), Ui.dp(a, 10), Ui.dp(a, 6));
             h.name = Ui.text(a, "", 12, 0xFF2AABEE);
             h.name.setTypeface(null, Typeface.BOLD);
-            h.bubble.addView(h.name);
+            h.bubble.addView(h.name, new LinearLayout.LayoutParams(-2, -2));
             h.quote = Ui.text(a, "", 12, getColor(R.color.text2));
             h.quote.setMaxLines(2);
             h.quote.setEllipsize(TextUtils.TruncateAt.END);
             h.quote.setPadding(Ui.dp(a, 8), Ui.dp(a, 2), Ui.dp(a, 4), Ui.dp(a, 2));
-            LinearLayout.LayoutParams ql = new LinearLayout.LayoutParams(-1, -2);
+            LinearLayout.LayoutParams ql = new LinearLayout.LayoutParams(-2, -2);
             ql.bottomMargin = Ui.dp(a, 4);
             h.bubble.addView(h.quote, ql);
             h.pic = new FrameLayout(a);
@@ -708,7 +708,7 @@ public class TgChatActivity extends BaseActivity implements Tg.MessageListener, 
             h.text.setLineSpacing(0, 1.15f);
             h.text.setAutoLinkMask(android.text.util.Linkify.WEB_URLS);
             h.text.setLinkTextColor(0xFF7DC4FF);
-            h.bubble.addView(h.text);
+            h.bubble.addView(h.text, new LinearLayout.LayoutParams(-2, -2));
             h.meta = Ui.text(a, "", 10, getColor(R.color.bubble_meta));
             LinearLayout.LayoutParams ml = new LinearLayout.LayoutParams(-2, -2);
             ml.gravity = Gravity.END;

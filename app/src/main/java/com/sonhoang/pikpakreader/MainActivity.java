@@ -347,7 +347,7 @@ public class MainActivity extends BaseActivity implements BrowseAdapter.Listener
             }
             top.add(chips);
         }
-        if (share == null && nas == null && ids.size() == 1 && filter == 0) {
+        if (share == null && nas == null && ids.size() == 1 && filter == 0 && !Prefs.privateHome(this)) {
 
             List<Library.Entry> cont = new ArrayList<>();
             for (JSONObject o : Prefs.recent(this)) {
@@ -401,7 +401,7 @@ public class MainActivity extends BaseActivity implements BrowseAdapter.Listener
 
     private void updateResumeBar() {
         View bar = findViewById(R.id.resumeBar);
-        boolean top = ids.size() == 1 && !savedMode && !linksMode && share == null && nas == null;
+        boolean top = ids.size() == 1 && !savedMode && !linksMode && share == null && nas == null && !Prefs.privateHome(this);
         Library.Entry found = null;
         if (top) {
             String hidden = Prefs.resumeBarHidden(this);
@@ -427,6 +427,7 @@ public class MainActivity extends BaseActivity implements BrowseAdapter.Listener
         MovieMeta m = e.code == null ? null : MetaFetcher.cached(this, e.code);
         if (m != null && !m.cover.isEmpty()) ImageLoader.load(thumb, m.cover, ImageLoader.FULL, 300);
         else ImageLoader.load(thumb, e.thumbnail(), ImageLoader.FULL, 300);
+        Fx.privacy(thumb, Prefs.blurResume(this));
         findViewById(R.id.resumeOpen).setOnClickListener(v -> openMovie(e));
         findViewById(R.id.resumePlay).setOnClickListener(v -> {
             if (Stream.isNas(e)) nasPlay(f, e, null);

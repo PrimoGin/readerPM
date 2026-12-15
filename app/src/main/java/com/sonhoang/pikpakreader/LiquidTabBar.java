@@ -88,6 +88,12 @@ public class LiquidTabBar extends FrameLayout {
 
     public void setOnTab(OnTab t) { onTab = t; }
 
+    @Override
+    public void draw(Canvas c) {
+        if (GlassView.capturing > 0) return;   // keep the icons and names out of the glass's copy
+        super.draw(c);
+    }
+
     private float barLeft() { return 12 * d; }
 
     private float barRight() { return getWidth() - 12 * d; }

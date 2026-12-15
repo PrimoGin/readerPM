@@ -23,8 +23,8 @@ import android.widget.FrameLayout;
  */
 public class GlassView extends FrameLayout {
 
-    private static int capturing;
-    private static final int SCALE = 6;
+    static int capturing;
+    private static final int SCALE = 8;
 
     private View source;
     private Bitmap bmp;
@@ -129,7 +129,7 @@ public class GlassView extends FrameLayout {
         int hash = java.util.Arrays.hashCode(px);
         if (hash == lastHash && blurred) return;
         lastHash = hash;
-        blur(bmp, px, 4);
+        blur(bmp, px, 5);
         blurred = true;
         invalidate();
     }

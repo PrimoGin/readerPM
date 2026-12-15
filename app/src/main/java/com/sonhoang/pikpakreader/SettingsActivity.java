@@ -122,6 +122,14 @@ public class SettingsActivity extends AppCompatActivity {
                 "Tắt nếu máy bị giật: kính thành mờ đục, không thấy nội dung phía sau", Glass.enabled(this),
                 v -> { Glass.setEnabled(this, v); recreate(); }));
 
+        section("Riêng tư");
+        g = group();
+        Ui.addRow(this, g, Ui.switchRow(this, R.drawable.ic_lock, "Giấu phim đang xem dở",
+                "Không hiện \"Tiếp tục xem\" và thanh Đang xem dở ở Thư viện. Vẫn xem được trong mục lọc Đang xem dở",
+                Prefs.privateHome(this), v -> Prefs.setPrivateHome(this, v)));
+        Ui.addRow(this, g, Ui.switchRow(this, R.drawable.ic_image, "Làm mờ ảnh bìa phim đang xem dở",
+                "Ảnh rõ lại khi mở phim", Prefs.blurResume(this), v -> Prefs.setBlurResume(this, v)));
+
         section("Tài khoản");
         g = group();
         Ui.addRow(this, g, Ui.row(this, R.drawable.ic_lock, "Xuất file đăng nhập",

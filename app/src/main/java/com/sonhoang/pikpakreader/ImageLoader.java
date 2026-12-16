@@ -98,6 +98,8 @@ public final class ImageLoader {
         File dir = AppDirs.sub(c, "img");
         // PikPak thumbnail links are signed and change every listing: key them without the query
         String cacheKey = url.contains("mypikpak") ? url.split("\\?")[0] : url;
+        File kept = keptFile(c, cacheKey);
+        if (kept.exists() && kept.length() > 0) return Files.readAllBytes(kept.toPath());
         File f = new File(dir, PikPakApi.md5(cacheKey));
         if (f.exists() && f.length() > 0) return Files.readAllBytes(f.toPath());
 
@@ -127,6 +129,32 @@ public final class ImageLoader {
             try (FileOutputStream out = new FileOutputStream(f)) { out.write(data); }
         }
         return data;
+    }
+
+    /** Covers of movies saved to the phone: kept outside the cache, so clearing the cache keeps them. */
+    private static File keptFile(Context c, String cacheKey) {
+        File d = c.getExternalFilesDir("covers");
+        if (d == null) d = new File(c.getFilesDir(), "covers");
+        //noinspection ResultOfMethodCallIgnored
+        d.mkdirs();
+        return new File(d, PikPakApi.md5(cacheKey));
+    }
+
+    /** Keeps a cover on the phone for good (movies that were saved for offline), off the UI thread. */
+    static void keep(Context ctx, String url) {
+        if (url == null || url.isEmpty()) return;
+        Context c = ctx.getApplicationContext();
+        try {
+            String cacheKey = url.contains("mypikpak") ? url.split("\\?")[0] : url;
+            File k = keptFile(c, cacheKey);
+            if (k.exists() && k.length() > 0) return;
+            byte[] data = bytes(c, url);
+            if (data.length <= 1024) return;
+            File tmp = new File(k.getPath() + ".part");
+            try (FileOutputStream out = new FileOutputStream(tmp)) { out.write(data); }
+            //noinspection ResultOfMethodCallIgnored
+            tmp.renameTo(k);
+        } catch (Exception ignored) { }
     }
 
     /** Download a picture into the disk cache only (batch metadata), off the UI thread. */

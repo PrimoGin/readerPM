@@ -133,6 +133,14 @@ public final class TorrentStream {
         j.dir = AppDirs.sub(c, "torrent/" + Long.toString(System.currentTimeMillis(), 36));
         JOBS.add(0, j);
         new Thread(() -> run(j), "torrent").start();
+        // keep downloading with the screen off or the app in the background, with progress in the notification
+        DownloadService.hold(c, "torrent:" + j.dir.getName(), new DownloadService.Bg() {
+            @Override public String title() { return "Torrent · " + j.fileName(); }
+            @Override public String text() { return j.info(); }
+            @Override public int percent() { return j.th == null ? -1 : Math.round(j.progress() * 100); }
+            // also until a finished video that is to be kept has been handed to "Tải về"
+            @Override public boolean active() { return !j.stopped && !j.failed && (!j.complete() || (j.keep && !j.saved)); }
+        });
         return j;
     }
 

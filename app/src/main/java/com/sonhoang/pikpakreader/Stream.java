@@ -131,7 +131,7 @@ public final class Stream {
             return;
         }
         App.bg(() -> LocalServer.url(LocalServer.nasFile(n, v.nasPath, v.size)), url -> {
-            MediaCache.prefetch(a, v.id, url, v.size);
+            MediaCache.prefetch(a, v.id, url, v.size, v.name);
             try {
                 MovieMeta meta = e.code == null ? null : MetaFetcher.cached(a, e.code);
                 org.json.JSONObject o = new org.json.JSONObject();
@@ -146,6 +146,7 @@ public final class Stream {
                 o.put("time", System.currentTimeMillis());
                 Prefs.addOffline(a, o);
             } catch (Exception ignored) { }
+            DownloadMeta.ensure(a, v.id, v.name);
             Toast.makeText(a, "Đang tải tạm từ " + n.name + ", xem tiến độ ở tab Ngoại tuyến", Toast.LENGTH_LONG).show();
         }, err -> Toast.makeText(a, App.errorText(err), Toast.LENGTH_LONG).show());
     }

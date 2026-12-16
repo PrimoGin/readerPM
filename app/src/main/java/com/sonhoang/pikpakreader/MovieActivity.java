@@ -625,7 +625,7 @@ public class MovieActivity extends BaseActivity {
                 noOriginal(file);
                 return;
             }
-            MediaCache.prefetch(this, v.id, file.originalLink(), v.size);
+            MediaCache.prefetch(this, v.id, file.originalLink(), v.size, v.name);
             try {
                 org.json.JSONObject o = new org.json.JSONObject();
                 o.put("id", v.id);
@@ -639,9 +639,10 @@ public class MovieActivity extends BaseActivity {
                 o.put("time", System.currentTimeMillis());
                 Prefs.addOffline(this, o);
             } catch (Exception ignored) { }
+            DownloadMeta.ensure(this, v.id, v.name);
             watchTemp(v);
             refreshTemp(v);
-            toast("Đang tải tạm, bạn có thể rời trang này (app vẫn mở)");
+            toast("Đang tải tạm, vẫn tải tiếp khi tắt màn hình hay ra ngoài app");
         });
     }
 

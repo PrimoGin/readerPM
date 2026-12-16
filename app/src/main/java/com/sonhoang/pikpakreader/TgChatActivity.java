@@ -597,7 +597,7 @@ public class TgChatActivity extends BaseActivity implements Tg.MessageListener, 
             Ui.snack(this, "Đã dừng tải");
             return;
         }
-        Tg.download(x.file, f -> {
+        Tg.download(x.file, x.fileName(), f -> {
             Tg.remember(this, x);
             if (isFinishing()) return;
             // an ebook opens straight in the reading app

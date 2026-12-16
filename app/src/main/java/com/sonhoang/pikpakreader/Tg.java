@@ -580,7 +580,38 @@ public final class Tg {
     }
 
     /** Downloads a whole file (higher priority) and calls back when it is complete. */
-    public static void download(TdApi.File f, App.Done<TdApi.File> done) { fetch(f, 16, done); }
+    public static void download(TdApi.File f, App.Done<TdApi.File> done) { download(f, null, done); }
+
+    /**
+     * Same, and keeps going with the screen off or the app in the background (with progress in
+     * the notification) until the file is complete or the download is stopped.
+     */
+    public static void download(TdApi.File f, String name, App.Done<TdApi.File> done) {
+        fetch(f, 16, done);
+        if (f == null || downloaded(f)) return;
+        final long since = System.currentTimeMillis();
+        final String label = name == null || name.isEmpty() ? "Telegram" : "Telegram · " + name;
+        DownloadService.hold(App.MAIN_CONTEXT, "tg:" + f.id, new DownloadService.Bg() {
+            @Override public String title() { return label; }
+            @Override public String text() {
+                TdApi.File l = latest(f);
+                if (l == null || l.local == null) return "Đang chờ";
+                long total = l.size > 0 ? l.size : l.expectedSize;
+                return App.humanSize(l.local.downloadedSize) + (total > 0 ? " / " + App.humanSize(total) : "");
+            }
+            @Override public int percent() {
+                float p = progress(f);
+                return p < 0 ? -1 : Math.round(p * 100);
+            }
+            @Override public boolean active() {
+                if (downloaded(f)) return false;
+                TdApi.File l = latest(f);
+                boolean going = l != null && l.local != null && l.local.isDownloadingActive;
+                // the first seconds TDLib may not have reported the download as started yet
+                return going || System.currentTimeMillis() - since < 15_000;
+            }
+        });
+    }
 
     // ---- downloaded files (the "Đã tải" tab of Kho file) ----------------------------------------
 

@@ -178,7 +178,7 @@ public abstract class BaseActivity extends AppCompatActivity {
             notifPerm.launch(Manifest.permission.POST_NOTIFICATIONS);
         }
         if (!Prefs.downloadTree(this).isEmpty() || Build.VERSION.SDK_INT >= 29) {
-            DownloadService.enqueueUrl(this, file.originalLink(), file.name, file.size);
+            DownloadService.enqueuePikPak(this, file.id, file.originalLink(), file.name, file.size);
             Ui.snack(this, "Đang tải về " + DownloadService.folderName(this), "Xem tiến độ", () -> Transfers.show(this));
             return;
         }

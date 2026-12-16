@@ -43,11 +43,20 @@ public final class MetaBatch {
         place = folderName;
         stage = "Đang quét thư mục…";
         folders = codes = done = found = had = missing = errors = 0;
+        // runs in the background service: goes on with the screen off or the app in the background,
+        // with its progress in the service's notification
+        DownloadService.hold(c, "metabatch", new DownloadService.Bg() {
+            @Override public String title() { return "Lấy thông tin phim · " + place; }
+            @Override public String text() { return codes > 0 && done > 0 ? done + "/" + codes + " phim" : stage; }
+            @Override public int percent() { return codes > 0 && done > 0 ? Math.min(100, done * 100 / codes) : -1; }
+            @Override public boolean active() { return running; }
+        });
         new Thread(() -> {
             try { run(c, share, nas, folderId); }
             catch (Exception e) { stage = "Dừng vì lỗi: " + App.errorText(e); }
             finally {
                 running = false;
+                DownloadService.release("metabatch");
                 notifyDone(c);
             }
         }, "meta-batch").start();
@@ -75,7 +84,6 @@ public final class MetaBatch {
             }
             codes = found.size();
             stage = "Đang quét: " + folders + " thư mục, thấy " + codes + " mã phim";
-            progressNotif(c);
             Thread.sleep(120);
         }
         List<String> list = new ArrayList<>(found);
@@ -94,7 +102,6 @@ public final class MetaBatch {
                     done++;
                 }
                 stage = "Đang lấy " + code;
-                progressNotif(c);
                 if (r >= 1) {
                     MovieMeta m = MetaFetcher.cached(c, code);
                     if (m != null) ImageLoader.prefetch(c, m.cover);
@@ -137,7 +144,7 @@ public final class MetaBatch {
         TextView sum = Ui.text(a, "", 13, a.getColor(R.color.text2));
         sum.setLineSpacing(0, 1.25f);
         box.addView(sum);
-        TextView note = Ui.text(a, "Chạy tiếp khi đóng hộp này. Mỗi phim lấy một lần, lần sau mở thư mục là có ngay ảnh bìa.",
+        TextView note = Ui.text(a, "Chạy tiếp khi đóng hộp này, tắt màn hình hay ra ngoài app. Mỗi phim lấy một lần, lần sau mở thư mục là có ngay ảnh bìa.",
                 12, a.getColor(R.color.text2));
         note.setPadding(0, Ui.dp(a, 10), 0, 0);
         box.addView(note);
@@ -167,30 +174,12 @@ public final class MetaBatch {
         d.show();
     }
 
-    private static long lastNotif = 0;
-
     private static NotificationManager channel(Context c) {
         NotificationManager nm = c.getSystemService(NotificationManager.class);
         if (Build.VERSION.SDK_INT >= 26) {
             nm.createNotificationChannel(new NotificationChannel("meta", "Lấy thông tin phim", NotificationManager.IMPORTANCE_LOW));
         }
         return nm;
-    }
-
-    private static void progressNotif(Context c) {
-        long now = System.currentTimeMillis();
-        if (now - lastNotif < 1500) return;
-        lastNotif = now;
-        try {
-            channel(c).notify(NOTIF_ID, new NotificationCompat.Builder(c, "meta")
-                    .setSmallIcon(android.R.drawable.stat_sys_download)
-                    .setContentTitle("Lấy thông tin phim · " + place)
-                    .setContentText(codes > 0 && done > 0 ? done + "/" + codes + " phim" : stage)
-                    .setProgress(Math.max(1, codes), done, done == 0)
-                    .setOnlyAlertOnce(true)
-                    .setOngoing(true)
-                    .build());
-        } catch (Exception ignored) { }
     }
 
     private static void notifyDone(Context c) {

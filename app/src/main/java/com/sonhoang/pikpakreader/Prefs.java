@@ -267,6 +267,23 @@ public final class Prefs {
         sp(c).edit().putString("offline", a.toString()).apply();
     }
 
+    /** Fills a missing title/cover into a "Tải tạm" entry (keeps the list order). */
+    public static synchronized void fillOffline(Context c, String id, String code, String title, String cover) {
+        JSONArray a = new JSONArray();
+        boolean changed = false;
+        for (JSONObject x : offline(c)) {
+            if (id.equals(x.optString("id"))) {
+                try {
+                    if (x.optString("cover").isEmpty() && cover != null && !cover.isEmpty()) { x.put("cover", cover); changed = true; }
+                    if (x.optString("title").isEmpty() && title != null && !title.isEmpty()) { x.put("title", title); changed = true; }
+                    if (x.optString("code").isEmpty() && code != null && !code.isEmpty()) { x.put("code", code); changed = true; }
+                } catch (JSONException ignored) { }
+            }
+            a.put(x);
+        }
+        if (changed) sp(c).edit().putString("offline", a.toString()).apply();
+    }
+
     public static void removeOffline(Context c, String id) {
         JSONArray a = new JSONArray();
         for (JSONObject x : offline(c)) if (!id.equals(x.optString("id"))) a.put(x);

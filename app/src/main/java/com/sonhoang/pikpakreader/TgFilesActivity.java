@@ -329,7 +329,7 @@ public class TgFilesActivity extends BaseActivity implements Tg.Listener {
         if (Tg.downloaded(m.file)) { Tg.openWith(this, m.file, m.fileName(), m.mime); return; }
         float p = Tg.progress(m.file);
         if (p >= 0 && p < 1) { Tg.cancel(m.file); Ui.snack(this, "Đã dừng tải"); return; }
-        Tg.download(m.file, f -> {
+        Tg.download(m.file, m.fileName(), f -> {
             Tg.remember(this, m);
             if (isFinishing()) return;
             // an ebook opens straight in the reading app

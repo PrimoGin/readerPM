@@ -54,6 +54,8 @@ public class MainActivity extends BaseActivity implements BrowseAdapter.Listener
     @Override
     protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
+        // downloads left unfinished when the app was last closed carry on from where they stopped
+        DownloadService.resumeSaved(this);
         String nasId = getIntent().getStringExtra("nas");
         if (nasId != null) nas = Nas.get(this, nasId);
         if (nas == null && magnetFrom(getIntent()) != null) {

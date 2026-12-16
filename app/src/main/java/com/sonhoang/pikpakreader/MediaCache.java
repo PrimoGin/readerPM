@@ -89,11 +89,26 @@ public final class MediaCache {
     }
 
     /** Download the whole file into the cache in the background (one job at a time, queued). */
-    public static void prefetch(Context ctx, String fileId, String url, long size) {
+    public static void prefetch(Context ctx, String fileId, String url, long size, String name) {
         final Context c = ctx.getApplicationContext();
         if (RUNNING.containsKey(fileId)) return;
         PROGRESS.put(fileId, new long[]{cachedBytes(c, fileId, size), size});
         RUNNING.put(fileId, null);
+        // keep going with the screen off or the app in the background, with progress in the notification
+        final String label = name == null || name.isEmpty() ? "Tải tạm" : "Tải tạm · " + name;
+        DownloadService.hold(c, "temp:" + fileId, new DownloadService.Bg() {
+            @Override public String title() { return label; }
+            @Override public String text() {
+                long[] p = PROGRESS.get(fileId);
+                if (p == null) return "Đang chờ";
+                return App.humanSize(p[0]) + (p[1] > 0 ? " / " + App.humanSize(p[1]) : "");
+            }
+            @Override public int percent() {
+                long[] p = PROGRESS.get(fileId);
+                return p == null || p[1] <= 0 ? -1 : (int) Math.min(100, p[0] * 100 / p[1]);
+            }
+            @Override public boolean active() { return RUNNING.containsKey(fileId); }
+        });
         JOBS.execute(() -> {
             Exception err = null;
             try {
@@ -116,6 +131,7 @@ public final class MediaCache {
                 err = e;
             } finally {
                 RUNNING.remove(fileId);
+                DownloadService.release("temp:" + fileId);
             }
             final Exception error = err;
             long done = cachedBytes(c, fileId, size);

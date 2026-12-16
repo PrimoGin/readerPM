@@ -144,7 +144,7 @@ public class OfflineActivity extends AppCompatActivity {
         Ui.Sheet sheet = new Ui.Sheet(this).header(code.isEmpty() ? Library.stripExt(o.optString("name")) : code,
                 App.humanSize(size) + (full ? " · xem được offline" : ""),
                 cover.isEmpty() ? o.optString("thumb") : cover, cover.isEmpty() ? ImageLoader.FULL : ImageLoader.POSTER);
-        sheet.add("▶  Phát", () -> open(o));
+        sheet.add(R.drawable.ic_play_fill, "Phát", () -> open(o));
         if (full) sheet.add("💾  Lưu ra thư mục " + DownloadService.folderName(this), () -> {
             DownloadService.enqueueCached(this, id, o.optString("name"), size);
             Ui.snack(this, "Đang lưu ra " + DownloadService.folderName(this), "Xem tiến độ", () -> Transfers.show(this));

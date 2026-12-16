@@ -782,8 +782,8 @@ public class MainActivity extends BaseActivity implements BrowseAdapter.Listener
                 .header(e.name(), m != null ? m.displayTitle() : App.humanSize(e.totalSize()),
                         m != null && !m.cover.isEmpty() ? m.cover : e.thumbnail(),
                         m != null && !m.cover.isEmpty() ? ImageLoader.POSTER : ImageLoader.FULL)
-                .add("▶  Phát ngay", () -> playNow(e))
-                .add("▶  Phát bằng trình phát khác…", () -> PlayerLauncher.choosePlayer(this, p ->
+                .add(R.drawable.ic_play_fill, "Phát ngay", () -> playNow(e))
+                .add(R.drawable.ic_play_circle, "Phát bằng trình phát khác…", () -> PlayerLauncher.choosePlayer(this, p ->
                         PlayerLauncher.play(this, e, e.videos.get(0), p, null)))
                 .add(watched ? "○  Bỏ đánh dấu đã xem" : "✓  Đánh dấu đã xem", () -> {
                     Prefs.setWatched(this, e.key, !watched);

@@ -141,7 +141,7 @@
                             android:layout_weight="1"
                             android:background="?attr/selectableItemBackground"
                             android:gravity="center"
-                            android:text="▶  Phát"
+                            android:text="Phát"
                             android:textColor="#111111"
                             android:textSize="16sp"
                             android:textStyle="bold" />

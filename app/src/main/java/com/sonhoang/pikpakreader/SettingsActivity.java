@@ -67,6 +67,7 @@ public class SettingsActivity extends AppCompatActivity {
         box.removeAllViews();
         Runnable re = this::build;
         updateCard();
+        autoCard();
 
         section("Xem phim");
         LinearLayout g = group();
@@ -164,16 +165,10 @@ public class SettingsActivity extends AppCompatActivity {
 
         section("Ứng dụng");
         g = group();
-        Ui.addRow(this, g, Ui.row(this, R.drawable.ic_refresh, "Kiểm tra bản mới",
-                "Đang dùng " + CrashLog.version(this), null, false, () -> Updater.manualCheck(this, re)));
-        Ui.addRow(this, g, Ui.switchRow(this, R.drawable.ic_info, "Tự kiểm tra bản mới",
-                "Có bản mới thì tab Cài đặt hiện chấm đỏ", Updater.autoOn(this), v -> Updater.setAutoOn(this, v)));
+        Ui.addRow(this, g, Ui.row(this, R.drawable.ic_info, "Giới thiệu readerPM",
+                "Phiên bản, người build, mã nguồn mở", null, false, () -> AboutSheet.show(this)));
         Ui.addRow(this, g, Ui.row(this, R.drawable.ic_bug, "Log lỗi gần nhất", null, null, false,
                 () -> SettingsDialog.lastCrash(this)));
-        // the icons' licence asks for this credit, visible in the app
-        Ui.addRow(this, g, Ui.row(this, R.drawable.ic_info, "Nguồn icon", "Uicons by Flaticon · flaticon.com/uicons",
-                null, false, () -> startActivity(new android.content.Intent(android.content.Intent.ACTION_VIEW,
-                        android.net.Uri.parse("https://www.flaticon.com/uicons")))));
     }
 
     // ---- colour set and app icon -------------------------------------------------------------
@@ -230,25 +225,38 @@ public class SettingsActivity extends AppCompatActivity {
     private ProgressPill updatePill;
     private final Runnable updateTick = this::paintUpdate;
 
-    private void updateCard() {
-        Updater.Info info = Updater.pending(this);
-        updatePill = null;
-        if (info == null) return;
-        LinearLayout card = Ui.group(this);
-        card.setOrientation(LinearLayout.VERTICAL);
-        card.setPadding(Ui.dp(this, 16), Ui.dp(this, 16), Ui.dp(this, 16), Ui.dp(this, 16));
-        LinearLayout top = new LinearLayout(this);
-        top.setGravity(android.view.Gravity.CENTER_VERTICAL);
+    /** "Tự kiểm tra bản mới" on a card of its own, under the version card (as in readestPM). */
+    private void autoCard() {
+        LinearLayout g = group();
+        Ui.addRow(this, g, Ui.switchRow(this, 0, "Tự kiểm tra bản mới",
+                "Có bản mới thì tab Cài đặt hiện chấm màu", Updater.autoOn(this), v -> Updater.setAutoOn(this, v)));
+    }
+
+    /** The app icon on its set's tile. */
+    private android.widget.ImageView appIcon(int sizeDp) {
         android.widget.ImageView iv = new android.widget.ImageView(this);
         int set = ColorSet.current(this);
         iv.setImageResource(ColorSet.ICONS[set]);
         iv.setScaleType(android.widget.ImageView.ScaleType.CENTER_CROP);
         android.graphics.drawable.GradientDrawable ib = new android.graphics.drawable.GradientDrawable();
         ib.setColor(ColorSet.ICON_BG[set]);
-        ib.setCornerRadius(Ui.dp(this, 16));
+        ib.setCornerRadius(Ui.dp(this, sizeDp * 0.28f));
         iv.setBackground(ib);
         iv.setClipToOutline(true);
-        top.addView(iv, new LinearLayout.LayoutParams(Ui.dp(this, 58), Ui.dp(this, 58)));
+        return iv;
+    }
+
+    /** The version card, always first: this build and a check button, or the newer build to install. */
+    private void updateCard() {
+        Updater.Info info = Updater.pending(this);
+        updatePill = null;
+        if (info == null) { currentCard(); return; }
+        LinearLayout card = Ui.group(this);
+        card.setOrientation(LinearLayout.VERTICAL);
+        card.setPadding(Ui.dp(this, 16), Ui.dp(this, 16), Ui.dp(this, 16), Ui.dp(this, 16));
+        LinearLayout top = new LinearLayout(this);
+        top.setGravity(android.view.Gravity.CENTER_VERTICAL);
+        top.addView(appIcon(58), new LinearLayout.LayoutParams(Ui.dp(this, 58), Ui.dp(this, 58)));
         LinearLayout tx = new LinearLayout(this);
         tx.setOrientation(LinearLayout.VERTICAL);
         tx.setPadding(Ui.dp(this, 14), 0, 0, 0);
@@ -282,6 +290,51 @@ public class SettingsActivity extends AppCompatActivity {
         });
         box.addView(card);
         paintUpdate();
+    }
+
+    private void currentCard() {
+        LinearLayout card = Ui.group(this);
+        card.setOrientation(LinearLayout.VERTICAL);
+        card.setPadding(Ui.dp(this, 16), Ui.dp(this, 16), Ui.dp(this, 16), Ui.dp(this, 16));
+        LinearLayout top = new LinearLayout(this);
+        top.setGravity(android.view.Gravity.CENTER_VERTICAL);
+        top.addView(appIcon(58), new LinearLayout.LayoutParams(Ui.dp(this, 58), Ui.dp(this, 58)));
+        LinearLayout tx = new LinearLayout(this);
+        tx.setOrientation(LinearLayout.VERTICAL);
+        tx.setPadding(Ui.dp(this, 14), 0, 0, 0);
+        TextView h = Ui.text(this, "readerPM " + CrashLog.version(this), 19, getColor(R.color.text));
+        h.setTypeface(null, android.graphics.Typeface.BOLD);
+        tx.addView(h);
+        long last = Updater.lastChecked(this);
+        String sub = last <= 0 ? "Chưa kiểm tra bản mới"
+                : "Đang là bản mới nhất · kiểm tra lúc " + new java.text.SimpleDateFormat(
+                        android.text.format.DateUtils.isToday(last) ? "HH:mm" : "HH:mm dd/MM", java.util.Locale.US)
+                        .format(new java.util.Date(last));
+        tx.addView(Ui.text(this, sub, 13, getColor(R.color.text2)));
+        top.addView(tx, new LinearLayout.LayoutParams(0, -2, 1));
+        top.setOnClickListener(v -> AboutSheet.show(this));
+        card.addView(top);
+        TextView check = Ui.text(this, "", 15, getColor(R.color.text));
+        check.setTypeface(null, android.graphics.Typeface.BOLD);
+        check.setGravity(android.view.Gravity.CENTER);
+        android.graphics.drawable.GradientDrawable cb = new android.graphics.drawable.GradientDrawable();
+        cb.setColor(getColor(R.color.surface2));
+        cb.setCornerRadius(Ui.dp(this, 25));
+        check.setBackground(cb);
+        Ui.lead(check, R.drawable.ic_refresh, getColor(R.color.text), 18,
+                Updater.checking ? "Đang kiểm tra…" : "Kiểm tra bản mới");
+        if (Updater.checking) {
+            android.animation.ObjectAnimator spin = android.animation.ObjectAnimator.ofFloat(check, "alpha", 1f, 0.55f);
+            spin.setDuration(600);
+            spin.setRepeatMode(android.animation.ValueAnimator.REVERSE);
+            spin.setRepeatCount(android.animation.ValueAnimator.INFINITE);
+            spin.start();
+        }
+        check.setOnClickListener(v -> { if (!Updater.checking) Updater.manualCheck(this, this::build); });
+        LinearLayout.LayoutParams cl = new LinearLayout.LayoutParams(-1, Ui.dp(this, 50));
+        cl.topMargin = Ui.dp(this, 14);
+        card.addView(check, cl);
+        box.addView(card);
     }
 
     private void paintUpdate() {

@@ -197,6 +197,21 @@ public final class Ui {
 
     // ------------------------------------------------------------------ bottom sheet menu
 
+    /** Text with an icon just before it, centred with the text (unlike a compound drawable, which
+     *  sits at the view's edge when the text is centred). Replaces "▶" and other emoji, which some
+     *  phones (Huawei) draw as coloured boxes. */
+    public static void lead(TextView t, int icon, int color, int sizeDp, String text) {
+        android.graphics.drawable.Drawable d = t.getContext().getDrawable(icon).mutate();
+        d.setTint(color);
+        int s = dp(t.getContext(), sizeDp);
+        d.setBounds(0, 0, s, s);
+        android.text.SpannableString sp = new android.text.SpannableString("\u00A0  " + text);
+        int align = android.os.Build.VERSION.SDK_INT >= 29
+                ? android.text.style.DynamicDrawableSpan.ALIGN_CENTER : android.text.style.DynamicDrawableSpan.ALIGN_BOTTOM;
+        sp.setSpan(new android.text.style.ImageSpan(d, align), 0, 1, android.text.Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
+        t.setText(sp);
+    }
+
     public static class Sheet {
         final Activity a;
         String title, sub, image;

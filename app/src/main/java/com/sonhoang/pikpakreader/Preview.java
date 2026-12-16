@@ -89,8 +89,9 @@ final class Preview {
 
         LinearLayout buttons = new LinearLayout(a);
         buttons.setGravity(Gravity.CENTER_VERTICAL);
-        buttons.addView(button(a, p > 0 && !Prefs.isWatched(a, e.key) ? "▶  Xem tiếp" : "▶  Phát", true,
-                () -> { d.dismiss(); play.run(); }), new LinearLayout.LayoutParams(0, Ui.dp(a, 42), 1));
+        TextView pb = button(a, "", true, () -> { d.dismiss(); play.run(); });
+        Ui.lead(pb, R.drawable.ic_play_fill, 0xFFFFFFFF, 16, p > 0 && !Prefs.isWatched(a, e.key) ? "Xem tiếp" : "Phát");
+        buttons.addView(pb, new LinearLayout.LayoutParams(0, Ui.dp(a, 42), 1));
         LinearLayout.LayoutParams mid = new LinearLayout.LayoutParams(0, Ui.dp(a, 42), 1);
         mid.setMargins(Ui.dp(a, 8), 0, Ui.dp(a, 8), 0);
         buttons.addView(button(a, "Chi tiết", false, () -> { d.dismiss(); details.run(); }), mid);

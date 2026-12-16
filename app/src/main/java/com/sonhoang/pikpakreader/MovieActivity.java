@@ -359,7 +359,7 @@ public class MovieActivity extends BaseActivity {
         watchedLabel.setText(watched ? "Đã xem" : "Đánh dấu đã\nxem");
         long pos = Prefs.resumeMs(this, entry.videos.get(0).id);
         if (pos > 0) {
-            play.setText("▶  Tiếp tục xem");
+            Ui.lead(play, R.drawable.ic_play_circle, getColor(R.color.accent), 26, "Tiếp tục xem");
             resumeHint.setText("Từ " + time(pos) + "  ·  bấm giữ nút để xem từ đầu");
             resumeHint.setVisibility(View.VISIBLE);
             play.setOnLongClickListener(v -> {
@@ -368,7 +368,7 @@ public class MovieActivity extends BaseActivity {
                 return true;
             });
         } else {
-            play.setText("▶  Phát");
+            Ui.lead(play, R.drawable.ic_play_circle, getColor(R.color.accent), 26, "Phát");
             resumeHint.setVisibility(View.GONE);
             play.setOnLongClickListener(null);
         }

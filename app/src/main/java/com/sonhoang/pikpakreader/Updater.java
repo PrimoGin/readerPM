@@ -100,6 +100,12 @@ public final class Updater {
         } catch (Exception ignored) { }
     }
 
+    /** When the last check (quiet or by hand) was made; 0 if never. */
+    public static long lastChecked(Context c) { return sp(c).getLong("upd_checked", 0); }
+
+    /** True while a check started from Settings is running. */
+    public static volatile boolean checking;
+
     public static boolean autoOn(Context c) { return sp(c).getBoolean("upd_auto", true); }
 
     public static void setAutoOn(Context c, boolean v) { sp(c).edit().putBoolean("upd_auto", v).apply(); }
@@ -137,14 +143,21 @@ public final class Updater {
 
     /** "Kiểm tra bản mới" in Settings; {@code done} redraws the screen. */
     public static void manualCheck(Activity a, Runnable done) {
-        Toasts.show(a, "Đang kiểm tra bản mới…");
+        checking = true;
+        if (done != null) done.run();
         App.bg(Updater::fetch, info -> {
-            if (info.privateRepo) { open(a, PAGE); return; }
+            checking = false;
+            sp(a).edit().putLong("upd_checked", System.currentTimeMillis()).apply();
+            if (info.privateRepo) { open(a, PAGE); if (done != null) done.run(); return; }
             remember(a, info);
             if (pending(a) == null) Toasts.show(a, "Đang dùng bản mới nhất (" + CrashLog.version(a) + ")");
             NavBar.refreshDots(a);
             if (done != null) done.run();
-        }, e -> Toasts.show(a, "Không kiểm tra được: " + App.errorText(e)));
+        }, e -> {
+            checking = false;
+            Toasts.show(a, "Không kiểm tra được: " + App.errorText(e));
+            if (done != null) done.run();
+        });
     }
 
     // ---- download inside the app -----------------------------------------------------------------

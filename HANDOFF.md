@@ -137,6 +137,8 @@ Phiên bản trên nhánh: **4.6.5, versionCode 47**. Các commit có `[skip ci]
 
 **Build thử lần 2 (17/12/2026, Sơn chọn "Cách 1, build"):** build từ nhánh `claude/…` đăng APK vào bản phát hành thử (pre-release) tag **`test`** trên repo public `readerPM-Public-APK`. App chỉ đọc tag `latest` (`Updater`: `releases/tags/latest`), nên không mời cập nhật lên bản thử. Artifact Actions tự xoá sau 3 ngày (`retention-days: 3`), và nếu bộ nhớ Actions đầy thì bước tải artifact được bỏ qua chứ không làm hỏng cả build. Kết quả ghi ở dòng dưới.
 
+**Kết quả build thử lần 2 (run `49934147410`, commit `bafdf80`): thành công.** Bản thử nằm ở release tag `test` (pre-release) của `readerPM-Public-APK`, có `readerPM-arm64-v8a.apk` (khoảng 147 MB) và `readerPM-armeabi-v7a.apk`. Release `latest` vẫn là 4.6.4, chưa đổi. Đang chờ Sơn cài thử và báo kết quả; muốn phát hành chính thức thì Sơn nói "build" để gộp vào `main`.
+
 **Giới hạn còn lại:**
 - Việc tải qua máy chủ nội bộ (Telegram, torrent, NAS) không lưu hàng đợi, app bị tắt hẳn thì không tự tải tiếp.
 - Chưa thử với 卓易通.

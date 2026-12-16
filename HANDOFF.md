@@ -37,7 +37,7 @@ readerPM (tên cũ: PikPak Reader) là app Android xem phim từ nhiều nguồn
 - **Bản trên `main`:** 4.6.4, versionCode 46 (commit `7f73394`). Đã build và phát hành ngày 16/12/2026.
 - **Package id:** `com.sonhoang.pikpakreader`. **Giữ nguyên**: đổi id thì không cài đè được, Sơn mất đăng nhập và dữ liệu.
 - **Nhánh khác trên remote:**
-  - `claude/project-thread-n7mggk`: nhánh làm việc hiện tại (mục 8).
+  - `claude/project-thread-n7mggk`: nhánh làm việc hiện tại, bản 4.6.5 (mục 8).
   - `tdlib-build`: dùng để kích hoạt workflow dựng TDLib.
   - `gecko-162`, `probe`: nhánh thử nghiệm cũ, không còn dùng; phiên cũ không xoá được do lỗi mạng. Sơn có thể xoá.
 - **Thông số build** (`app/build.gradle`): minSdk 26, targetSdk 34, compileSdk 37, GeckoView 162, split APK `arm64-v8a` và `armeabi-v7a`.
@@ -70,8 +70,8 @@ Thư mục trên máy:
 
 - **`.github/workflows/build.yml` ("Build APK")** chạy **mỗi lần push lên bất kỳ nhánh nào**, và chạy tay được (workflow_dispatch).
   1. Tải `tdlib-android.zip` từ release tag `tdlib` của chính repo private, chép thư viện `.so` và lớp Java TDLib vào app.
-  2. `gradle assembleRelease`, đổi tên file thành `PikPakReader-<abi>.apk`.
-  3. **Chỉ trên `main`:** tạo release tag `latest` tên `readerPM <phiên bản>` ở repo private, rồi đăng cùng APK lên repo public (tag `latest`) bằng secret **`PUBLIC_REPO_TOKEN`**.
+  2. `gradle assembleRelease`, đổi tên file thành `readerPM-<abi>.apk` (từ 4.6.5; trước đó `PikPakReader-<abi>.apk`).
+  3. **Chỉ trên `main`:** xoá APK cũ trong release `latest` của hai repo, rồi tạo release tag `latest` tên `readerPM <phiên bản>` ở repo private, rồi đăng cùng APK lên repo public (tag `latest`) bằng secret **`PUBLIC_REPO_TOKEN`**.
 - **`.github/workflows/tdlib.yml`:** dựng TDLib (chạy tay hoặc push nhánh `tdlib-build`). Bản đang dùng là TDLib 1.8.72, chỉ cần dựng lại khi muốn nâng TDLib.
 - **Secret `PUBLIC_REPO_TOKEN`:** là fine-grained token tên **"PikPak public release"**, không hết hạn, chỉ có quyền Contents: Read and write trên repo public. GitHub không cho xem lại giá trị; nếu cần thì Regenerate rồi dán lại vào secret. Không bao giờ yêu cầu Sơn gửi token vào chat.
 - App đọc bản mới từ release `latest` của repo public (`Updater`), so sánh versionCode. Mỗi bản mới phải **tăng versionCode và versionName**, và ghi chú phát hành nên viết dạng gạch đầu dòng để thẻ cập nhật hiển thị đẹp.
@@ -101,45 +101,57 @@ Thư mục trên máy:
 | 4.5 | Quét lại PikPak, công cụ ExoPlayer (khoá, khung hình, hẹn giờ, kéo tua, bản tiếp theo), file .torrent, Telegram vào "Xem gì hôm nay", sao lưu dữ liệu xem |
 | 4.6–4.6.4 | Đổi tên **readerPM**, 3 bộ màu + icon, cập nhật kiểu readestPM, Đo tốc độ, menu kính, dung lượng NAS, icon play, thẻ phiên bản, trang Giới thiệu |
 
-## 8. Thay đổi trên nhánh hiện tại, CHƯA BUILD
+## 8. Đợt 4.6.5 trên nhánh `claude/project-thread-n7mggk` (chưa vào `main`)
 
-Nhánh `claude/project-thread-n7mggk`, commit `4f8b944` (có `[skip ci]`, không chạy build). Sơn yêu cầu "làm từ 1-5" để các việc tải và lấy thông tin phim chạy ngầm được:
+Phiên bản trên nhánh: **4.6.5, versionCode 47**. Các commit có `[skip ci]` trừ commit build thử (`f1c51a0`).
 
-1. **Một dịch vụ chạy nền chung** (`DownloadService`): ngoài Tải về, các việc khác đăng ký vào cùng một dịch vụ bằng `hold(key, Bg)`/`release(key)`, chung một thông báo tiến độ.
-2. **Giữ máy thức:** wake lock (15 phút, tự gia hạn) và Wi‑Fi lock trong lúc có việc chạy.
-3. **Hàng đợi tải lưu lại và tải tiếp:** lưu vào SharedPreferences `downloads`/`queue`, mở app lại là tải tiếp (`resumeSaved` trong `MainActivity`); tải tiếp bằng HTTP Range; lỗi mạng tự thử lại tối đa 5 lần, với PikPak thì xin link mới (`enqueuePikPak`).
-4. **Lấy metadata và lưu ảnh bìa khi tải** (`DownloadMeta`, `ImageLoader.keep`, `Prefs.fillOffline`), để xem offline vẫn có ảnh bìa và thông tin.
-5. **Tải tạm, torrent trên máy, Telegram và lấy metadata hàng loạt** chạy dưới dịch vụ nền (`MediaCache`, `TorrentStream`, `Tg.download`, `MetaBatch`).
+**a) Chạy ngầm, Sơn yêu cầu "làm từ 1-5"** (commit `4f8b944`):
+1. **Một dịch vụ chạy nền chung** (`DownloadService`): ngoài Tải về, các việc khác đăng ký bằng `hold(key, Bg)`/`release(key)`, chung một thông báo tiến độ.
+2. **Giữ máy thức:** wake lock (15 phút, tự gia hạn) và Wi‑Fi lock khi có việc chạy. Thêm quyền `WAKE_LOCK`.
+3. **Hàng đợi tải lưu lại và tải tiếp:** SharedPreferences `downloads`/`queue`, mở app là tải tiếp (`resumeSaved`); HTTP Range; lỗi mạng thử lại tối đa 5 lần, PikPak xin link mới (`enqueuePikPak`).
+4. **Lấy thông tin phim và giữ ảnh bìa khi tải** (`DownloadMeta`, `ImageLoader.keep`, `Prefs.fillOffline`).
+5. **Tải tạm, torrent trên máy, Telegram, lấy thông tin hàng loạt** chạy dưới dịch vụ nền.
 
-Thêm quyền `WAKE_LOCK` trong manifest.
+**b) Sơn chọn mục 3, 4, 7, 10 của danh sách việc dở** (commit `4285e34`; mục 8, trang chi tiết video Telegram, Sơn bỏ):
+- **Đổi tên:** APK tên `readerPM-<abi>.apk`, artifact `readerPM`; build đẩy bản công khai lên `PrimoGin/readerPM-Public-APK`; `Updater.REPO` và trang Giới thiệu trỏ về repo đó; README cả hai repo viết lại (README repo public nằm trên nhánh cùng tên của repo đó, chưa vào `main` của nó). Package id giữ nguyên. Tên nội bộ người dùng không thấy (`Theme.PikPakReader`, giao diện JS "PikPakReader", `rootProject.name`) để nguyên.
+- **Workflow:** thêm bước "Xoa APK cu trong release latest" (chỉ trên `main`) xoá mọi `.apk` trong release `latest` của hai repo trước khi đăng, để app không chọn nhầm file tên cũ. Mọi bước phát hành chỉ chạy trên `main`; build ở nhánh khác chỉ tạo artifact trong Actions.
+- **Xoá APK cập nhật đã cài:** `Updater.cleanInstalled()` gọi trong `MainActivity.onCreate`, xoá `cache/updates/readerPM-<code>.apk(.part)` có code ≤ bản đang cài. Không đụng file người dùng tải.
+- **VLC có vòng tốc độ** giống ExoPlayer: view mới `SpeedRing`, thứ tự 1x → 1.25x → 1.5x → 2x → 0.75x.
+- **Phiên bản** 4.6.5/47.
+
+**c) Danh sách "Không tìm thấy"** (commit `f1f18da`, Sơn duyệt "thêm cả hai"):
+- `MetaMissing` lưu mã không tìm thấy kèm thư mục (SharedPreferences `meta_missing`), từ "Lấy thông tin phim" cả thư mục (`MetaBatch`) và khi tải phim (`DownloadMeta`, thư mục lấy từ `MovieIndex.find`, nhóm "Phim đã tải về").
+- Cài đặt → Thông tin phim có dòng "Không tìm thấy: N phim"; nhấn mở danh sách theo thư mục; nút "Thử lại" chạy trong dịch vụ nền (bỏ dấu không tìm thấy rồi lấy lại); nhấn thư mục hoặc mã thì mở thư mục chứa nó (PikPak, link chia sẻ; NAS chỉ mở tới gốc NAS).
+- Mã nào tìm được thì tự rời danh sách (`MetaFetcher.save`).
+- 34 mã Sơn thấy hôm 16/12 chưa có trong danh sách: cần chạy "Lấy thông tin phim" một lần nữa sau khi cài.
+
+**d) Nhóm Telegram có chủ đề** (commit `f1c51a0`). Sơn chốt: hiện danh sách chủ đề trước giống Telegram, có dòng "Tất cả" để xem trộn như cũ; tab Video, Ảnh, File lọc theo chủ đề đang mở.
+- `Tg.openChat` kiểm tra `Supergroup.isForum`; nhóm có chủ đề mở `TgTopicsActivity` (chủ đề, số chưa đọc, tin mới nhất, ghim, đã đóng).
+- `TgChatActivity` nhận `topic`/`topicName`/`general`: lịch sử bằng `GetForumTopicHistory`, tìm và các tab dùng `SearchChatMessages.topicId`, tin mới lọc theo `Message.topicId`, gửi tin vào đúng chủ đề (chủ đề "Chung" gửi không kèm chủ đề).
+- Chỉ nhóm mới có chủ đề; kênh vẫn như cũ. Các lối mở khác (Kho file, "Mở phần Video và File") vẫn mở cả nhóm.
+
+**Build thử:** Sơn cho phép riêng một lần: viết xong (c) và (d) thì build luôn trên nhánh riêng, không vào `main`. Các lần sau vẫn chờ Sơn nói "build". Kết quả ghi ngay dưới đây.
+
+**Kết quả build thử (16/12/2026, run `49885236429`, commit `f1c51a0`):** biên dịch **thành công**, ra 2 APK (arm64 khoảng 147 MB). Không có lỗi code nào phải sửa. Nhưng bước tải APK lên Actions **thất bại**: GitHub báo hết dung lượng lưu artifact (repo đang giữ 56 artifact cũ, khoảng 11,5 GB, từ các bản build 14–16/12). Không có gì được phát hành. Đang chờ Sơn chọn cách lấy APK thử (mục 9).
 
 **Giới hạn còn lại:**
-- Chỉ kiểm tra cú pháp bằng `javac`, **chưa biên dịch với Android**, nên lần build đầu có thể lỗi.
-- **Chưa tăng phiên bản** (vẫn 4.6.4/46). Trước khi build phải tăng, ví dụ 4.6.5/47, nếu không app sẽ không báo cập nhật.
-- Việc tải qua máy chủ nội bộ (Telegram, torrent, NAS) không được lưu lại, nên app bị tắt hẳn thì không tự tải tiếp.
+- Việc tải qua máy chủ nội bộ (Telegram, torrent, NAS) không lưu hàng đợi, app bị tắt hẳn thì không tự tải tiếp.
 - Chưa thử với 卓易通.
 
-**Khi Sơn nói "build":** tăng versionCode/versionName, gộp nhánh vào `main` (hoặc push lên `main`) để chạy build và phát hành, xem kết quả Actions, sửa nếu lỗi biên dịch.
+**Khi Sơn nói "build" để phát hành:** gộp nhánh vào `main` (build và phát hành lên hai repo), xem kết quả Actions. Mỗi lần phát hành sau phải tăng versionCode/versionName.
 
 ## 9. Đang chờ Sơn quyết định
 
-- **Sửa tên cũ** sau khi đổi tên repo. Hiện còn:
-  - `build.yml` đăng APK lên `PrimoGin/Public-Pikpak-apk`;
-  - `Updater.java` (`REPO`) và `AboutSheet.java` trỏ tới repo public tên cũ;
-  - file APK tên `PikPakReader-*.apk`;
-  - cả hai README đều cũ (README private vẫn ở v2.0).
-
-  Đề xuất: đổi các chỗ trên sang tên mới, **giữ nguyên package id**. Chưa làm, đợi Sơn.
+- **Lấy APK build thử 4.6.5:** (1) xoá các artifact cũ trong Actions rồi chạy lại, GitHub có thể mất 6–12 tiếng mới tính lại dung lượng; hoặc (2) cho build ở nhánh phụ đăng APK vào một bản phát hành thử riêng tư trong repo `readerPM` (repo public và app không đọc chỗ này). Nên thêm `retention-days` ngắn cho artifact để không đầy lại.
 - **Giấy phép icon app:** hình kỳ lân, phượng hoàng, rồng biển trông như lấy từ Flaticon. Điều khoản Flaticon không cho dùng làm biểu tượng app, mà APK đang phát hành công khai. Đã nói với Sơn ba lần; Sơn chưa quyết, icon vẫn giữ nguyên.
 
 ## 10. Việc chưa làm và ý tưởng để ngỏ
 
 Đã đề xuất trong phiên cũ nhưng chưa làm (kiểm tra lại trong repo hôm nay):
 
-- **Cập nhật trong app:** file APK cập nhật cũ (khoảng 140 MB, trong `cache/updates`) không tự xoá; kiểm tra bản mới vẫn 12 tiếng một lần thay vì mỗi lần mở app.
+- **Cập nhật trong app:** kiểm tra bản mới vẫn 12 tiếng một lần thay vì mỗi lần mở app. (Xoá APK cập nhật cũ đã làm ở 4.6.5.)
 - **Bỏ bản `armeabi-v7a`:** máy Sơn không dùng; bỏ thì build nhanh hơn. Hiện vẫn build cả hai.
-- **VLC** chưa có vòng tốc độ như ExoPlayer.
-- **Telegram:** video chưa có trang chi tiết như phim PikPak/NAS (nhãn nguồn, sao, tim); chưa lấy metadata theo mã phim trong chú thích.
+- **Telegram:** video chưa có trang chi tiết như phim PikPak/NAS (Sơn bỏ việc này ngày 16/12/2026); chưa lấy metadata theo mã phim trong chú thích.
 - **Thư viện:** chưa có dòng "Xin chào Sơn", mục "Phim mới thêm", ảnh ngang cho "Tiếp tục xem".
 - **Kính mờ:** thanh tiêu đề phía trên chưa thành kính; trong Duyệt web thanh đáy không trong suốt thật (không chụp được trang Gecko).
 - **Bảo mật:** chưa bật 2FA GitHub (hạn 29/01/2027).

@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <style name="Set.Unicorn">
+    <style name="Set.Unicorn" parent="">
         <item name="pk_bg">#FBF4FA</item>
         <item name="pk_surface">#FFFFFF</item>
         <item name="pk_surface2">#F3E7F2</item>
@@ -17,7 +17,7 @@
         <item name="pk_on_accent">#FFFFFF</item>
         <item name="pk_switch_on">#8E5CC4</item>
     </style>
-    <style name="Set.Phoenix">
+    <style name="Set.Phoenix" parent="">
         <item name="pk_bg">#FFF7EC</item>
         <item name="pk_surface">#FFFFFF</item>
         <item name="pk_surface2">#FBEBD9</item>
@@ -34,7 +34,7 @@
         <item name="pk_on_accent">#FFFFFF</item>
         <item name="pk_switch_on">#E0A800</item>
     </style>
-    <style name="Set.Dragon">
+    <style name="Set.Dragon" parent="">
         <item name="pk_bg">#EEF7F8</item>
         <item name="pk_surface">#FFFFFF</item>
         <item name="pk_surface2">#DDEEF0</item>

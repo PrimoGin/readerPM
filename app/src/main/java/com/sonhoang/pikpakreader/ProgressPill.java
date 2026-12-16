@@ -56,11 +56,13 @@ public class ProgressPill extends android.view.View {
         float w = getWidth(), h = getHeight(), rad = h / 2;
         r.set(0, 0, w, h);
         c.drawRoundRect(r, rad, rad, bg);
-        float fw = shown >= 0.999f ? w : Math.max(h * 1.6f, w * shown);
-        c.save();
-        c.clipRect(0, 0, fw, h);
+        // the fill starts just wide enough for the percentage and grows from there with every step,
+        // with a rounded end (it used to stay at its minimum width until about a third)
+        float minW = Math.min(w, left.measureText(leftText.isEmpty() ? "100%" : leftText) + 44 * d);
+        float fw = shown >= 0.999f ? w : minW + (w - minW) * shown;
+        r.set(0, 0, fw, h);
         c.drawRoundRect(r, rad, rad, fill);
-        c.restore();
+        r.set(0, 0, w, h);
         float base = h / 2 - (left.descent() + left.ascent()) / 2;
         c.drawText(leftText, 22 * d, base, left);
         // the right label sits on the fill when the bar is full, else on the track

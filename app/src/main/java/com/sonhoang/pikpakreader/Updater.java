@@ -108,10 +108,12 @@ public final class Updater {
     public static java.util.List<String> bullets(Info i) {
         java.util.List<String> out = new java.util.ArrayList<>();
         String t = i.notes == null ? "" : i.notes.trim();
+        boolean bullets = t.contains("\n-") || t.contains("\n•");
         for (String line : t.split("\\n")) {
             line = line.trim();
             if (line.isEmpty()) continue;
             if (line.startsWith("-") || line.startsWith("•")) { out.add(line.substring(1).trim()); continue; }
+            if (bullets) continue;   // the title line ("4.6.1: sửa lỗi") when the notes have bullets
             // a one-line message: "4.6: a; b; c" or "4.6: a, b, c"
             int colon = line.indexOf(':');
             String rest = colon > 0 && colon < 12 ? line.substring(colon + 1) : line;

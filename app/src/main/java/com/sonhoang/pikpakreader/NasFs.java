@@ -87,6 +87,14 @@ public final class NasFs {
         return -1;
     }
 
+    /** {total, free} bytes of the NAS share (SMB only; the others do not report it). */
+    public static long[] space(Nas n) throws IOException {
+        if (!Nas.SMB.equals(n.type)) return null;
+        com.hierynomus.smbj.share.DiskShare s = share(n);
+        com.hierynomus.smbj.share.ShareInfo i = s.getShareInformation();
+        return new long[]{i.getTotalSpace(), i.getFreeSpace()};
+    }
+
     public static boolean exists(Nas n, String path) {
         try { return size(n, path) >= 0; } catch (Exception e) { return false; }
     }

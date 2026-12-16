@@ -148,6 +148,18 @@ public class PopMenu {
         return this;
     }
 
+    /** The last row in the accent colour, bold (the menu's main entry). */
+    public PopMenu accent() {
+        if (rows.isEmpty()) return this;
+        LinearLayout row = (LinearLayout) rows.get(rows.size() - 1);
+        int c = a.getColor(R.color.accent);
+        ((ImageView) row.getChildAt(0)).setImageTintList(android.content.res.ColorStateList.valueOf(c));
+        TextView t = (TextView) ((LinearLayout) row.getChildAt(1)).getChildAt(0);
+        t.setTextColor(c);
+        t.setTypeface(null, android.graphics.Typeface.BOLD);
+        return this;
+    }
+
     private void add(View v) {
         list.addView(v, new LinearLayout.LayoutParams(-1, -2));
         parts.add(v);

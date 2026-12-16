@@ -185,17 +185,8 @@ public class MainActivity extends BaseActivity implements BrowseAdapter.Listener
         menu.add(0, 6, 0, Prefs.gridMode(this) ? "Xem dạng danh sách" : "Xem dạng lưới ảnh bìa")
                 .setIcon(Prefs.gridMode(this) ? R.drawable.ic_view_list : R.drawable.ic_view_grid)
                 .setShowAsAction(MenuItem.SHOW_AS_ACTION_ALWAYS);
-        int active = Transfers.activeCount();
-        menu.add(0, 23, 1, "Xem gì hôm nay?");
-        menu.add(0, 11, 2, active > 0 ? "Đang tải (" + active + ")" : "Tải về & tiến độ");
-        menu.add(0, 12, 2, "Dung lượng");
-        if (!savedMode && !linksMode) menu.add(0, 13, 2, "Lấy thông tin phim cả thư mục");
-        menu.add(0, 10, 3, "Mở thư mục tải về");
-        menu.add(0, 7, 3, "Cài đặt");
-        menu.add(0, 1, 4, "Làm mới");
-        if (!savedMode) menu.add(0, 2, 5, "Về thư mục gốc");
-        if (nas == null) menu.add(0, 3, 6, "Đăng xuất");
-        else menu.add(0, 14, 6, "Sửa " + nas.name);
+        // the rest opens in a glass menu (moreMenu) instead of Android's plain overflow list
+        menu.add(0, 30, 9, "Thêm tuỳ chọn").setIcon(R.drawable.ic_more_vert).setShowAsAction(MenuItem.SHOW_AS_ACTION_ALWAYS);
         return true;
     }
 
@@ -235,6 +226,7 @@ public class MainActivity extends BaseActivity implements BrowseAdapter.Listener
             case 13: metaBatch(); return true;
             case 14: startActivity(new Intent(this, NasEditActivity.class).putExtra("nas", nas.id)); return true;
             case 20: addSheet(); return true;
+            case 30: moreMenu(); return true;
             case 22: {
                 boolean on = !Prefs.privacyMode(this);
                 Prefs.setPrivacyMode(this, on);
@@ -415,6 +407,52 @@ public class MainActivity extends BaseActivity implements BrowseAdapter.Listener
     private String lastFolder = "";
     /** What the folder holds now (for "Xem gì hôm nay?"). */
     private List<Library.Entry> shown = new ArrayList<>();
+
+    /** The ⋮ menu: glass, icons, three groups; "Xem gì hôm nay?" first, sign-out in red. */
+    private void moreMenu() {
+        int active = Transfers.activeCount();
+        PopMenu m = new PopMenu(this);
+        m.item(R.drawable.ic_play_fill, 0, "Xem gì hôm nay?", null, false, false, () -> onPick(23)).accent();
+        m.divider();
+        m.item(R.drawable.ic_download, active > 0 ? "Đang tải (" + active + ")" : "Tải về & tiến độ", () -> onPick(11));
+        m.item(R.drawable.ic_folder, "Mở thư mục tải về", () -> onPick(10));
+        m.item(R.drawable.ic_pie, "Dung lượng", () -> onPick(12));
+        m.divider();
+        if (!savedMode && !linksMode) m.item(R.drawable.ic_info, "Lấy thông tin phim cả thư mục", () -> onPick(13));
+        m.item(R.drawable.ic_refresh, "Làm mới", () -> onPick(1));
+        if (!savedMode) m.item(R.drawable.ic_home, "Về thư mục gốc", () -> onPick(2));
+        m.divider();
+        if (nas == null) m.item(R.drawable.ic_logout, 0, "Đăng xuất", null, false, true, () -> onPick(3));
+        else m.item(R.drawable.ic_edit, "Sửa " + nas.name, () -> onPick(14));
+        View anchor = findViewById(30);
+        if (anchor == null) anchor = findViewById(R.id.toolbar);
+        m.show(anchor, false, true);
+    }
+
+    /** Runs a menu entry by its id (shared by the toolbar and the glass menu). */
+    private void onPick(int id) {
+        switch (id) {
+            case 1: load(); break;
+            case 2:
+                while (ids.size() > 1) { ids.remove(ids.size() - 1); names.remove(names.size() - 1); }
+                load();
+                break;
+            case 3:
+                ConfirmDialog.show(this, "Đăng xuất?", "Đăng xuất khỏi " + api().username() + ". Lần sau phải đăng nhập lại.",
+                        "Đăng xuất", () -> {
+                            api().logout();
+                            startActivity(new Intent(this, LoginActivity.class));
+                            finish();
+                        });
+                break;
+            case 10: FolderPickActivity.openFolder(this); break;
+            case 11: Transfers.show(this); break;
+            case 12: StorageDialog.show(this); break;
+            case 13: metaBatch(); break;
+            case 14: startActivity(new Intent(this, NasEditActivity.class).putExtra("nas", nas.id)); break;
+            case 23: pickDeck(); break;
+        }
+    }
 
     /** #053: a deck of every movie not watched yet, from all folders, in random order. */
     private void pickDeck() {

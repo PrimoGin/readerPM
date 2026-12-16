@@ -299,6 +299,9 @@ public final class Ui {
             return this;
         }
 
+        /** Any view of the caller's, as it is (a meter, a note…). */
+        public Sheet view(View v) { parts.add(v); current = null; return this; }
+
         /** A row with a #014 check at the end; the sheet stays open. */
         public Sheet check(int icon, String label, String sub, boolean on, OnToggle t) {
             LinearLayout row = row(a, icon, label, sub, null, false, null);
@@ -420,7 +423,9 @@ public final class Ui {
             }
 
             for (Object part : parts) {
-                if (part instanceof Object[]) {
+                if (part instanceof View) {
+                    box.addView((View) part);
+                } else if (part instanceof Object[]) {
                     Object[] p = (Object[]) part;
                     box.addView(buttons((Item[]) p[1], "tiles".equals(p[0])));
                 } else {

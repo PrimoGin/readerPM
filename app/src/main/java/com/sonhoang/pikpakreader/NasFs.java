@@ -91,7 +91,7 @@ public final class NasFs {
     public static long[] space(Nas n) throws IOException {
         if (!Nas.SMB.equals(n.type)) return null;
         com.hierynomus.smbj.share.DiskShare s = share(n);
-        com.hierynomus.smbj.share.ShareInfo i = s.getShareInformation();
+        var i = s.getShareInformation();
         return new long[]{i.getTotalSpace(), i.getFreeSpace()};
     }
 

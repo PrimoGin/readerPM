@@ -133,6 +133,9 @@
             android:theme="@style/Theme.PikPakReader.NoBar"
             android:windowSoftInputMode="adjustResize" />
         <activity
+            android:name=".TgTopicsActivity"
+            android:theme="@style/Theme.PikPakReader.NoBar" />
+        <activity
             android:name=".TgFilesActivity"
             android:theme="@style/Theme.PikPakReader.NoBar"
             android:windowSoftInputMode="adjustResize" />

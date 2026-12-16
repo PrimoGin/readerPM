@@ -487,7 +487,11 @@ public final class Tg {
 
     /** Last-message line for the chat list. */
     public static String preview(TdApi.Chat ch) {
-        TdApi.Message m = ch.lastMessage;
+        return ch.lastMessage == null ? "" : preview(ch.lastMessage);
+    }
+
+    /** One line for a message (chat list, topic list). */
+    public static String preview(TdApi.Message m) {
         if (m == null) return "";
         Media x = media(m);
         if (x == null) return other(m.content);
@@ -508,18 +512,54 @@ public final class Tg {
         return r;
     }
 
+    /** Topic of a group split into topics (0: none, the message goes to the "Chung" topic). */
+    private static TdApi.MessageTopic topic(int forumTopicId) {
+        if (forumTopicId == 0) return null;
+        TdApi.MessageTopicForum t = new TdApi.MessageTopicForum();
+        t.forumTopicId = forumTopicId;
+        return t;
+    }
+
+    /** Whether a message belongs to this topic of a group split into topics. */
+    public static boolean inTopic(TdApi.Message m, int forumTopicId) {
+        return m.topicId instanceof TdApi.MessageTopicForum
+                && ((TdApi.MessageTopicForum) m.topicId).forumTopicId == forumTopicId;
+    }
+
+    /** Opens a chat; a group split into topics opens its topic list first. */
+    public static void openChat(android.app.Activity a, TdApi.Chat ch) {
+        android.content.Intent chat = new android.content.Intent(a, TgChatActivity.class).putExtra("chat", ch.id);
+        if (!(ch.type instanceof TdApi.ChatTypeSupergroup) || ((TdApi.ChatTypeSupergroup) ch.type).isChannel) {
+            a.startActivity(chat);
+            return;
+        }
+        send(new TdApi.GetSupergroup(((TdApi.ChatTypeSupergroup) ch.type).supergroupId), r -> {
+            boolean forum = r instanceof TdApi.Supergroup && ((TdApi.Supergroup) r).isForum;
+            a.startActivity(forum ? new android.content.Intent(a, TgTopicsActivity.class).putExtra("chat", ch.id) : chat);
+        }, e -> a.startActivity(chat));
+    }
+
     public static void sendText(long chatId, String text, long reply, App.Fail fail) {
+        sendText(chatId, 0, text, reply, fail);
+    }
+
+    public static void sendText(long chatId, int forumTopicId, String text, long reply, App.Fail fail) {
         TdApi.InputMessageText t = new TdApi.InputMessageText();
         t.text = new TdApi.FormattedText(text, new TdApi.TextEntity[0]);
         t.clearDraft = true;
         TdApi.SendMessage m = new TdApi.SendMessage();
         m.chatId = chatId;
+        m.topicId = topic(forumTopicId);
         m.replyTo = replyTo(reply);
         m.inputMessageContent = t;
         send(m, null, fail);
     }
 
     public static void sendFile(long chatId, String path, String caption, long reply, App.Fail fail) {
+        sendFile(chatId, 0, path, caption, reply, fail);
+    }
+
+    public static void sendFile(long chatId, int forumTopicId, String path, String caption, long reply, App.Fail fail) {
         TdApi.InputDocument doc = new TdApi.InputDocument();
         doc.document = new TdApi.InputFileLocal(path);
         doc.disableContentTypeDetection = false;
@@ -528,6 +568,7 @@ public final class Tg {
         d.caption = new TdApi.FormattedText(caption == null ? "" : caption, new TdApi.TextEntity[0]);
         TdApi.SendMessage m = new TdApi.SendMessage();
         m.chatId = chatId;
+        m.topicId = topic(forumTopicId);
         m.replyTo = replyTo(reply);
         m.inputMessageContent = d;
         send(m, null, fail);

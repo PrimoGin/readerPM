@@ -86,6 +86,9 @@ public class TgChatActivity extends BaseActivity implements Tg.MessageListener, 
     private EditText input;
     private long replyTo;
     private long flashId;
+    /** A topic of a group split into topics (0: the whole chat); "Chung" takes no topic when sending. */
+    private int topic;
+    private boolean topicGeneral;
 
     private TextView emptyText;
     private ProgressBar progress;
@@ -102,6 +105,8 @@ public class TgChatActivity extends BaseActivity implements Tg.MessageListener, 
         Tg.start(this);
         if (chat == null || !Tg.started()) { finish(); return; }
         tab = getIntent().getIntExtra("tab", T_CHAT);
+        topic = getIntent().getIntExtra("topic", 0);
+        topicGeneral = getIntent().getBooleanExtra("general", false);
 
         LinearLayout root = new LinearLayout(this);
         root.setOrientation(LinearLayout.VERTICAL);
@@ -112,7 +117,8 @@ public class TgChatActivity extends BaseActivity implements Tg.MessageListener, 
         if (getSupportActionBar() != null) {
             getSupportActionBar().setDisplayHomeAsUpEnabled(true);
             getSupportActionBar().setTitle(Tg.title(chat));
-            getSupportActionBar().setSubtitle(Tg.isSaved(chat) ? "Tin nhắn đã lưu" : Tg.isChannel(chat) ? "Kênh"
+            getSupportActionBar().setSubtitle(topic != 0 ? "Chủ đề: " + getIntent().getStringExtra("topicName")
+                    : Tg.isSaved(chat) ? "Tin nhắn đã lưu" : Tg.isChannel(chat) ? "Kênh"
                     : Tg.isGroup(chat) ? "Nhóm" : "Chat riêng");
         }
 
@@ -242,7 +248,7 @@ public class TgChatActivity extends BaseActivity implements Tg.MessageListener, 
         if (chatLoading || chatEnded) return;
         chatLoading = true;
         long from = msgs.isEmpty() ? 0 : msgs.get(msgs.size() - 1).id;
-        Tg.send(new TdApi.GetChatHistory(chatId, from, 0, 50, false), r -> {
+        Tg.send(history(from, 0), r -> {
             chatLoading = false;
             TdApi.Message[] got = ((TdApi.Messages) r).messages;
             if (got.length == 0) {
@@ -277,7 +283,7 @@ public class TgChatActivity extends BaseActivity implements Tg.MessageListener, 
         pills.select(T_CHAT, false);
         showTab();
         if (known != null) { scrollToMessage(messageId); return; }
-        Tg.send(new TdApi.GetChatHistory(chatId, messageId, -20, 50, false), r -> {
+        Tg.send(history(messageId, -20), r -> {
             TdApi.Message[] got = ((TdApi.Messages) r).messages;
             msgs.clear();
             byId.clear();
@@ -287,6 +293,28 @@ public class TgChatActivity extends BaseActivity implements Tg.MessageListener, 
             scrollToMessage(messageId);
         }, e -> Ui.snack(this, App.errorText(e)));
     }
+
+    /** The whole chat's history, or one topic's. */
+    private TdApi.Function<TdApi.Messages> history(long from, int offset) {
+        if (topic == 0) return new TdApi.GetChatHistory(chatId, from, offset, 50, false);
+        TdApi.GetForumTopicHistory h = new TdApi.GetForumTopicHistory();
+        h.chatId = chatId;
+        h.forumTopicId = topic;
+        h.fromMessageId = from;
+        h.offset = offset;
+        h.limit = 50;
+        return h;
+    }
+
+    private TdApi.MessageTopic searchTopic() {
+        if (topic == 0) return null;
+        TdApi.MessageTopicForum t = new TdApi.MessageTopicForum();
+        t.forumTopicId = topic;
+        return t;
+    }
+
+    /** Topic to send into: none for the whole chat or the "Chung" topic. */
+    private int sendTopic() { return topicGeneral ? 0 : topic; }
 
     private void scrollToMessage(long id) {
         for (int i = 0; i < msgs.size(); i++) {
@@ -311,6 +339,7 @@ public class TgChatActivity extends BaseActivity implements Tg.MessageListener, 
     @Override
     public void added(TdApi.Message m) {
         if (m.chatId != chatId || byId.containsKey(m.id)) return;
+        if (topic != 0 && !Tg.inTopic(m, topic)) return;
         boolean atBottom = chatLayout.findFirstVisibleItemPosition() <= 1;
         msgs.add(0, m);
         byId.put(m.id, m);
@@ -429,7 +458,7 @@ public class TgChatActivity extends BaseActivity implements Tg.MessageListener, 
         send.setOnClickListener(v -> {
             String t = input.getText().toString().trim();
             if (t.isEmpty()) return;
-            Tg.sendText(chatId, t, replyTo, e -> Ui.snack(this, "Không gửi được: " + App.errorText(e)));
+            Tg.sendText(chatId, sendTopic(), t, replyTo, e -> Ui.snack(this, "Không gửi được: " + App.errorText(e)));
             input.setText("");
             setReply(0);
         });
@@ -492,7 +521,7 @@ public class TgChatActivity extends BaseActivity implements Tg.MessageListener, 
             }
             return out.getAbsolutePath();
         }, path -> {
-            Tg.sendFile(chatId, path, input.getText().toString().trim(), reply, e -> Ui.snack(this, "Không gửi được: " + App.errorText(e)));
+            Tg.sendFile(chatId, sendTopic(), path, input.getText().toString().trim(), reply, e -> Ui.snack(this, "Không gửi được: " + App.errorText(e)));
             input.setText("");
             setReply(0);
         }, e -> Ui.snack(this, App.errorText(e)));
@@ -573,6 +602,7 @@ public class TgChatActivity extends BaseActivity implements Tg.MessageListener, 
         if (query.isEmpty()) return;
         TdApi.SearchChatMessages s = new TdApi.SearchChatMessages();
         s.chatId = chatId;
+        s.topicId = searchTopic();
         s.query = query;
         s.limit = 50;
         Tg.send(s, r -> {
@@ -896,6 +926,7 @@ public class TgChatActivity extends BaseActivity implements Tg.MessageListener, 
         final int gen = generation;
         TdApi.SearchChatMessages s = new TdApi.SearchChatMessages();
         s.chatId = chatId;
+        s.topicId = searchTopic();
         s.query = "";
         s.fromMessageId = nextFrom;
         s.offset = 0;

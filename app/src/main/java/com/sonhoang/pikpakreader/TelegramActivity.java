@@ -670,8 +670,7 @@ public class TelegramActivity extends BaseActivity implements Tg.Listener {
             h.time.setText(ch.lastMessage == null ? "" : when(ch.lastMessage.date));
             h.badge.setVisibility(ch.unreadCount > 0 ? View.VISIBLE : View.GONE);
             h.badge.setText(ch.unreadCount > 999 ? "999+" : String.valueOf(ch.unreadCount));
-            h.itemView.setOnClickListener(v -> startActivity(new Intent(TelegramActivity.this, TgChatActivity.class)
-                    .putExtra("chat", ch.id)));
+            h.itemView.setOnClickListener(v -> Tg.openChat(TelegramActivity.this, ch));
             h.itemView.setOnLongClickListener(v -> { peek(ch); return true; });
         }
 
@@ -706,7 +705,7 @@ public class TelegramActivity extends BaseActivity implements Tg.Listener {
         LinearLayout menu = Ui.group(this);
         Ui.addRow(this, menu, Ui.row(this, R.drawable.ic_send, "Mở chat", null, null, false, () -> {
             d.dismiss();
-            startActivity(new Intent(this, TgChatActivity.class).putExtra("chat", ch.id));
+            Tg.openChat(this, ch);
         }));
         Ui.addRow(this, menu, Ui.row(this, R.drawable.ic_folder, "Mở phần Video và File", null, null, false, () -> {
             d.dismiss();

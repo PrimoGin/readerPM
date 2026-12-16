@@ -437,5 +437,15 @@ public final class MetaFetcher {
                 out.write(o.toString().getBytes(StandardCharsets.UTF_8));
             }
         } catch (Exception ignored) { }
+        // found at last: it leaves the "không tìm thấy" list in Settings
+        if (m != null) MetaMissing.remove(c, code);
+    }
+
+    /** Drops a "not found" mark so the next fetch asks the sites again (for "Thử lại"). */
+    static void forgetNotFound(Context ctx, String code) {
+        Context c = ctx.getApplicationContext();
+        if (!recentlyNotFound(c, code)) return;
+        //noinspection ResultOfMethodCallIgnored
+        file(c, code).delete();
     }
 }

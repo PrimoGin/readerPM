@@ -96,6 +96,11 @@ public class SettingsActivity extends AppCompatActivity {
                 "Tiêu đề và tag của phim lấy mới", Prefs.translateOn(this), v -> Prefs.setTranslateOn(this, v)));
         Ui.addRow(this, g, Ui.row(this, R.drawable.ic_dns, "Tên miền JavBus (nguồn dự phòng)", Prefs.javbusHost(this),
                 null, false, () -> SettingsDialog.editJavbus(this, re)));
+        int missing = MetaMissing.count(this);
+        Ui.addRow(this, g, Ui.row(this, R.drawable.ic_search, "Không tìm thấy: " + missing + " phim",
+                missing == 0 ? "Phim nào lấy thông tin không được sẽ hiện ở đây"
+                        : "Xem theo thư mục, thử lại, hoặc mở thư mục chứa phim", null, false,
+                () -> MetaMissing.show(this, re)));
         long scanned = getSharedPreferences("settings", MODE_PRIVATE).getLong("drive_scanned", 0);
         Ui.addRow(this, g, Ui.row(this, R.drawable.ic_refresh, "Quét lại cả PikPak",
                 (scanned > 0 ? "Lần cuối " + new java.text.SimpleDateFormat("dd/MM HH:mm", java.util.Locale.ROOT)

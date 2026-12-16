@@ -66,6 +66,9 @@ public final class MetaBatch {
     private static void run(Context c, PikPakApi.Share share, Nas nas, String root) throws Exception {
         PikPakApi api = App.api(c);
         Set<String> found = new LinkedHashSet<>();
+        // the folder each code was found in, for the "không tìm thấy" list in Settings
+        java.util.Map<String, String> folderOf = new java.util.HashMap<>(), nameOf = new java.util.HashMap<>();
+        nameOf.put(root, place);
         ArrayDeque<String> queue = new ArrayDeque<>();
         queue.add(root);
         while (!queue.isEmpty() && !cancel && folders < MAX_FOLDERS) {
@@ -76,10 +79,10 @@ public final class MetaBatch {
             List<Library.Entry> built = Library.build(files);
             MovieIndex.add(c, built, share);
             for (Library.Entry e : built) {
-                if (e.type == Library.FOLDER) queue.add(e.file.id);
+                if (e.type == Library.FOLDER) { queue.add(e.file.id); nameOf.put(e.file.id, e.file.name); }
                 else if (e.type == Library.MOVIE) {
                     String code = Prefs.metaCode(c, e);
-                    if (code != null) found.add(code);
+                    if (code != null) { found.add(code); if (!folderOf.containsKey(code)) folderOf.put(code, id); }
                 }
             }
             codes = found.size();
@@ -94,6 +97,10 @@ public final class MetaBatch {
             pool.execute(() -> {
                 if (cancel) return;
                 int r = MetaFetcher.fetchNow(c, code);
+                if (r == 0) {
+                    String fid = folderOf.get(code);
+                    MetaMissing.add(c, code, fid, nameOf.get(fid), share, nas);
+                } else if (r >= 1) MetaMissing.remove(c, code);
                 synchronized (MetaBatch.class) {
                     if (r == 2) had++;
                     else if (r == 1) MetaBatch.found++;

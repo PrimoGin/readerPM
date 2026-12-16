@@ -53,7 +53,7 @@ final class DownloadMeta {
         });
         ONE.execute(() -> {
             try {
-                MetaFetcher.fetchNow(c, code);
+                if (MetaFetcher.fetchNow(c, code) == 0) MetaMissing.addFromIndex(c, code);
                 MovieMeta m = MetaFetcher.cached(c, code);
                 if (m != null) {
                     ImageLoader.keep(c, m.cover);

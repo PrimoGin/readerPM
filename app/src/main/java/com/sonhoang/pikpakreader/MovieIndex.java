@@ -74,6 +74,13 @@ public final class MovieIndex {
 
     public static synchronized int size(Context c) { return load(c).size(); }
 
+    /** The movie last seen under this key (its code), or null. */
+    public static Library.Entry find(Context c, String key) {
+        JSONObject o;
+        synchronized (MovieIndex.class) { o = load(c).get(key); }
+        return o == null ? null : Library.fromSaved(o);
+    }
+
     /** Every movie the app has seen, in any folder. */
     public static List<Library.Entry> all(Context c) {
         List<JSONObject> all;

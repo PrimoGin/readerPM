@@ -52,10 +52,29 @@ jobs:
           done
           ls -la out
 
+      # old build files delete themselves after 3 days, so the Actions storage does not fill up;
+      # a full storage must not stop the releases below
       - uses: actions/upload-artifact@v4
+        continue-on-error: true
         with:
           name: readerPM
           path: out/*.apk
+          retention-days: 3
+
+      # test builds from claude/… branches: a pre-release under the tag "test" on the public repo.
+      # The app only reads the tag "latest", so it never offers a test build as an update.
+      - uses: softprops/action-gh-release@v2
+        if: startsWith(github.ref, 'refs/heads/claude/') && env.PUBLIC_TOKEN != ''
+        with:
+          repository: PrimoGin/readerPM-Public-APK
+          token: ${{ secrets.PUBLIC_REPO_TOKEN }}
+          tag_name: test
+          name: readerPM ${{ steps.ver.outputs.name }} (bản thử)
+          body: |
+            Bản thử, chưa phát hành chính thức. App không tự mời cập nhật lên bản này.
+          files: out/*.apk
+          prerelease: true
+          make_latest: false
 
       # the APK file names changed (PikPakReader-… -> readerPM-…); remove the old .apk files
       # from the "latest" releases first, so the update check never picks a stale APK

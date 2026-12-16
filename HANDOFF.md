@@ -71,7 +71,8 @@ Thư mục trên máy:
 - **`.github/workflows/build.yml` ("Build APK")** chạy **mỗi lần push lên bất kỳ nhánh nào**, và chạy tay được (workflow_dispatch).
   1. Tải `tdlib-android.zip` từ release tag `tdlib` của chính repo private, chép thư viện `.so` và lớp Java TDLib vào app.
   2. `gradle assembleRelease`, đổi tên file thành `readerPM-<abi>.apk` (từ 4.6.5; trước đó `PikPakReader-<abi>.apk`).
-  3. **Chỉ trên `main`:** xoá APK cũ trong release `latest` của hai repo, rồi tạo release tag `latest` tên `readerPM <phiên bản>` ở repo private, rồi đăng cùng APK lên repo public (tag `latest`) bằng secret **`PUBLIC_REPO_TOKEN`**.
+  3. **Nhánh `claude/…`:** đăng bản thử vào release tag `test` (pre-release) của repo public; app không đọc tag này.
+  4. **Chỉ trên `main`:** xoá APK cũ trong release `latest` của hai repo, rồi tạo release tag `latest` tên `readerPM <phiên bản>` ở repo private, rồi đăng cùng APK lên repo public (tag `latest`) bằng secret **`PUBLIC_REPO_TOKEN`**.
 - **`.github/workflows/tdlib.yml`:** dựng TDLib (chạy tay hoặc push nhánh `tdlib-build`). Bản đang dùng là TDLib 1.8.72, chỉ cần dựng lại khi muốn nâng TDLib.
 - **Secret `PUBLIC_REPO_TOKEN`:** là fine-grained token tên **"PikPak public release"**, không hết hạn, chỉ có quyền Contents: Read and write trên repo public. GitHub không cho xem lại giá trị; nếu cần thì Regenerate rồi dán lại vào secret. Không bao giờ yêu cầu Sơn gửi token vào chat.
 - App đọc bản mới từ release `latest` của repo public (`Updater`), so sánh versionCode. Mỗi bản mới phải **tăng versionCode và versionName**, và ghi chú phát hành nên viết dạng gạch đầu dòng để thẻ cập nhật hiển thị đẹp.
@@ -114,7 +115,7 @@ Phiên bản trên nhánh: **4.6.5, versionCode 47**. Các commit có `[skip ci]
 
 **b) Sơn chọn mục 3, 4, 7, 10 của danh sách việc dở** (commit `4285e34`; mục 8, trang chi tiết video Telegram, Sơn bỏ):
 - **Đổi tên:** APK tên `readerPM-<abi>.apk`, artifact `readerPM`; build đẩy bản công khai lên `PrimoGin/readerPM-Public-APK`; `Updater.REPO` và trang Giới thiệu trỏ về repo đó; README cả hai repo viết lại (README repo public nằm trên nhánh cùng tên của repo đó, chưa vào `main` của nó). Package id giữ nguyên. Tên nội bộ người dùng không thấy (`Theme.PikPakReader`, giao diện JS "PikPakReader", `rootProject.name`) để nguyên.
-- **Workflow:** thêm bước "Xoa APK cu trong release latest" (chỉ trên `main`) xoá mọi `.apk` trong release `latest` của hai repo trước khi đăng, để app không chọn nhầm file tên cũ. Mọi bước phát hành chỉ chạy trên `main`; build ở nhánh khác chỉ tạo artifact trong Actions.
+- **Workflow:** thêm bước "Xoa APK cu trong release latest" (chỉ trên `main`) xoá mọi `.apk` trong release `latest` của hai repo trước khi đăng, để app không chọn nhầm file tên cũ. Phát hành chính thức (tag `latest`) chỉ chạy trên `main`; build ở nhánh `claude/…` đăng bản thử vào tag `test` (pre-release) của repo public.
 - **Xoá APK cập nhật đã cài:** `Updater.cleanInstalled()` gọi trong `MainActivity.onCreate`, xoá `cache/updates/readerPM-<code>.apk(.part)` có code ≤ bản đang cài. Không đụng file người dùng tải.
 - **VLC có vòng tốc độ** giống ExoPlayer: view mới `SpeedRing`, thứ tự 1x → 1.25x → 1.5x → 2x → 0.75x.
 - **Phiên bản** 4.6.5/47.
@@ -134,6 +135,8 @@ Phiên bản trên nhánh: **4.6.5, versionCode 47**. Các commit có `[skip ci]
 
 **Kết quả build thử (16/12/2026, run `49885236429`, commit `f1c51a0`):** biên dịch **thành công**, ra 2 APK (arm64 khoảng 147 MB). Không có lỗi code nào phải sửa. Nhưng bước tải APK lên Actions **thất bại**: GitHub báo hết dung lượng lưu artifact (repo đang giữ 56 artifact cũ, khoảng 11,5 GB, từ các bản build 14–16/12). Không có gì được phát hành. Đang chờ Sơn chọn cách lấy APK thử (mục 9).
 
+**Build thử lần 2 (17/12/2026, Sơn chọn "Cách 1, build"):** build từ nhánh `claude/…` đăng APK vào bản phát hành thử (pre-release) tag **`test`** trên repo public `readerPM-Public-APK`. App chỉ đọc tag `latest` (`Updater`: `releases/tags/latest`), nên không mời cập nhật lên bản thử. Artifact Actions tự xoá sau 3 ngày (`retention-days: 3`), và nếu bộ nhớ Actions đầy thì bước tải artifact được bỏ qua chứ không làm hỏng cả build. Kết quả ghi ở dòng dưới.
+
 **Giới hạn còn lại:**
 - Việc tải qua máy chủ nội bộ (Telegram, torrent, NAS) không lưu hàng đợi, app bị tắt hẳn thì không tự tải tiếp.
 - Chưa thử với 卓易通.
@@ -142,7 +145,6 @@ Phiên bản trên nhánh: **4.6.5, versionCode 47**. Các commit có `[skip ci]
 
 ## 9. Đang chờ Sơn quyết định
 
-- **Lấy APK build thử 4.6.5:** (1) xoá các artifact cũ trong Actions rồi chạy lại, GitHub có thể mất 6–12 tiếng mới tính lại dung lượng; hoặc (2) cho build ở nhánh phụ đăng APK vào một bản phát hành thử riêng tư trong repo `readerPM` (repo public và app không đọc chỗ này). Nên thêm `retention-days` ngắn cho artifact để không đầy lại.
 - **Giấy phép icon app:** hình kỳ lân, phượng hoàng, rồng biển trông như lấy từ Flaticon. Điều khoản Flaticon không cho dùng làm biểu tượng app, mà APK đang phát hành công khai. Đã nói với Sơn ba lần; Sơn chưa quyết, icon vẫn giữ nguyên.
 
 ## 10. Việc chưa làm và ý tưởng để ngỏ

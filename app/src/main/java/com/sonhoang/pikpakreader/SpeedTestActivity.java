@@ -134,8 +134,10 @@ public class SpeedTestActivity extends AppCompatActivity {
         t.setTag(color);
         TextView n = Ui.text(this, "●  " + name, 10, 0xFF9AA0D6);
         n.setTypeface(null, Typeface.BOLD);
-        n.setText(new android.text.SpannableString("●  " + name));
-        ((android.text.SpannableString) n.getText()).setSpan(new android.text.style.ForegroundColorSpan(color), 0, 1, 0);
+        // the coloured dot: span set before the text goes in (a TextView keeps its own copy)
+        android.text.SpannableString label = new android.text.SpannableString("●  " + name);
+        label.setSpan(new android.text.style.ForegroundColorSpan(color), 0, 1, 0);
+        n.setText(label);
         t.addView(n);
         TextView v = Ui.text(this, "–", 17, 0xFFEEF0FF);
         v.setTypeface(null, Typeface.BOLD);

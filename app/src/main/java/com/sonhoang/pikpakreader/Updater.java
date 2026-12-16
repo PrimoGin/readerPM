@@ -23,7 +23,7 @@ public final class Updater {
 
     private Updater() { }
 
-    static final String REPO = "PrimoGin/Public-Pikpak-apk";
+    static final String REPO = "PrimoGin/readerPM-Public-APK";
     static final String PAGE = "https://github.com/" + REPO + "/releases/tag/latest";
     private static final long EVERY_MS = 12L * 3600 * 1000;
 
@@ -172,6 +172,34 @@ public final class Updater {
         java.io.File dir = new java.io.File(c.getCacheDir(), "updates");
         dir.mkdirs();
         return new java.io.File(dir, "readerPM-" + i.code + ".apk");
+    }
+
+    /**
+     * Deletes update APKs this app downloaded that are already installed (their versionCode is not
+     * newer than the running build), with any half-finished download of them. Only touches
+     * cache/updates/readerPM-<code>.apk[.part]; a newer APK not yet installed is kept.
+     */
+    public static void cleanInstalled(Context ctx) {
+        Context c = ctx.getApplicationContext();
+        new Thread(() -> {
+            try {
+                java.io.File dir = new java.io.File(c.getCacheDir(), "updates");
+                java.io.File[] files = dir.listFiles();
+                if (files == null) return;
+                long cur = current(c);
+                if (cur <= 0) return;
+                SharedPreferences.Editor ed = sp(c).edit();
+                Matcher m;
+                for (java.io.File f : files) {
+                    m = Pattern.compile("^readerPM-(\\d+)\\.apk(\\.part)?$").matcher(f.getName());
+                    if (!m.matches()) continue;
+                    long code = Long.parseLong(m.group(1));
+                    if (code > cur) continue;
+                    if (f.delete()) ed.remove("upd_len_" + code);
+                }
+                ed.apply();
+            } catch (Exception ignored) { }
+        }, "update-clean").start();
     }
 
     /** Starts the download (once); progress, ready and error tell how it goes. */

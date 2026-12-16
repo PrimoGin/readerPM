@@ -86,8 +86,8 @@ public final class AboutSheet {
         LinearLayout blocks = new LinearLayout(a);
         blocks.setOrientation(LinearLayout.VERTICAL);
         blocks.setPadding(Ui.dp(a, 22), 0, Ui.dp(a, 22), 0);
-        blocks.addView(block(a, "Build bởi", "PrimoGin,\ngithub.com/PrimoGin/Public-Pikpak-apk",
-                () -> open(a, "https://github.com/PrimoGin/Public-Pikpak-apk")));
+        blocks.addView(block(a, "Build bởi", "PrimoGin,\ngithub.com/PrimoGin/readerPM-Public-APK",
+                () -> open(a, "https://github.com/PrimoGin/readerPM-Public-APK")));
         blocks.addView(block(a, "Dựa trên", "GeckoView, libVLC, Media3 ExoPlayer,\nTDLib, smbj, OkHttp, libtorrent4j",
                 () -> licences(a)));
         blocks.addView(block(a, "Giấy phép", "Giấy phép các thư viện mã nguồn mở", () -> licences(a)));

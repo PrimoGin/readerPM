@@ -48,14 +48,29 @@ jobs:
           mkdir -p out
           for f in app/build/outputs/apk/release/*.apk; do
             n=$(basename "$f" .apk | sed -e 's/^app-//' -e 's/-release$//')
-            cp "$f" "out/PikPakReader-$n.apk"
+            cp "$f" "out/readerPM-$n.apk"
           done
           ls -la out
 
       - uses: actions/upload-artifact@v4
         with:
-          name: PikPakReader
+          name: readerPM
           path: out/*.apk
+
+      # the APK file names changed (PikPakReader-… -> readerPM-…); remove the old .apk files
+      # from the "latest" releases first, so the update check never picks a stale APK
+      - name: Xoa APK cu trong release latest
+        if: github.ref == 'refs/heads/main'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          clean() {
+            for a in $(GH_TOKEN="$2" gh release view latest --repo "$1" --json assets --jq '.assets[].name' 2>/dev/null | grep '\.apk$'); do
+              GH_TOKEN="$2" gh release delete-asset latest "$a" --repo "$1" --yes || true
+            done
+          }
+          clean "${{ github.repository }}" "$GH_TOKEN"
+          if [ -n "$PUBLIC_TOKEN" ]; then clean PrimoGin/readerPM-Public-APK "$PUBLIC_TOKEN"; fi
 
       - uses: softprops/action-gh-release@v2
         if: github.ref == 'refs/heads/main'
@@ -72,7 +87,7 @@ jobs:
       - uses: softprops/action-gh-release@v2
         if: github.ref == 'refs/heads/main' && env.PUBLIC_TOKEN != ''
         with:
-          repository: PrimoGin/Public-Pikpak-apk
+          repository: PrimoGin/readerPM-Public-APK
           token: ${{ secrets.PUBLIC_REPO_TOKEN }}
           tag_name: latest
           name: readerPM ${{ steps.ver.outputs.name }}

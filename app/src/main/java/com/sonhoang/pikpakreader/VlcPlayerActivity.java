@@ -37,7 +37,7 @@ public class VlcPlayerActivity extends AppCompatActivity {
             MediaPlayer.ScaleType.SURFACE_4_3, MediaPlayer.ScaleType.SURFACE_ORIGINAL};
     private static final String[] SCALE_NAMES = {"Vừa màn hình", "Lấp đầy (cắt viền)", "Kéo giãn",
             "16:9", "4:3", "Gốc"};
-    private static final float[] SPEEDS = {0.5f, 0.75f, 1f, 1.25f, 1.5f, 2f};
+    private static final float[] SPEEDS = {1f, 1.25f, 1.5f, 2f, 0.75f}; // same ring as ExoPlayer
 
     private LibVLC libVLC;
     private MediaPlayer mp;
@@ -51,7 +51,8 @@ public class VlcPlayerActivity extends AppCompatActivity {
     private ArrayList<String> subUrls;
     private long resumeAt;
     private boolean triedFallback, dragging, seekedToResume;
-    private int scaleIndex = 0, speedIndex = 2;
+    private int scaleIndex = 0, speedIndex = 0;
+    private SpeedRing speedRing;
     private long length = 0;
 
     private final Handler handler = new Handler(Looper.getMainLooper());
@@ -76,6 +77,10 @@ public class VlcPlayerActivity extends AppCompatActivity {
         seekHint = findViewById(R.id.seekHint);
         playPause = findViewById(R.id.playPause);
         speedBtn = findViewById(R.id.btnSpeed);
+        speedRing = new SpeedRing(this);
+        ((android.widget.FrameLayout) findViewById(R.id.root)).addView(speedRing,
+                new android.widget.FrameLayout.LayoutParams(android.view.ViewGroup.LayoutParams.MATCH_PARENT,
+                        android.view.ViewGroup.LayoutParams.MATCH_PARENT));
 
         url = getIntent().getStringExtra("url");
         fallback = getIntent().getStringExtra("fallback");
@@ -116,9 +121,10 @@ public class VlcPlayerActivity extends AppCompatActivity {
         speedBtn.setOnClickListener(v -> {
             speedIndex = (speedIndex + 1) % SPEEDS.length;
             if (mp != null) mp.setRate(SPEEDS[speedIndex]);
-            String s = (SPEEDS[speedIndex] == (int) SPEEDS[speedIndex])
-                    ? String.valueOf((int) SPEEDS[speedIndex]) : String.valueOf(SPEEDS[speedIndex]);
-            speedBtn.setText(s + "x");
+            String s = PlayerGestures.label(SPEEDS[speedIndex]);
+            speedBtn.setText(s);
+            speedRing.show(s);
+            scheduleHide();
         });
 
         seek.setOnSeekBarChangeListener(new SeekBar.OnSeekBarChangeListener() {

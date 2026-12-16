@@ -8,7 +8,6 @@ import android.net.Uri;
 import android.os.Build;
 import android.widget.Toast;
 
-import androidx.appcompat.app.AlertDialog;
 
 import org.json.JSONArray;
 import org.json.JSONObject;
@@ -77,48 +76,146 @@ public final class Updater {
         return info;
     }
 
-    /** Quiet check at most twice a day; shows a dialog only when a newer build exists. */
+    // ---- the update card (readestPM style): check, download inside the app, install ----------
+
+    /** The newer build last seen, kept so the Settings card and the tab dot show it. */
+    public static Info pending(Context c) {
+        try {
+            JSONObject o = new JSONObject(sp(c).getString("upd_info", "{}"));
+            Info i = new Info();
+            i.code = o.optInt("code");
+            i.name = o.optString("name");
+            i.apkUrl = o.optString("apk");
+            i.notes = o.optString("notes");
+            return i.code > current(c) && !i.apkUrl.isEmpty() ? i : null;
+        } catch (Exception e) {
+            return null;
+        }
+    }
+
+    private static void remember(Context c, Info i) {
+        try {
+            sp(c).edit().putString("upd_info", new JSONObject().put("code", i.code).put("name", i.name)
+                    .put("apk", i.apkUrl).put("notes", i.notes).toString()).apply();
+        } catch (Exception ignored) { }
+    }
+
+    public static boolean autoOn(Context c) { return sp(c).getBoolean("upd_auto", true); }
+
+    public static void setAutoOn(Context c, boolean v) { sp(c).edit().putBoolean("upd_auto", v).apply(); }
+
+    /** The release notes as short bullet lines. */
+    public static java.util.List<String> bullets(Info i) {
+        java.util.List<String> out = new java.util.ArrayList<>();
+        String t = i.notes == null ? "" : i.notes.trim();
+        for (String line : t.split("\\n")) {
+            line = line.trim();
+            if (line.isEmpty()) continue;
+            if (line.startsWith("-") || line.startsWith("•")) { out.add(line.substring(1).trim()); continue; }
+            // a one-line message: "4.6: a; b; c" or "4.6: a, b, c"
+            int colon = line.indexOf(':');
+            String rest = colon > 0 && colon < 12 ? line.substring(colon + 1) : line;
+            for (String part : rest.split(";")) if (!part.trim().isEmpty()) out.add(part.trim());
+        }
+        return out.size() > 6 ? out.subList(0, 6) : out;
+    }
+
+    /** Quiet check at most twice a day: remembers a newer build for the card and the dot. */
     public static void autoCheck(Activity a) {
+        if (!autoOn(a)) return;
         long last = sp(a).getLong("upd_checked", 0);
         if (System.currentTimeMillis() - last < EVERY_MS) return;
         sp(a).edit().putLong("upd_checked", System.currentTimeMillis()).apply();
         App.bg(Updater::fetch, info -> {
-            if (a.isFinishing() || info.privateRepo || info.code <= current(a)) return;
-            if (info.code == sp(a).getInt("upd_skipped", 0)) return;
-            offer(a, info);
+            if (info.privateRepo) return;
+            remember(a, info);
+            if (pending(a) != null) NavBar.refreshDots(a);
         }, e -> { });
     }
 
-    /** "Kiểm tra bản mới" in Settings. */
-    public static void manualCheck(Activity a) {
-        Toast.makeText(a, "Đang kiểm tra…", Toast.LENGTH_SHORT).show();
+    /** "Kiểm tra bản mới" in Settings; {@code done} redraws the screen. */
+    public static void manualCheck(Activity a, Runnable done) {
+        Toasts.show(a, "Đang kiểm tra bản mới…");
         App.bg(Updater::fetch, info -> {
-            if (info.privateRepo) {
-                new AlertDialog.Builder(a)
-                        .setTitle("Không kiểm tra tự động được")
-                        .setMessage("Chưa có bản nào trên trang phát hành công khai " + REPO + ". "
-                                + "Mở trang Releases bằng trình duyệt để xem.")
-                        .setPositiveButton("Mở trang Releases", (d, w) -> open(a, PAGE))
-                        .setNegativeButton("Đóng", null)
-                        .show();
-            } else if (info.code > current(a)) {
-                offer(a, info);
-            } else {
-                Toast.makeText(a, "Bạn đang dùng bản mới nhất (" + CrashLog.version(a) + ")", Toast.LENGTH_LONG).show();
-            }
-        }, e -> Toast.makeText(a, "Không kiểm tra được: " + App.errorText(e), Toast.LENGTH_LONG).show());
+            if (info.privateRepo) { open(a, PAGE); return; }
+            remember(a, info);
+            if (pending(a) == null) Toasts.show(a, "Đang dùng bản mới nhất (" + CrashLog.version(a) + ")");
+            NavBar.refreshDots(a);
+            if (done != null) done.run();
+        }, e -> Toasts.show(a, "Không kiểm tra được: " + App.errorText(e)));
     }
 
-    private static void offer(Activity a, Info info) {
-        new AlertDialog.Builder(a)
-                .setTitle("Có bản mới " + (info.name.isEmpty() ? "" : info.name))
-                .setMessage("Đang dùng: " + CrashLog.version(a) + "\nBản mới: " + info.name + " (" + info.code + ")"
-                        + (info.notes.isEmpty() ? "" : "\n\n" + info.notes)
-                        + "\n\nTải APK rồi mở để cài đè lên bản hiện tại (không mất dữ liệu).")
-                .setPositiveButton("Tải bản mới", (d, w) -> open(a, info.apkUrl.isEmpty() ? PAGE : info.apkUrl))
-                .setNeutralButton("Bỏ qua bản này", (d, w) -> sp(a).edit().putInt("upd_skipped", info.code).apply())
-                .setNegativeButton("Để sau", null)
-                .show();
+    // ---- download inside the app -----------------------------------------------------------------
+
+    /** 0..1 while downloading, -1 idle; the finished file once done. */
+    public static volatile float progress = -1;
+    public static volatile long total;
+    public static volatile java.io.File ready;
+    public static volatile String error;
+
+    private static java.io.File target(Context c, Info i) {
+        java.io.File dir = new java.io.File(c.getCacheDir(), "updates");
+        dir.mkdirs();
+        return new java.io.File(dir, "readerPM-" + i.code + ".apk");
+    }
+
+    /** Starts the download (once); progress, ready and error tell how it goes. */
+    public static void download(Context ctx, Info i) {
+        if (progress >= 0) return;
+        Context c = ctx.getApplicationContext();
+        java.io.File out = target(c, i);
+        if (out.exists() && out.length() > 1_000_000 && sp(c).getLong("upd_len_" + i.code, -1) == out.length()) {
+            ready = out;
+            return;
+        }
+        progress = 0;
+        error = null;
+        ready = null;
+        new Thread(() -> {
+            java.io.File part = new java.io.File(out.getPath() + ".part");
+            try {
+                HttpURLConnection con = (HttpURLConnection) new URL(i.apkUrl).openConnection();
+                con.setInstanceFollowRedirects(true);
+                con.setConnectTimeout(15000);
+                con.setReadTimeout(30000);
+                total = con.getContentLengthLong();
+                long got = 0;
+                try (InputStream in = con.getInputStream(); java.io.OutputStream o = new java.io.FileOutputStream(part)) {
+                    byte[] b = new byte[65536];
+                    int n;
+                    while ((n = in.read(b)) > 0) {
+                        o.write(b, 0, n);
+                        got += n;
+                        if (total > 0) progress = Math.min(0.999f, got / (float) total);
+                    }
+                } finally { con.disconnect(); }
+                if (total > 0 && got != total) throw new java.io.IOException("Tải thiếu (" + got + "/" + total + ")");
+                if (!part.renameTo(out)) throw new java.io.IOException("Không ghi được file");
+                sp(c).edit().putLong("upd_len_" + i.code, out.length()).apply();
+                ready = out;
+                Island.show("Đã tải xong readerPM " + i.name, true);
+            } catch (Exception e) {
+                part.delete();
+                error = App.errorText(e);
+            } finally {
+                progress = -1;
+            }
+        }, "update-download").start();
+    }
+
+    /** Opens Android's installer for the downloaded APK (asks for the permission the first time). */
+    public static void install(Activity a) {
+        java.io.File f = ready;
+        if (f == null || !f.exists()) return;
+        if (Build.VERSION.SDK_INT >= 26 && !a.getPackageManager().canRequestPackageInstalls()) {
+            Toasts.show(a, "Cho phép readerPM cài ứng dụng, rồi quay lại bấm Cài đặt");
+            a.startActivity(new Intent(android.provider.Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES,
+                    Uri.parse("package:" + a.getPackageName())));
+            return;
+        }
+        Uri u = androidx.core.content.FileProvider.getUriForFile(a, a.getPackageName() + ".files", f);
+        a.startActivity(new Intent(Intent.ACTION_VIEW).setDataAndType(u, "application/vnd.android.package-archive")
+                .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION | Intent.FLAG_ACTIVITY_NEW_TASK));
     }
 
     private static void open(Activity a, String url) {

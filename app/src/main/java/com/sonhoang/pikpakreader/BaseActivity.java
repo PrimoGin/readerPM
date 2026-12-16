@@ -194,7 +194,7 @@ public abstract class BaseActivity extends AppCompatActivity {
         String safe = file.name.replaceAll("[\\\\/:*?\"<>|]", "_");
         DownloadManager.Request r = new DownloadManager.Request(Uri.parse(file.originalLink()))
                 .setTitle(file.name)
-                .setDescription("PikPak Reader")
+                .setDescription("readerPM")
                 .setNotificationVisibility(DownloadManager.Request.VISIBILITY_VISIBLE_NOTIFY_COMPLETED)
                 .setDestinationInExternalPublicDir(Environment.DIRECTORY_DOWNLOADS, "PikPak/" + safe)
                 .addRequestHeader("User-Agent", PikPakApi.USER_AGENT);

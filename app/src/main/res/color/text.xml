@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- follows the chosen colour set (Set.* styles in values/sets.xml, values-night/sets.xml) -->
+<selector xmlns:android="http://schemas.android.com/apk/res/android">
+    <item android:color="?attr/pk_text" />
+</selector>

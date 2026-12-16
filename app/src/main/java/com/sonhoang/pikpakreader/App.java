@@ -23,6 +23,7 @@ public class App extends Application {
         MAIN_CONTEXT = getApplicationContext();
         CrashLog.install(this);
         Island.install(this);
+        ColorSet.install(this);
         Glass.applyTheme(this);
         try { DoneWorker.schedule(this); } catch (Exception ignored) { }
         api(this);

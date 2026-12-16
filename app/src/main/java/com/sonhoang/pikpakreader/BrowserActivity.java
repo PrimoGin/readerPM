@@ -881,12 +881,12 @@ public class BrowserActivity extends AppCompatActivity implements Gecko.Listener
     }
 
     private void showInfoBanner() {
-        if (banner.getVisibility() == View.VISIBLE && banner.getText().toString().startsWith("⛔")) return;
+        if (banner.getVisibility() == View.VISIBLE && banner.getText().toString().startsWith("Trang muốn chuyển")) return;
         if (!pageShares.isEmpty()) {
-            banner.setText("🔗  " + pageShares.size() + " link PikPak trên trang · Mở");
+            iconText(banner, R.drawable.ic_link, pageShares.size() + " link PikPak trên trang · Mở", 0xFFFFFFFF);
             banner.setVisibility(View.VISIBLE);
         } else if (pageCode != null && Prefs.metadataOn(this)) {
-            banner.setText("ⓘ  Thông tin " + pageCode);
+            iconText(banner, R.drawable.ic_info_fill, "Thông tin " + pageCode, 0xFFFFFFFF);
             banner.setVisibility(View.VISIBLE);
         }
     }
@@ -1072,7 +1072,7 @@ public class BrowserActivity extends AppCompatActivity implements Gecko.Listener
             final String m = media0;
             if (m != null) {
                 addMedia(m, currentUrl, "");
-                labels.add("▶  Phát trong app");
+                labels.add("Phát trong app");
                 acts.add(() -> play(m, null));
                 if (isDirectFile(m)) {
                     labels.add("💾  Lưu video vào " + DownloadService.folderName(this));
@@ -1090,7 +1090,7 @@ public class BrowserActivity extends AppCompatActivity implements Gecko.Listener
                             info == null ? "" : info[1]);
                 });
             } else {
-                labels.add("▶  Video này chưa lấy được link: bấm phát trên trang trước");
+                labels.add("Video này chưa lấy được link: bấm phát trên trang trước");
                 acts.add(() -> { });
             }
         }
@@ -1172,7 +1172,7 @@ public class BrowserActivity extends AppCompatActivity implements Gecko.Listener
     private void askLeave(String target, boolean app) {
         Uri t = Uri.parse(target);
         String where = app ? "một app khác" : (t.getHost() == null ? target : t.getHost());
-        banner.setText("⛔  Trang muốn chuyển sang " + where + " · Bấm để mở");
+        iconText(banner, R.drawable.ic_block, "Trang muốn chuyển sang " + where + " · Bấm để mở", 0xFFFFFFFF);
         banner.setVisibility(View.VISIBLE);
         banner.setOnClickListener(v -> {
             banner.setVisibility(View.GONE);
@@ -1235,13 +1235,29 @@ public class BrowserActivity extends AppCompatActivity implements Gecko.Listener
         paintMediaButton();
     }
 
+    /** A floating button's text with its icon in a small round badge before it. */
+    private void iconText(TextView tv, int icon, String text, int color) {
+        int s = Ui.dp(this, 26), pad = Ui.dp(this, 6);
+        android.graphics.drawable.GradientDrawable ring = new android.graphics.drawable.GradientDrawable();
+        ring.setShape(android.graphics.drawable.GradientDrawable.OVAL);
+        ring.setColor((color & 0x00FFFFFF) | 0x2E000000);
+        android.graphics.drawable.Drawable ic = getDrawable(icon).mutate();
+        ic.setTint(color);
+        android.graphics.drawable.LayerDrawable badge = new android.graphics.drawable.LayerDrawable(new android.graphics.drawable.Drawable[]{ring, ic});
+        badge.setLayerInset(1, pad, pad, pad, pad);
+        badge.setBounds(0, 0, s, s);
+        tv.setCompoundDrawablesRelative(badge, null, null, null);
+        tv.setCompoundDrawablePadding(Ui.dp(this, 10));
+        tv.setText(text);
+    }
+
     /** The floating "video found" button, like a download manager's: count, and whether it can be saved. */
     private void paintMediaButton() {
         int direct = 0;
         for (String u : media.keySet()) if (isDirect(u)) direct++;
         boolean any = !media.isEmpty();
-        playBtn.setText(direct > 0 ? "⬇  Tải video" + (media.size() > 1 ? " · " + media.size() : "")
-                : "▶  Video trên trang" + (media.size() > 1 ? " · " + media.size() : ""));
+        iconText(playBtn, direct > 0 ? R.drawable.ic_download : R.drawable.ic_play_fill,
+                (direct > 0 ? "Tải video" : "Video trên trang") + (media.size() > 1 ? " · " + media.size() : ""), getColor(R.color.on_accent));
         playBtn.setVisibility(any && !fullScreen ? View.VISIBLE : View.GONE);
         if (any && media.size() != shownMediaCount) {
             if (shownMediaCount == 0) {
@@ -1530,7 +1546,7 @@ public class BrowserActivity extends AppCompatActivity implements Gecko.Listener
             labels.add("⚙  Cài đặt của tiện ích");
             acts.add(() -> { startPage.setVisibility(View.GONE); session.loadUri(x.metaData.optionsPageUrl); });
         }
-        labels.add(x.metaData.enabled ? "⏸  Tắt tiện ích" : "▶  Bật tiện ích");
+        labels.add(x.metaData.enabled ? "Tắt tiện ích" : "Bật tiện ích");
         acts.add(() -> {
             GeckoResult<WebExtension> r = x.metaData.enabled
                     ? Gecko.runtime(this).getWebExtensionController().disable(x, org.mozilla.geckoview.WebExtensionController.EnableSource.USER)

@@ -3,4 +3,19 @@
     <declare-styleable name="RatioFrameLayout">
         <attr name="ratio" format="float" />
     </declare-styleable>
+    <attr name="pk_bg" format="color" />
+    <attr name="pk_surface" format="color" />
+    <attr name="pk_surface2" format="color" />
+    <attr name="pk_stroke" format="color" />
+    <attr name="pk_text" format="color" />
+    <attr name="pk_text2" format="color" />
+    <attr name="pk_hint" format="color" />
+    <attr name="pk_icon2" format="color" />
+    <attr name="pk_danger" format="color" />
+    <attr name="pk_bubble_in" format="color" />
+    <attr name="pk_bubble_meta" format="color" />
+    <attr name="pk_accent" format="color" />
+    <attr name="pk_accent2" format="color" />
+    <attr name="pk_on_accent" format="color" />
+    <attr name="pk_switch_on" format="color" />
 </resources>

@@ -215,6 +215,18 @@ public class VlcPlayerActivity extends AppCompatActivity {
     private android.media.AudioManager audio;
 
     /** Vertical swipe: left half brightness, right half volume. Returns true while it owns the touch. */
+    private LevelHud levelHud;
+
+    /** The brightness / volume bar, made on first use over the video. */
+    private LevelHud levels() {
+        if (levelHud == null) {
+            levelHud = new LevelHud(this);
+            android.view.ViewGroup root = findViewById(R.id.root);
+            root.addView(levelHud, new android.view.ViewGroup.LayoutParams(-1, -1));
+        }
+        return levelHud;
+    }
+
     private boolean swipe(View v, MotionEvent ev) {
         switch (ev.getActionMasked()) {
             case MotionEvent.ACTION_DOWN:
@@ -250,14 +262,14 @@ public class VlcPlayerActivity extends AppCompatActivity {
                     android.view.WindowManager.LayoutParams lp = getWindow().getAttributes();
                     lp.screenBrightness = b;
                     getWindow().setAttributes(lp);
-                    hint("☀  " + Math.round(b * 100) + "%");
+                    levels().show(LevelHud.BRIGHTNESS, true, b);
                     return true;
                 }
                 if (swipeMode == 2) {
                     int max = audio.getStreamMaxVolume(android.media.AudioManager.STREAM_MUSIC);
                     int vol = Math.max(0, Math.min(max, Math.round(startValue - dy / (v.getHeight() * 0.8f) * max)));
                     audio.setStreamVolume(android.media.AudioManager.STREAM_MUSIC, vol, 0);
-                    hint((vol == 0 ? "🔇  " : "🔊  ") + Math.round(vol * 100f / max) + "%");
+                    levels().show(LevelHud.VOLUME, false, vol / (float) max);
                     return true;
                 }
                 return false;
@@ -265,6 +277,7 @@ public class VlcPlayerActivity extends AppCompatActivity {
             case MotionEvent.ACTION_UP:
             case MotionEvent.ACTION_CANCEL: {
                 boolean mine = swipeMode > 0;
+                if (mine) levels().hideSoon();
                 swipeMode = 0;
                 return mine;
             }
@@ -466,17 +479,16 @@ public class VlcPlayerActivity extends AppCompatActivity {
 
     // ------------------------------------------------------------------ controls
 
-    /** Play / pause icon turns and pops instead of just swapping (#007). */
+    /** Play / pause: the triangle splits into two bars and back (#474). */
+    private PlayPauseDrawable playIcon;
+
     private void morph(int icon) {
-        if (Integer.valueOf(icon).equals(playPause.getTag())) return;
-        playPause.setTag(icon);
-        playPause.animate().cancel();
-        playPause.animate().scaleX(0.5f).scaleY(0.5f).rotation(-90).alpha(0.3f).setDuration(90).withEndAction(() -> {
-            playPause.setImageResource(icon);
-            playPause.setRotation(90);
-            playPause.animate().scaleX(1f).scaleY(1f).rotation(0).alpha(1f).setDuration(160)
-                    .setInterpolator(new android.view.animation.OvershootInterpolator(2f)).start();
-        }).start();
+        if (playIcon == null) {
+            playIcon = new PlayPauseDrawable(this, 0xFFFFFFFF);
+            playPause.setImageTintList(null);
+            playPause.setImageDrawable(playIcon);
+        }
+        playIcon.setPlaying(icon == R.drawable.ic_pause, !Fx.reduced(this));
     }
 
     private void togglePlay() {

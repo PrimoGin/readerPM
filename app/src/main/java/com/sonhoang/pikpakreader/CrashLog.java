@@ -35,7 +35,7 @@ public final class CrashLog {
             try {
                 StringWriter sw = new StringWriter();
                 PrintWriter pw = new PrintWriter(sw);
-                pw.println("PikPak Reader " + version(c) + " · Android " + Build.VERSION.RELEASE
+                pw.println("readerPM " + version(c) + " · Android " + Build.VERSION.RELEASE
                         + " (API " + Build.VERSION.SDK_INT + ") · " + Build.MANUFACTURER + " " + Build.MODEL);
                 pw.println(new SimpleDateFormat("yyyy-MM-dd HH:mm:ss", Locale.ROOT).format(new Date())
                         + " · thread " + thread.getName());
@@ -90,7 +90,7 @@ public final class CrashLog {
                 .setView(sv)
                 .setPositiveButton("Sao chép log", (d, w) -> {
                     ClipboardManager cm = (ClipboardManager) a.getSystemService(Context.CLIPBOARD_SERVICE);
-                    cm.setPrimaryClip(ClipData.newPlainText("PikPak Reader crash", log));
+                    cm.setPrimaryClip(ClipData.newPlainText("readerPM crash", log));
                     Toast.makeText(a, "Đã chép log, dán vào chat để gửi", Toast.LENGTH_LONG).show();
                 })
                 .setNeutralButton("Chia sẻ", (d, w) -> {

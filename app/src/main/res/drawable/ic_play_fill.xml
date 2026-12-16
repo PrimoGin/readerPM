@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Uicons by Flaticon (https://www.flaticon.com/uicons): fi-sr-play -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="24dp" android:height="24dp" android:viewportWidth="24" android:viewportHeight="24"
+    android:tint="?attr/colorControlNormal">
+    <path android:fillColor="#FFFFFFFF" android:pathData="M18.45 8.64 10.46 2.73Q9.52 2.05 8.31 1.95Q7.1 1.85 6.06 2.39Q5.01 2.93 4.41 3.94Q3.8 4.94 3.8 6.15V17.85Q3.74 19.06 4.38 20.06Q5.01 21.07 6.06 21.61Q7.1 22.15 8.31 22.05Q9.52 21.95 10.46 21.27L18.45 15.36Q19.26 14.82 19.73 13.92Q20.2 13.01 20.2 12Q20.2 10.99 19.73 10.12Q19.26 9.24 18.45 8.64Z" />
+</vector>

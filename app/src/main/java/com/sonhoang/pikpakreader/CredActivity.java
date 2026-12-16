@@ -11,7 +11,6 @@ import android.text.InputType;
 import android.view.Gravity;
 import android.view.MenuItem;
 import android.view.View;
-import android.widget.CheckBox;
 import android.widget.ImageView;
 import android.widget.LinearLayout;
 import android.widget.TextView;
@@ -39,7 +38,7 @@ public class CredActivity extends AppCompatActivity {
     private String fileName = "";
     private JSONObject doc;
     private TextInputLayout pass, pass2;
-    private CheckBox cPik, cTg, cNas, cSet;
+    private CheckMark.Row cPik, cTg, cNas, cSet;
     private MorphButton go;
     private TextView fileRow, fileSub;
 
@@ -94,13 +93,8 @@ public class CredActivity extends AppCompatActivity {
         return t;
     }
 
-    private CheckBox check(String label, boolean on) {
-        CheckBox c = new CheckBox(this);
-        c.setText(label);
-        c.setTextColor(getColor(R.color.text));
-        c.setTextSize(14);
-        c.setChecked(on);
-        c.setButtonTintList(android.content.res.ColorStateList.valueOf(getColor(R.color.accent)));
+    private CheckMark.Row check(String label, boolean on) {
+        CheckMark.Row c = new CheckMark.Row(this, label, on);
         box.addView(c);
         return c;
     }

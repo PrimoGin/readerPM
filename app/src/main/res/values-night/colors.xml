@@ -1,15 +1,19 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <color name="bg">#0B0B0F</color>
-    <color name="surface">#16161C</color>
-    <color name="surface2">#24242C</color>
-    <color name="stroke">#33333D</color>
-    <color name="text">#FFFFFF</color>
-    <color name="text2">#A3A3AD</color>
-    <color name="hint">#6B6B75</color>
-    <color name="icon2">#C9C9D1</color>
-    <color name="danger">#FF6B6B</color>
-    <color name="bubble_in">#1E1E26</color>
-    <color name="bubble_meta">#B9B9C6</color>
-    <color name="accent">#7C5CFF</color>
+    <!-- Kỳ lân, the default set, for the app themes before a set is applied -->
+    <color name="def_bg">#15122B</color>
+    <color name="def_surface">#211D40</color>
+    <color name="def_surface2">#2E2955</color>
+    <color name="def_stroke">#3D3769</color>
+    <color name="def_text">#FFF4FA</color>
+    <color name="def_text2">#C9BCD9</color>
+    <color name="def_hint">#8A7FA0</color>
+    <color name="def_icon2">#DCCFEA</color>
+    <color name="def_danger">#FF6B8B</color>
+    <color name="def_bubble_in">#262248</color>
+    <color name="def_bubble_meta">#C9BCD9</color>
+    <color name="def_accent">#E6468E</color>
+    <color name="def_accent2">#B98AE0</color>
+    <color name="def_on_accent">#FFFFFF</color>
+    <color name="def_switch_on">#B17ED7</color>
 </resources>

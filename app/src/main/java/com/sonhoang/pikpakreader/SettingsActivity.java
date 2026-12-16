@@ -2,6 +2,7 @@ package com.sonhoang.pikpakreader;
 
 import android.os.Bundle;
 import android.view.MenuItem;
+import android.view.View;
 import android.widget.LinearLayout;
 import android.widget.TextView;
 
@@ -65,6 +66,7 @@ public class SettingsActivity extends AppCompatActivity {
     private void build() {
         box.removeAllViews();
         Runnable re = this::build;
+        updateCard();
 
         section("Xem phim");
         LinearLayout g = group();
@@ -124,6 +126,7 @@ public class SettingsActivity extends AppCompatActivity {
 
         section("Giao diện");
         g = group();
+        g.addView(setPicker());
         String[] themes = {"Tối", "Sáng", "Theo máy"};
         Ui.addRow(this, g, Ui.row(this, R.drawable.ic_image, "Chế độ màu", themes[Glass.theme(this)], null, false,
                 () -> choose("Chế độ màu", themes, Glass.theme(this), i -> Glass.setTheme(this, i))));
@@ -153,16 +156,148 @@ public class SettingsActivity extends AppCompatActivity {
                 "Từ file .pkcred hoặc file JSON theo mẫu", null, false,
                 () -> startActivity(new android.content.Intent(this, CredActivity.class))));
 
+        section("Mạng");
+        g = group();
+        Ui.addRow(this, g, Ui.row(this, R.drawable.ic_gauge, "Đo tốc độ",
+                "PikPak, NAS, Telegram: xem trực tiếp được 720p, 1080p hay 4K", null, false,
+                () -> startActivity(new android.content.Intent(this, SpeedTestActivity.class))));
+
         section("Ứng dụng");
         g = group();
         Ui.addRow(this, g, Ui.row(this, R.drawable.ic_refresh, "Kiểm tra bản mới",
-                "Đang dùng " + CrashLog.version(this), null, false, () -> Updater.manualCheck(this)));
+                "Đang dùng " + CrashLog.version(this), null, false, () -> Updater.manualCheck(this, re)));
+        Ui.addRow(this, g, Ui.switchRow(this, R.drawable.ic_info, "Tự kiểm tra bản mới",
+                "Có bản mới thì tab Cài đặt hiện chấm đỏ", Updater.autoOn(this), v -> Updater.setAutoOn(this, v)));
         Ui.addRow(this, g, Ui.row(this, R.drawable.ic_bug, "Log lỗi gần nhất", null, null, false,
                 () -> SettingsDialog.lastCrash(this)));
         // the icons' licence asks for this credit, visible in the app
         Ui.addRow(this, g, Ui.row(this, R.drawable.ic_info, "Nguồn icon", "Uicons by Flaticon · flaticon.com/uicons",
                 null, false, () -> startActivity(new android.content.Intent(android.content.Intent.ACTION_VIEW,
                         android.net.Uri.parse("https://www.flaticon.com/uicons")))));
+    }
+
+    // ---- colour set and app icon -------------------------------------------------------------
+
+    /** Three icon tiles; the chosen one has a ring. Picking one changes colours and the app icon. */
+    private View setPicker() {
+        LinearLayout col = new LinearLayout(this);
+        col.setOrientation(LinearLayout.VERTICAL);
+        col.setPadding(Ui.dp(this, 16), Ui.dp(this, 14), Ui.dp(this, 16), Ui.dp(this, 12));
+        TextView t = Ui.text(this, "Bộ màu và icon", 15, getColor(R.color.text));
+        t.setTypeface(null, android.graphics.Typeface.BOLD);
+        col.addView(t);
+        int cur = ColorSet.current(this);
+        TextView sub = Ui.text(this, ColorSet.NAMES[cur] + " · " + ColorSet.MOODS[cur] + ". Icon ngoài màn hình chính đổi theo",
+                13, getColor(R.color.text2));
+        sub.setPadding(0, Ui.dp(this, 2), 0, Ui.dp(this, 12));
+        col.addView(sub);
+        LinearLayout row = new LinearLayout(this);
+        for (int i = 0; i < ColorSet.NAMES.length; i++) {
+            final int k = i;
+            LinearLayout cell = new LinearLayout(this);
+            cell.setOrientation(LinearLayout.VERTICAL);
+            cell.setGravity(android.view.Gravity.CENTER_HORIZONTAL);
+            android.widget.ImageView iv = new android.widget.ImageView(this);
+            iv.setImageResource(ColorSet.ICONS[i]);
+            iv.setScaleType(android.widget.ImageView.ScaleType.CENTER_CROP);
+            int ring = Ui.dp(this, 3);
+            android.graphics.drawable.GradientDrawable bg = new android.graphics.drawable.GradientDrawable();
+            bg.setColor(ColorSet.ICON_BG[i]);
+            bg.setCornerRadius(Ui.dp(this, 18));
+            if (i == cur) bg.setStroke(ring, getColor(R.color.accent));
+            iv.setBackground(bg);
+            iv.setPadding(ring, ring, ring, ring);
+            iv.setClipToOutline(true);
+            cell.addView(iv, new LinearLayout.LayoutParams(Ui.dp(this, 66), Ui.dp(this, 66)));
+            TextView name = Ui.text(this, ColorSet.NAMES[i], 12, getColor(i == cur ? R.color.accent : R.color.text2));
+            if (i == cur) name.setTypeface(null, android.graphics.Typeface.BOLD);
+            name.setPadding(0, Ui.dp(this, 6), 0, 0);
+            cell.addView(name);
+            cell.setOnClickListener(v -> {
+                if (k == ColorSet.current(this)) return;
+                Fx.press(v);
+                Toasts.show(this, "Đổi sang " + ColorSet.NAMES[k] + ". Icon app đổi sau vài giây");
+                v.postDelayed(() -> ColorSet.choose(this, k), 250);
+            });
+            row.addView(cell, new LinearLayout.LayoutParams(0, -2, 1));
+        }
+        col.addView(row);
+        return col;
+    }
+
+    // ---- update card (readestPM style) ---------------------------------------------------------
+
+    private ProgressPill updatePill;
+    private final Runnable updateTick = this::paintUpdate;
+
+    private void updateCard() {
+        Updater.Info info = Updater.pending(this);
+        updatePill = null;
+        if (info == null) return;
+        LinearLayout card = Ui.group(this);
+        card.setOrientation(LinearLayout.VERTICAL);
+        card.setPadding(Ui.dp(this, 16), Ui.dp(this, 16), Ui.dp(this, 16), Ui.dp(this, 16));
+        LinearLayout top = new LinearLayout(this);
+        top.setGravity(android.view.Gravity.CENTER_VERTICAL);
+        android.widget.ImageView iv = new android.widget.ImageView(this);
+        int set = ColorSet.current(this);
+        iv.setImageResource(ColorSet.ICONS[set]);
+        iv.setScaleType(android.widget.ImageView.ScaleType.CENTER_CROP);
+        android.graphics.drawable.GradientDrawable ib = new android.graphics.drawable.GradientDrawable();
+        ib.setColor(ColorSet.ICON_BG[set]);
+        ib.setCornerRadius(Ui.dp(this, 16));
+        iv.setBackground(ib);
+        iv.setClipToOutline(true);
+        top.addView(iv, new LinearLayout.LayoutParams(Ui.dp(this, 58), Ui.dp(this, 58)));
+        LinearLayout tx = new LinearLayout(this);
+        tx.setOrientation(LinearLayout.VERTICAL);
+        tx.setPadding(Ui.dp(this, 14), 0, 0, 0);
+        TextView h = Ui.text(this, "Có bản " + info.name + " (" + info.code + ")", 19, getColor(R.color.text));
+        h.setTypeface(null, android.graphics.Typeface.BOLD);
+        tx.addView(h);
+        tx.addView(Ui.text(this, "readerPM " + CrashLog.version(this), 13, getColor(R.color.text2)));
+        top.addView(tx, new LinearLayout.LayoutParams(0, -2, 1));
+        card.addView(top);
+        java.util.List<String> notes = Updater.bullets(info);
+        if (!notes.isEmpty()) {
+            LinearLayout list = new LinearLayout(this);
+            list.setOrientation(LinearLayout.VERTICAL);
+            list.setPadding(Ui.dp(this, 4), Ui.dp(this, 12), 0, 0);
+            for (String n : notes) {
+                TextView b = Ui.text(this, "•  " + n, 14, getColor(R.color.text));
+                b.setPadding(0, Ui.dp(this, 2), 0, Ui.dp(this, 2));
+                list.addView(b);
+            }
+            card.addView(list);
+        }
+        updatePill = new ProgressPill(this);
+        LinearLayout.LayoutParams pl = new LinearLayout.LayoutParams(-1, Ui.dp(this, 56));
+        pl.topMargin = Ui.dp(this, 14);
+        card.addView(updatePill, pl);
+        updatePill.setOnClickListener(v -> {
+            if (Updater.ready != null) { Updater.install(this); return; }
+            if (Updater.progress >= 0) return;
+            Updater.download(this, info);
+            paintUpdate();
+        });
+        box.addView(card);
+        paintUpdate();
+    }
+
+    private void paintUpdate() {
+        if (updatePill == null) return;
+        updatePill.removeCallbacks(updateTick);
+        if (Updater.ready != null) {
+            updatePill.set(1, "Cài đặt", "Đã tải xong");
+        } else if (Updater.progress >= 0) {
+            float p = Updater.progress;
+            updatePill.set(Math.max(p, 0.02f), Math.round(p * 100) + "%", "Đang tải");
+            updatePill.postDelayed(updateTick, 250);
+        } else {
+            String err = Updater.error;
+            updatePill.set(1, err != null ? "Tải lại" : "Tải về", err != null ? "Lỗi: " + err : "");
+            if (err != null) Updater.error = null;
+        }
     }
 
     private interface Pick { void on(int i); }

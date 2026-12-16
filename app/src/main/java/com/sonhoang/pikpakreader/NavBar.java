@@ -15,6 +15,12 @@ public final class NavBar {
     /** The tab that was current before the last switch, so the next screen's bubble can spring from it. */
     static int lastTab;
 
+    /** Redraws the tab dots (a newer build found). */
+    public static void refreshDots(Activity a) {
+        LiquidTabBar nav = a.findViewById(R.id.navTabs);
+        if (nav != null) nav.setDot(R.id.nav_settings, Updater.pending(a) != null);
+    }
+
     /** @param visible false on sub-screens (folders, share links…), where the bar is hidden */
     public static void attach(Activity a, int current, boolean visible) {
         CrashLog.offer(a);
@@ -37,6 +43,7 @@ public final class NavBar {
         nav.setSelectedIcons(new int[]{R.drawable.ic_library_fill, R.drawable.ic_send_fill, R.drawable.ic_globe_fill,
                 R.drawable.ic_download_fill, R.drawable.ic_settings_fill});
         nav.setOnTab(id -> go(a, id));
+        nav.setDot(R.id.nav_settings, Updater.pending(a) != null);
         int from = lastTab;
         lastTab = current;
         nav.select(current, from);

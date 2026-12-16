@@ -1,0 +1,54 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <style name="Set.Unicorn">
+        <item name="pk_bg">#FBF4FA</item>
+        <item name="pk_surface">#FFFFFF</item>
+        <item name="pk_surface2">#F3E7F2</item>
+        <item name="pk_stroke">#E8D8E8</item>
+        <item name="pk_text">#2A1F3D</item>
+        <item name="pk_text2">#6E6180</item>
+        <item name="pk_hint">#9C90AA</item>
+        <item name="pk_icon2">#5E5170</item>
+        <item name="pk_danger">#C8314E</item>
+        <item name="pk_bubble_in">#FFFFFF</item>
+        <item name="pk_bubble_meta">#7E7190</item>
+        <item name="pk_accent">#C42E73</item>
+        <item name="pk_accent2">#7E55B8</item>
+        <item name="pk_on_accent">#FFFFFF</item>
+        <item name="pk_switch_on">#8E5CC4</item>
+    </style>
+    <style name="Set.Phoenix">
+        <item name="pk_bg">#FFF7EC</item>
+        <item name="pk_surface">#FFFFFF</item>
+        <item name="pk_surface2">#FBEBD9</item>
+        <item name="pk_stroke">#F0DCC6</item>
+        <item name="pk_text">#3A2420</item>
+        <item name="pk_text2">#7D6058</item>
+        <item name="pk_hint">#A88D84</item>
+        <item name="pk_icon2">#6B4E46</item>
+        <item name="pk_danger">#C8314E</item>
+        <item name="pk_bubble_in">#FFFFFF</item>
+        <item name="pk_bubble_meta">#8D7067</item>
+        <item name="pk_accent">#D2505C</item>
+        <item name="pk_accent2">#B07F00</item>
+        <item name="pk_on_accent">#FFFFFF</item>
+        <item name="pk_switch_on">#E0A800</item>
+    </style>
+    <style name="Set.Dragon">
+        <item name="pk_bg">#EEF7F8</item>
+        <item name="pk_surface">#FFFFFF</item>
+        <item name="pk_surface2">#DDEEF0</item>
+        <item name="pk_stroke">#CBE1E4</item>
+        <item name="pk_text">#1E3138</item>
+        <item name="pk_text2">#5A7279</item>
+        <item name="pk_hint">#8AA0A6</item>
+        <item name="pk_icon2">#45606A</item>
+        <item name="pk_danger">#C8314E</item>
+        <item name="pk_bubble_in">#FFFFFF</item>
+        <item name="pk_bubble_meta">#6A8188</item>
+        <item name="pk_accent">#D2575A</item>
+        <item name="pk_accent2">#3F8E9A</item>
+        <item name="pk_on_accent">#FFFFFF</item>
+        <item name="pk_switch_on">#2F9466</item>
+    </style>
+</resources>

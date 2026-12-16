@@ -86,10 +86,10 @@ public final class PickDeck {
         LinearLayout acts = new LinearLayout(a);
         acts.setGravity(Gravity.CENTER);
         acts.setPadding(0, dp(18), 0, 0);
-        acts.addView(roundButton("✕", a.getColor(R.color.danger), () -> flingTop(-1)));
+        acts.addView(roundButton(R.drawable.ic_close, a.getColor(R.color.danger), a.getColor(R.color.surface2), () -> flingTop(-1)));
         View gap = new View(a);
         acts.addView(gap, new LinearLayout.LayoutParams(dp(48), 1));
-        acts.addView(roundButton("▶", a.getColor(R.color.accent), () -> flingTop(1)));
+        acts.addView(roundButton(R.drawable.ic_play_fill, a.getColor(R.color.on_accent), a.getColor(R.color.accent), () -> flingTop(1)));
         col.addView(acts);
         dialog.setContentView(col);
         if (dialog.getWindow() != null) dialog.getWindow().setBackgroundDrawable(new ColorDrawable(a.getColor(R.color.bg)));
@@ -159,25 +159,23 @@ public final class PickDeck {
     }
 
     private void pickChats() {
-        java.util.Set<Long> on = tgChats(a);
         List<org.drinkless.tdlib.TdApi.Chat> chats = new java.util.ArrayList<>(Tg.mainChats());
+        java.util.Set<Long> on = tgChats(a);
         Ui.Sheet sh = new Ui.Sheet(a).title("Lấy video Telegram từ các chat");
+        int n = 0;
         for (org.drinkless.tdlib.TdApi.Chat ch : chats) {
-            if (chats.indexOf(ch) >= 60) break;
-            boolean sel = on.contains(ch.id);
-            sh.add(sel ? R.drawable.ic_check_circle : R.drawable.ic_check_circle_outline, Tg.title(ch),
-                    Tg.isChannel(ch) ? "Kênh" : Tg.isGroup(ch) ? "Nhóm" : "Chat riêng", null, false, () -> {
-                        java.util.Set<String> ids = new java.util.HashSet<>();
-                        for (long x : tgChats(a)) ids.add(String.valueOf(x));
-                        if (sel) ids.remove(String.valueOf(ch.id)); else ids.add(String.valueOf(ch.id));
-                        a.getSharedPreferences("settings", android.content.Context.MODE_PRIVATE).edit().putStringSet("deck_tg_chats", ids).apply();
-                        // reload the Telegram cards with the new chats
-                        for (int i = all.size() - 1; i >= 0; i--) if (all.get(i) instanceof Tg.Media) all.remove(i);
-                        tgLoaded = false;
-                        tgFinished = false;
-                        loadTelegram();
-                        pickChats();
-                    });
+            if (n++ >= 60) break;
+            sh.check(0, Tg.title(ch), Tg.isChannel(ch) ? "Kênh" : Tg.isGroup(ch) ? "Nhóm" : "Chat riêng", on.contains(ch.id), v -> {
+                java.util.Set<String> ids = new java.util.HashSet<>();
+                for (long x : tgChats(a)) ids.add(String.valueOf(x));
+                if (v) ids.add(String.valueOf(ch.id)); else ids.remove(String.valueOf(ch.id));
+                a.getSharedPreferences("settings", android.content.Context.MODE_PRIVATE).edit().putStringSet("deck_tg_chats", ids).apply();
+                // reload the Telegram cards with the new chats
+                for (int i = all.size() - 1; i >= 0; i--) if (all.get(i) instanceof Tg.Media) all.remove(i);
+                tgLoaded = false;
+                tgFinished = false;
+                loadTelegram();
+            });
         }
         sh.show();
     }
@@ -230,16 +228,17 @@ public final class PickDeck {
         }
     }
 
-    private View roundButton(String label, int color, Runnable r) {
-        TextView b = new TextView(a);
-        b.setText(label);
-        b.setTextSize(22);
-        b.setTextColor(color);
-        b.setGravity(Gravity.CENTER);
+    private View roundButton(int icon, int color, int bg, Runnable r) {
+        android.widget.ImageView b = new android.widget.ImageView(a);
+        b.setImageResource(icon);
+        b.setImageTintList(android.content.res.ColorStateList.valueOf(color));
+        b.setScaleType(android.widget.ImageView.ScaleType.CENTER_INSIDE);
+        b.setPadding(dp(19), dp(19), dp(19), dp(19));
         GradientDrawable g = new GradientDrawable();
         g.setShape(GradientDrawable.OVAL);
-        g.setColor(a.getColor(R.color.surface2));
+        g.setColor(bg);
         b.setBackground(g);
+        b.setElevation(dp(4));
         b.setLayoutParams(new LinearLayout.LayoutParams(dp(62), dp(62)));
         b.setOnClickListener(v -> { Fx.press(v); r.run(); });
         return b;

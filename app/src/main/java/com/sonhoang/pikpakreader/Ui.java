@@ -182,11 +182,12 @@ public final class Ui {
     /** Row with a switch at the right; tapping anywhere flips it. */
     public static LinearLayout switchRow(Activity a, int icon, String title, String sub, boolean on, OnToggle t) {
         LinearLayout row = row(a, icon, title, sub, null, false, null);
-        com.google.android.material.materialswitch.MaterialSwitch sw =
-                new com.google.android.material.materialswitch.MaterialSwitch(a);
+        StretchSwitch sw = new StretchSwitch(a);
         sw.setChecked(on);
         sw.setOnCheckedChangeListener((b, v) -> t.set(v));
-        row.addView(sw);
+        LinearLayout.LayoutParams swl = new LinearLayout.LayoutParams(-2, -2);
+        swl.setMarginStart(dp(a, 8));
+        row.addView(sw, swl);
         android.util.TypedValue tv = new android.util.TypedValue();
         a.getTheme().resolveAttribute(android.R.attr.selectableItemBackground, tv, true);
         row.setBackgroundResource(tv.resourceId);
@@ -294,6 +295,22 @@ public final class Ui {
                 }
                 return true;
             });
+            rows().add(row);
+            return this;
+        }
+
+        /** A row with a #014 check at the end; the sheet stays open. */
+        public Sheet check(int icon, String label, String sub, boolean on, OnToggle t) {
+            LinearLayout row = row(a, icon, label, sub, null, false, null);
+            CheckMark m = new CheckMark(a);
+            m.setChecked(on, false);
+            LinearLayout.LayoutParams ml = new LinearLayout.LayoutParams(-2, -2);
+            ml.setMarginStart(dp(a, 8));
+            row.addView(m, ml);
+            android.util.TypedValue tv = new android.util.TypedValue();
+            a.getTheme().resolveAttribute(android.R.attr.selectableItemBackground, tv, true);
+            row.setBackgroundResource(tv.resourceId);
+            row.setOnClickListener(v -> { boolean now = !m.isChecked(); m.setChecked(now, true); t.set(now); });
             rows().add(row);
             return this;
         }

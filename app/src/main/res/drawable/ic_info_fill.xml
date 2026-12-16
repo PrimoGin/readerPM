@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Uicons by Flaticon (https://www.flaticon.com/uicons): fi-sr-info -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="24dp" android:height="24dp" android:viewportWidth="24" android:viewportHeight="24"
+    android:tint="?attr/colorControlNormal">
+    <path android:fillColor="#FFFFFFFF" android:pathData="M12 22.08Q14.76 22.08 17.07 20.74Q19.39 19.39 20.74 17.07Q22.08 14.76 22.08 12Q22.08 9.24 20.74 6.93Q19.39 4.61 17.07 3.26Q14.76 1.92 12 1.92Q9.24 1.92 6.93 3.26Q4.61 4.61 3.26 6.93Q1.92 9.24 1.92 12Q1.92 14.76 3.26 17.07Q4.61 19.39 6.93 20.74Q9.24 22.08 12 22.08ZM12 6.09Q12.54 6.15 12.91 6.49Q13.28 6.83 13.28 7.36Q13.28 7.9 12.91 8.27Q12.54 8.64 12 8.64Q11.46 8.64 11.09 8.27Q10.72 7.9 10.72 7.36Q10.72 6.83 11.09 6.46Q11.46 6.09 12 6.09ZM11.19 10.32H12Q12.67 10.32 13.18 10.82Q13.68 11.33 13.68 12V17.04Q13.68 17.38 13.44 17.61Q13.21 17.85 12.84 17.85Q12.47 17.85 12.24 17.61Q12 17.38 12 17.04V12H11.19Q10.79 12 10.56 11.76Q10.32 11.53 10.32 11.16Q10.32 10.79 10.56 10.56Q10.79 10.32 11.19 10.32Z" />
+</vector>

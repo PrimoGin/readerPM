@@ -61,7 +61,7 @@ jobs:
         if: github.ref == 'refs/heads/main'
         with:
           tag_name: latest
-          name: PikPak Reader ${{ steps.ver.outputs.name }}
+          name: readerPM ${{ steps.ver.outputs.name }}
           body: |
             versionCode=${{ steps.ver.outputs.code }} versionName=${{ steps.ver.outputs.name }}
             ---
@@ -75,7 +75,7 @@ jobs:
           repository: PrimoGin/Public-Pikpak-apk
           token: ${{ secrets.PUBLIC_REPO_TOKEN }}
           tag_name: latest
-          name: PikPak Reader ${{ steps.ver.outputs.name }}
+          name: readerPM ${{ steps.ver.outputs.name }}
           body: |
             versionCode=${{ steps.ver.outputs.code }} versionName=${{ steps.ver.outputs.name }}
             ---

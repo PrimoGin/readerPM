@@ -15,7 +15,7 @@ public class LoginActivity extends AppCompatActivity {
     private EditText user, pass, token;
     private View passwordGroup, tokenGroup, button, progress;
     private TextView error, switchMode;
-    private android.widget.CheckBox remember;
+    private CheckMark.Row remember;
     private boolean tokenMode = false;
 
     private final ActivityResultLauncher<Intent> captcha = registerForActivityResult(
@@ -48,12 +48,9 @@ public class LoginActivity extends AppCompatActivity {
             showError("Phiên đăng nhập PikPak đã hết hạn. Đăng nhập lại một lần, bật \"Ghi nhớ mật khẩu\" để app tự gia hạn lần sau.");
             pass.requestFocus();
         }
-        remember = new android.widget.CheckBox(this);
-        remember.setText("Ghi nhớ mật khẩu (mã hoá trên máy) để tự đăng nhập lại");
-        remember.setTextColor(getColor(R.color.text2));
-        remember.setTextSize(13);
-        remember.setChecked(true);
-        remember.setButtonTintList(android.content.res.ColorStateList.valueOf(getColor(R.color.accent)));
+        remember = new CheckMark.Row(this, "Ghi nhớ mật khẩu (mã hoá trên máy) để tự đăng nhập lại", true);
+        remember.label.setTextColor(getColor(R.color.text2));
+        remember.label.setTextSize(13);
         ((android.view.ViewGroup) passwordGroup).addView(remember);
         TextView fromFile = new TextView(this);
         fromFile.setText("Đăng nhập bằng file đăng nhập (.pkcred / JSON)");

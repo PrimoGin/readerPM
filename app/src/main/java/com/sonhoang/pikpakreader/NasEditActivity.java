@@ -38,7 +38,7 @@ public class NasEditActivity extends AppCompatActivity {
     private final List<TextView> typeTabs = new ArrayList<>();
     private EditText name, lan, ts, port, path, user, pass, qbPort, qbUser, qbPass;
     private TextView pathLabel, pathHint;
-    private com.google.android.material.materialswitch.MaterialSwitch https, qb;
+    private StretchSwitch https, qb;
     private LinearLayout qbBox, httpsRow;
 
     @Override
@@ -110,7 +110,7 @@ public class NasEditActivity extends AppCompatActivity {
         hl.topMargin = Ui.dp(this, 6);
         box.addView(hg);
         LinearLayout hr = Ui.switchRow(this, R.drawable.ic_lock, "Dùng HTTPS", null, nas.https, v -> { });
-        https = (com.google.android.material.materialswitch.MaterialSwitch) hr.getChildAt(hr.getChildCount() - 1);
+        https = (StretchSwitch) hr.getChildAt(hr.getChildCount() - 1);
         Ui.addRow(this, hg, hr);
 
         TextView qh = Ui.text(this, "qBittorrent trên NAS", 13, getColor(R.color.accent));
@@ -120,7 +120,7 @@ public class NasEditActivity extends AppCompatActivity {
         box.addView(qg);
         LinearLayout qr = Ui.switchRow(this, R.drawable.ic_download, "Có qBittorrent (Web UI)",
                 "Gửi magnet về NAS và xem tiến độ", nas.qb, v -> qbBox.setVisibility(v ? View.VISIBLE : View.GONE));
-        qb = (com.google.android.material.materialswitch.MaterialSwitch) qr.getChildAt(qr.getChildCount() - 1);
+        qb = (StretchSwitch) qr.getChildAt(qr.getChildCount() - 1);
         Ui.addRow(this, qg, qr);
         qbBox = new LinearLayout(this);
         qbBox.setOrientation(LinearLayout.VERTICAL);

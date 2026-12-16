@@ -64,10 +64,10 @@ public final class Glass {
         boolean live = enabled(c);
         if (dark(c)) {
             int a = !live ? 0xE6 : lv == CLEAR ? 0x99 : lv == MEDIUM ? 0xC4 : 0xE2;
-            return (a << 24) | 0x1C1C24;
+            return (a << 24) | (c.getColor(R.color.surface) & 0xFFFFFF);
         }
         int a = !live ? 0xEB : lv == CLEAR ? 0xAA : lv == MEDIUM ? 0xD0 : 0xEB;
-        return (a << 24) | 0xFFFFFF;
+        return (a << 24) | (c.getColor(R.color.surface) & 0xFFFFFF);
     }
 
     public static int line(Context c) { return dark(c) ? 0x2EFFFFFF : 0xD9FFFFFF; }

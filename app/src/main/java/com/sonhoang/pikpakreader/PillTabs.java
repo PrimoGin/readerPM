@@ -95,14 +95,27 @@ public class PillTabs extends FrameLayout {
             pill.setTranslationX(x);
             return;
         }
-        int fromW = lp.width;
-        float fromX = pill.getTranslationX();
-        Fx.anim(0f, 1f, 500, Fx.spring(), a -> {
-            float f = (float) a.getAnimatedValue();
-            LayoutParams l2 = (LayoutParams) pill.getLayoutParams();
-            l2.width = (int) (fromW + (w - fromW) * f);
-            pill.setLayoutParams(l2);
-            pill.setTranslationX(fromX + (x - fromX) * f);
-        });
+        // #416: the leading edge runs ahead, the trailing edge catches up, so the pill stretches
+        // then settles. Lucian UX/UI Prompt #416 · MIT License (c) 2026 Seokwoooo · https://lucianlabs.dev/uxui-prompt/#416
+        float fromL = pill.getTranslationX(), fromR = fromL + lp.width;
+        float toL = x, toR = x + w;
+        boolean right = toL > fromL;
+        if (leftAnim != null) leftAnim.cancel();
+        if (rightAnim != null) rightAnim.cancel();
+        android.view.animation.PathInterpolator jelly = new android.view.animation.PathInterpolator(.3f, 1.25f, .45f, 1f);
+        edgeL = fromL;
+        edgeR = fromR;
+        leftAnim = Fx.anim(fromL, toL, right ? 620 : 380, jelly, a -> { edgeL = (float) a.getAnimatedValue(); applyEdges(); });
+        rightAnim = Fx.anim(fromR, toR, right ? 380 : 620, jelly, a -> { edgeR = (float) a.getAnimatedValue(); applyEdges(); });
+    }
+
+    private android.animation.ValueAnimator leftAnim, rightAnim;
+    private float edgeL, edgeR;
+
+    private void applyEdges() {
+        LayoutParams l2 = (LayoutParams) pill.getLayoutParams();
+        l2.width = Math.max(1, (int) (edgeR - edgeL));
+        pill.setLayoutParams(l2);
+        pill.setTranslationX(edgeL);
     }
 }

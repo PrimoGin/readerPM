@@ -132,6 +132,7 @@ public final class MiniPlayer {
         final TextureView video;
         final View progress, overlay;
         final ImageView playBtn;
+        PlayPauseDrawable playIcon;
         final TextView tab;
         final float d;
         final int w, h;
@@ -169,6 +170,9 @@ public final class MiniPlayer {
             ov.setAlpha(0f);
             ov.setVisibility(View.GONE);
             playBtn = button(a, R.drawable.ic_pause, "Phát / tạm dừng");
+            playIcon = new PlayPauseDrawable(a, 0xFFFFFFFF);
+            playBtn.setImageTintList(null);
+            playBtn.setImageDrawable(playIcon);
             ImageView full = button(a, R.drawable.ic_fullscreen, "Toàn màn hình");
             ImageView close = button(a, R.drawable.ic_close, "Đóng");
             int bs = (int) (40 * d);
@@ -349,7 +353,7 @@ public final class MiniPlayer {
         Runnable hideOverlay;
 
         void paintPlay() {
-            playBtn.setImageResource(exo != null && exo.isPlaying() ? R.drawable.ic_pause : R.drawable.ic_play);
+            playIcon.setPlaying(exo != null && exo.isPlaying(), !Fx.reduced(activity));
         }
 
         void paintProgress() {

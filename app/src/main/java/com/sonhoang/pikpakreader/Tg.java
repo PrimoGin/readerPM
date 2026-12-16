@@ -287,7 +287,7 @@ public final class Tg {
             p.systemVersion = "Android " + Build.VERSION.RELEASE;
             String ver = "4";
             try { ver = app.getPackageManager().getPackageInfo(app.getPackageName(), 0).versionName; } catch (Exception ignored) { }
-            p.applicationVersion = "PikPak Reader " + ver;
+            p.applicationVersion = "readerPM " + ver;
             client.send(p, r -> {
                 if (r instanceof TdApi.Error) { lastError = errorText((TdApi.Error) r); changed(); }
             });

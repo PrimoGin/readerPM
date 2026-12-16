@@ -88,6 +88,13 @@ public class LiquidTabBar extends FrameLayout {
         layer.invalidate();
     }
 
+    private final java.util.Set<Integer> dots = new java.util.HashSet<>();
+
+    /** A dot on one tab's icon (by its id). */
+    public void setDot(int id, boolean on) {
+        if (on ? dots.add(id) : dots.remove(id)) layer.invalidate();
+    }
+
     public void setSelectedIcons(int[] iconRes) {
         filled = new Drawable[iconRes.length];
         for (int i = 0; i < iconRes.length; i++) filled[i] = getContext().getDrawable(iconRes[i]).mutate();
@@ -270,7 +277,8 @@ public class LiquidTabBar extends FrameLayout {
             r.set(x - w / 2, cy - h / 2, x + w / 2, cy + h / 2);
             // the resting pill fades as the lens grows
             fill.setShader(null);
-            fill.setColor(dark ? argb(0.42f * (1 - ss), 0) : argb(0.08f * (1 - ss), 0));
+            // the resting pill: a soft wash of the set's accent
+            fill.setColor(argb((dark ? 0.24f : 0.13f) * (1 - ss), getContext().getColor(R.color.accent)));
             c.drawRoundRect(r, h / 2, h / 2, fill);
             // the lens: a little brighter, a bright inner edge and a rainbow rim
             if (ss > 0.01f) {
@@ -288,8 +296,8 @@ public class LiquidTabBar extends FrameLayout {
                 c.drawRoundRect(o, o.height() / 2, o.height() / 2, rim);
             }
             int sel = nearest(x);
-            int accent = dark ? 0xFF9C8BFF : getContext().getColor(R.color.accent);
-            int plain = dark ? 0xFFD8D8DE : 0xFF2C2B33;
+            int accent = getContext().getColor(R.color.accent);
+            int plain = getContext().getColor(R.color.icon2);
             boolean bend = shader != null && ss > 0.01f;
             for (int i = 0; i < ids.length; i++) {
                 float cx = center(i);
@@ -301,6 +309,14 @@ public class LiquidTabBar extends FrameLayout {
                 ic.setTint(i == sel ? accent : plain);
                 ic.setBounds((int) (cx - size / 2f), (int) (iy - size / 2f), (int) (cx + size / 2f), (int) (iy + size / 2f));
                 ic.draw(c);
+                if (dots.contains(ids[i])) {
+                    // a small dot on the icon (a newer build waits in Settings)
+                    android.graphics.Paint p = new android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG);
+                    p.setColor(getContext().getColor(R.color.bg));
+                    c.drawCircle(cx + size * 0.42f, iy - size * 0.38f, 5.2f * d, p);
+                    p.setColor(getContext().getColor(R.color.danger));
+                    c.drawCircle(cx + size * 0.42f, iy - size * 0.38f, 3.8f * d, p);
+                }
                 text.setColor(i == sel ? accent : plain);
                 text.setTextSize(10.5f * getResources().getDisplayMetrics().scaledDensity * m);
                 c.drawText(labels[i], cx, cy + 17 * d * m, text);

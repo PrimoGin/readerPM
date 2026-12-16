@@ -749,14 +749,16 @@ public class TgChatActivity extends BaseActivity implements Tg.MessageListener, 
             bg.setCornerRadii(out ? new float[]{r, r, r, r, s, s, r, r} : new float[]{r, r, r, r, r, r, s, s});
             boolean flash = m.id == flashId;
             int inColor = getColor(R.color.bubble_in);
-            bg.setColor(flash ? 0xFF8A7BEA : out ? 0xFF5B44D6 : inColor);
+            int outColor = getColor(R.color.accent);
+            bg.setColor(flash ? getColor(R.color.accent2) : out ? outColor : inColor);
             h.bubble.setBackground(bg);
             if (flash) {
                 flashId = 0;
-                h.bubble.postDelayed(() -> { bg.setColor(out ? 0xFF5B44D6 : inColor); h.bubble.invalidate(); }, 1200);
+                h.bubble.postDelayed(() -> { bg.setColor(out ? outColor : inColor); h.bubble.invalidate(); }, 1200);
             }
             // the purple (sent) bubble keeps white text in both themes
-            int ink = out ? 0xFFFFFFFF : getColor(R.color.text), ink2 = out ? 0xCCFFFFFF : getColor(R.color.bubble_meta);
+            int onAccent = getColor(R.color.on_accent);
+            int ink = out ? onAccent : getColor(R.color.text), ink2 = out ? (onAccent & 0x00FFFFFF) | 0xCC000000 : getColor(R.color.bubble_meta);
             h.text.setTextColor(ink);
             h.fileName.setTextColor(ink);
             h.fileSub.setTextColor(ink2);

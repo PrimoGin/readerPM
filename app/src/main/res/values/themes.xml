@@ -1,8 +1,24 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <style name="Theme.PikPakReader" parent="Theme.Material3.DayNight">
+        <item name="pk_bg">@color/def_bg</item>
+        <item name="pk_surface">@color/def_surface</item>
+        <item name="pk_surface2">@color/def_surface2</item>
+        <item name="pk_stroke">@color/def_stroke</item>
+        <item name="pk_text">@color/def_text</item>
+        <item name="pk_text2">@color/def_text2</item>
+        <item name="pk_hint">@color/def_hint</item>
+        <item name="pk_icon2">@color/def_icon2</item>
+        <item name="pk_danger">@color/def_danger</item>
+        <item name="pk_bubble_in">@color/def_bubble_in</item>
+        <item name="pk_bubble_meta">@color/def_bubble_meta</item>
+        <item name="pk_accent">@color/def_accent</item>
+        <item name="pk_accent2">@color/def_accent2</item>
+        <item name="pk_on_accent">@color/def_on_accent</item>
+        <item name="pk_switch_on">@color/def_switch_on</item>
+
         <item name="colorPrimary">@color/accent</item>
-        <item name="colorOnPrimary">#FFFFFF</item>
+        <item name="colorOnPrimary">@color/on_accent</item>
         <item name="colorSecondary">@color/accent</item>
         <item name="colorSurface">@color/surface</item>
         <item name="colorOnSurface">@color/text</item>
@@ -32,8 +48,24 @@
     </style>
 
     <style name="Theme.PikPakReader.NoBar" parent="Theme.Material3.DayNight.NoActionBar">
+        <item name="pk_bg">@color/def_bg</item>
+        <item name="pk_surface">@color/def_surface</item>
+        <item name="pk_surface2">@color/def_surface2</item>
+        <item name="pk_stroke">@color/def_stroke</item>
+        <item name="pk_text">@color/def_text</item>
+        <item name="pk_text2">@color/def_text2</item>
+        <item name="pk_hint">@color/def_hint</item>
+        <item name="pk_icon2">@color/def_icon2</item>
+        <item name="pk_danger">@color/def_danger</item>
+        <item name="pk_bubble_in">@color/def_bubble_in</item>
+        <item name="pk_bubble_meta">@color/def_bubble_meta</item>
+        <item name="pk_accent">@color/def_accent</item>
+        <item name="pk_accent2">@color/def_accent2</item>
+        <item name="pk_on_accent">@color/def_on_accent</item>
+        <item name="pk_switch_on">@color/def_switch_on</item>
+
         <item name="colorPrimary">@color/accent</item>
-        <item name="colorOnPrimary">#FFFFFF</item>
+        <item name="colorOnPrimary">@color/on_accent</item>
         <item name="colorSurface">@color/surface</item>
         <item name="android:colorBackground">@color/bg</item>
         <item name="android:windowBackground">@color/bg</item>
@@ -47,6 +79,22 @@
     </style>
 
     <style name="Theme.PikPakReader.Fullscreen" parent="Theme.Material3.Dark.NoActionBar">
+        <item name="pk_bg">@color/def_bg</item>
+        <item name="pk_surface">@color/def_surface</item>
+        <item name="pk_surface2">@color/def_surface2</item>
+        <item name="pk_stroke">@color/def_stroke</item>
+        <item name="pk_text">@color/def_text</item>
+        <item name="pk_text2">@color/def_text2</item>
+        <item name="pk_hint">@color/def_hint</item>
+        <item name="pk_icon2">@color/def_icon2</item>
+        <item name="pk_danger">@color/def_danger</item>
+        <item name="pk_bubble_in">@color/def_bubble_in</item>
+        <item name="pk_bubble_meta">@color/def_bubble_meta</item>
+        <item name="pk_accent">@color/def_accent</item>
+        <item name="pk_accent2">@color/def_accent2</item>
+        <item name="pk_on_accent">@color/def_on_accent</item>
+        <item name="pk_switch_on">@color/def_switch_on</item>
+
         <item name="colorPrimary">@color/accent</item>
         <item name="android:windowBackground">#000000</item>
         <item name="android:windowFullscreen">true</item>
@@ -54,6 +102,22 @@
     </style>
 
     <style name="Theme.PikPakReader.Translucent" parent="Theme.Material3.Dark.NoActionBar">
+        <item name="pk_bg">@color/def_bg</item>
+        <item name="pk_surface">@color/def_surface</item>
+        <item name="pk_surface2">@color/def_surface2</item>
+        <item name="pk_stroke">@color/def_stroke</item>
+        <item name="pk_text">@color/def_text</item>
+        <item name="pk_text2">@color/def_text2</item>
+        <item name="pk_hint">@color/def_hint</item>
+        <item name="pk_icon2">@color/def_icon2</item>
+        <item name="pk_danger">@color/def_danger</item>
+        <item name="pk_bubble_in">@color/def_bubble_in</item>
+        <item name="pk_bubble_meta">@color/def_bubble_meta</item>
+        <item name="pk_accent">@color/def_accent</item>
+        <item name="pk_accent2">@color/def_accent2</item>
+        <item name="pk_on_accent">@color/def_on_accent</item>
+        <item name="pk_switch_on">@color/def_switch_on</item>
+
         <item name="android:windowIsTranslucent">true</item>
         <item name="android:windowBackground">@android:color/transparent</item>
         <item name="android:windowNoTitle">true</item>

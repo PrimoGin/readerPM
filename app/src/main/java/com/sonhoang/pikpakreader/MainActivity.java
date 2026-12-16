@@ -783,7 +783,7 @@ public class MainActivity extends BaseActivity implements BrowseAdapter.Listener
         int links = Prefs.shareLinks(this).size(), saved = Prefs.savedList(this).size(),
                 temps = Prefs.tempCopies(this).size(), active = Transfers.activeCount();
         PopMenu pm = new PopMenu(this)
-                .item(R.drawable.ic_add, 0xFF7C5CFF, "Mở link chia sẻ", null, false, false, this::openShareDialog)
+                .item(R.drawable.ic_add, getColor(R.color.accent), "Mở link chia sẻ", null, false, false, this::openShareDialog)
                 .item(R.drawable.ic_link, 0xFF2F7BEA, "Link chia sẻ đã lưu", links + " link", false, false,
                         () -> startActivity(new Intent(this, MainActivity.class).putExtra("links", true)))
                 .item(R.drawable.ic_bookmark_border, 0xFFD98C12, "Danh sách của tôi", saved + " phim", false, false,

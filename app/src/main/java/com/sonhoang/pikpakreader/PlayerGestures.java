@@ -36,6 +36,7 @@ public final class PlayerGestures extends FrameLayout {
     private final AudioManager audio;
     private final int slop;
     private final Hud hud;
+    private final LevelHud levels;
     private final androidx.media3.ui.PlayerView pv;
     private final android.view.GestureDetector taps;
     private float downX, downY, startLevel;
@@ -84,13 +85,15 @@ public final class PlayerGestures extends FrameLayout {
         hud = new Hud(a);
         hud.setAlpha(0f);
         addView(hud, new LayoutParams(-1, -1));
+        levels = new LevelHud(a);
+        addView(levels, new LayoutParams(-1, -1));
         hud.bringToFront();
     }
 
     @Override
     public void onViewAdded(View child) {
         super.onViewAdded(child);
-        if (hud != null && child != hud) hud.bringToFront();
+        if (hud != null && child != hud && child != levels) { hud.bringToFront(); if (levels != null) levels.bringToFront(); }
     }
 
     private int side(MotionEvent e) { return e.getX() < getWidth() / 2f ? -1 : 1; }
@@ -210,12 +213,13 @@ public final class PlayerGestures extends FrameLayout {
                 }
                 float level = Math.max(0, Math.min(1, startLevel + (downY - e.getY()) / (getHeight() * 0.6f)));
                 if (left) setBrightness(level); else setVolume(level);
-                hud.level(left, level);
+                levels.show(left ? LevelHud.BRIGHTNESS : LevelHud.VOLUME, left, level);
                 return true;
             }
             case MotionEvent.ACTION_UP:
             case MotionEvent.ACTION_CANCEL:
                 dragging = false;
+                levels.hideSoon();
                 if (seeking) {
                     seeking = false;
                     Player p = ref.get();
@@ -291,7 +295,7 @@ public final class PlayerGestures extends FrameLayout {
             fill.setColor(0xFFFFFFFF);
             ring.setStyle(Paint.Style.STROKE);
             ring.setStrokeWidth(3 * d);
-            ring.setColor(0xFF7C5CFF);
+            ring.setColor(c.getColor(R.color.accent));
             ring.setPathEffect(new DashPathEffect(new float[]{9 * d, 7 * d}, 0));
             text.setColor(0xFFFFFFFF);
             text.setTextAlign(Paint.Align.CENTER);

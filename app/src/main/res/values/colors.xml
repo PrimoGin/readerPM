@@ -2,20 +2,26 @@
 <resources>
     <color name="ic_bg">#3D7BF7</color>
     <!-- light theme; the dark values are in values-night -->
-    <color name="bg">#F2F2F7</color>
-    <color name="surface">#FFFFFF</color>
-    <color name="surface2">#E9E8EF</color>
-    <color name="stroke">#DCDBE3</color>
-    <color name="text">#16151B</color>
-    <color name="text2">#5E5B68</color>
-    <color name="hint">#8E8A97</color>
-    <color name="icon2">#57535F</color>
-    <color name="danger">#D93A55</color>
-    <color name="bubble_in">#FFFFFF</color>
-    <color name="bubble_meta">#7A7785</color>
-    <color name="accent">#6A4DFF</color>
     <color name="red">#E50914</color>
     <color name="blue">#1E6FD9</color>
     <color name="green">#2EBD6B</color>
     <color name="ic_launcher_bg">#453D81</color>
+    <!-- Kỳ lân, the default set, for the app themes before a set is applied -->
+    <color name="def_bg">#FBF4FA</color>
+    <color name="def_surface">#FFFFFF</color>
+    <color name="def_surface2">#F3E7F2</color>
+    <color name="def_stroke">#E8D8E8</color>
+    <color name="def_text">#2A1F3D</color>
+    <color name="def_text2">#6E6180</color>
+    <color name="def_hint">#9C90AA</color>
+    <color name="def_icon2">#5E5170</color>
+    <color name="def_danger">#C8314E</color>
+    <color name="def_bubble_in">#FFFFFF</color>
+    <color name="def_bubble_meta">#7E7190</color>
+    <color name="def_accent">#C42E73</color>
+    <color name="def_accent2">#7E55B8</color>
+    <color name="def_on_accent">#FFFFFF</color>
+    <color name="def_switch_on">#8E5CC4</color>
+    <color name="ic_launcher_bg_phoenix">#FFF0D6</color>
+    <color name="ic_launcher_bg_dragon">#E8F6F7</color>
 </resources>

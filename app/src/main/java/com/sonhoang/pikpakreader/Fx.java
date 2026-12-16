@@ -37,7 +37,7 @@ public final class Fx {
         root.getLocationInWindow(q);
         float cx = p[0] - q[0] + from.getWidth() / 2f, cy = p[1] - q[1] + from.getHeight() / 2f;
         float d = from.getResources().getDisplayMetrics().density;
-        int[] colors = {0xFFFF4D6D, 0xFFFFB54D, 0xFF9C8BFF};
+        int[] colors = {from.getContext().getColor(R.color.accent), 0xFFFFB54D, from.getContext().getColor(R.color.accent2)};
         android.graphics.drawable.GradientDrawable[] dots = new android.graphics.drawable.GradientDrawable[10];
         for (int i = 0; i < dots.length; i++) {
             dots[i] = new android.graphics.drawable.GradientDrawable();

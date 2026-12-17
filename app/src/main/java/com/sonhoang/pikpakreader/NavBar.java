@@ -21,7 +21,13 @@ public final class NavBar {
     }
 
     /** @param visible false on sub-screens (folders, share links…), where the bar is hidden */
-    public static void attach(Activity a, int current, boolean visible) {
+    public static void attach(Activity a, int current, boolean visible) { attach(a, current, visible, true); }
+
+    /**
+     * @param floatOver false when the screen places the bar itself (the Telegram chat puts it under its
+     *                  message box and slides it away on its own), so the shared float/pad setup is skipped
+     */
+    public static void attach(Activity a, int current, boolean visible, boolean floatOver) {
         CrashLog.offer(a);
         View v = a.findViewById(R.id.navBox);
         if (v == null) return;
@@ -30,7 +36,8 @@ public final class NavBar {
         if (nav == null) return;
         // the bar floats over the screen so its glass shows the content scrolling under it; the
         // web page (a video-like surface) cannot be seen through, so there it keeps its own strip
-        if (!(a instanceof WebBrowserActivity) || Glass.webFloat(a)) Glass.floatUnder(a, v);
+        if (!floatOver) { /* placed by the screen */ }
+        else if (!(a instanceof WebBrowserActivity) || Glass.webFloat(a)) Glass.floatUnder(a, v);
         else {
             v.setBackgroundColor(a.getColor(R.color.bg));
             android.view.ViewGroup.MarginLayoutParams m = (android.view.ViewGroup.MarginLayoutParams) v.getLayoutParams();

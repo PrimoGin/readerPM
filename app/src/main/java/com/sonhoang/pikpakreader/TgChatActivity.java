@@ -66,6 +66,10 @@ public class TgChatActivity extends BaseActivity implements Tg.MessageListener, 
     private TdApi.Chat chat;
     private int tab = T_CHAT;
     private PillTabs pills;
+    /** Reply bar + message box + the app's tab bar, floating at the bottom over the lists. */
+    private LinearLayout footer;
+    private View navBox;
+    private boolean navHidden, keyboardWas;
 
     private final List<Tg.Media> items = new ArrayList<>();
     private Adapter adapter;
@@ -140,6 +144,8 @@ public class TgChatActivity extends BaseActivity implements Tg.MessageListener, 
         chatList.addOnScrollListener(new RecyclerView.OnScrollListener() {
             @Override public void onScrolled(@NonNull RecyclerView r, int dx, int dy) {
                 if (chatLayout.findLastVisibleItemPosition() > msgs.size() - 8) loadOlder();
+                // the list is upside down: reading older messages (finger down) is dy < 0
+                navOnScroll(!r.canScrollVertically(1), -dy);
             }
         });
         frame.addView(chatList, new FrameLayout.LayoutParams(-1, -1));
@@ -156,6 +162,7 @@ public class TgChatActivity extends BaseActivity implements Tg.MessageListener, 
         grid.addOnScrollListener(new RecyclerView.OnScrollListener() {
             @Override public void onScrolled(@NonNull RecyclerView r, int dx, int dy) {
                 if (dy > 0 && layout.findLastVisibleItemPosition() > items.size() - 10) loadMore();
+                navOnScroll(!r.canScrollVertically(-1), dy);
             }
         });
         frame.addView(grid, new FrameLayout.LayoutParams(-1, -1));
@@ -165,7 +172,14 @@ public class TgChatActivity extends BaseActivity implements Tg.MessageListener, 
         frame.addView(progress, new FrameLayout.LayoutParams(Ui.dp(this, 36), Ui.dp(this, 36), Gravity.CENTER));
         root.addView(frame, new LinearLayout.LayoutParams(-1, 0, 1));
 
-        buildInput(root);
+        footer = new LinearLayout(this);
+        footer.setOrientation(LinearLayout.VERTICAL);
+        footer.setClipChildren(false);
+        buildInput(footer);
+        NavBar.addTo(this, footer);
+        navBox = footer.findViewById(R.id.navBox);
+        frame.addView(footer, new FrameLayout.LayoutParams(-1, -2, Gravity.BOTTOM));
+        footer.addOnLayoutChangeListener((v, l, t, r, b, ol, ot, or, ob) -> padUnderFooter());
         setContentView(root);
 
         Tg.send(new TdApi.OpenChat(chatId), null, null);
@@ -177,6 +191,7 @@ public class TgChatActivity extends BaseActivity implements Tg.MessageListener, 
     @Override
     protected void onResume() {
         super.onResume();
+        NavBar.attach(this, R.id.nav_telegram, true, false);
         Tg.listenMessages(this);
         Tg.listenFiles(this);
         if (lastPlayedFile != 0) {
@@ -225,6 +240,7 @@ public class TgChatActivity extends BaseActivity implements Tg.MessageListener, 
 
     private void showTab() {
         boolean conv = tab == T_CHAT;
+        if (!keyboardUp()) showNav(true);
         chatList.setVisibility(conv ? View.VISIBLE : View.GONE);
         grid.setVisibility(conv ? View.GONE : View.VISIBLE);
         boolean canWrite = Tg.isSaved(chat) || !Tg.isChannel(chat);
@@ -461,7 +477,43 @@ public class TgChatActivity extends BaseActivity implements Tg.MessageListener, 
             setReply(0);
         });
         inputBar = ib;
+        ib.setBackgroundColor(getColor(R.color.bg));
+        ib.setClickable(true);
         root.addView(ib, new LinearLayout.LayoutParams(-1, -2));
+    }
+
+    /** Lists run under the floating bottom part, with room so the newest message / last row clears it. */
+    private void padUnderFooter() {
+        boolean kb = keyboardUp();
+        if (kb != keyboardWas) { keyboardWas = kb; showNav(!kb); }   // typing: the keyboard needs the room
+        int h = footer.getHeight();
+        int cb = h + Ui.dp(this, 6), gb = h + Ui.dp(this, 24);
+        if (chatList.getPaddingBottom() != cb) chatList.setPadding(chatList.getPaddingLeft(), chatList.getPaddingTop(), chatList.getPaddingRight(), cb);
+        if (grid.getPaddingBottom() != gb) grid.setPadding(grid.getPaddingLeft(), grid.getPaddingTop(), grid.getPaddingRight(), gb);
+    }
+
+    /**
+     * Same as the other screens: moving on through the list slides the tab bar away, a swipe back brings it
+     * back, and at the start (the newest message in the chat) it always shows. The message box stays and
+     * moves down into the bar's place.
+     * @param atStart the list is at its start; @param forward pixels moved on through the list
+     */
+    private void navOnScroll(boolean atStart, int forward) {
+        if (keyboardUp()) return;
+        if (atStart || forward < -Ui.dp(this, 6)) showNav(true);
+        else if (forward > Ui.dp(this, 4)) showNav(false);
+    }
+
+    private boolean keyboardUp() {
+        androidx.core.view.WindowInsetsCompat in = androidx.core.view.ViewCompat.getRootWindowInsets(footer);
+        return in != null && in.isVisible(androidx.core.view.WindowInsetsCompat.Type.ime());
+    }
+
+    private void showNav(boolean show) {
+        if (navBox == null || navHidden == !show) return;
+        navHidden = !show;
+        footer.animate().translationY(show ? 0 : navBox.getHeight()).setDuration(show ? 420 : 260)
+                .setInterpolator(show ? Fx.spring() : Fx.inOut()).start();
     }
 
     private void setReply(long id) {

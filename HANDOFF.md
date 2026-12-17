@@ -525,3 +525,9 @@ Sơn: bấm "Mở thư mục tải về" thì máy hiện bảng "Mở bằng" (
 Sơn: link (không phải PikPak) bấm trong tin Telegram nhảy ra trình duyệt ngoài; muốn mở trong tab Duyệt web.
 - `PikLinks.openInBrowser(a, url)`: link http/https (hoặc dạng `ten.mien/...` không có `https://`, tự thêm) mở `WebBrowserActivity` thành tab mới, cờ `REORDER_TO_FRONT`, extra `fromLink`. Link PikPak vẫn vào Thư viện; `tg:`, `mailto:`, `tel:` vẫn mở bằng app ngoài.
 - `WebBrowserActivity`: tab mở từ link ngoài được nhớ (`linkTab`); bấm Back ở trang đầu của tab đó thì quay lại màn Telegram (tab vẫn được lưu), thay vì hiện trang bắt đầu.
+
+### 15g. Khung chat Telegram có thanh 5 tab, tự ẩn khi đọc tin cũ (17/12/2026, chưa build)
+Sơn chọn cách 1 (lần đầu ghi nhầm cách 2 — ẩn tiêu đề và ô nhắn tin — đã làm ở 890ea18 rồi revert ở ae4c3bd).
+- `TgChatActivity`: phần dưới (`footer` = thanh trả lời + ô nhắn tin + thanh tab `NavBar.addTo`) nổi ở đáy khung (FrameLayout, BOTTOM); `padUnderFooter()` chừa chỗ cho danh sách tin và lưới. `onResume` gọi `NavBar.attach(this, nav_telegram, true, false)`.
+- `navOnScroll`: danh sách tin đảo ngược nên đọc tin cũ (ngón tay vuốt xuống) là dy < 0 → thanh tab trượt xuống ẩn, ô nhắn tin trượt xuống thế chỗ; vuốt ngược một chút hoặc tới tin mới nhất thì hiện lại. Lưới Video/Ảnh/File theo chiều thường. Bàn phím mở thì ẩn thanh tab, đóng thì hiện lại (`keyboardUp` qua `WindowInsetsCompat`).
+- `NavBar.attach(a, current, visible, floatOver)`: `floatOver=false` bỏ qua `Glass.floatUnder` cho màn tự đặt thanh.

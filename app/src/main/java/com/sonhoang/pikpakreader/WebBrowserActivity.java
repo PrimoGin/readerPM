@@ -491,6 +491,12 @@ public class WebBrowserActivity extends AppCompatActivity {
             return WebAdBlock.cosmeticJson(pageUrl, adOn(pageUrl), pre);
         }
 
+        /** The page script hid n banners it found by look (counted with the blocked requests). */
+        @JavascriptInterface
+        public void hid(int n) {
+            if (n > 0 && n < 1000) t.blocked.addAndGet(n);
+        }
+
         /** The page script saw this address go to XHR / fetch ("x") or a beacon ("p"). */
         @JavascriptInterface
         public void kind(String u, String k) {
@@ -2138,6 +2144,12 @@ public class WebBrowserActivity extends AppCompatActivity {
                         AdBlock.setAllowedSite(this, host, !v);
                         if (web != null) web.reload();
                     });
+            if (WebAdBlock.bannersOn(this) && !AdBlock.allowedSite(this, host))
+                sh.toggle(R.drawable.ic_visibility_off, "Tự ẩn banner trên " + AdBlock.baseDomain(host),
+                        "Tắt nếu trang bị ẩn nhầm phần không phải quảng cáo", !WebAdBlock.bannersOffOn(this, host), v -> {
+                            WebAdBlock.setBannersOffOn(this, host, !v);
+                            if (web != null) web.reload();
+                        });
             if ((Prefs.webDohOn(this) || WebDoh.savedSite(this, host)) && !Prefs.webDnsAll(this))
                 sh.toggle(R.drawable.ic_globe, "Đi vòng qua " + WebDoh.name(this) + " trên " + WebDoh.site(host),
                         active != null && active.viaDoh ? "Trang này đang tải qua " + WebDoh.name(this)

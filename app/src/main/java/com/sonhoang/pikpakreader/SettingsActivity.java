@@ -224,6 +224,10 @@ public class SettingsActivity extends AppCompatActivity {
 
         section("Thêm");
         g = group();
+        Ui.addRow(this, g, Ui.switchRow(this, R.drawable.ic_visibility_off, "Tự nhận biết banner quảng cáo",
+                "Ẩn banner mà danh sách lọc chưa có: khung nổi giữa trang, thanh dính đáy, ảnh dẫn sang trang khác, banner nhà cái. "
+                        + "Trang nào bị ẩn nhầm thì tắt riêng ở nút khiên",
+                WebAdBlock.bannersOn(this), v -> WebAdBlock.setBannersOn(this, v)));
         Ui.addRow(this, g, Ui.switchRow(this, R.drawable.ic_shield, "DNS AdGuard",
                 "Thêm danh sách tên miền quảng cáo của DNS AdGuard vào bộ chặn",
                 Prefs.adguardDns(this), v -> {

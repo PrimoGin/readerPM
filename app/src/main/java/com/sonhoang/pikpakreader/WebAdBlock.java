@@ -141,6 +141,46 @@ public final class WebAdBlock {
         return c.getApplicationContext().getSharedPreferences("webadblock", Context.MODE_PRIVATE);
     }
 
+    // ------------------------------------------------------------------ banners no list names
+    // Many sites (Vietnamese film sites above all) serve their own banners from their own domain, which no
+    // list has rules for. The page script (assets/rpm/adblock.js, part 7) finds them by look: common class
+    // names, pictures that float over the page or link out, banner shapes, ad words in the address.
+
+    private static volatile boolean banners = true;
+    private static volatile Set<String> bannerOffSites = new HashSet<>();
+
+    /** Settings > Chặn quảng cáo > "Tự nhận biết banner quảng cáo" (default on). */
+    public static boolean bannersOn(Context c) { return sp(c).getBoolean("banners", true); }
+
+    public static void setBannersOn(Context c, boolean v) {
+        sp(c).edit().putBoolean("banners", v).apply();
+        banners = v;
+    }
+
+    /** Sites where the banner finder is off (it hid something it should not). */
+    public static boolean bannersOffOn(Context c, String host) {
+        String b = baseOf(host);
+        return b != null && sp(c).getStringSet("banner_off", new HashSet<>()).contains(b);
+    }
+
+    public static void setBannersOffOn(Context c, String host, boolean off) {
+        String b = baseOf(host);
+        if (b == null) return;
+        Set<String> s = new HashSet<>(sp(c).getStringSet("banner_off", new HashSet<>()));
+        if (off) s.add(b); else s.remove(b);
+        sp(c).edit().putStringSet("banner_off", s).apply();
+        bannerOffSites = s;
+    }
+
+    private static void loadBannerPrefs(Context c) {
+        banners = bannersOn(c);
+        bannerOffSites = new HashSet<>(sp(c).getStringSet("banner_off", new HashSet<>()));
+    }
+
+    private static String baseOf(String host) {
+        return host == null || host.isEmpty() ? null : AdBlock.baseDomain(host.toLowerCase(Locale.ROOT));
+    }
+
     private static File dir(Context c) {
         File d = new File(c.getFilesDir(), "webadblock");
         //noinspection ResultOfMethodCallIgnored
@@ -266,6 +306,7 @@ public final class WebAdBlock {
         loading = true;
         EXEC.execute(() -> {
             try {
+                loadBannerPrefs(c);
                 userHides = parseUserHides(myRules(c));
                 if (engine == null) {
                     File bin = new File(dir(c), "engine.bin");
@@ -614,7 +655,7 @@ public final class WebAdBlock {
      * Hide rules and scriptlets for a page, as JSON for the page-start script (assets/rpm/adblock.js):
      * on, css, js, generic (look for class / id rules; false where the site turned them off),
      * proc (procedural rules), pre (the scriptlets are already registered as a start script for this site),
-     * kinds (report XHR / fetch / beacon addresses).
+     * kinds (report XHR / fetch / beacon addresses), banners (find ad banners by look, part 7 of the script).
      */
     public static String cosmeticJson(String pageUrl, boolean on, boolean pre) {
         JSONObject o = new JSONObject();
@@ -645,6 +686,8 @@ public final class WebAdBlock {
             o.put("js", js);
             o.put("pre", pre && !js.isEmpty());
             o.put("generic", e != null && !generic.off(host));
+            String hb = baseOf(host);
+            o.put("banners", banners && !generic.off(host) && (hb == null || !bannerOffSites.contains(hb)));
             o.put("proc", pa);
             o.put("kinds", e != null);
         } catch (Exception ignored) { }

@@ -12,6 +12,7 @@ Tài liệu bàn giao cho phiên làm việc sau. Viết ngày 16/12/2026, cập
 - **Toàn bộ việc mới nằm trên nhánh `claude/project-thread-28civd`**, chưa gộp vào `main`. Nhánh này chứa mọi thứ của nhánh `claude/project-thread-n7mggk` (4.6.5, mục 8) cộng thêm trình duyệt WebView (mục 13). **Muốn làm tiếp thì làm trên `claude/project-thread-28civd`**; nhánh `n7mggk` đã cũ hơn, không cần nữa.
 - **Bản thử** mới nhất: tag `test` (pre-release) trên repo public `PrimoGin/readerPM-Public-APK`, run `49988011233` ngày 17/12/2026, đủ mọi việc tới §13h, APK arm64 54 MB. Bản này **văng khi mở trình duyệt** (lỗi nút "i", đã sửa ở §13g).
 - **Bản thử mới (run `50018065499`, 17/12/2026, commit `2208c12`):** có sửa lỗi văng nút "i" (§13g) và đợt rà soát ổn định + giao diện (§13i). Đã lên tag `test`, Sơn chưa thử.
+- **Sau bản đó (chưa build):** §13j tự nhận biết banner quảng cáo mà danh sách lọc chưa có (Sơn vẫn thấy banner nhà cái trên một trang phim).
 - **Trình duyệt giờ chỉ còn WebView** (Gecko đã bỏ, §13f), có chặn quảng cáo kiểu uBlock (adblock-rust của Brave + bộ lọc của uBO, §13, §13a, §13h), DNS riêng (§13c, §13d), tách gói qua chặn SNI của nhà mạng (§13e).
 - **Kế hoạch đã thống nhất với Sơn:** gom hết vào bản **4.6.6** rồi gộp `main` và phát hành **một lần**, chỉ khi Sơn nói "build". Việc cần làm lúc đó và việc còn chờ Sơn chọn: mục 9.
 - **Cách làm tiếp ở chat Claude thường:** mục 14.
@@ -375,13 +376,31 @@ Sơn nhờ rà soát cả app ("Rà soát lại xem cần làm gì và thêm gì
 
 **Build 17/12/2026:** Sơn nói "Build". Run `50018065499` (commit `2208c12`) **thành công**, tag `test` cập nhật: arm64 khoảng 54 MB, v7a khoảng 49,5 MB. `latest` vẫn 4.6.4, chưa gộp `main`. Chưa thử trên máy.
 
+### 13j. Tự nhận biết banner quảng cáo (17/12/2026)
+
+**Vì sao:** trên bản `50018065499` Sơn vẫn thấy banner nhà cái (khung 9BET nổi giữa trang, thanh VIC "nổ hũ" dưới trình phát) trên một trang phim. Không danh sách nào (ABPVN, EasyList, uBO, hostsVN) có luật cho trang đó: ABPVN chỉ có `.banner-preload`, `catfish-*` cho vài trang cụ thể (baprang1, vn-motchill…). Banner tải từ chính tên miền trang nên DNS cũng không chặn. Sơn chọn: làm bộ chặn chung, **không chỉ banner cờ bạc mà mọi banner quảng cáo**. Chưa biết tên trang.
+
+**Cách làm** (`assets/rpm/adblock.js` phần 7, chạy khi JSON có `banners: true`):
+1. **Tên class/id hay gặp** (`BWORDS`: catfish, banner-preload, preload-ad, sticky-ad, float-ad, popup-ad, banner-ads, top-ads, bottom-ads, quangcao…), ẩn bằng CSS ngay từ đầu (`[class*="…" i]`, trừ html/body).
+2. **Xem từng ảnh / khung / khối có ảnh nền** (tối đa 600 mỗi lượt, 250 ms sau mỗi thay đổi trang, khi ảnh tải xong và ở giây 1, 3, 6, 10, 20). Cộng điểm: bấm dẫn sang tên miền khác hoặc qua link chuyển tiếp (`/go/`, `?url=`) +2; chữ nhà cái trong địa chỉ/tên (9bet, nohu, w88, tai-xiu…) +3; chữ quảng cáo (ads, banner, qc, sponsor…) +1; ảnh GIF +1; hình dạng banner (dải ngang ≥ 2,8:1 hoặc cỡ IAB 300×250, 320×50, 728×90…) +1; alt mô tả dài -2. Ảnh nhỏ (< 100×28) bỏ qua; khung YouTube/trình phát/captcha/bình luận không đụng.
+3. **Nằm trong khung cố định (fixed/sticky):** +2. Ẩn cả khung nổi nếu nó chỉ là quảng cáo (ít chữ, ≤ 3 ảnh, ≤ 4 link) – popup giữa màn và nền tối của nó, thanh dính đáy. Khung cố định có video (trình phát nổi) hoặc nhiều chữ (thanh menu của trang) thì không ẩn. Không dẫn ra ngoài thì phải có nút đóng hoặc chữ/ảnh GIF quảng cáo.
+4. **Banner trong trang:** phải dẫn ra ngoài và đủ 4 điểm; ẩn khối nhỏ nhất bao quanh mà không chứa gì khác (`unit`).
+5. Ẩn popup to thì mở lại cuộn trang nếu popup đã khoá (`overflow:hidden` trên html/body).
+6. Số banner đã ẩn cộng vào "đã chặn N mục" của trang (`Bridge.hid`).
+
+**Cài đặt:** Cài đặt > Duyệt web > Chặn quảng cáo > Thêm > **"Tự nhận biết banner quảng cáo"** (mặc định bật; pref `banners` trong `webadblock`). Nút khiên trong trình duyệt có **"Tự ẩn banner trên <trang>"** để tắt riêng trang bị ẩn nhầm (pref `banner_off`, theo tên miền gốc). Trang tắt ẩn chung (`$generichide`) hoặc tắt chặn thì cũng không chạy.
+
+**File:** `adblock.js`, `WebAdBlock` (bannersOn/setBannersOn, bannersOffOn/setBannersOffOn, `banners` trong `cosmeticJson`), `WebBrowserActivity` (Bridge.hid, công tắc trong nút khiên), `SettingsActivity`.
+
+**Đã soát:** `node --check`; thử bằng jsdom trên trang giả: ẩn đúng popup cố định dẫn ra ngoài, thanh GIF dẫn sang trang nhà cái, banner "9bet" đi qua `/go/`, khối `.banner-preload`; không ẩn đầu trang dính có logo, ảnh bài viết có alt dài, huy hiệu Google Play, ảnh phim trong trang, khung YouTube, ứng dụng nằm trong khung cố định. `javac` với lớp giả lập: số lỗi không đổi. **Chưa build, chưa thử trên máy.** Rủi ro: có thể ẩn nhầm ảnh dẫn ra ngoài có hình dạng banner (tắt riêng trang ở nút khiên).
+
 ### 13z. Trình duyệt WebView hiện có gì (tổng hợp)
 
-**Cài đặt > Duyệt web** (từ §13i chia thành trang chính và hai trang con): trang chính có Tìm bằng DuckDuckGo · Chặn cửa sổ bật lên · WebView của máy (chỉ xem phiên bản) · **Chặn quảng cáo** (trang con: Bộ lọc quảng cáo, Chọn danh sách lọc, Danh sách lọc bằng link, Quy tắc riêng, DNS AdGuard) · **Mạng và DNS** (trang con: Tách gói để qua chặn tên trang (mặc định bật), Cách tách gói, DNS cho WebView (9 lựa chọn, NextDNS có ô ID), Dùng DNS này cho mọi trang (thử, mặc định tắt), Tự vượt chặn của nhà mạng (mặc định bật), Xóa danh sách trang đi vòng). Cài đặt > Giao diện có "Trang web chạy dưới thanh dưới".
+**Cài đặt > Duyệt web** (từ §13i chia thành trang chính và hai trang con): trang chính có Tìm bằng DuckDuckGo · Chặn cửa sổ bật lên · WebView của máy (chỉ xem phiên bản) · **Chặn quảng cáo** (trang con: Bộ lọc quảng cáo, Chọn danh sách lọc, Danh sách lọc bằng link, Quy tắc riêng, Tự nhận biết banner quảng cáo (§13j, mặc định bật), DNS AdGuard) · **Mạng và DNS** (trang con: Tách gói để qua chặn tên trang (mặc định bật), Cách tách gói, DNS cho WebView (9 lựa chọn, NextDNS có ô ID), Dùng DNS này cho mọi trang (thử, mặc định tắt), Tự vượt chặn của nhà mạng (mặc định bật), Xóa danh sách trang đi vòng). Cài đặt > Giao diện có "Trang web chạy dưới thanh dưới".
 
-**Trong trình duyệt:** nút khiên/menu > Chặn quảng cáo (bật/tắt chung, tắt riêng trang, đi qua DNS trên tên miền này, tách gói và cách tách để so nhanh, bỏ phần tử đã ẩn trên trang); menu > Chọn phần tử để ẩn; nhấn giữ link/ảnh > Ẩn phần tử này; nút "i" thông tin phim (kéo được); nút video nổi; viên báo link PikPak.
+**Trong trình duyệt:** nút khiên/menu > Chặn quảng cáo (bật/tắt chung, tắt riêng trang, tự ẩn banner trên trang, đi qua DNS trên tên miền này, tách gói và cách tách để so nhanh, bỏ phần tử đã ẩn trên trang); menu > Chọn phần tử để ẩn; nhấn giữ link/ảnh > Ẩn phần tử này; nút "i" thông tin phim (kéo được); nút video nổi; viên báo link PikPak.
 
-**Bộ chặn có 5 lớp:** (1) chặn yêu cầu mạng bằng adblock-rust, (2) CSS ẩn riêng từng trang + scriptlet, (3) ẩn chung theo class/id (`generic.txt`), (4) quy tắc ẩn nâng cao (`proc.txt`), (5) danh sách máy chủ quảng cáo cũ (`AdBlock`) khi bộ chặn chưa dựng xong. Dữ liệu ở `files/webadblock/`, tự cập nhật mỗi 7 ngày.
+**Bộ chặn có 6 lớp:** (1) chặn yêu cầu mạng bằng adblock-rust, (2) CSS ẩn riêng từng trang + scriptlet, (3) ẩn chung theo class/id (`generic.txt`), (4) quy tắc ẩn nâng cao (`proc.txt`), (5) danh sách máy chủ quảng cáo cũ (`AdBlock`) khi bộ chặn chưa dựng xong, (6) tự nhận biết banner mà danh sách chưa có (§13j). Dữ liệu ở `files/webadblock/`, tự cập nhật mỗi 7 ngày.
 
 ## 14. Cách làm tiếp (khi chuyển sang chat Claude thường)
 

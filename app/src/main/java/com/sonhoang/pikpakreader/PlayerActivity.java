@@ -37,6 +37,7 @@ public class PlayerActivity extends AppCompatActivity {
     private ArrayList<String> subUrls, subNames;
     private boolean triedFallback = false;
     private long resumeAt = 0;
+    private PlayerRotate rotate;
 
     @Override
     protected void onCreate(Bundle savedInstanceState) {
@@ -44,6 +45,7 @@ public class PlayerActivity extends AppCompatActivity {
         getDelegate().setLocalNightMode(androidx.appcompat.app.AppCompatDelegate.MODE_NIGHT_YES);
         super.onCreate(savedInstanceState);
         getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
+        rotate = new PlayerRotate(this);
         view = new PlayerView(this);
         view.setBackgroundColor(0xFF000000);
         view.setShowSubtitleButton(true);
@@ -111,6 +113,11 @@ public class PlayerActivity extends AppCompatActivity {
             gestures.flash(names[fitMode]);
         });
         tools.addView(fit, toolLp(mp));
+        android.widget.TextView turn = toolText("", mp);
+        Ui.lead(turn, R.drawable.ic_rotate, 0xFFFFFFFF, 18, "");
+        turn.setContentDescription("Xoay màn hình");
+        turn.setOnClickListener(v -> gestures.flash(rotate.flip()));
+        tools.addView(turn, toolLp(mp));
         android.widget.TextView sleep = toolText("", mp);
         Ui.lead(sleep, R.drawable.ic_timer, 0xFFFFFFFF, 18, "");
         sleep.setContentDescription("Hẹn giờ tắt");
@@ -320,6 +327,13 @@ public class PlayerActivity extends AppCompatActivity {
             @Override
             public void onPlaybackStateChanged(int state) {
                 if (state == Player.STATE_ENDED) offerNext();
+            }
+
+            @Override
+            public void onVideoSizeChanged(@NonNull androidx.media3.common.VideoSize v) {
+                int w = Math.round(v.width * (v.pixelWidthHeightRatio > 0 ? v.pixelWidthHeightRatio : 1f)), h = v.height;
+                if (v.unappliedRotationDegrees == 90 || v.unappliedRotationDegrees == 270) { int t = w; w = h; h = t; }
+                rotate.video(w, h);
             }
 
             @Override

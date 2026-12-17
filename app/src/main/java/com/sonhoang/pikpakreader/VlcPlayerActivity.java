@@ -66,6 +66,7 @@ public class VlcPlayerActivity extends AppCompatActivity {
         getDelegate().setLocalNightMode(androidx.appcompat.app.AppCompatDelegate.MODE_NIGHT_YES);
         super.onCreate(savedInstanceState);
         getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
+        rotate = new PlayerRotate(this);
         setContentView(R.layout.activity_vlc);
         videoLayout = findViewById(R.id.video);
         controls = findViewById(R.id.controls);
@@ -113,6 +114,7 @@ public class VlcPlayerActivity extends AppCompatActivity {
             });
         }
         findViewById(R.id.btnAudio).setOnClickListener(v -> chooseAudio());
+        findViewById(R.id.btnRotate).setOnClickListener(v -> { flash(rotate.flip()); scheduleHide(); });
         findViewById(R.id.btnAspect).setOnClickListener(v -> {
             scaleIndex = (scaleIndex + 1) % SCALES.length;
             if (mp != null) mp.setVideoScale(SCALES[scaleIndex]);
@@ -308,6 +310,20 @@ public class VlcPlayerActivity extends AppCompatActivity {
 
     private android.content.BroadcastReceiver pipReceiver;
 
+    private PlayerRotate rotate;
+
+    /** The picture's size turned by the file's stored rotation, for choosing upright or sideways. */
+    private void checkShape() {
+        try {
+            org.videolan.libvlc.interfaces.IMedia.VideoTrack t = mp == null ? null : mp.getCurrentVideoTrack();
+            if (t == null) return;
+            int[] s = videoSize();
+            int w = s[0], h = s[1];
+            if (t.orientation >= org.videolan.libvlc.interfaces.IMedia.VideoTrack.Orientation.LeftTop) { int x = w; w = h; h = x; }
+            rotate.video(w, h);
+        } catch (Throwable ignored) { }
+    }
+
     private int[] videoSize() {
         try {
             org.videolan.libvlc.interfaces.IMedia.VideoTrack t = mp == null ? null : mp.getCurrentVideoTrack();
@@ -392,8 +408,12 @@ public class VlcPlayerActivity extends AppCompatActivity {
 
     private void onEvent(MediaPlayer.Event ev) {
         switch (ev.type) {
+            case MediaPlayer.Event.Vout:
+                checkShape();
+                break;
             case MediaPlayer.Event.Playing:
                 loading.setVisibility(View.GONE);
+                checkShape();
                 { int[] s = videoSize(); Pip.update(this, true, s[0], s[1]); }
                 morph(R.drawable.ic_pause);
                 if (!seekedToResume) {

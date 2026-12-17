@@ -49,6 +49,9 @@ public class OfflineActivity extends AppCompatActivity {
         summary = findViewById(R.id.summary);
         transfersChip = findViewById(R.id.transfersChip);
         transfersChip.setOnClickListener(v -> Transfers.show(this));
+        TextView folderChip = findViewById(R.id.folderChip);
+        Ui.lead(folderChip, R.drawable.ic_folder, getColor(R.color.accent), 16, "Thư mục trên máy  ›");
+        folderChip.setOnClickListener(v -> startActivity(new android.content.Intent(this, LocalFilesActivity.class)));
         if (getIntent().getBooleanExtra("transfers", false)) list.post(() -> Transfers.show(this));
         scrollToFiles = getIntent().getBooleanExtra("folder", false);
         list.setLayoutManager(new LinearLayoutManager(this));
@@ -257,7 +260,8 @@ public class OfflineActivity extends AppCompatActivity {
         PopMenu m = new PopMenu(this);
         m.item(R.drawable.ic_download, active > 0 ? "Đang tải (" + active + ")" : "Tải về & tiến độ", () -> Transfers.show(this));
         m.item(R.drawable.ic_pie, "Dung lượng", () -> StorageDialog.show(this));
-        m.item(R.drawable.ic_folder, "Đến file đã tải về máy", () -> {
+        m.item(R.drawable.ic_folder, "Thư mục trên máy", () -> startActivity(new android.content.Intent(this, LocalFilesActivity.class)));
+        m.item(R.drawable.ic_download, "Đến file đã tải về máy", () -> {
             if (files.isEmpty()) Ui.snack(this, "Chưa có file nào trong " + DownloadService.folderName(this));
             else ((LinearLayoutManager) list.getLayoutManager()).scrollToPositionWithOffset(items.size(), 0);
         });

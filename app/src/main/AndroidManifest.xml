@@ -1,5 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
-<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+<manifest xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:tools="http://schemas.android.com/tools">
 
     <uses-permission android:name="android.permission.INTERNET" />
     <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
@@ -10,6 +11,13 @@
     <uses-permission
         android:name="android.permission.WRITE_EXTERNAL_STORAGE"
         android:maxSdkVersion="28" />
+    <!-- "Thư mục trên máy": read the phone's storage to play videos and music in the app -->
+    <uses-permission
+        android:name="android.permission.READ_EXTERNAL_STORAGE"
+        android:maxSdkVersion="32" />
+    <uses-permission
+        android:name="android.permission.MANAGE_EXTERNAL_STORAGE"
+        tools:ignore="ScopedStorage" />
 
     <!-- to list installed video players (VLC, MX Player, mpv...) on Android 11+ -->
     <queries>
@@ -110,7 +118,6 @@
             android:configChanges="orientation|screenSize|smallestScreenSize|screenLayout|keyboardHidden"
             android:resizeableActivity="true"
             android:supportsPictureInPicture="true"
-            android:screenOrientation="sensorLandscape"
             android:theme="@style/Theme.PikPakReader.Fullscreen" />
         <activity
             android:name=".ImageActivity"
@@ -195,11 +202,13 @@
             android:name=".MovieActivity"
             android:theme="@style/Theme.PikPakReader.NoBar" />
         <activity
+            android:name=".LocalFilesActivity"
+            android:label="Thư mục trên máy" />
+        <activity
             android:name=".VlcPlayerActivity"
             android:configChanges="orientation|screenSize|smallestScreenSize|screenLayout|keyboardHidden"
             android:resizeableActivity="true"
             android:supportsPictureInPicture="true"
-            android:screenOrientation="sensorLandscape"
             android:theme="@style/Theme.PikPakReader.Fullscreen" />
         <provider
             android:name="androidx.core.content.FileProvider"

@@ -3,4 +3,6 @@
     <external-files-path name="telegram" path="telegram/" />
     <files-path name="telegram_int" path="telegram/" />
     <cache-path name="cache" path="." />
+    <!-- files opened from "Thư mục trên máy" and handed to other apps -->
+    <external-path name="storage" path="." />
 </paths>

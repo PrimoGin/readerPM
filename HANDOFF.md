@@ -531,3 +531,16 @@ Sơn chọn cách 1 (lần đầu ghi nhầm cách 2 — ẩn tiêu đề và ô
 - `TgChatActivity`: phần dưới (`footer` = thanh trả lời + ô nhắn tin + thanh tab `NavBar.addTo`) nổi ở đáy khung (FrameLayout, BOTTOM); `padUnderFooter()` chừa chỗ cho danh sách tin và lưới. `onResume` gọi `NavBar.attach(this, nav_telegram, true, false)`.
 - `navOnScroll`: danh sách tin đảo ngược nên đọc tin cũ (ngón tay vuốt xuống) là dy < 0 → thanh tab trượt xuống ẩn, ô nhắn tin trượt xuống thế chỗ; vuốt ngược một chút hoặc tới tin mới nhất thì hiện lại. Lưới Video/Ảnh/File theo chiều thường. Bàn phím mở thì ẩn thanh tab, đóng thì hiện lại (`keyboardUp` qua `WindowInsetsCompat`).
 - `NavBar.attach(a, current, visible, floatOver)`: `floatOver=false` bỏ qua `Glass.floatUnder` cho màn tự đặt thanh.
+
+### 15h. Thư mục trên máy: duyệt bộ nhớ máy, phát video và nhạc trong app (17/12/2026, chưa build)
+Sơn chọn cách B: xin quyền "Quản lý tất cả file"; máy không cho bật thì dùng hộp chọn thư mục của máy (SAF) thay thế.
+- File mới `LocalFilesActivity.java` (mở từ tab Tải xuống: chip "Thư mục trên máy ›" và menu ⋮). Có quyền (`Environment.isExternalStorageManager()`, Android 10 trở xuống: `READ_EXTERNAL_STORAGE`) thì mở cả bộ nhớ từ thư mục mở lần trước, đi lên/xuống bằng Back. Chưa có quyền thì màn đầu có: "Cho phép xem mọi file trên máy" (mở trang cài đặt quyền; máy không có trang đó thì tự mở hộp chọn thư mục), "Thêm thư mục…" (SAF, nhớ quyền đọc lâu dài trong `local_files`/`trees`), và các thư mục đã chọn (giữ để bỏ).
+- Danh sách: thư mục trước, tên xếp theo số tự nhiên (Tập 2 trước Tập 10), bỏ file ẩn. Bấm video hoặc nhạc → `PlayerActivity` (ExoPlayer, nhớ chỗ xem theo `local:<uri>`), file khác → app ngoài. Giữ: Phát / Mở bằng app khác / Gửi (không có xoá).
+- `DlFolder.F`: thêm `dir`, `docId`, `audio()`, `playable()`; `open` phát cả nhạc; ảnh nhỏ cho `file://` dùng `ThumbnailUtils`.
+- Manifest: `READ_EXTERNAL_STORAGE` (maxSdk 32), `MANAGE_EXTERNAL_STORAGE`, activity mới; `shared_files.xml` thêm `external-path` để gửi file sang app khác.
+
+### 15i. Trình phát xoay theo hình video, có nút xoay (17/12/2026, chưa build)
+Sơn chọn cách 2.
+- Bỏ `screenOrientation="sensorLandscape"` của `PlayerActivity` và `VlcPlayerActivity`.
+- File mới `PlayerRotate.java`: lúc mở giữ nguyên chiều máy đang cầm (`LOCKED`); biết kích thước hình (đã tính xoay lưu trong file) thì video dọc → `SENSOR_PORTRAIT`, video ngang → `SENSOR_LANDSCAPE`. Nút xoay đổi tay cho video đang xem. Nhạc không có hình nên giữ chiều đang cầm.
+- ExoPlayer: `onVideoSizeChanged` (tính `unappliedRotationDegrees`, `pixelWidthHeightRatio`); nút xoay ở hàng công cụ trên trái. VLC: `Event.Vout`/`Playing` → `checkShape` (tính `VideoTrack.orientation`); nút `btnRotate` trong `activity_vlc.xml`. Icon mới `ic_rotate.xml`.

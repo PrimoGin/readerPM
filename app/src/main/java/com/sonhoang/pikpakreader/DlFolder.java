@@ -33,6 +33,18 @@ final class DlFolder {
         String name = "", mime = "";
         Uri uri;
         long size, modified;
+        /** For the phone-folder browser: a folder, and its document id inside a picked folder. */
+        boolean dir;
+        String docId;
+
+        boolean audio() {
+            String n = name.toLowerCase(Locale.ROOT);
+            return mime.startsWith("audio/") || n.endsWith(".mp3") || n.endsWith(".m4a") || n.endsWith(".flac")
+                    || n.endsWith(".aac") || n.endsWith(".ogg") || n.endsWith(".opus") || n.endsWith(".wav");
+        }
+
+        /** Plays in the app's player: video and music. */
+        boolean playable() { return !dir && (video() || audio()); }
 
         boolean video() {
             String n = name.toLowerCase(Locale.ROOT);
@@ -115,7 +127,7 @@ final class DlFolder {
 
     /** Video: plays in the app's player. Anything else: the phone's apps for that file type. */
     static void open(Activity a, F f) {
-        if (f.video()) {
+        if (f.playable()) {
             String key = "local:" + f.uri;
             a.startActivity(new Intent(a, PlayerActivity.class)
                     .putExtra("url", f.uri.toString())
@@ -184,7 +196,9 @@ final class DlFolder {
         iv.setImageBitmap(hit);
         if (hit != null || !f.video() || Build.VERSION.SDK_INT < 29) return;
         Context c = iv.getContext().getApplicationContext();
-        App.bg(() -> c.getContentResolver().loadThumbnail(f.uri, new Size(320, 480), null), b -> {
+        App.bg(() -> "file".equals(f.uri.getScheme())
+                ? android.media.ThumbnailUtils.createVideoThumbnail(new File(f.uri.getPath()), new Size(320, 240), null)
+                : c.getContentResolver().loadThumbnail(f.uri, new Size(320, 480), null), b -> {
             if (b == null) return;
             THUMBS.put(key, b);
             if (key.equals(iv.getTag())) iv.setImageBitmap(b);

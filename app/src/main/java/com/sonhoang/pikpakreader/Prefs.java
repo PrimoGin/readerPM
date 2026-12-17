@@ -355,6 +355,12 @@ public final class Prefs {
     /** WebView: load every page through the chosen DNS, not only blocked sites (test). */
     public static boolean webDnsAll(Context c) { return sp(c).getBoolean("web_dns_all", false); }
     public static void setWebDnsAll(Context c, boolean v) { sp(c).edit().putBoolean("web_dns_all", v).apply(); }
+    /** WebView: HTTPS goes through a proxy on the phone that sends the first packet in pieces (passes SNI blocking). */
+    public static boolean webFrag(Context c) { return sp(c).getBoolean("web_frag", true); }
+    public static void setWebFrag(Context c, boolean v) { sp(c).edit().putBoolean("web_frag", v).apply(); }
+    /** How that proxy cuts the packet: both, tcp, tls or many (see WebFrag.MODES). */
+    public static String webFragMode(Context c) { return sp(c).getString("web_frag_mode", "both"); }
+    public static void setWebFragMode(Context c, String v) { sp(c).edit().putString("web_frag_mode", v).apply(); }
 
     // ------------------------------------------------------------------ saved share links
 

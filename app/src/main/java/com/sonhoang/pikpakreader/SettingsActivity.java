@@ -156,6 +156,21 @@ public class SettingsActivity extends AppCompatActivity {
             Ui.addRow(this, g, Ui.row(this, R.drawable.ic_edit, "Quy tắc riêng",
                     "Quy tắc kiểu uBlock và các phần tử đã ẩn trên trang", null, false,
                     () -> WebAdBlockUi.rulesDialog(this, this::recreate)));
+            if (WebFrag.supported()) {
+                Ui.addRow(this, g, Ui.switchRow(this, R.drawable.ic_globe, "Tách gói để qua chặn tên trang",
+                        "Nhà mạng chặn theo tên trang (lỗi connection reset): WebView đi qua proxy nhỏ trên máy, gói đầu được tách nhỏ",
+                        Prefs.webFrag(this), v -> {
+                            Prefs.setWebFrag(this, v);
+                            WebFrag.apply(this, null);
+                        }));
+                String[] modes = WebFrag.MODE_NAMES;
+                int curMode = java.util.Arrays.asList(WebFrag.MODES).indexOf(Prefs.webFragMode(this));
+                Ui.addRow(this, g, Ui.row(this, R.drawable.ic_edit, "Cách tách gói", WebFrag.modeName(this), null, false,
+                        () -> choose("Cách tách gói", modes, Math.max(0, curMode), i -> {
+                            Prefs.setWebFragMode(this, WebFrag.MODES[i]);
+                            recreate();
+                        })));
+            }
             WebDoh.Provider dns = WebDoh.provider(this);
             String[] names = new String[WebDoh.DNS.length];
             int cur = 0;

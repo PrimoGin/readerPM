@@ -157,11 +157,13 @@ final class WebDoh {
 
     private static OkHttpClient client(Context c) {
         Provider p = provider(c);
+        int fragPort = Prefs.webFrag(c) ? WebFrag.port() : 0;
         String url = url(c, p);
+        String key = url + "|" + fragPort;
         OkHttpClient cl = client;
-        if (cl != null && url.equals(clientKey)) return cl;
+        if (cl != null && key.equals(clientKey)) return cl;
         synchronized (WebDoh.class) {
-            if (client != null && url.equals(clientKey)) return client;
+            if (client != null && key.equals(clientKey)) return client;
             OkHttpClient boot = new OkHttpClient.Builder()
                     .connectTimeout(10, TimeUnit.SECONDS).readTimeout(10, TimeUnit.SECONDS).build();
             Dns chosen, spare;
@@ -185,13 +187,28 @@ final class WebDoh {
                 }
                 return second.lookup(host);
             };
-            client = new OkHttpClient.Builder().dns(dns)
+            OkHttpClient.Builder cb = new OkHttpClient.Builder().dns(dns)
                     .followRedirects(true).followSslRedirects(true)
-                    .connectTimeout(15, TimeUnit.SECONDS).readTimeout(30, TimeUnit.SECONDS)
-                    .build();
-            clientKey = url;
+                    .connectTimeout(15, TimeUnit.SECONDS).readTimeout(30, TimeUnit.SECONDS);
+            // with the packet-splitting proxy on, HTTPS goes through it (it looks names up here too)
+            if (fragPort > 0) cb.proxySelector(new java.net.ProxySelector() {
+                @Override public List<java.net.Proxy> select(java.net.URI uri) {
+                    return "https".equalsIgnoreCase(uri.getScheme())
+                            ? Collections.singletonList(new java.net.Proxy(java.net.Proxy.Type.HTTP,
+                                    new java.net.InetSocketAddress("127.0.0.1", fragPort)))
+                            : Collections.singletonList(java.net.Proxy.NO_PROXY);
+                }
+                @Override public void connectFailed(java.net.URI uri, java.net.SocketAddress sa, IOException e) {}
+            });
+            client = cb.build();
+            clientKey = key;
             return client;
         }
+    }
+
+    /** Looks a name up at the chosen DNS (the packet-splitting proxy uses this for sites that go that way). */
+    static List<InetAddress> lookup(Context c, String host) throws UnknownHostException {
+        return client(c).dns().lookup(host);
     }
 
     /**

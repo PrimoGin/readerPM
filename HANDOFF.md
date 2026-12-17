@@ -262,3 +262,14 @@ Sơn muốn thử thêm các DNS khác cho WebView. `WebDoh.DNS` có 9 lựa ch�
 Chỉ sửa mã, commit `[skip ci]`, chưa build. Soát bằng `javac`: không lỗi.
 
 **Build 17/12/2026:** Sơn nói "Build luôn" (Firefox vẫn AdGuard): run `49977938317` (commit `92ebd6c`) **thành công**, APK lên tag `test`. `latest` vẫn 4.6.4, chưa gộp `main`.
+
+### 13e. Tách gói để qua chặn tên trang (17/12/2026)
+
+Sơn thử (DNS tắt): Iceraven và lõi Gecko vào được các trang bị chặn, trình duyệt Huawei và WebView (cùng Chromium) thì không. Kiểm tra bằng `crypto.cloudflare.com/cdn-cgi/trace` xác nhận Gecko qua được nhờ ECH (tên trang được mã hoá). Nhà mạng chặn theo SNI (lỗi `ERR_CONNECTION_RESET`), DNS không giúp được. Sơn chọn cách tách gói (giống ByeDPI):
+- `WebFrag.java`: proxy HTTP CONNECT trên `127.0.0.1` (cổng ngẫu nhiên), WebView chỉ đưa HTTPS qua đó bằng `androidx.webkit.ProxyController` (`ProxyConfig.MATCH_HTTPS`, tính năng `PROXY_OVERRIDE`). Proxy đọc gói ClientHello đầu tiên, tìm tên trang (SNI) rồi gửi đi thành nhiều mảnh; phần sau chuyển nguyên. Tên miền đi vòng theo §13c/§13d thì proxy hỏi DNS đã chọn (`WebDoh.lookup`), còn lại dùng DNS của máy. Các yêu cầu do `WebDoh` tự tải (OkHttp) cũng đi qua proxy khi nó bật.
+- 4 cách tách (pref `web_frag_mode`): `both` mặc định (2 bản ghi TLS, mỗi bản ghi một gói TCP, cắt giữa tên trang), `tcp` (1 bản ghi, 2 gói TCP), `tls` (2 bản ghi trong 1 lần gửi), `many` (tên trang thành nhiều gói 2 byte).
+- Giao diện: Cài đặt > Duyệt web (khi dùng WebView) có công tắc "Tách gói để qua chặn tên trang" (pref `web_frag`, mặc định **bật**) và "Cách tách gói"; bảng Chặn quảng cáo trong trình duyệt có cùng công tắc và chọn cách tách để so nhanh. WebView không hỗ trợ `PROXY_OVERRIDE` thì các mục này ẩn.
+- Đã thử trên máy soát: tìm SNI đúng trên ClientHello thật, cả 4 cách tách đều bắt tay TLS 1.3 thành công với máy chủ thử cục bộ. Chưa thử được với nhà mạng của Sơn: cách này có thể không qua được nếu bộ lọc ghép gói lại trước khi đọc.
+- Thêm khoảng vài chục KB mã, không thêm thư viện.
+
+Chỉ sửa mã, commit `[skip ci]`, chưa build. Soát bằng `javac`: không lỗi.

@@ -149,6 +149,9 @@ public class WebBrowserActivity extends AppCompatActivity {
         navBox = findViewById(R.id.navBox);
 
         WebAdBlock.init(this);
+        // packet-splitting proxy (passes carrier blocking by site name); pages restored before it is ready load again
+        boolean fragLate = Prefs.webFrag(this) && WebFrag.supported() && WebFrag.port() == 0;
+        WebFrag.apply(this, () -> { if (fragLate && !isFinishing()) reloadPage(); });
 
         tabStrip = findViewById(R.id.tabStrip);
         tabCount = findViewById(R.id.bTabs);
@@ -1904,6 +1907,14 @@ public class WebBrowserActivity extends AppCompatActivity {
                         reloadPage();
                     });
         }
+        if (WebFrag.supported()) {
+            sh.group().toggle(R.drawable.ic_globe, "Tách gói để qua chặn tên trang", WebFrag.status(this),
+                    Prefs.webFrag(this), v -> {
+                        Prefs.setWebFrag(this, v);
+                        WebFrag.apply(this, this::reloadPage);
+                    });
+            sh.add(R.drawable.ic_edit, "Cách tách gói", WebFrag.modeName(this), null, false, this::fragModeSheet);
+        }
         sh.group().add(R.drawable.ic_shield, "Chọn danh sách lọc", WebAdBlock.pickedNames(this), null, false,
                 () -> WebAdBlockUi.listsSheet(this, this::reloadPage));
         sh.add(R.drawable.ic_edit, "Quy tắc riêng và link danh sách", "Cú pháp uBlock, mỗi dòng một quy tắc", null, false,
@@ -1924,6 +1935,20 @@ public class WebBrowserActivity extends AppCompatActivity {
     }
 
     private void startPicker0() { startPicker(false); }
+
+    private void fragModeSheet() {
+        Ui.Sheet sh = new Ui.Sheet(this).header("Cách tách gói", "Trang vẫn bị chặn thì thử cách khác", null, 0);
+        String cur = Prefs.webFragMode(this);
+        for (int i = 0; i < WebFrag.MODES.length; i++) {
+            String m = WebFrag.MODES[i];
+            sh.add(m.equals(cur) ? R.drawable.ic_check : 0, WebFrag.MODE_NAMES[i], null, null, false, () -> {
+                Prefs.setWebFragMode(this, m);
+                Prefs.setWebFrag(this, true);
+                WebFrag.apply(this, this::reloadPage);
+            });
+        }
+        sh.show();
+    }
 
     private void reloadPage() {
         if (!isStartShown() && web != null) web.reload();

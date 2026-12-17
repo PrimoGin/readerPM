@@ -203,7 +203,8 @@
             android:theme="@style/Theme.PikPakReader.NoBar" />
         <activity
             android:name=".LocalFilesActivity"
-            android:label="Thư mục trên máy" />
+            android:label="Thư mục trên máy"
+            android:theme="@style/Theme.PikPakReader.NoBar" />
         <activity
             android:name=".VlcPlayerActivity"
             android:configChanges="orientation|screenSize|smallestScreenSize|screenLayout|keyboardHidden"

@@ -187,6 +187,42 @@ public final class SettingsDialog {
                 .show();
     }
 
+    static void pickConnections(Activity a, Runnable done) {
+        int[] ch = Prefs.DL_CONN_CHOICES;
+        String[] names = new String[ch.length];
+        int cur = 0;
+        for (int i = 0; i < ch.length; i++) {
+            names[i] = ch[i] == 1 ? "1 luồng (như trình duyệt)" : ch[i] + " luồng" + (ch[i] == 8 ? " (mặc định)" : "");
+            if (ch[i] == Prefs.dlConnections(a)) cur = i;
+        }
+        new AlertDialog.Builder(a)
+                .setTitle("Số luồng cho mỗi file")
+                .setSingleChoiceItems(names, cur, (d, w) -> {
+                    Prefs.setDlConnections(a, ch[w]);
+                    d.dismiss();
+                    done.run();
+                })
+                .show();
+    }
+
+    static void pickParallel(Activity a, Runnable done) {
+        int[] ch = Prefs.DL_PARALLEL_CHOICES;
+        String[] names = new String[ch.length];
+        int cur = 0;
+        for (int i = 0; i < ch.length; i++) {
+            names[i] = ch[i] + " file" + (ch[i] == 2 ? " (mặc định)" : "");
+            if (ch[i] == Prefs.dlParallel(a)) cur = i;
+        }
+        new AlertDialog.Builder(a)
+                .setTitle("Tải cùng lúc")
+                .setSingleChoiceItems(names, cur, (d, w) -> {
+                    Prefs.setDlParallel(a, ch[w]);
+                    d.dismiss();
+                    done.run();
+                })
+                .show();
+    }
+
     static void pickDiskCache(Activity a, Runnable done) {
         int[] ch = Prefs.DISK_CACHE_CHOICES;
         String[] names = new String[ch.length];

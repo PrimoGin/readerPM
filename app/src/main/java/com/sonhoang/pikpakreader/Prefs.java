@@ -50,6 +50,17 @@ public final class Prefs {
     /** Folder chosen for downloads (SAF tree URI), "" = Download/PikPak. */
     public static String downloadTree(Context c) { return sp(c).getString("dl_tree", ""); }
     public static void setDownloadTree(Context c, String v) { sp(c).edit().putString("dl_tree", v).apply(); }
+    /** Connections per file when downloading (like MDM's "connections per download"). */
+    public static int dlConnections(Context c) { return sp(c).getInt("dl_conns", 8); }
+    public static void setDlConnections(Context c, int v) { sp(c).edit().putInt("dl_conns", v).apply(); }
+    public static final int[] DL_CONN_CHOICES = {1, 2, 4, 8, 16};
+    /** Files downloaded at the same time. */
+    public static int dlParallel(Context c) { return sp(c).getInt("dl_parallel", 2); }
+    public static void setDlParallel(Context c, int v) { sp(c).edit().putInt("dl_parallel", v).apply(); }
+    public static final int[] DL_PARALLEL_CHOICES = {1, 2, 3, 4};
+    /** Ask before saving a file a web page starts (else it is saved at once). */
+    public static boolean dlAskWeb(Context c) { return sp(c).getBoolean("dl_ask_web", true); }
+    public static void setDlAskWeb(Context c, boolean v) { sp(c).edit().putBoolean("dl_ask_web", v).apply(); }
     public static boolean downloadAsked(Context c) { return sp(c).getBoolean("dl_asked", false); }
     public static void setDownloadAsked(Context c) { sp(c).edit().putBoolean("dl_asked", true).apply(); }
 

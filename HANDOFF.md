@@ -17,6 +17,7 @@ Tài liệu bàn giao cho phiên làm việc sau. Viết ngày 16/12/2026, cập
 - **Trình duyệt giờ chỉ còn WebView** (Gecko đã bỏ, §13f), có chặn quảng cáo kiểu uBlock (adblock-rust của Brave + bộ lọc của uBO, §13, §13a, §13h), DNS riêng (§13c, §13d), tách gói qua chặn SNI của nhà mạng (§13e).
 - **Kế hoạch đã thống nhất với Sơn:** gom hết vào bản **4.6.6** rồi gộp `main` và phát hành **một lần**, chỉ khi Sơn nói "build". Việc cần làm lúc đó và việc còn chờ Sơn chọn: mục 9.
 - **Cách làm tiếp ở chat Claude thường:** mục 14.
+- **Đang làm (chưa build, chưa vào `main`):** trình tải về kiểu IDM/MDM trong trình duyệt và tải video (nhiều luồng, tải tiếp, HLS, yt-dlp), nhánh `claude/project-thread-4u05yu`, mục 15.
 
 ---
 
@@ -430,3 +431,27 @@ Sơn nhờ rà soát cả app ("Rà soát lại xem cần làm gì và thêm gì
 5. **Phát hành chính thức (4.6.6):** tăng versionCode/versionName, bỏ `armeabi-v7a` (mục 9), gộp nhánh vào `main` rồi push: workflow xoá APK cũ trong `latest`, đăng release `latest` ở cả hai repo bằng secret `PUBLIC_REPO_TOKEN`, app trên máy Sơn sẽ mời cập nhật. Ghi chú phát hành viết dạng gạch đầu dòng.
 6. **Soát lỗi không cần build:** đã quen dùng `javac` với jar `android-all` (Robolectric) cộng vài lớp androidx giả lập; JS chạy `node --check` và thử trong jsdom. Lỗi ở các file khác do thiếu stub là bình thường.
 7. **Ghi lại** mỗi đợt việc vào HANDOFF này (mục mới dưới mục 13 hoặc mục 8), kèm commit và run id khi build.
+
+## 15. Trình tải về và tải video trong trình duyệt (nhánh `claude/project-thread-4u05yu`, 17/12/2026)
+
+**Sơn hỏi:** gắn MDM (Mister Download Manager, `anefzaoui/misterdownloadmanager`, anh đã fork và build) vào WebView được không; đọc kỹ MDM xem có gì thêm vào app theo "cách 3"; "em cứ chạy code thử đi, xem sao, nếu được thì anh mới build". Nhánh mới tách từ `main` (4.6.6, `ed0bb4b`), mọi commit có `[skip ci]`, **chưa build**, tag `latest` không đụng.
+
+**MDM:** lõi viết bằng Rust (thư mục `crates/`), app Android chạy GameActivity, nên **không dùng lại mã được**, chỉ học cách làm. MDM tải video bằng youtubedl-android 0.18.1 (Python 3 + QuickJS) và ffmpeg rút gọn của riêng họ (`tools/ffmpeg/build.sh`). Theo CHANGELOG của MDM, đổi ffmpeg đầy đủ sang bản rút gọn làm app Android giảm từ 76,5 xuống 43,9 MB.
+
+**6 việc Sơn chọn và chỗ làm:**
+1. *Bắt file trang web bắt đầu tải:* `WebBrowserActivity.fileDownload` (trước đây chỉ báo "Trình duyệt này không tải file"). Bảng nhỏ có tên (từ Content-Disposition), cỡ, Tải về / Phát (nếu là video) / Sao chép link; tải bằng cookie, User-Agent và trang giới thiệu (referer) của trang. Cài đặt > Lưu trữ > "Hỏi trước khi tải file từ trang web" (mặc định bật; tắt thì tải luôn). File `blob:`/`data:` (trang tự tạo trong trình duyệt) báo chưa tải được.
+2. *Tải nhiều luồng:* `MultiGet.java` (dò cỡ bằng `Range: bytes=0-0`, chia phần, mỗi luồng ghi thẳng vào đúng chỗ trong file bằng `FileChannel`, luồng xong sớm thì chia đôi phần lớn nhất còn lại, kiểu IDM). Cài đặt > Lưu trữ > "Số luồng cho mỗi file" (1/2/4/8/16, mặc định 8) và "Tải cùng lúc" (1–4 file, mặc định 2). Máy chủ không cho chia thì tải một luồng như cũ.
+3. *Tạm dừng / tải tiếp, cả khi tắt app hay rớt mạng, tự thử lại:* các phần (`parts`) lưu trong hàng chờ (SharedPreferences `downloads`), mở app lại thì tải tiếp; mất mạng thì chờ có mạng (không tính vào số lần thử); thử lại tới 8 lần. Bấm tạm dừng giữ nguyên trạng thái tạm dừng cả sau khi mở lại app.
+4. *Chạy nền có thông báo:* thông báo "Đang tải N file · tốc độ", danh sách từng file, nút **Dừng hết**; mỗi file xong hoặc lỗi có thông báo riêng, bấm vào mở bảng Đang tải. Bảng Đang tải (`Transfers.java`) có nút "Dừng hết / Tiếp tục hết", từng file hiện số luồng, mảnh HLS, đang ghép.
+5. *Nút "có video":* HLS (.m3u8) giờ tải được: `HlsGrab.java` đọc danh sách chất lượng (kể cả tiếng tách riêng), tải mảnh song song, giải mã AES-128, gộp; rồi `Mux.java` (MediaMuxer của Android) chuyển sang MP4; không chuyển được thì giữ file `.ts`. DASH (.mpd) vẫn chỉ phát. Mảnh video YouTube (`googlevideo…mime=video`) không còn bị coi là file tải được; trang YouTube (watch/shorts/live, youtu.be) hiện nút "Tải video" dùng yt-dlp.
+6. *Nhấn giữ link:* thêm "Tải file ở link này" và "Tải video ở link này (yt-dlp)" (đã có mở thẻ mới, sao chép link).
+
+**yt-dlp (`Ytdl.java`):** thư viện `io.github.junkfood02.youtubedl-android:library:0.18.1`. yt-dlp **chỉ dùng để đọc trang** (`-J --no-playlist`, cookie WebView ghi ra file kiểu Netscape); file hình và tiếng do trình tải của app tải nhiều luồng (yêu cầu 10 MB/lần cho YouTube), rồi ghép bằng MediaMuxer: H.264 + AAC thành MP4, VP9 + Opus thành WebM (khi chiều cao đó không có H.264); "Chỉ tiếng" lưu M4A. Không cần ffmpeg. yt-dlp trong thư viện là bản 2025.11.12 (cũ); `app/build.gradle` có task `ytdlpZipapp` tự dựng bản **2026.12.12** (+ `yt-dlp-ejs` 0.9.0) từ wheel trên PyPI, kiểm sha256, đặt thành `res/raw/ytdlp` của app để thay bản của thư viện (đã thử task riêng: file chạy được, `--version` ra 2026.12.12). Cài đặt > Lưu trữ > "yt-dlp": xem bản, "Cập nhật yt-dlp" (lấy bản mới từ GitHub của yt-dlp), "Chuẩn bị ngay". Lần đầu dùng giải nén Python ~40 MB vào bộ nhớ app.
+
+**Không làm được nếu không có ffmpeg:** đổi sang MP3, ghép hình và tiếng khác họ (VP9 với AAC), AV1, phát trực tiếp, DASH theo mảnh, video có DRM. Link YouTube hết hạn sau vài giờ: tải dở quá lâu rồi tiếp thì có thể lỗi 403, phải tải lại.
+
+**Dung lượng APK arm64 (ước tính, chưa build được ở đây vì máy làm việc không vào được dl.google.com để có Android SDK):** bản 4.6.6 = 54,0 MB. Thêm yt-dlp kiểu ghép bằng MediaMuxer: libpython 14,05 MB + QuickJS 0,43 MB + yt-dlp 2,94 MB + mã Java/Kotlin thêm (jackson, commons-io) khoảng 0,8 MB ≈ **+18 MB, khoảng 72 MB**. Nếu thêm ffmpeg: bản đầy đủ của youtubedl-android đo được +35,4 MB (≈ 108 MB); bản rút gọn của MDM ước khoảng 3–5 MB (suy từ CHANGELOG của họ, chưa đo vì cần NDK).
+
+**Đã soát:** `javac` với `android-all` + lớp androidx giả lập + jar của youtubedl-android: các file mới (`MultiGet`, `Mux`, `HlsGrab`, `Ytdl`) không lỗi; các file sửa chỉ còn lỗi do thiếu lớp androidx giả lập. Chưa build, chưa thử trên máy.
+
+**File:** mới `MultiGet.java`, `HlsGrab.java`, `Mux.java`, `Ytdl.java`; sửa `DownloadService.java` (viết lại phần chạy: nhiều luồng, HLS, ghép, tạm dừng, chờ mạng, nhiều file cùng lúc, thông báo), `WebBrowserActivity.java`, `Transfers.java`, `Prefs.java`, `SettingsDialog.java`, `SettingsActivity.java`, `app/build.gradle`.

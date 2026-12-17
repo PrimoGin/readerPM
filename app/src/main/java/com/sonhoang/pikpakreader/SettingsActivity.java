@@ -83,6 +83,16 @@ public class SettingsActivity extends AppCompatActivity {
         g = group();
         Ui.addRow(this, g, Ui.row(this, R.drawable.ic_folder, "Thư mục tải về", DownloadService.folderName(this),
                 null, false, () -> SettingsDialog.pickFolder(this, re)));
+        Ui.addRow(this, g, Ui.row(this, R.drawable.ic_speed, "Số luồng cho mỗi file",
+                Prefs.dlConnections(this) + " luồng · chia file ra tải cùng lúc cho nhanh", null, false,
+                () -> SettingsDialog.pickConnections(this, re)));
+        Ui.addRow(this, g, Ui.row(this, R.drawable.ic_download, "Tải cùng lúc",
+                Prefs.dlParallel(this) + " file · file khác chờ đến lượt", null, false,
+                () -> SettingsDialog.pickParallel(this, re)));
+        Ui.addRow(this, g, Ui.switchRow(this, R.drawable.ic_info, "Hỏi trước khi tải file từ trang web",
+                "Tắt: trang bắt đầu tải là lưu luôn", Prefs.dlAskWeb(this), v -> Prefs.setDlAskWeb(this, v)));
+        Ui.addRow(this, g, Ui.row(this, R.drawable.ic_play_circle, "yt-dlp (tải video YouTube và nhiều trang khác)",
+                Ytdl.summary(this), null, false, () -> Ytdl.settings(this, re)));
         Ui.addRow(this, g, Ui.row(this, R.drawable.ic_phone, "Bộ nhớ tạm cho video",
                 Prefs.diskCacheGb(this) == 0 ? "Tắt" : Prefs.diskCacheGb(this) + " GB · dùng cho Tải tạm và xem offline",
                 null, false, () -> SettingsDialog.pickDiskCache(this, re)));

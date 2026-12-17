@@ -11,6 +11,8 @@ import android.content.Context;
 import android.content.Intent;
 import android.content.SharedPreferences;
 import android.content.pm.ServiceInfo;
+import android.net.ConnectivityManager;
+import android.net.NetworkCapabilities;
 import android.net.Uri;
 import android.net.wifi.WifiManager;
 import android.os.Build;
@@ -33,6 +35,7 @@ import org.json.JSONArray;
 import org.json.JSONObject;
 
 import java.io.File;
+import java.io.FileInputStream;
 import java.io.FileOutputStream;
 import java.io.IOException;
 import java.io.InputStream;
@@ -40,6 +43,7 @@ import java.io.OutputStream;
 import java.net.HttpURLConnection;
 import java.net.URL;
 import java.util.ArrayList;
+import java.util.Iterator;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
@@ -52,9 +56,12 @@ import java.util.concurrent.atomic.AtomicInteger;
  * The app's one background service (foreground, with a notification), so work goes on with the
  * screen off or the app in the background:
  * <ul>
- * <li>"Tải về": saves files into the folder chosen in Settings (or Download/PikPak). Jobs are kept
- * on disk, so after the app was closed they carry on from where they stopped next time it opens
- * (PikPak gets a fresh link; the rest of the file is asked for with a Range request).</li>
+ * <li>"Tải về": saves files into the folder chosen in Settings (or Download/PikPak). Several files
+ * at once (Settings), each over several connections when the server allows it ({@link MultiGet}).
+ * HLS videos are saved piece by piece ({@link HlsGrab}); a picture file and a sound file found by
+ * yt-dlp are saved and joined ({@link Mux}). Jobs are kept on disk, so after the app was closed
+ * they carry on from where they stopped next time it opens (PikPak gets a fresh link; every part
+ * carries on with a Range request).</li>
  * <li>Other work that registers with {@link #hold} while it runs: "Tải tạm", torrents, Telegram
  * downloads, fetching movie information. The service shows their progress in its notification
  * and stops by itself once nothing is left.</li>
@@ -67,12 +74,21 @@ public class DownloadService extends Service {
     private static final String CHANNEL = "downloads";
     private static final int FG_ID = 4201;
     private static final String SP = "downloads";
-    private static final int MAX_TRIES = 5;
+    private static final int MAX_TRIES = 8;
+    private static final String ACTION_STOP_ALL = "stop_all";
+
+    /** "" a file; "hls" an HLS stream (url, url2 = its separate sound); "av" picture url + sound url2 joined. */
+    static final String KIND_FILE = "", KIND_HLS = "hls", KIND_AV = "av";
 
     /** One download; also read by the in-app progress panel ({@link Transfers}). */
     public static class Job {
         String uid = UUID.randomUUID().toString();
         String url, cacheKey, name, referer, cookie, ua;
+        String kind = KIND_FILE;
+        /** Second address: the sound of an HLS stream or of a yt-dlp video. */
+        String url2;
+        /** Extra request headers (yt-dlp gives some per site). */
+        JSONObject headers;
         /** PikPak file id: lets a resumed job ask for a fresh link (links expire after a few hours). */
         String fileId;
         /** The file being written (content uri), kept so a stopped job can carry on. */
@@ -80,12 +96,21 @@ public class DownloadService extends Service {
         /** Kept on disk so it can carry on after the app was closed. */
         boolean persist;
         int tries;
+        /** "av": 0 picture, 1 sound, 2 joining. "hls": 0 picture, 1 sound, 2 joining. */
+        int stage;
+        /** Parts of a several-connection download and how far each has come. */
+        List<MultiGet.Part> parts;
         long size;
         public volatile long done, speed;
-        /** 0 queued, 1 running, 2 done, 3 failed, 4 cancelled */
+        /** 0 queued (or paused), 1 running, 2 done, 3 failed, 4 cancelled */
         public volatile int state;
         public volatile boolean paused, cancelled;
         public volatile String error = "";
+        /** What the job is doing when it is more than saving bytes ("Đang ghép hình và tiếng"). */
+        public volatile String note = "";
+        /** Connections working on it right now (1 for a plain download). */
+        public volatile int conns;
+        long lastAt, lastBytes;
         public String name() { return name; }
         public long size() { return size; }
 
@@ -93,6 +118,9 @@ public class DownloadService extends Service {
             JSONObject o = new JSONObject();
             o.put("uid", uid);
             o.put("url", url == null ? "" : url);
+            o.put("url2", url2 == null ? "" : url2);
+            o.put("kind", kind == null ? "" : kind);
+            o.put("headers", headers == null ? new JSONObject() : headers);
             o.put("cacheKey", cacheKey == null ? "" : cacheKey);
             o.put("name", name == null ? "" : name);
             o.put("referer", referer == null ? "" : referer);
@@ -102,6 +130,8 @@ public class DownloadService extends Service {
             o.put("target", target == null ? "" : target);
             o.put("size", size);
             o.put("tries", tries);
+            o.put("stage", stage);
+            o.put("parts", MultiGet.Part.toJson(parts));
             o.put("paused", paused);
             return o;
         }
@@ -110,6 +140,9 @@ public class DownloadService extends Service {
             Job j = new Job();
             j.uid = o.optString("uid", j.uid);
             j.url = emptyToNull(o.optString("url"));
+            j.url2 = emptyToNull(o.optString("url2"));
+            j.kind = o.optString("kind", "");
+            j.headers = o.optJSONObject("headers");
             j.cacheKey = emptyToNull(o.optString("cacheKey"));
             j.name = o.optString("name", "file");
             j.referer = emptyToNull(o.optString("referer"));
@@ -119,6 +152,8 @@ public class DownloadService extends Service {
             j.target = emptyToNull(o.optString("target"));
             j.size = o.optLong("size", 0);
             j.tries = o.optInt("tries", 0);
+            j.stage = o.optInt("stage", 0);
+            j.parts = MultiGet.Part.fromJson(o.optJSONArray("parts"));
             j.paused = o.optBoolean("paused", false);
             j.persist = true;
             return j;
@@ -137,14 +172,13 @@ public class DownloadService extends Service {
 
     /** Recent jobs, newest first (kept for this run of the app). */
     public static final java.util.concurrent.CopyOnWriteArrayList<Job> ALL = new java.util.concurrent.CopyOnWriteArrayList<>();
-
     private static final ConcurrentLinkedQueue<Job> QUEUE = new ConcurrentLinkedQueue<>();
     private static final Map<String, Bg> HOLDS = new LinkedHashMap<>();
     private static final AtomicInteger NEXT_ID = new AtomicInteger(5000);
     private static final Object LOCK = new Object();
-    private static volatile boolean running = false;
+    /** Download threads running (up to the number of files at once chosen in Settings). */
+    private static int workers = 0;
     private static volatile boolean restored = false;
-    private static volatile Job current;
     /** The running service, or null; changed only under {@link #LOCK}. */
     private static DownloadService instance;
 
@@ -174,15 +208,64 @@ public class DownloadService extends Service {
         start(c, j);
     }
 
-    /** A web page's video file, fetched with that page's referer/cookie like the browser would. */
+    /** A web page's file, fetched with that page's referer/cookie like the browser would. */
     public static void enqueueWeb(Context c, String url, String name, String referer, String cookie, String ua) {
+        enqueueWeb(c, url, name, referer, cookie, ua, 0);
+    }
+
+    public static void enqueueWeb(Context c, String url, String name, String referer, String cookie, String ua, long size) {
         Job j = new Job();
         j.url = url;
         j.name = name;
         j.referer = referer;
         j.cookie = cookie;
         j.ua = ua;
+        j.size = size;
         j.persist = !isLocal(url);
+        start(c, j);
+    }
+
+    /** An HLS video (its playlist, and the playlist of its separate sound when there is one). */
+    public static void enqueueHls(Context c, String playlist, String audioPlaylist, String name, String referer,
+                                  String cookie, String ua) {
+        Job j = new Job();
+        j.kind = KIND_HLS;
+        j.url = playlist;
+        j.url2 = audioPlaylist;
+        j.name = name;
+        j.referer = referer;
+        j.cookie = cookie;
+        j.ua = ua;
+        j.persist = true;
+        start(c, j);
+    }
+
+    /** A picture file and a sound file (from yt-dlp) saved and joined into one video. */
+    public static void enqueueAv(Context c, String video, String audio, String name, JSONObject headers,
+                                 String referer, String cookie) {
+        Job j = new Job();
+        j.kind = KIND_AV;
+        j.url = video;
+        j.url2 = audio;
+        j.name = name;
+        j.headers = headers;
+        j.referer = referer;
+        j.cookie = cookie;
+        j.persist = true;
+        start(c, j);
+    }
+
+    /** One file with extra headers (yt-dlp's single-file formats). */
+    public static void enqueueWithHeaders(Context c, String url, String name, JSONObject headers, String referer,
+                                          String cookie, long size) {
+        Job j = new Job();
+        j.url = url;
+        j.name = name;
+        j.headers = headers;
+        j.referer = referer;
+        j.cookie = cookie;
+        j.size = size;
+        j.persist = true;
         start(c, j);
     }
 
@@ -209,7 +292,7 @@ public class DownloadService extends Service {
 
     /**
      * Carries on the downloads that were not finished when the app was last closed (once per run
-     * of the app; call it from a screen in the foreground).
+     * of the app; call it from a screen in the foreground). Paused ones stay paused.
      */
     public static void resumeSaved(Context ctx) {
         if (restored) return;
@@ -230,9 +313,43 @@ public class DownloadService extends Service {
         if (back.isEmpty()) return;
         for (int i = back.size() - 1; i >= 0; i--) ALL.add(0, back.get(i));
         trimAll();
-        QUEUE.addAll(back);
-        Island.show("Tải tiếp " + back.size() + " file chưa xong", true);
-        kick(c);
+        int going = 0;
+        for (Job j : back) if (!j.paused) { QUEUE.add(j); going++; }
+        if (going > 0) {
+            Island.show("Tải tiếp " + going + " file chưa xong", true);
+            kick(c);
+        }
+    }
+
+    /** Stops a download for now; it keeps what it has and carries on with {@link #resume}. */
+    public static void pause(Job j) {
+        if (j.state >= 2) return;
+        j.paused = true;
+        if (j.state == 0) {
+            QUEUE.remove(j);
+            j.speed = 0;
+            Context c = App.MAIN_CONTEXT;
+            if (c != null) save(c);
+        }
+    }
+
+    public static void resume(Job j) {
+        if (j.state >= 2 || !j.paused) return;
+        j.paused = false;
+        j.tries = 0;
+        j.error = "";
+        if (j.state == 0 && !QUEUE.contains(j)) QUEUE.add(j);
+        Context c = App.MAIN_CONTEXT;
+        if (c != null) { save(c); kick(c); }
+    }
+
+    /** "Dừng hết": pauses every download (each carries on from where it was with Tiếp tục). */
+    public static void pauseAll() {
+        for (Job j : ALL) if (j.state <= 1) pause(j);
+    }
+
+    public static void resumeAll() {
+        for (Job j : ALL) if (j.state <= 1 && j.paused) resume(j);
     }
 
     /** Keeps {@code bg} running in the background (with a notification) until it is no longer active. */
@@ -250,6 +367,7 @@ public class DownloadService extends Service {
 
     public static void cancel(Job j) {
         j.cancelled = true;
+        boolean wasPaused = j.paused;
         j.paused = false;
         if (j.state == 0) {
             j.state = 4;
@@ -257,9 +375,11 @@ public class DownloadService extends Service {
             Context c = App.MAIN_CONTEXT;
             if (c != null) {
                 deleteTarget(c, j);
+                HlsGrab.clean(tmpDir(c, j));
                 save(c);
             }
         }
+        if (wasPaused) j.speed = 0;
     }
 
     /** Remove finished/failed/cancelled entries from the panel. */
@@ -274,6 +394,25 @@ public class DownloadService extends Service {
         String id = DocumentsContract.getTreeDocumentId(Uri.parse(t));
         return id.replaceFirst("^primary:", "").replaceFirst("^([0-9A-F-]+):", "Thẻ nhớ/$1/")
                 .replaceFirst("^$", "Bộ nhớ trong");
+    }
+
+    /** Files saved and waiting, for the notification: {running, waiting, paused}. */
+    static int[] counts() {
+        int run = 0, wait = 0, pause = 0;
+        for (Job j : ALL) {
+            if (j.state > 1 || j.cancelled) continue;
+            if (j.paused) pause++;
+            else if (j.state == 1) run++;
+            else wait++;
+        }
+        return new int[]{run, wait, pause};
+    }
+
+    /** A temporary folder of the app for a job's pieces (HLS, picture and sound before joining). */
+    static File tmpDir(Context c, Job j) {
+        File base = c.getExternalFilesDir(null);
+        if (base == null) base = c.getFilesDir();
+        return new File(new File(base, "dl-tmp"), j.uid);
     }
 
     // ------------------------------------------------------------------ service life
@@ -316,6 +455,10 @@ public class DownloadService extends Service {
             return START_NOT_STICKY;
         }
         synchronized (LOCK) { instance = this; }
+        if (intent != null && ACTION_STOP_ALL.equals(intent.getAction())) {
+            pauseAll();
+            Island.show("Đã dừng hết, bấm Tiếp tục trong Đang tải để tải tiếp", true);
+        }
         acquireLocks();
         wakeUp();
         return START_NOT_STICKY;
@@ -329,11 +472,12 @@ public class DownloadService extends Service {
         super.onDestroy();
     }
 
-    /** Starts the download thread when jobs wait, and the ticker that draws the notification. */
+    /** Starts download threads while jobs wait (up to the number at once), and the notification ticker. */
     private void wakeUp() {
         synchronized (LOCK) {
-            if (!running && !QUEUE.isEmpty()) {
-                running = true;
+            int max = Math.max(1, Prefs.dlParallel(this));
+            while (workers < max && hasWaiting()) {
+                workers++;
                 new Thread(this::work, "pikpak-download").start();
             }
             if (!ticking) {
@@ -343,10 +487,15 @@ public class DownloadService extends Service {
         }
     }
 
+    private static boolean hasWaiting() {
+        for (Job j : QUEUE) if (!j.paused && !j.cancelled) return true;
+        return false;
+    }
+
     /** Stops the service once no download and no held work is left. */
     private boolean stopIfIdle() {
         synchronized (LOCK) {
-            if (running || !QUEUE.isEmpty() || activeHolds() > 0) return false;
+            if (workers > 0 || hasWaiting() || activeHolds() > 0) return false;
             if (instance == this) instance = null;
             ticking = false;
             stopForeground(STOP_FOREGROUND_REMOVE);
@@ -362,11 +511,23 @@ public class DownloadService extends Service {
             try { Thread.sleep(1000); } catch (InterruptedException e) { break; }
             if (!ticking) break;
             if (stopIfIdle()) break;
+            for (Job j : ALL) if (j.state == 1) speed(j);
             try { nm.notify(FG_ID, summary()); } catch (Exception ignored) { }
             long now = System.currentTimeMillis();
             if (now - lastSave > 5000) { save(this); lastSave = now; }          // pause state, progress
             if (now - lastLock > 5 * 60_000) { acquireLocks(); lastLock = now; } // renew the timed wake lock
         }
+    }
+
+    /** Bytes per second over the last couple of seconds. */
+    private static void speed(Job j) {
+        long now = System.currentTimeMillis();
+        if (j.lastAt == 0) { j.lastAt = now; j.lastBytes = j.done; return; }
+        if (now - j.lastAt < 1500) return;
+        long s = Math.max(0, (j.done - j.lastBytes) * 1000 / Math.max(1, now - j.lastAt));
+        j.speed = j.speed == 0 ? s : (j.speed + s * 2) / 3;
+        j.lastAt = now;
+        j.lastBytes = j.done;
     }
 
     private static int activeHolds() {
@@ -407,22 +568,30 @@ public class DownloadService extends Service {
 
     // ------------------------------------------------------------------ notification
 
-    /** One notification for everything that runs: the file being saved and the held work. */
+    static String jobText(Job j) {
+        int pct = j.size > 0 ? (int) Math.min(100, j.done * 100 / j.size) : -1;
+        if (j.paused) return "Đã tạm dừng · " + App.humanSize(j.done) + (j.size > 0 ? " / " + App.humanSize(j.size) : "");
+        if (j.state == 0 && j.tries > 0) return "Mất kết nối, đang thử lại (lần " + j.tries + "/" + MAX_TRIES + ")";
+        String note = j.note == null || j.note.isEmpty() ? "" : j.note + " · ";
+        return note + (pct >= 0 ? pct + "% · " : "") + App.humanSize(j.done)
+                + (j.size > 0 ? " / " + App.humanSize(j.size) : "")
+                + (j.speed > 0 ? " · " + App.humanSize(j.speed) + "/s" : "")
+                + (j.conns > 1 ? " · " + j.conns + " luồng" : "");
+    }
+
+    /** One notification for everything that runs: the files being saved and the held work. */
     private Notification summary() {
         List<String[]> lines = new ArrayList<>();
         List<Integer> pcts = new ArrayList<>();
-        Job j = current;
-        if (j != null && j.state == 0 && j.tries > 0 && !j.cancelled) {
-            lines.add(new String[]{j.name, "Mất kết nối, đang thử lại (lần " + j.tries + "/" + MAX_TRIES + ")"});
+        long totalSpeed = 0;
+        int running = 0;
+        for (Job j : ALL) {
+            if (j.cancelled || j.paused) continue;
+            boolean retrying = j.state == 0 && j.tries > 0;
+            if (j.state != 1 && !retrying) continue;
+            if (j.state == 1) { running++; totalSpeed += j.speed; }
+            lines.add(new String[]{j.name, jobText(j)});
             pcts.add(j.size > 0 ? (int) Math.min(100, j.done * 100 / j.size) : -1);
-        } else if (j != null && j.state == 1) {
-            int pct = j.size > 0 ? (int) Math.min(100, j.done * 100 / j.size) : -1;
-            String text = j.paused ? "Đã tạm dừng · " + App.humanSize(j.done)
-                    : (pct >= 0 ? pct + "% · " : "") + App.humanSize(j.done)
-                    + (j.size > 0 ? " / " + App.humanSize(j.size) : "")
-                    + (j.speed > 0 ? " · " + App.humanSize(j.speed) + "/s" : "");
-            lines.add(new String[]{j.name, text});
-            pcts.add(pct);
         }
         List<Bg> held;
         synchronized (HOLDS) { held = new ArrayList<>(HOLDS.values()); }
@@ -433,14 +602,22 @@ public class DownloadService extends Service {
                 pcts.add(b.percent());
             } catch (Exception ignored) { }
         }
+        int[] cnt = counts();
         int waiting = 0;
-        for (Job q : QUEUE) if (!q.cancelled) waiting++;
+        for (Job q : QUEUE) if (!q.cancelled && !q.paused && q.state == 0 && q.tries == 0) waiting++;
 
         NotificationCompat.Builder nb = new NotificationCompat.Builder(this, CHANNEL)
                 .setSmallIcon(android.R.drawable.stat_sys_download)
                 .setOnlyAlertOnce(true)
                 .setOngoing(true)
                 .setContentIntent(panelIntent());
+        if (cnt[0] + cnt[1] > 0) {
+            Intent stop = new Intent(this, DownloadService.class).setAction(ACTION_STOP_ALL);
+            PendingIntent pi = Build.VERSION.SDK_INT >= 26
+                    ? PendingIntent.getForegroundService(this, 9, stop, PendingIntent.FLAG_IMMUTABLE | PendingIntent.FLAG_UPDATE_CURRENT)
+                    : PendingIntent.getService(this, 9, stop, PendingIntent.FLAG_IMMUTABLE | PendingIntent.FLAG_UPDATE_CURRENT);
+            nb.addAction(android.R.drawable.ic_media_pause, "Dừng hết", pi);
+        }
         if (lines.isEmpty()) {
             nb.setContentTitle(waiting > 0 ? "Đang chờ tải " + waiting + " file" : "Đang chuẩn bị…");
             nb.setProgress(100, 0, true);
@@ -450,9 +627,12 @@ public class DownloadService extends Service {
             if (lines.size() == 1) {
                 nb.setContentTitle(first[0]).setContentText(first[1]);
             } else {
-                nb.setContentTitle("Đang chạy nền · " + lines.size() + " việc")
-                        .setContentText(first[0] + " · " + first[1]);
+                String head = running > 0
+                        ? "Đang tải " + running + " file" + (totalSpeed > 0 ? " · " + App.humanSize(totalSpeed) + "/s" : "")
+                        : "Đang chạy nền · " + lines.size() + " việc";
+                nb.setContentTitle(head).setContentText(first[0] + " · " + first[1]);
                 NotificationCompat.InboxStyle st = new NotificationCompat.InboxStyle();
+                st.setBigContentTitle(head);
                 for (String[] l : lines) st.addLine(l[0] + " · " + l[1]);
                 nb.setStyle(st);
             }
@@ -475,29 +655,51 @@ public class DownloadService extends Service {
         }
     }
 
-    // ------------------------------------------------------------------ the download thread
+    // ------------------------------------------------------------------ the download threads
+
+    private static Job nextJob() {
+        synchronized (QUEUE) {
+            for (Iterator<Job> it = QUEUE.iterator(); it.hasNext(); ) {
+                Job j = it.next();
+                if (j.cancelled) { it.remove(); continue; }
+                if (j.paused) { it.remove(); continue; }
+                it.remove();
+                return j;
+            }
+            return null;
+        }
+    }
 
     private void work() {
         try {
             Job j;
-            while ((j = QUEUE.poll()) != null) {
-                current = j;
-                while (run(j)) {
-                    // network trouble: wait a little, then carry on from where it stopped
-                    try { Thread.sleep(Math.min(30_000L, 5_000L * j.tries)); } catch (InterruptedException e) { break; }
-                    if (j.cancelled) { j.state = 4; deleteTarget(this, j); save(this); break; }
+            while ((j = nextJob()) != null) {
+                if (j.cancelled) { j.state = 4; deleteTarget(this, j); HlsGrab.clean(tmpDir(this, j)); save(this); continue; }
+                if (!run(j)) continue;
+                // network trouble: wait for the network and a little more, then carry on from where it stopped
+                long until = System.currentTimeMillis() + Math.min(30_000L, 4_000L * j.tries);
+                while (!j.cancelled && !j.paused && (System.currentTimeMillis() < until || !online())) {
+                    try { Thread.sleep(1000); } catch (InterruptedException e) { break; }
                 }
-                current = null;
+                if (j.cancelled) { j.state = 4; deleteTarget(this, j); HlsGrab.clean(tmpDir(this, j)); save(this); continue; }
+                if (j.paused) { j.state = 0; save(this); continue; }
+                QUEUE.add(j);   // back in line (others may go first)
             }
         } finally {
-            current = null;
             synchronized (LOCK) {
-                running = false;
-                if (!QUEUE.isEmpty()) {
-                    running = true;
-                    new Thread(this::work, "pikpak-download").start();
-                }
+                workers--;
+                if (instance == this) wakeUp();
             }
+        }
+    }
+
+    private boolean online() {
+        try {
+            ConnectivityManager cm = getSystemService(ConnectivityManager.class);
+            NetworkCapabilities nc = cm.getNetworkCapabilities(cm.getActiveNetwork());
+            return nc != null && nc.hasCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET);
+        } catch (Exception e) {
+            return true;
         }
     }
 
@@ -510,111 +712,32 @@ public class DownloadService extends Service {
     /** Saves one job; returns true when it should be tried again (network trouble). */
     private boolean run(Job j) {
         if (j.cancelled) { j.state = 4; deleteTarget(this, j); save(this); return false; }
+        if (j.paused) { j.state = 0; save(this); return false; }
         j.state = 1;
-        lastSpeedAt = System.currentTimeMillis();
-        lastSpeedBytes = 0;
+        j.lastAt = 0;
+        j.speed = 0;
+        j.conns = 1;
         int id = NEXT_ID.incrementAndGet();
         NotificationManager nm = getSystemService(NotificationManager.class);
-
-        OutputStream out = null;
-        InputStream in = null;
-        HttpURLConnection con = null;
-        CacheDataSource cache = null;
         try {
             Uri target = j.target == null ? null : Uri.parse(j.target);
-            long have = 0;
-            if (target != null && exists(target)) {
-                have = sizeOf(target);
-            } else {
+            if (target == null || !exists(target)) {
+                if (target != null) j.parts = null;   // the file is gone: its parts too
                 target = create(j.name);
                 j.target = target.toString();
                 save(this);
             }
-
-            byte[] buf = new byte[256 * 1024];
             long done;
-            if (j.cacheKey != null) {
-                // copy a "Tải tạm" video out of the cache (fails rather than downloading if bytes are missing);
-                // a copy that was stopped simply starts again, it needs no network
-                out = openOut(target, false);
-                DefaultHttpDataSource.Factory http = new DefaultHttpDataSource.Factory();
-                CacheDataSource.Factory f = MediaCache.factory(this, http);
-                if (f == null) throw new Exception("Bộ nhớ tạm đang tắt");
-                f.setFlags(CacheDataSource.FLAG_IGNORE_CACHE_ON_ERROR);
-                cache = f.setUpstreamDataSourceFactory(null).createDataSource();
-                cache.open(new DataSpec.Builder()
-                        .setUri(Uri.parse("https://offline.pikpak.local/" + j.cacheKey))
-                        .setKey(j.cacheKey).build());
-                done = 0;
-                int n;
-                while ((n = cache.read(buf, 0, buf.length)) != -1) {
-                    if (n == 0) continue;
-                    out.write(buf, 0, n);
-                    done += n;
-                    step(j, done);
-                }
-            } else {
-                // a PikPak link may have expired while the job waited: ask for a fresh one
-                if (j.fileId != null && (j.tries > 0 || have > 0)) {
-                    try {
-                        String fresh = App.api(this).getFile(j.fileId).originalLink();
-                        if (fresh != null && !fresh.isEmpty()) j.url = fresh;
-                    } catch (Exception ignored) { }
-                }
-                try {
-                    con = open(j, have);
-                    int code = con.getResponseCode();
-                    if (code >= 400) throw new NetError("Máy chủ trả lỗi " + code);
-                    if (have > 0 && code != 206) have = 0;   // the server cannot carry on: start again
-                    long len = con.getContentLengthLong();
-                    if (len > 0) j.size = have + len;
-                    in = con.getInputStream();
-                } catch (NetError e) {
-                    throw e;
-                } catch (IOException e) {
-                    throw new NetError(e);
-                }
-                try {
-                    out = openOut(target, have > 0);
-                } catch (Exception e) {
-                    if (have == 0) throw e;
-                    // this folder cannot add to a file: start the file again
-                    con.disconnect();
-                    deleteTarget(this, j);
-                    target = create(j.name);
-                    j.target = target.toString();
-                    save(this);
-                    have = 0;
-                    try {
-                        con = open(j, 0);
-                        if (con.getResponseCode() >= 400) throw new NetError("Máy chủ trả lỗi " + con.getResponseCode());
-                        in = con.getInputStream();
-                    } catch (IOException ioe) {
-                        throw new NetError(ioe);
-                    }
-                    out = openOut(target, false);
-                }
-                done = have;
-                j.done = done;
-                int n;
-                while (true) {
-                    try {
-                        n = in.read(buf);
-                    } catch (IOException e) {
-                        throw new NetError(e);
-                    }
-                    if (n <= 0) break;
-                    out.write(buf, 0, n);
-                    done += n;
-                    step(j, done);
-                }
-                if (j.size > 0 && done < j.size) throw new NetError("Mất kết nối giữa chừng");
-            }
-            out.flush();
-            out.close();
-            out = null;
+            if (KIND_HLS.equals(j.kind)) done = runHls(j, target);
+            else if (KIND_AV.equals(j.kind)) done = runAv(j, target);
+            else done = runFile(j, target);
             finishPending(target);
+            HlsGrab.clean(tmpDir(this, j));
             j.done = done;
+            j.size = Math.max(j.size, done);
+            j.note = "";
+            j.conns = 0;
+            j.speed = 0;
             j.state = 2;
             save(this);
             Island.show("Đã lưu: " + j.name, true);
@@ -622,29 +745,39 @@ public class DownloadService extends Service {
                     .setSmallIcon(android.R.drawable.stat_sys_download_done)
                     .setContentTitle("Đã lưu: " + j.name)
                     .setContentText(App.humanSize(done) + " · " + folderName(this))
+                    .setContentIntent(panelIntent())
                     .setAutoCancel(true)
                     .build());
             return false;
         } catch (Exception e) {
-            closeQuietly(out, in, cache, con);
-            out = null; in = null; cache = null; con = null;
+            j.conns = 0;
+            j.speed = 0;
             if (j.cancelled) {
                 j.state = 4;
                 deleteTarget(this, j);
+                HlsGrab.clean(tmpDir(this, j));
                 save(this);
                 return false;
             }
-            if (e instanceof NetError && j.tries < MAX_TRIES) {
-                // keep what was saved; try again shortly
-                j.tries++;
+            if (e instanceof MultiGet.Paused || j.paused) {
+                // keep everything: Tiếp tục carries on from here
                 j.state = 0;
-                j.speed = 0;
+                save(this);
+                return false;
+            }
+            boolean net = e instanceof NetError || e instanceof MultiGet.Retry || e instanceof IOException;
+            if (net && j.tries < MAX_TRIES) {
+                // keep what was saved; try again shortly (a try spent offline does not count)
+                if (online()) j.tries++;
+                j.state = 0;
                 j.error = App.errorText(e);
                 save(this);
                 return true;
             }
             deleteTarget(this, j);
+            HlsGrab.clean(tmpDir(this, j));
             j.state = 3;
+            j.note = "";
             j.error = App.errorText(e);
             save(this);
             Island.show("Lưu lỗi: " + j.name, false);
@@ -652,23 +785,293 @@ public class DownloadService extends Service {
                     .setSmallIcon(android.R.drawable.stat_notify_error)
                     .setContentTitle("Lưu lỗi: " + j.name)
                     .setContentText(App.errorText(e))
+                    .setContentIntent(panelIntent())
                     .setAutoCancel(true)
                     .build());
             return false;
-        } finally {
-            closeQuietly(out, in, cache, con);
         }
     }
 
-    private static HttpURLConnection open(Job j, long from) throws IOException {
-        HttpURLConnection con = (HttpURLConnection) new URL(j.url).openConnection();
+    // ------------------------------------------------------------------ kinds of download
+
+    /** A plain file: several connections when the server allows it, else one with Range to carry on. */
+    private long runFile(Job j, Uri target) throws Exception {
+        if (j.cacheKey != null) return copyCached(j, target);
+        // a PikPak link may have expired while the job waited: ask for a fresh one
+        if (j.fileId != null && (j.tries > 0 || j.parts != null || sizeOf(target) > 0)) {
+            try {
+                String fresh = App.api(this).getFile(j.fileId).originalLink();
+                if (fresh != null && !fresh.isEmpty()) j.url = fresh;
+            } catch (Exception ignored) { }
+        }
+        int want = Prefs.dlConnections(this);
+        if (j.parts == null && want > 1 && sizeOf(target) == 0) {
+            MultiGet.Probe p = MultiGet.probe(host(j, j.url));
+            if (p.size > 0) j.size = p.size;
+            int n = p.ranges ? MultiGet.connectionsFor(p.size, want) : 1;
+            if (n > 1 && canWriteAnywhere(target)) {
+                j.parts = MultiGet.plan(p.size, n);
+                save(this);
+            }
+        }
+        if (j.parts != null) {
+            j.conns = Math.min(want, Math.max(1, j.parts.size()));
+            MultiGet.run(this, target, j.parts, want, 0, host(j, j.url));
+            long sum = 0;
+            for (MultiGet.Part p : j.parts) sum += p.end - p.start;
+            return sum;
+        }
+        return single(j, target, j.url);
+    }
+
+    /** Whether the target can be written at any place (needed for several connections). */
+    private boolean canWriteAnywhere(Uri target) {
+        try (ParcelFileDescriptor pfd = getContentResolver().openFileDescriptor(target, "rw")) {
+            return pfd != null;
+        } catch (Exception e) {
+            return false;
+        }
+    }
+
+    /** A connection for {@code url} with the job's headers; from/to -1 = the whole file. */
+    private static HttpURLConnection openRange(Job j, String url, long from, long to) throws IOException {
+        HttpURLConnection con = (HttpURLConnection) new URL(url).openConnection();
         con.setRequestProperty("User-Agent", j.ua != null && !j.ua.isEmpty() ? j.ua : PikPakApi.USER_AGENT);
+        if (j.headers != null) {
+            for (Iterator<String> it = j.headers.keys(); it.hasNext(); ) {
+                String k = it.next();
+                if (k.equalsIgnoreCase("Accept-Encoding")) continue;   // the bytes must arrive as they are
+                con.setRequestProperty(k, j.headers.optString(k));
+            }
+        }
         if (j.referer != null && !j.referer.isEmpty()) con.setRequestProperty("Referer", j.referer);
         if (j.cookie != null && !j.cookie.isEmpty()) con.setRequestProperty("Cookie", j.cookie);
-        if (from > 0) con.setRequestProperty("Range", "bytes=" + from + "-");
+        if (from >= 0) con.setRequestProperty("Range", "bytes=" + from + "-" + (to >= 0 ? String.valueOf(to) : ""));
         con.setConnectTimeout(20000);
         con.setReadTimeout(60000);
         return con;
+    }
+
+    private MultiGet.Host host(Job j, String url) {
+        return new MultiGet.Host() {
+            @Override public HttpURLConnection open(long from, long to) throws IOException { return openRange(j, url, from, to); }
+            @Override public void progress(long done) throws Exception { step(j, done); }
+            @Override public void savePoint() { save(DownloadService.this); }
+        };
+    }
+
+    /** One connection, adding to what is already in the file when the server allows it. */
+    private long single(Job j, Uri target, String url) throws Exception {
+        j.conns = 1;
+        long have = sizeOf(target);
+        OutputStream out = null;
+        InputStream in = null;
+        HttpURLConnection con = null;
+        try {
+            try {
+                con = openRange(j, url, have > 0 ? have : -1, -1);
+                int code = con.getResponseCode();
+                if (code >= 400) throw new NetError("Máy chủ trả lỗi " + code);
+                if (have > 0 && code != 206) have = 0;   // the server cannot carry on: start again
+                long len = con.getContentLengthLong();
+                if (len > 0) j.size = have + len;
+                in = con.getInputStream();
+            } catch (NetError e) {
+                throw e;
+            } catch (IOException e) {
+                throw new NetError(e);
+            }
+            try {
+                out = openOut(target, have > 0);
+            } catch (Exception e) {
+                if (have == 0) throw e;
+                // this folder cannot add to a file: start the file again
+                out = openOut(target, false);
+                con.disconnect();
+                have = 0;
+                try {
+                    con = openRange(j, url, -1, -1);
+                    if (con.getResponseCode() >= 400) throw new NetError("Máy chủ trả lỗi " + con.getResponseCode());
+                    in = con.getInputStream();
+                } catch (IOException ioe) {
+                    throw new NetError(ioe);
+                }
+            }
+            byte[] buf = new byte[256 * 1024];
+            long done = have;
+            j.done = done;
+            int n;
+            while (true) {
+                try {
+                    n = in.read(buf);
+                } catch (IOException e) {
+                    throw new NetError(e);
+                }
+                if (n <= 0) break;
+                out.write(buf, 0, n);
+                done += n;
+                step(j, done);
+            }
+            if (j.size > 0 && done < j.size) throw new NetError("Mất kết nối giữa chừng");
+            out.flush();
+            return done;
+        } finally {
+            closeQuietly(out, in, null, con);
+        }
+    }
+
+    /** A "Tải tạm" video copied out of the cache (fails rather than downloading if bytes are missing). */
+    private long copyCached(Job j, Uri target) throws Exception {
+        OutputStream out = null;
+        CacheDataSource cache = null;
+        try {
+            out = openOut(target, false);
+            DefaultHttpDataSource.Factory http = new DefaultHttpDataSource.Factory();
+            CacheDataSource.Factory f = MediaCache.factory(this, http);
+            if (f == null) throw new Exception("Bộ nhớ tạm đang tắt");
+            f.setFlags(CacheDataSource.FLAG_IGNORE_CACHE_ON_ERROR);
+            cache = f.setUpstreamDataSourceFactory(null).createDataSource();
+            cache.open(new DataSpec.Builder()
+                    .setUri(Uri.parse("https://offline.pikpak.local/" + j.cacheKey))
+                    .setKey(j.cacheKey).build());
+            byte[] buf = new byte[256 * 1024];
+            long done = 0;
+            int n;
+            while ((n = cache.read(buf, 0, buf.length)) != -1) {
+                if (n == 0) continue;
+                out.write(buf, 0, n);
+                done += n;
+                step(j, done);
+            }
+            out.flush();
+            return done;
+        } finally {
+            closeQuietly(out, null, cache, null);
+        }
+    }
+
+    /** An HLS video: its pieces (and its sound's), then one MP4 (or the joined .ts if that fails). */
+    private long runHls(Job j, Uri target) throws Exception {
+        File dir = tmpDir(this, j);
+        //noinspection ResultOfMethodCallIgnored
+        dir.mkdirs();
+        HlsGrab.Net net = (u, from, len) -> openRange(j, u, from, from >= 0 && len > 0 ? from + len - 1 : -1);
+        int conns = Prefs.dlConnections(this);
+        File video = new File(dir, "video.ts"), audio = new File(dir, "audio.ts");
+        if (j.stage == 0 && !video.exists()) {
+            HlsGrab.Media m = HlsGrab.media(net, j.url);
+            if (m.live) throw new Exception("Đây là luồng phát trực tiếp, chưa tải được");
+            grabTo(j, net, m, new File(dir, "v"), video, conns, j.url2 == null ? "" : "Hình");
+            HlsGrab.clean(new File(dir, "v"));
+        }
+        if (j.url2 != null && !audio.exists()) {
+            j.stage = 1;
+            HlsGrab.Media m = HlsGrab.media(net, j.url2);
+            grabTo(j, net, m, new File(dir, "a"), audio, conns, "Tiếng");
+            HlsGrab.clean(new File(dir, "a"));
+        }
+        j.stage = 2;
+        List<File> in = new ArrayList<>();
+        in.add(video);
+        if (audio.exists()) in.add(audio);
+        return joinInto(j, in, target, video);
+    }
+
+    private void grabTo(Job j, HlsGrab.Net net, HlsGrab.Media m, File pieces, File out, int conns, String what) throws Exception {
+        j.conns = Math.min(conns, m.segs.size());
+        File tmp = new File(out.getPath() + ".part");
+        HlsGrab.grab(net, m, pieces, tmp, conns, (segs, total, bytes) -> {
+            j.note = (what.isEmpty() ? "" : what + " · ") + "mảnh " + segs + "/" + total;
+            j.size = segs > 0 ? bytes * total / segs : 0;
+            step(j, bytes);
+        });
+        if (!tmp.renameTo(out)) throw new IOException("Không ghi được file tạm");
+    }
+
+    /** A picture file and a sound file (yt-dlp): each over several connections, then joined. */
+    private long runAv(Job j, Uri target) throws Exception {
+        File dir = tmpDir(this, j);
+        //noinspection ResultOfMethodCallIgnored
+        dir.mkdirs();
+        File video = new File(dir, "video.bin"), audio = new File(dir, "audio.bin");
+        if (j.stage == 0) {
+            fetchTo(j, j.url, video, j.url2 == null ? "" : "Hình");
+            j.stage = 1;
+            j.parts = null;
+            save(this);
+        }
+        if (j.stage == 1 && j.url2 != null) {
+            fetchTo(j, j.url2, audio, "Tiếng");
+            j.stage = 2;
+            j.parts = null;
+            save(this);
+        }
+        j.stage = 2;
+        List<File> in = new ArrayList<>();
+        in.add(video);
+        if (j.url2 != null) in.add(audio);
+        return joinInto(j, in, target, null);
+    }
+
+    /** One file of the app's own (a temporary file), several connections, YouTube-sized requests. */
+    private void fetchTo(Job j, String url, File out, String what) throws Exception {
+        j.note = what;
+        //noinspection ResultOfMethodCallIgnored
+        out.createNewFile();
+        Uri u = Uri.fromFile(out);
+        int want = Prefs.dlConnections(this);
+        if (j.parts == null) {
+            MultiGet.Probe p = MultiGet.probe(host(j, url));
+            j.size = Math.max(0, p.size);
+            if (p.ranges) j.parts = MultiGet.plan(p.size, MultiGet.connectionsFor(p.size, want));
+            save(this);
+        }
+        if (j.parts == null) {
+            // no parts possible: one connection, from the start
+            //noinspection ResultOfMethodCallIgnored
+            out.delete();
+            //noinspection ResultOfMethodCallIgnored
+            out.createNewFile();
+            single(j, u, url);
+            return;
+        }
+        long sz = 0;
+        for (MultiGet.Part p : j.parts) sz = Math.max(sz, p.end);
+        j.size = sz;
+        j.conns = Math.min(want, j.parts.size());
+        MultiGet.run(this, u, j.parts, want, 10L * 1024 * 1024, host(j, url));
+    }
+
+    /** Joins the inputs into the target (MP4/WebM); an HLS recording that cannot be joined stays .ts. */
+    private long joinInto(Job j, List<File> in, Uri target, File fallbackTs) throws Exception {
+        j.note = in.size() > 1 ? "Đang ghép hình và tiếng" : "Đang chuyển sang MP4";
+        j.conns = 0;
+        j.speed = 0;
+        try (ParcelFileDescriptor pfd = getContentResolver().openFileDescriptor(target, "rwt")) {
+            if (pfd == null) throw new IOException("Không mở được file đích");
+            Mux.join(in, pfd.getFileDescriptor(), (us, total) -> {
+                if (j.cancelled) throw new Exception("Đã huỷ");
+                if (total > 0) j.note = (in.size() > 1 ? "Đang ghép hình và tiếng " : "Đang chuyển sang MP4 ")
+                        + Math.min(100, us * 100 / total) + "%";
+            });
+        } catch (Exception e) {
+            if (j.cancelled || fallbackTs == null || in.size() > 1) throw e;
+            // keep the HLS recording as it is (.ts plays in VLC and most players)
+            android.util.Log.w("DownloadService", "remux failed, keeping .ts", e);
+            deleteTarget(this, j);
+            String base = j.name.replaceAll("(?i)\\.(mp4|mkv|webm|m4v|mov)$", "");
+            j.name = base + ".ts";
+            Uri t2 = create(j.name);
+            j.target = t2.toString();
+            try (OutputStream o = openOut(t2, false); InputStream i = new FileInputStream(fallbackTs)) {
+                byte[] b = new byte[256 * 1024];
+                int n;
+                while ((n = i.read(b)) > 0) o.write(b, 0, n);
+            }
+            finishPending(t2);
+            return fallbackTs.length();
+        }
+        return sizeOf(target);
     }
 
     private static void closeQuietly(OutputStream out, InputStream in, CacheDataSource cache, HttpURLConnection con) {
@@ -678,28 +1081,12 @@ public class DownloadService extends Service {
         try { if (con != null) con.disconnect(); } catch (Exception ignored) { }
     }
 
-    /** Per-chunk bookkeeping: speed, pause (waits here), cancel (throws). The ticker draws it. */
+    /** Per-chunk bookkeeping: progress, pause (throws {@link MultiGet.Paused}), cancel (throws). */
     private void step(Job j, long done) throws Exception {
-        long now = System.currentTimeMillis();
         if (j.cancelled) throw new Exception("Đã huỷ");
-        if (now - lastSpeedAt >= 1000) {
-            j.speed = (done - lastSpeedBytes) * 1000 / Math.max(1, now - lastSpeedAt);
-            lastSpeedAt = now;
-            lastSpeedBytes = done;
-        }
+        if (j.paused) throw new MultiGet.Paused();
         j.done = done;
-        if (j.paused) {
-            j.speed = 0;
-            save(this);
-            while (j.paused && !j.cancelled) Thread.sleep(300);
-            if (j.cancelled) throw new Exception("Đã huỷ");
-            save(this);
-            lastSpeedAt = System.currentTimeMillis();
-            lastSpeedBytes = done;
-        }
     }
-
-    private long lastSpeedAt = 0, lastSpeedBytes = 0;
 
     // ------------------------------------------------------------------ saved queue
 
@@ -733,6 +1120,7 @@ public class DownloadService extends Service {
     private static String emptyToNull(String s) { return s == null || s.isEmpty() ? null : s; }
 
     // ------------------------------------------------------------------ files
+
 
     private boolean exists(Uri u) {
         try (ParcelFileDescriptor pfd = getContentResolver().openFileDescriptor(u, "r")) {

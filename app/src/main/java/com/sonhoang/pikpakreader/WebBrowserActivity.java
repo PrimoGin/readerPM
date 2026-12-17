@@ -369,12 +369,14 @@ public class WebBrowserActivity extends AppCompatActivity {
         w.setDownloadListener((u, ua, disposition, mime, length) -> {
             if (t != active) return;
             String type = mime == null ? "" : mime.toLowerCase(Locale.ROOT);
-            if (type.startsWith("video/") || isMedia(u)) {
+            boolean video = type.startsWith("video/") || isMedia(u);
+            if (video && !isDirectFile(u)) {   // a stream: watch it, or save it from the "video" button
                 addMedia(u, currentUrl, CookieManager.getInstance().getCookie(u));
                 play(u, null);
-            } else {
-                Toast.makeText(this, "Trình duyệt này không tải file", Toast.LENGTH_SHORT).show();
+                return;
             }
+            if (video) addMedia(u, currentUrl, CookieManager.getInstance().getCookie(u));
+            fileDownload(u, ua, disposition, mime, length, video);
         });
         w.setFindListener((ordinal, total, done) -> {
             if (w != web) return;
@@ -1387,6 +1389,7 @@ public class WebBrowserActivity extends AppCompatActivity {
         pageShares.clear();
         pageCode = JavCode.find(currentUrl);
         blockedPopups = blockedRedirects = 0;
+        if (ytPage()) paintMediaButton();
     }
 
     private void showInfoBanner() {
@@ -1717,6 +1720,12 @@ public class WebBrowserActivity extends AppCompatActivity {
             acts.add(() -> newTab(link, true));
             labels.add("📋  Sao chép link");
             acts.add(() -> copy(link));
+            if (link.startsWith("http")) {
+                labels.add("⬇  Tải file ở link này");
+                acts.add(() -> downloadLink(link));
+                labels.add("⬇  Tải video ở link này (yt-dlp)");
+                acts.add(() -> ytdlp(link));
+            }
             labels.add("🔖  Ghim link vào trang đầu");
             acts.add(() -> {
                 Prefs.setBookmark(this, link, title, true);
@@ -1754,13 +1763,107 @@ public class WebBrowserActivity extends AppCompatActivity {
         String last = Uri.parse(u).getLastPathSegment();
         String ext = last != null && last.matches("(?i).*\\.(mp4|webm|mkv|mov|m4v|flv)$")
                 ? last.substring(last.lastIndexOf('.')) : ".mp4";
+        String base = videoName(last, ext);
+        DownloadService.enqueueWeb(this, u, base, referer, cookie, userAgent, mediaSize.getOrDefault(u, 0L));
+        Toast.makeText(this, "Đang lưu video vào " + DownloadService.folderName(this)
+                + " — xem tiến độ ở thanh thông báo", Toast.LENGTH_LONG).show();
+    }
+
+    /** The page's title (or the file's own name) as a file name ending in ext. */
+    private String videoName(String last, String ext) {
         String base = currentTitle.isEmpty() ? (last == null ? "video" : last) : currentTitle;
         base = base.replaceAll("[\\\\/:*?\"<>|]", " ").trim();
         if (base.length() > 80) base = base.substring(0, 80).trim();
+        if (base.isEmpty()) base = "video";
         if (!base.toLowerCase(Locale.ROOT).endsWith(ext.toLowerCase(Locale.ROOT))) base += ext;
-        DownloadService.enqueueWeb(this, u, base, referer, cookie, userAgent);
-        Toast.makeText(this, "Đang lưu video vào " + DownloadService.folderName(this)
-                + " — xem tiến độ ở thanh thông báo", Toast.LENGTH_LONG).show();
+        return base;
+    }
+
+    /** An HLS stream: its qualities are read from the playlist, then it is saved piece by piece and made one MP4. */
+    private void saveHls(String u) {
+        String[] info = media.get(u);
+        String referer = info != null && !info[0].isEmpty() ? info[0] : currentUrl;
+        String cookie = info != null ? info[1] : CookieManager.getInstance().getCookie(u);
+        String ua = userAgent;
+        String name = videoName(null, ".mp4");
+        HlsGrab.Net net = (url, from, len) -> {
+            java.net.HttpURLConnection c = (java.net.HttpURLConnection) new java.net.URL(url).openConnection();
+            c.setConnectTimeout(10000);
+            c.setReadTimeout(20000);
+            c.setInstanceFollowRedirects(true);
+            if (ua != null) c.setRequestProperty("User-Agent", ua);
+            if (referer != null && !referer.isEmpty()) c.setRequestProperty("Referer", referer);
+            if (cookie != null && !cookie.isEmpty()) c.setRequestProperty("Cookie", cookie);
+            if (from >= 0 && len > 0) c.setRequestProperty("Range", "bytes=" + from + "-" + (from + len - 1));
+            return c;
+        };
+        Toast.makeText(this, "Đang đọc các chất lượng…", Toast.LENGTH_SHORT).show();
+        App.bg(() -> HlsGrab.variants(net, u), vs -> {
+            if (vs.size() <= 1) {
+                String v = vs.isEmpty() ? u : vs.get(0).url, a = vs.isEmpty() ? null : vs.get(0).audioUrl;
+                startHls(v, a, name, referer, cookie, ua);
+                return;
+            }
+            Ui.Sheet sh = new Ui.Sheet(this).header(name, "Chọn chất lượng để tải", null, 0);
+            for (HlsGrab.Variant v : vs) {
+                sh.add(R.drawable.ic_download, v.label(), v.codecs, null, false,
+                        () -> startHls(v.url, v.audioUrl, name, referer, cookie, ua));
+            }
+            sh.show();
+        }, e -> Toast.makeText(this, "Không đọc được luồng: " + App.errorText(e), Toast.LENGTH_LONG).show());
+    }
+
+    private void startHls(String playlist, String audio, String name, String referer, String cookie, String ua) {
+        DownloadService.enqueueHls(this, playlist, audio, name, referer, cookie, ua);
+        Island.show("Đang tải · " + name, true);
+    }
+
+    /** A file the page started to download: name, size, and Tải (with the page's cookie, referer and agent). */
+    private void fileDownload(String u, String ua, String disposition, String mime, long length, boolean video) {
+        if (u == null || u.startsWith("blob:") || u.startsWith("data:")) {
+            Toast.makeText(this, "Trang tự tạo file này ngay trong trình duyệt, chưa tải được", Toast.LENGTH_LONG).show();
+            return;
+        }
+        String name = android.webkit.URLUtil.guessFileName(u, disposition, mime);
+        String cookie = CookieManager.getInstance().getCookie(u);
+        String referer = currentUrl;
+        String agent = ua != null && !ua.isEmpty() ? ua : userAgent;
+        Runnable go = () -> {
+            DownloadService.enqueueWeb(this, u, name, referer, cookie, agent, Math.max(0, length));
+            Island.show("Đang tải · " + name, true);
+        };
+        if (!video && !Prefs.dlAskWeb(this)) { go.run(); return; }
+        Ui.Sheet sh = new Ui.Sheet(this).header(name,
+                (length > 0 ? App.humanSize(length) + " · " : "") + Uri.parse(u).getHost(), null, 0);
+        sh.add(R.drawable.ic_download, "Tải về", "Lưu vào " + DownloadService.folderName(this), null, false, go);
+        if (video) sh.add(R.drawable.ic_play, "Phát", () -> play(u, null));
+        sh.add(R.drawable.ic_copy, "Sao chép link", () -> copy(u));
+        sh.show();
+    }
+
+    /** "Tải file ở link này" from the long-press menu. */
+    private void downloadLink(String link) {
+        if (link.toLowerCase(Locale.ROOT).contains(".m3u8")) { saveHls(link); return; }
+        String name = android.webkit.URLUtil.guessFileName(link, null, null);
+        DownloadService.enqueueWeb(this, link, name, currentUrl, CookieManager.getInstance().getCookie(link), userAgent, 0);
+        Island.show("Đang tải · " + name, true);
+    }
+
+    private static boolean ytPage(String u) {
+        if (u == null) return false;
+        Uri x = Uri.parse(u);
+        String h = x.getHost(), p = x.getPath() == null ? "" : x.getPath();
+        if (h == null) return false;
+        if (h.equals("youtu.be")) return p.length() > 1;
+        return h.endsWith("youtube.com") && (p.startsWith("/watch") || p.startsWith("/shorts/") || p.startsWith("/live/"));
+    }
+
+    private boolean ytPage() { return !isStartShown() && ytPage(currentUrl); }
+
+    /** Reads a page with yt-dlp and offers its qualities. */
+    private void ytdlp(String page) {
+        if (page == null || !page.startsWith("http")) return;
+        Ytdl.offer(this, page, CookieManager.getInstance().getCookie(page), currentUrl, userAgent);
     }
 
     private void copy(String text) {
@@ -1830,6 +1933,9 @@ public class WebBrowserActivity extends AppCompatActivity {
         if (p.endsWith(".mp4") || p.endsWith(".webm") || p.endsWith(".mkv") || p.endsWith(".mov")
                 || p.endsWith(".m4v") || p.endsWith(".flv")) return true;
         String q = u.toLowerCase(Locale.ROOT);
+        // YouTube's player fetches the video in small pieces (googlevideo …&mime=video): not a file to save;
+        // YouTube is saved with yt-dlp instead
+        if (q.contains("googlevideo.com/")) return false;
         return q.contains("mime=video") || q.contains(".m3u8?");
     }
 
@@ -1874,9 +1980,13 @@ public class WebBrowserActivity extends AppCompatActivity {
     private void paintMediaButton() {
         int direct = 0;
         for (String u : media.keySet()) if (isDirect(u)) direct++;
-        boolean any = !media.isEmpty();
-        iconText(playBtn, direct > 0 ? R.drawable.ic_download : R.drawable.ic_play_fill,
-                (direct > 0 ? "Tải video" : "Video trên trang") + (media.size() > 1 ? " · " + media.size() : ""), getColor(R.color.on_accent));
+        boolean yt = ytPage();
+        boolean any = !media.isEmpty() || yt;
+        int hls = 0;
+        for (String u : media.keySet()) if (!isDirect(u) && !u.toLowerCase(Locale.ROOT).contains(".mpd")) hls++;
+        boolean save = direct > 0 || hls > 0 || yt;
+        iconText(playBtn, save ? R.drawable.ic_download : R.drawable.ic_play_fill,
+                (save ? "Tải video" : "Video trên trang") + (media.size() > 1 ? " · " + media.size() : ""), getColor(R.color.on_accent));
         playBtn.setVisibility(any && !fullScreen && !picking ? View.VISIBLE : View.GONE);
         if (any && media.size() != shownMediaCount) {
             if (shownMediaCount == 0) {
@@ -1912,6 +2022,7 @@ public class WebBrowserActivity extends AppCompatActivity {
 
     /** Everything found on the page: saving a whole file is one tap; streams can be watched. */
     private void mediaSheet() {
+        if (media.isEmpty() && ytPage()) { ytdlp(currentUrl); return; }
         if (media.isEmpty()) return;
         List<String> list = sortedMedia();
         list.sort((a, b) -> {
@@ -1931,18 +2042,23 @@ public class WebBrowserActivity extends AppCompatActivity {
                 String ext = last.matches("(?i).*\\.(mp4|webm|mkv|mov|m4v|flv)$") ? last.substring(last.lastIndexOf('.') + 1).toUpperCase(Locale.ROOT) : "Video";
                 sh.add(R.drawable.ic_download, ext + (size != null ? " · " + App.humanSize(size) : ""),
                         x.getHost() + (last.isEmpty() ? "" : " · " + last), "Tải", false, () -> saveVideo(u));
+            } else if (!u.toLowerCase(Locale.ROOT).contains(".mpd")) {
+                sh.add(R.drawable.ic_download, "HLS · tải từng mảnh rồi gộp",
+                        "Chọn chất lượng khi tải · " + x.getHost(), "Tải", false, () -> saveHls(u));
             } else {
                 anyStream = true;
-                sh.add(R.drawable.ic_play, (u.contains(".mpd") ? "DASH" : "HLS") + " · dạng luồng",
-                        "Chỉ xem được, không tải trực tiếp · " + x.getHost(), "Phát", false, () -> play(u, null));
+                sh.add(R.drawable.ic_play, "DASH · dạng luồng",
+                        "Chỉ xem được, chưa tải được · " + x.getHost(), "Phát", false, () -> play(u, null));
             }
         }
         sh.group()
+                .add(R.drawable.ic_download, "Tải bằng yt-dlp", "Đọc cả trang, chọn chất lượng (YouTube và nhiều trang khác)",
+                        null, false, () -> ytdlp(currentUrl))
                 .add(R.drawable.ic_play, "Phát trong app", this::playInApp)
                 .add(R.drawable.ic_open_in_new, "Phát bằng trình phát khác…", this::playWithChooser);
         if (anyStream) {
-            sh.group().add(R.drawable.ic_info, "Vì sao luồng không tải được?",
-                    "Trang phát video thành nhiều mảnh nhỏ (HLS/DASH), không có file trọn vẹn để lưu", null, false, () -> { });
+            sh.group().add(R.drawable.ic_info, "Vì sao DASH chưa tải được?",
+                    "Trang phát video thành nhiều mảnh theo dạng DASH (.mpd). Thử Tải bằng yt-dlp", null, false, () -> { });
         }
         sh.show();
     }
@@ -2259,6 +2375,7 @@ public class WebBrowserActivity extends AppCompatActivity {
                                     info == null ? "" : info[1]);
                         }));
             }
+            sh.add(R.drawable.ic_download, "Tải video trên trang (yt-dlp)", null, null, false, () -> ytdlp(currentUrl));
             sh.add(R.drawable.ic_open_in_new, "Mở bằng trình duyệt ngoài", () -> {
                 try { startActivity(new Intent(Intent.ACTION_VIEW, Uri.parse(currentUrl))); }
                 catch (Exception ignored) { }

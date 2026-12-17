@@ -47,6 +47,9 @@ public final class Transfers {
         TextView clear = Ui.text(a, "Xoá các mục đã xong", 13, a.getColor(R.color.accent));
         clear.setPadding(Ui.dp(a, 18), Ui.dp(a, 14), Ui.dp(a, 18), Ui.dp(a, 4));
         root.addView(clear);
+        TextView all = Ui.text(a, "", 13, a.getColor(R.color.accent));
+        all.setPadding(Ui.dp(a, 18), Ui.dp(a, 10), Ui.dp(a, 18), Ui.dp(a, 4));
+        root.addView(all, 2);
         androidx.core.widget.NestedScrollView sv = new androidx.core.widget.NestedScrollView(a);
         sv.addView(root);
         d.setContentView(sv);
@@ -57,9 +60,16 @@ public final class Transfers {
         Runnable[] tick = new Runnable[1];
         tick[0] = () -> {
             fill(a, rows, head, clear);
+            paintAll(all);
             h.postDelayed(tick[0], 800);
         };
         clear.setOnClickListener(v -> { DownloadService.clearFinished(); fill(a, rows, head, clear); });
+        all.setOnClickListener(v -> {
+            int[] c = DownloadService.counts();
+            if (c[0] + c[1] > 0) DownloadService.pauseAll(); else DownloadService.resumeAll();
+            fill(a, rows, head, clear);
+            paintAll(all);
+        });
         d.setOnDismissListener(x -> h.removeCallbacks(tick[0]));
         tick[0].run();
         d.show();
@@ -104,17 +114,21 @@ public final class Transfers {
             Runnable r1 = null;
             int color = a.getColor(R.color.accent);
             switch (j.state) {
-                case 0: info = "Đang chờ"; break;
+                case 0:
                 case 1:
                     if (j.paused) {
                         info = "Đã tạm dừng · " + App.humanSize(j.done) + (j.size > 0 ? " / " + App.humanSize(j.size) : "");
                         act1 = "▶";
-                        r1 = () -> j.paused = false;
-                    } else {
-                        info = App.humanSize(j.done) + (j.size > 0 ? " / " + App.humanSize(j.size) : "")
-                                + (j.speed > 0 ? " · " + App.humanSize(j.speed) + "/s" + eta(j.size - j.done, j.speed) : "");
+                        r1 = () -> DownloadService.resume(j);
+                    } else if (j.state == 0 && j.tries == 0) {
+                        info = "Đang chờ";
                         act1 = "⏸";
-                        r1 = () -> j.paused = true;
+                        r1 = () -> DownloadService.pause(j);
+                    } else {
+                        info = DownloadService.jobText(j)
+                                + (j.state == 1 && j.speed > 0 ? eta(j.size - j.done, j.speed) : "");
+                        act1 = "⏸";
+                        r1 = () -> DownloadService.pause(j);
                     }
                     break;
                 case 2: info = "Đã lưu · " + DownloadService.folderName(a); color = a.getColor(R.color.green); finished = true; break;
@@ -135,6 +149,13 @@ public final class Transfers {
             rows.addView(t);
         }
         clear.setVisibility(finished ? View.VISIBLE : View.GONE);
+    }
+
+    /** "Dừng hết" while something downloads, "Tiếp tục hết" when all are paused. */
+    private static void paintAll(TextView all) {
+        int[] c = DownloadService.counts();
+        all.setVisibility(c[0] + c[1] + c[2] > 0 ? View.VISIBLE : View.GONE);
+        all.setText(c[0] + c[1] > 0 ? "Dừng hết" : "Tiếp tục hết (" + c[2] + " file)");
     }
 
     private static String eta(long left, long speed) {

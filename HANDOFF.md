@@ -273,3 +273,5 @@ Sơn thử (DNS tắt): Iceraven và lõi Gecko vào được các trang bị ch
 - Thêm khoảng vài chục KB mã, không thêm thư viện.
 
 Chỉ sửa mã, commit `[skip ci]`, chưa build. Soát bằng `javac`: không lỗi.
+
+Build: 17/12/2026 Sơn nói "Build trên tag test", run 49982851796 (commit 42fcbf1) thành công, tag `test` trên readerPM-Public-APK đã cập nhật (arm64 148,48 MB). `latest` vẫn 4.6.4, chưa gộp vào main.

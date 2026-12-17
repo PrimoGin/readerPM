@@ -513,4 +513,4 @@ Trước đây chữ trong tin Telegram dùng `setAutoLinkMask(WEB_URLS)`: bấm
 - `WebBrowserActivity.openShare` gọi `PikLinks.open` (một chỗ dùng chung).
 - App chưa vẽ nút bấm dưới tin (inline keyboard) và khung xem trước link, nên chưa có gì để sửa ở đó.
 
-**Build thử 15d:** 17/12/2026 16:08 Sơn nói "Build": dựng bản test từ nhánh này, không gộp, `latest` giữ 4.6.6.
+**Build thử 15d:** 17/12/2026 16:08 Sơn nói "Build": dựng bản test từ nhánh này, không gộp, `latest` giữ 4.6.6. Run `50096779686` thành công, tag `test` có `readerPM-arm64-v8a.apk` 80,6 MB (80.646.934 byte), đã mở APK thấy code mới.

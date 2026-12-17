@@ -211,4 +211,4 @@ Phiên bản trên nhánh: **4.6.5, versionCode 47**. Các commit có `[skip ci]
 
 **Build:** thư viện chặn quảng cáo dựng cho Java 21, nên workflow đổi JDK 17 → 21 (17/12/2026).
 
-**Trạng thái:** đã soát bằng `javac` với `android-all` (Robolectric) và các lớp androidx giả lập: các file mới và file sửa không có lỗi; hai đoạn JS chạy `node --check` đạt. **Chưa dựng bằng Gradle, chưa build APK.** Mọi commit có `[skip ci]`. Chờ Sơn nói "build" thì mới build thử (lên tag `test`), không gộp vào `main`.
+**Trạng thái:** đã soát bằng `javac` với `android-all` (Robolectric) và các lớp androidx giả lập: các file mới và file sửa không có lỗi; hai đoạn JS chạy `node --check` đạt. Sơn nói "Build" ngày 17/12/2026: run `49945141850` (commit `1c5583d`) **thành công**, APK lên tag `test` của `readerPM-Public-APK` (arm64 khoảng 148,5 MB). `latest` vẫn 4.6.4, chưa gộp vào `main`. Đang chờ Sơn thử và so với Gecko.

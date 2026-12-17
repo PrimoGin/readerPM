@@ -87,6 +87,8 @@ public class DownloadService extends Service {
         String kind = KIND_FILE;
         /** Second address: the sound of an HLS stream or of a yt-dlp video. */
         String url2;
+        /** "mp3", "opus" or "flac": the saved sound is re-encoded by ffmpeg; null keeps it as it is. */
+        String conv;
         /** Extra request headers (yt-dlp gives some per site). */
         JSONObject headers;
         /** PikPak file id: lets a resumed job ask for a fresh link (links expire after a few hours). */
@@ -120,6 +122,7 @@ public class DownloadService extends Service {
             o.put("url", url == null ? "" : url);
             o.put("url2", url2 == null ? "" : url2);
             o.put("kind", kind == null ? "" : kind);
+            o.put("conv", conv == null ? "" : conv);
             o.put("headers", headers == null ? new JSONObject() : headers);
             o.put("cacheKey", cacheKey == null ? "" : cacheKey);
             o.put("name", name == null ? "" : name);
@@ -142,6 +145,7 @@ public class DownloadService extends Service {
             j.url = emptyToNull(o.optString("url"));
             j.url2 = emptyToNull(o.optString("url2"));
             j.kind = o.optString("kind", "");
+            j.conv = emptyToNull(o.optString("conv"));
             j.headers = o.optJSONObject("headers");
             j.cacheKey = emptyToNull(o.optString("cacheKey"));
             j.name = o.optString("name", "file");
@@ -243,7 +247,14 @@ public class DownloadService extends Service {
     /** A picture file and a sound file (from yt-dlp) saved and joined into one video. */
     public static void enqueueAv(Context c, String video, String audio, String name, JSONObject headers,
                                  String referer, String cookie) {
+        enqueueAv(c, video, audio, name, headers, referer, cookie, null);
+    }
+
+    /** As above; conv "mp3", "opus" or "flac" re-encodes the sound with ffmpeg once it is saved. */
+    public static void enqueueAv(Context c, String video, String audio, String name, JSONObject headers,
+                                 String referer, String cookie, String conv) {
         Job j = new Job();
+        j.conv = conv;
         j.kind = KIND_AV;
         j.url = video;
         j.url2 = audio;
@@ -960,7 +971,10 @@ public class DownloadService extends Service {
         File video = new File(dir, "video.ts"), audio = new File(dir, "audio.ts");
         if (j.stage == 0 && !video.exists()) {
             HlsGrab.Media m = HlsGrab.media(net, j.url);
-            if (m.live) throw new Exception("Đây là luồng phát trực tiếp, chưa tải được");
+            if (m.live) {
+                if (!Ffmpeg.available(this)) throw new Exception("Đây là luồng phát trực tiếp, bản app này không có ffmpeg để ghi");
+                return runLive(j, target, dir);
+            }
             grabTo(j, net, m, new File(dir, "v"), video, conns, j.url2 == null ? "" : "Hình");
             HlsGrab.clean(new File(dir, "v"));
         }
@@ -1042,11 +1056,34 @@ public class DownloadService extends Service {
         MultiGet.run(this, u, j.parts, want, 10L * 1024 * 1024, host(j, url));
     }
 
-    /** Joins the inputs into the target (MP4/WebM); an HLS recording that cannot be joined stays .ts. */
+    /**
+     * Joins the inputs into the target (MP4/WebM/MKV): with ffmpeg when this APK has it (it copies,
+     * never re-encodes, and copes with more codecs and broken HLS pieces), else, or if it fails, with
+     * MediaMuxer. A sound to convert (MP3/Opus/FLAC) needs ffmpeg. An HLS recording that cannot be
+     * joined at all stays .ts.
+     */
     private long joinInto(Job j, List<File> in, Uri target, File fallbackTs) throws Exception {
-        j.note = in.size() > 1 ? "Đang ghép hình và tiếng" : "Đang chuyển sang MP4";
         j.conns = 0;
         j.speed = 0;
+        if (j.conv != null) {
+            if (!Ffmpeg.available(this)) throw new Exception("Bản app này không có ffmpeg để đổi sang " + j.conv.toUpperCase(Locale.ROOT));
+            File out = new File(tmpDir(this, j), "out." + j.conv);
+            ffmpeg(j, Ffmpeg.audioArgs(in.get(0), out, j.conv), "Đang đổi sang " + j.conv.toUpperCase(Locale.ROOT));
+            return copyInto(out, target);
+        }
+        if (Ffmpeg.available(this)) {
+            File out = new File(tmpDir(this, j), "out.bin");
+            try {
+                ffmpeg(j, Ffmpeg.joinArgs(in, out, Ffmpeg.formatFor(j.name)),
+                        in.size() > 1 ? "Đang ghép hình và tiếng" : "Đang chuyển sang " + extOf(j.name));
+                return copyInto(out, target);
+            } catch (Ffmpeg.Failed e) {
+                android.util.Log.w("DownloadService", "ffmpeg join failed, trying MediaMuxer", e);
+                //noinspection ResultOfMethodCallIgnored
+                out.delete();
+            }
+        }
+        j.note = in.size() > 1 ? "Đang ghép hình và tiếng" : "Đang chuyển sang MP4";
         try (ParcelFileDescriptor pfd = getContentResolver().openFileDescriptor(target, "rwt")) {
             if (pfd == null) throw new IOException("Không mở được file đích");
             Mux.join(in, pfd.getFileDescriptor(), (us, total) -> {
@@ -1072,6 +1109,82 @@ public class DownloadService extends Service {
             return fallbackTs.length();
         }
         return sizeOf(target);
+    }
+
+    /** Runs ffmpeg for a job, showing how far it is; cancel ends it at once. */
+    private void ffmpeg(Job j, List<String> args, String what) throws Exception {
+        j.note = what;
+        Ffmpeg.run(this, args, (us, total, bytes) -> {
+            if (j.cancelled) throw new Exception("Đã huỷ");
+            j.note = what + (total > 0 ? " " + Math.min(100, us * 100 / total) + "%" : "");
+        }, null);
+    }
+
+    /** A live HLS stream: ffmpeg records it until Tạm dừng (which here means stop and save) or Huỷ. */
+    private long runLive(Job j, Uri target, File dir) throws Exception {
+        // every try (after a lost connection, or the app was closed) records into its own piece
+        int n = 0;
+        while (new File(dir, "rec-" + n + ".ts").exists()) n++;
+        File piece = new File(dir, "rec-" + n + ".ts");
+        long before = 0;
+        for (int i = 0; i < n; i++) before += new File(dir, "rec-" + i + ".ts").length();
+        long start = System.currentTimeMillis();
+        long base = before;
+        j.size = 0;
+        Exception failed = null;
+        try {
+            Ffmpeg.run(this, Ffmpeg.recordArgs(j.url, j.url2, j.ua, j.referer, j.cookie, piece), (us, total, bytes) -> {
+                if (j.cancelled) throw new Exception("Đã huỷ");
+                long sec = (System.currentTimeMillis() - start) / 1000;
+                j.note = "Đang ghi trực tiếp " + String.format(Locale.ROOT, "%d:%02d", sec / 60, sec % 60)
+                        + " · bấm tạm dừng để dừng ghi và lưu";
+                j.done = base + bytes;
+            }, () -> j.paused || j.cancelled);
+        } catch (Exception e) {
+            failed = e;
+        }
+        if (j.cancelled) throw new Exception("Đã huỷ");
+        if (failed != null && !j.paused) {
+            // the stream ended or the connection dropped: lost connection tries again into a new piece
+            if (!online()) throw new NetError(failed.getMessage());
+            if (piece.length() == 0 && n == 0) throw failed;
+        }
+        j.paused = false;
+        // join the pieces (.ts can simply follow one another), then one MP4
+        File all = new File(dir, "rec-all.ts");
+        try (OutputStream o = new FileOutputStream(all)) {
+            byte[] b = new byte[256 * 1024];
+            for (int i = 0; i <= n; i++) {
+                File f = new File(dir, "rec-" + i + ".ts");
+                if (!f.exists()) continue;
+                try (InputStream in = new FileInputStream(f)) {
+                    int r;
+                    while ((r = in.read(b)) > 0) o.write(b, 0, r);
+                }
+            }
+        }
+        if (all.length() == 0) throw new Exception("Chưa ghi được gì");
+        List<File> in = new ArrayList<>();
+        in.add(all);
+        return joinInto(j, in, target, all);
+    }
+
+    /** Copies a finished temporary file into the saved file. */
+    private long copyInto(File out, Uri target) throws Exception {
+        try (OutputStream o = openOut(target, false); InputStream i = new FileInputStream(out)) {
+            byte[] b = new byte[256 * 1024];
+            int n;
+            while ((n = i.read(b)) > 0) o.write(b, 0, n);
+        }
+        long len = out.length();
+        //noinspection ResultOfMethodCallIgnored
+        out.delete();
+        return len;
+    }
+
+    private static String extOf(String name) {
+        int d = name.lastIndexOf('.');
+        return d < 0 ? "MP4" : name.substring(d + 1).toUpperCase(Locale.ROOT);
     }
 
     private static void closeQuietly(OutputStream out, InputStream in, CacheDataSource cache, HttpURLConnection con) {

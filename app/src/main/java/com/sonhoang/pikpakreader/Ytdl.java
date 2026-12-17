@@ -86,6 +86,7 @@ final class Ytdl {
         String a() { return acodec == null ? "" : acodec.toLowerCase(Locale.ROOT); }
         boolean avc() { return v().startsWith("avc") || v().startsWith("h264"); }
         boolean vp9() { return v().startsWith("vp9") || v().startsWith("vp09") || v().startsWith("vp8"); }
+        boolean av1() { return v().startsWith("av01") || v().startsWith("av1"); }
         boolean aac() { return a().startsWith("mp4a") || a().startsWith("aac"); }
         boolean opus() { return a().startsWith("opus") || a().startsWith("vorbis"); }
     }
@@ -103,6 +104,8 @@ final class Ytdl {
         boolean hls;
         long size;
         String ext;
+        /** "mp3", "opus", "flac": the sound re-encoded by ffmpeg. */
+        String conv;
     }
 
     /** Runs yt-dlp -J on a page, with the browser's cookies for that page. */
@@ -222,10 +225,19 @@ final class Ytdl {
     }
 
     /**
-     * What can be saved without ffmpeg, best first: per height an MP4 (H.264 + AAC), or a WebM (VP9 + Opus) when
+     * What can be saved without ffmpeg (MediaMuxer only), best first: per height an MP4 (H.264 + AAC), or a WebM (VP9 + Opus) when
      * no H.264 is there; files that already have both; HLS; and the sound alone (M4A).
      */
     static List<Choice> choices(Info in) {
+        return choices(in, false);
+    }
+
+    /**
+     * With ffmpeg any picture can be joined with the best sound (into MP4, WebM or MKV, whichever
+     * holds both without re-encoding), live streams can be recorded, and the sound can be saved as
+     * MP3, Opus or FLAC.
+     */
+    static List<Choice> choices(Info in, boolean ffmpeg) {
         Format bestAac = null, bestOpus = null;
         for (Format f : in.formats) {
             if (f.hasVideo() || !f.hasAudio() || !f.http()) continue;
@@ -255,6 +267,15 @@ final class Ytdl {
                 ch.audio = bestOpus;
                 ch.ext = "webm";
                 ch.sub = "WebM · ghép hình và tiếng";
+            } else if (ffmpeg && f.http() && (bestAac != null || bestOpus != null)) {
+                ch = new Choice();
+                ch.video = f;
+                boolean webmish = f.vp9() || f.av1();
+                ch.audio = webmish && bestOpus != null ? bestOpus : (bestAac != null ? bestAac : bestOpus);
+                if (webmish && ch.audio.opus()) ch.ext = "webm";
+                else if ((f.avc() || f.av1() || f.v().startsWith("hev") || f.v().startsWith("hvc")) && ch.audio.aac()) ch.ext = "mp4";
+                else ch.ext = "mkv";
+                ch.sub = ch.ext.toUpperCase(Locale.ROOT) + " · " + codecName(f) + " · ghép bằng ffmpeg";
             } else if (f.hls()) {
                 ch = new Choice();
                 ch.video = f;
@@ -265,9 +286,10 @@ final class Ytdl {
                     for (Format g : in.formats) if (g.hls() && !g.hasVideo() && g.hasAudio() && (a == null || rate(g) > rate(a))) a = g;
                     ch.audio = a;
                 }
-                ch.sub = "HLS · tải từng mảnh rồi gộp";
+                ch.sub = in.live ? "Ghi trực tiếp · bấm tạm dừng để dừng và lưu" : "HLS · tải từng mảnh rồi gộp";
             }
             if (ch == null) continue;
+            if (in.live && !ch.hls) continue;   // a live stream is only recorded through its HLS
             String res = f.height > 0 ? f.height + "p" : (f.note.isEmpty() ? f.id : f.note);
             ch.label = res;
             ch.size = f.size + (ch.audio != null ? ch.audio.size : 0);
@@ -277,7 +299,7 @@ final class Ytdl {
         }
         List<Choice> out = new ArrayList<>(byKey.values());
         Format snd = bestAac != null ? bestAac : bestOpus;
-        if (snd != null) {
+        if (snd != null && !in.live) {
             Choice a = new Choice();
             a.video = snd;
             a.ext = snd.aac() ? "m4a" : "webm";
@@ -285,15 +307,41 @@ final class Ytdl {
             a.sub = (snd.aac() ? "M4A" : "WebM (Opus)") + (snd.abr > 0 ? " · " + Math.round(snd.abr) + " kbps" : "");
             a.size = snd.size;
             out.add(a);
+            if (ffmpeg) {
+                // re-encoded from the best sound there is (Opus is usually the better source)
+                Format best = bestOpus != null && (bestAac == null || rate(bestOpus) >= rate(bestAac) * 0.8) ? bestOpus : bestAac;
+                String[][] kinds = {
+                        {"mp3", "MP3", "Nghe được ở mọi máy · khoảng 190 kbps"},
+                        {"opus", "Opus", "Nhỏ mà hay · 160 kbps"},
+                        {"flac", "FLAC", "Không nén mất thêm · file lớn"}};
+                for (String[] k : kinds) {
+                    Choice c = new Choice();
+                    c.video = best;
+                    c.conv = k[0];
+                    c.ext = k[0];
+                    c.label = "Chỉ tiếng · " + k[1];
+                    c.sub = k[2];
+                    c.size = "flac".equals(k[0]) ? 0 : best.size;
+                    out.add(c);
+                }
+            }
         }
         return out;
+    }
+
+    private static String codecName(Format f) {
+        if (f.avc()) return "H.264";
+        if (f.vp9()) return f.v().startsWith("vp8") ? "VP8" : "VP9";
+        if (f.av1()) return "AV1";
+        if (f.v().startsWith("hev") || f.v().startsWith("hvc")) return "H.265";
+        return f.vcodec == null ? "?" : f.vcodec;
     }
 
     private static double rate(Format f) { return f.abr > 0 ? f.abr : f.tbr; }
 
     private static int score(Choice c) {
         if (c.hls) return 1;
-        if ("mp4".equals(c.ext)) return 4;
+        if ("mp4".equals(c.ext)) return c.video.avc() ? 5 : 4;   // H.264 plays everywhere
         if (c.audio == null) return 3;
         return 2;   // webm
     }
@@ -307,13 +355,14 @@ final class Ytdl {
         Island.show(prepared(a) ? "yt-dlp đang đọc trang…" : "Đang chuẩn bị yt-dlp lần đầu (vài giây)…", true);
         App.bg(() -> info(a, page, cookie, referer), in -> {
             if (a.isFinishing()) return;
-            if (in.live) {
-                Toasts.show(a, "Đây là phát trực tiếp, chưa tải được");
+            boolean ff = Ffmpeg.available(a);
+            if (in.live && !ff) {
+                Toasts.show(a, "Đây là phát trực tiếp, bản app này không có ffmpeg để ghi");
                 return;
             }
-            List<Choice> list = choices(in);
+            List<Choice> list = choices(in, ff);
             if (list.isEmpty()) {
-                Toasts.show(a, "Không có dạng nào tải được mà không cần ffmpeg");
+                Toasts.show(a, in.live ? "Không tìm thấy luồng HLS để ghi" : "Không có dạng nào tải được");
                 return;
             }
             Ui.Sheet s = new Ui.Sheet(a).title(in.title);
@@ -331,6 +380,7 @@ final class Ytdl {
         if (t.length() > 120) t = t.substring(0, 120).trim();
         if (t.isEmpty()) t = "video";
         String q = ch.label.endsWith("p") ? " " + ch.label : "";
+        if (in.live) q += " " + new java.text.SimpleDateFormat("yyyy-MM-dd HH.mm", Locale.ROOT).format(new java.util.Date());
         return t + q + "." + ch.ext;
     }
 
@@ -342,7 +392,7 @@ final class Ytdl {
         } else if (ch.audio != null || !ch.video.hasVideo()) {
             // picture + sound (or the sound alone): saved, then joined / put into its own box
             DownloadService.enqueueAv(a, ch.video.url, ch.audio == null ? null : ch.audio.url, name,
-                    ch.video.headers, referer, cookie);
+                    ch.video.headers, referer, cookie, ch.conv);
         } else {
             DownloadService.enqueueWithHeaders(a, ch.video.url, name, ch.video.headers, referer, cookie, ch.size);
         }

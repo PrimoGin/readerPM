@@ -209,4 +209,6 @@ Phiên bản trên nhánh: **4.6.5, versionCode 47**. Các commit có `[skip ci]
 
 **Nếu sau này bỏ hẳn Gecko:** APK arm64 giảm khoảng 90 MB (từ ~147 MB còn ~57 MB).
 
+**Build:** thư viện chặn quảng cáo dựng cho Java 21, nên workflow đổi JDK 17 → 21 (17/12/2026).
+
 **Trạng thái:** đã soát bằng `javac` với `android-all` (Robolectric) và các lớp androidx giả lập: các file mới và file sửa không có lỗi; hai đoạn JS chạy `node --check` đạt. **Chưa dựng bằng Gradle, chưa build APK.** Mọi commit có `[skip ci]`. Chờ Sơn nói "build" thì mới build thử (lên tag `test`), không gộp vào `main`.

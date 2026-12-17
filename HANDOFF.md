@@ -495,3 +495,10 @@ Sơn thấy 3 dòng "HLS · tải từng mảnh rồi gộp" giống hệt nhau.
 File: `HlsGrab.java` (`variantsOf`, `mediaOf`, `Info`, `probe`), `WebBrowserActivity.java` (`mediaSheet`, `hlsText`, `hlsNet`, `saveHls`).
 
 **Build thử 15b:** 17/12/2026 15:26 Sơn nói "Build": dựng bản test từ nhánh này, không gộp, `latest` giữ 4.6.6. Run `50088355992` thành công, tag `test` có `readerPM-arm64-v8a.apk` 80,6 MB (80.644.742 byte), đã mở APK thấy code mới.
+
+### 15c. Luồng HLS đọc không được thì nói lý do (17/12/2026, chưa build)
+Sơn thử bản 15b: dòng đầu hiện độ dài, 2 dòng sau vẫn không có thông tin (đọc thử thất bại).
+- `HlsGrab.fetch()`: tự đi theo chuyển hướng (kể cả http↔https, tối đa 6 lần), lỗi ≥400 báo "Máy chủ trả lỗi N", trả về địa chỉ cuối để tính mảnh tương đối cho đúng.
+- `HlsGrab.Info` có `why` (lý do) và `at` (lúc đọc). Lý do: không phải danh sách HLS, danh sách chất lượng rỗng, máy chủ trả lời quá chậm, không tìm thấy máy chủ, máy chủ trả lỗi N, đọc quá lâu (>15 s).
+- `mediaSheet()`: luồng đọc hỏng được đọc lại khi mở danh sách sau 20 s; dòng hỏng ghi "HLS · chưa đọc được luồng" / "Lý do: … · vẫn bấm Tải được".
+- Gộp dòng: so địa chỉ bỏ phần `?…` (token), nên bản chất lượng của danh sách chính đã đọc được không hiện thành dòng riêng; các dòng hỏng trùng địa chỉ (khác token) chỉ hiện một.

@@ -2040,7 +2040,9 @@ public class WebBrowserActivity extends AppCompatActivity {
         List<String[]> toRead = new ArrayList<>();
         for (Map.Entry<String, String[]> e : media.entrySet()) {
             String u = e.getKey();
-            if (!isDirect(u) && !u.toLowerCase(Locale.ROOT).contains(".mpd") && !hlsInfo.containsKey(u))
+            HlsGrab.Info old = hlsInfo.get(u);
+            boolean stale = old == null || (old.failed && System.currentTimeMillis() - old.at > 20000);   // try a failed one again
+            if (!isDirect(u) && !u.toLowerCase(Locale.ROOT).contains(".mpd") && stale)
                 toRead.add(new String[]{u, e.getValue()[0], e.getValue()[1]});
         }
         if (!toRead.isEmpty()) {
@@ -2056,10 +2058,22 @@ public class WebBrowserActivity extends AppCompatActivity {
                     ts.add(t);
                 }
                 for (Thread t : ts) t.join(15000);
-                for (String[] r : toRead) if (!hlsInfo.containsKey(r[0])) { HlsGrab.Info f = new HlsGrab.Info(); f.failed = true; hlsInfo.put(r[0], f); }
+                for (String[] r : toRead) {
+                    HlsGrab.Info cur = hlsInfo.get(r[0]);
+                    if (cur == null || System.currentTimeMillis() - cur.at > 16000) {   // still reading after 15 s
+                        HlsGrab.Info f = new HlsGrab.Info();
+                        f.failed = true;
+                        f.why = "đọc quá lâu";
+                        hlsInfo.put(r[0], f);
+                    }
+                }
                 return true;
             }, ok -> { hlsReading = false; if (!isFinishing()) mediaSheet(); },
-               e -> { hlsReading = false; for (String[] r : toRead) { HlsGrab.Info f = new HlsGrab.Info(); f.failed = true; hlsInfo.putIfAbsent(r[0], f); } });
+               e -> {
+                hlsReading = false;
+                for (String[] r : toRead) { HlsGrab.Info f = new HlsGrab.Info(); f.failed = true; f.why = App.errorText(e); hlsInfo.put(r[0], f); }
+                if (!isFinishing()) mediaSheet();
+            });
             return;
         }
         List<String> list = sortedMedia();
@@ -2067,14 +2081,19 @@ public class WebBrowserActivity extends AppCompatActivity {
         java.util.Set<String> inMaster = new java.util.HashSet<>();
         for (String u : list) {
             HlsGrab.Info in = hlsInfo.get(u);
-            if (in != null && in.master) for (HlsGrab.Variant v : in.variants) { inMaster.add(v.url); if (v.audioUrl != null) inMaster.add(v.audioUrl); }
+            if (in != null && in.master) for (HlsGrab.Variant v : in.variants) {
+                inMaster.add(noQuery(v.url));
+                if (v.audioUrl != null) inMaster.add(noQuery(v.audioUrl));
+            }
         }
         java.util.Set<String> seen = new java.util.HashSet<>();
         List<String> shown = new ArrayList<>();
         for (String u : list) {
-            if (inMaster.contains(u)) continue;
+            if (inMaster.contains(noQuery(u))) continue;   // a quality of a master on the list (token may differ)
             HlsGrab.Info in = hlsInfo.get(u);
-            if (in != null && !in.failed) {
+            if (in != null && in.failed && !isDirect(u)) {
+                if (!seen.add("f" + noQuery(u))) continue;   // same playlist, other token
+            } else if (in != null && !in.failed) {
                 // the same stream under another address (new token, other CDN) counts once
                 String key = in.master ? "m" + in.variants.size() + ":" + Math.round(in.seconds) + ":" + in.firstSeg
                         : "p" + in.segs + ":" + Math.round(in.seconds) + ":" + in.firstSeg;
@@ -2124,6 +2143,11 @@ public class WebBrowserActivity extends AppCompatActivity {
         sh.show();
     }
 
+    private static String noQuery(String u) {
+        int q = u.indexOf('?');
+        return q < 0 ? u : u.substring(0, q);
+    }
+
     private double hlsSecs(String u) {
         HlsGrab.Info in = hlsInfo.get(u);
         return in == null || in.failed ? -1 : in.live ? Double.MAX_VALUE : in.seconds;
@@ -2137,7 +2161,9 @@ public class WebBrowserActivity extends AppCompatActivity {
 
     /** Title and second line of an HLS row: qualities, length, rough size, or that it is short or live. */
     private static String[] hlsText(HlsGrab.Info in) {
-        if (in == null || in.failed) return new String[]{"HLS · chưa đọc được thông tin", "Vẫn bấm Tải được"};
+        if (in == null) return new String[]{"HLS · chưa đọc được luồng", "Vẫn bấm Tải được"};
+        if (in.failed) return new String[]{"HLS · chưa đọc được luồng",
+                (in.why == null || in.why.isEmpty() ? "" : "Lý do: " + in.why + " · ") + "vẫn bấm Tải được"};
         StringBuilder q = new StringBuilder();
         if (in.master) {
             java.util.LinkedHashSet<String> names = new java.util.LinkedHashSet<>();

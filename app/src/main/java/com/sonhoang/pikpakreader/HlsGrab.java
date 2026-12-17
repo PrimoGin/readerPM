@@ -64,15 +64,25 @@ final class HlsGrab {
         HttpURLConnection open(String url, long from, long len) throws IOException;
     }
 
-    static String text(Net net, String url) throws IOException {
-        HttpURLConnection c = net.open(url, -1, -1);
-        try {
-            int code = c.getResponseCode();
-            if (code >= 400) throw new IOException("Máy chủ trả lỗi " + code);
-            return new String(readAll(c.getInputStream()), StandardCharsets.UTF_8);
-        } finally {
-            c.disconnect();
+    static String text(Net net, String url) throws IOException { return fetch(net, url)[0]; }
+
+    /** {body, address it finally came from}: follows redirects itself, also http to https,
+     *  which HttpURLConnection will not do on its own. */
+    static String[] fetch(Net net, String url) throws IOException {
+        for (int hop = 0; hop < 6; hop++) {
+            HttpURLConnection c = net.open(url, -1, -1);
+            try {
+                int code = c.getResponseCode();
+                String loc = c.getHeaderField("Location");
+                if (code >= 300 && code < 400 && loc != null) { url = resolve(url, loc); continue; }
+                if (code >= 400) throw new IOException("Máy chủ trả lỗi " + code);
+                String last = c.getURL() != null ? c.getURL().toString() : url;
+                return new String[]{new String(readAll(c.getInputStream()), StandardCharsets.UTF_8), last};
+            } finally {
+                c.disconnect();
+            }
         }
+        throw new IOException("Chuyển hướng quá nhiều lần");
     }
 
     static byte[] readAll(InputStream in) throws IOException {
@@ -159,6 +169,8 @@ final class HlsGrab {
     /** What the found-video list shows before a download: qualities, length, whether it is short or live. */
     static final class Info {
         boolean failed, master, live;
+        String why = "";                       // short reason when failed
+        final long at = System.currentTimeMillis();
         final List<Variant> variants = new ArrayList<>();
         double seconds;
         int segs;
@@ -172,13 +184,21 @@ final class HlsGrab {
     static Info probe(Net net, String url) {
         Info in = new Info();
         try {
-            String body = text(net, url);
+            String[] got = fetch(net, url);
+            String body = got[0];
+            url = got[1];
+            if (!body.contains("#EXTM3U") && !body.contains("#EXTINF") && !body.contains("#EXT-X-STREAM-INF")) {
+                in.failed = true;
+                in.why = "không phải danh sách HLS";
+                return in;
+            }
             Media m;
             if (body.contains("#EXT-X-STREAM-INF")) {
                 in.master = true;
                 in.variants.addAll(variantsOf(body, url));
-                if (in.variants.isEmpty()) { in.failed = true; return in; }
-                m = mediaOf(text(net, in.variants.get(0).url), in.variants.get(0).url);
+                if (in.variants.isEmpty()) { in.failed = true; in.why = "danh sách chất lượng rỗng"; return in; }
+                String[] v = fetch(net, in.variants.get(0).url);
+                m = mediaOf(v[0], v[1]);
             } else {
                 m = mediaOf(body, url);
             }
@@ -190,8 +210,17 @@ final class HlsGrab {
                 int q = f.indexOf('?');
                 in.firstSeg = q < 0 ? f : f.substring(0, q);
             }
+        } catch (java.net.SocketTimeoutException e) {
+            in.failed = true;
+            in.why = "máy chủ trả lời quá chậm";
+        } catch (java.net.UnknownHostException e) {
+            in.failed = true;
+            in.why = "không tìm thấy máy chủ";
         } catch (Exception e) {
             in.failed = true;
+            String msg = e.getMessage();
+            in.why = msg != null && msg.startsWith("Máy chủ") ? msg.substring(0, 1).toLowerCase(java.util.Locale.ROOT) + msg.substring(1)
+                    : e.getClass().getSimpleName();
         }
         return in;
     }

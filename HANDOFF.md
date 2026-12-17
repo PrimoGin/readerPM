@@ -547,4 +547,4 @@ Sơn chọn cách 2.
 
 **Build thử 15e–15i:** 17/12/2026 18:00 Sơn nói "Build": dựng bản test từ nhánh này (tab Tải xuống có file đã tải, link Telegram mở trong app, thanh tab trong chat Telegram, Thư mục trên máy, xoay trình phát), không gộp, `latest` giữ 4.6.6.
 Kết quả: run 50120737562 thành công, tag `test` có `readerPM-arm64-v8a.apk` 80,674,342 B (18:03). Đã mở APK kiểm tra: có LocalFilesActivity, PlayerRotate, chuỗi "Thư mục trên máy", "Đã tải về máy", fromLink; chữ ký cùng cert c7506ac4…a676.
-**Sửa lỗi sau build 18:00:** mở "Thư mục trên máy" bị văng (theme mặc định đã có action bar nên setSupportActionBar lỗi). Đã đặt theme `Theme.PikPakReader.NoBar` cho LocalFilesActivity; rà các activity dùng setSupportActionBar khác, đều đã có NoBar. Chưa build.
+**Sửa lỗi sau build 18:00:** mở "Thư mục trên máy" bị văng (theme mặc định đã có action bar nên setSupportActionBar lỗi). Đã đặt theme `Theme.PikPakReader.NoBar` cho LocalFilesActivity; rà các activity dùng setSupportActionBar khác, đều đã có NoBar. 18:13 Sơn nói "Build": dựng lại bản test.

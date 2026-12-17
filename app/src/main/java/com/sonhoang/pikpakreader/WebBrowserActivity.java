@@ -25,6 +25,7 @@ import android.webkit.RenderProcessGoneDetail;
 import android.webkit.SslErrorHandler;
 import android.webkit.ValueCallback;
 import android.webkit.WebChromeClient;
+import android.webkit.WebResourceError;
 import android.webkit.WebResourceRequest;
 import android.webkit.WebResourceResponse;
 import android.webkit.WebSettings;
@@ -111,6 +112,9 @@ public class WebBrowserActivity extends AppCompatActivity {
         int popups, redirects;
         /** Requests the ad blocker stopped on the current page. */
         final AtomicInteger blocked = new AtomicInteger();
+        /** The current page came through AdGuard DNS; the last address that failed even that way. */
+        volatile boolean viaDoh;
+        String dohFailed;
         android.graphics.Bitmap thumb;
         long used;
     }
@@ -862,10 +866,12 @@ public class WebBrowserActivity extends AppCompatActivity {
         @Override
         public WebResourceResponse shouldInterceptRequest(WebView view, WebResourceRequest req) {
             String u = req.getUrl().toString();
+            String reqHost = req.getUrl().getHost();
             if (req.isForMainFrame()) {
                 t.page = u;
                 t.blocked.set(0);
-                return null;
+                t.viaDoh = false;
+                return WebDoh.on(WebBrowserActivity.this, reqHost) ? viaDoh(req) : null;
             }
             String page = t.page;
             WebResourceResponse r = adOn(page) ? WebAdBlock.check(req, page) : null;
@@ -883,7 +889,46 @@ public class WebBrowserActivity extends AppCompatActivity {
                 String cookie = CookieManager.getInstance().getCookie(u);
                 App.MAIN.post(() -> mediaFound(t, u, referer, cookie));
             }
-            return null;
+            return WebDoh.on(WebBrowserActivity.this, reqHost) ? viaDoh(req) : null;
+        }
+
+        /** Loads the request through AdGuard DNS (the carrier blocks this site by DNS). */
+        private WebResourceResponse viaDoh(WebResourceRequest req) {
+            String ua = baseUa == null ? null : t.desktop ? desktopUa(baseUa) : mobileUa(baseUa);
+            WebResourceResponse r = WebDoh.fetch(req, ua);
+            if (r != null && req.isForMainFrame()) t.viaDoh = true;
+            return r;
+        }
+
+        /** A site the carrier blocks by DNS fails with "connection refused" or "name not resolved": try it through AdGuard DNS. */
+        @Override
+        public void onReceivedError(WebView view, WebResourceRequest req, WebResourceError err) {
+            int code = err.getErrorCode();
+            if (code != ERROR_CONNECT && code != ERROR_HOST_LOOKUP && code != ERROR_TIMEOUT) return;
+            if (!Prefs.webDohOn(WebBrowserActivity.this)) return;
+            String h = req.getUrl().getHost();
+            String scheme = req.getUrl().getScheme();
+            if (h == null || scheme == null || !scheme.startsWith("http")) return;
+            String m = req.getMethod();
+            if (m != null && !m.equalsIgnoreCase("GET")) return;
+            if (!req.isForMainFrame()) {
+                WebDoh.addForNow(h);   // a picture or script server of the page: next load goes around the block
+                return;
+            }
+            String u = req.getUrl().toString();
+            if (WebDoh.on(WebBrowserActivity.this, h)) {
+                // already went through AdGuard DNS and still failed: the block is not by DNS
+                if (t == active && !u.equals(t.dohFailed)) {
+                    t.dohFailed = u;
+                    Toast.makeText(WebBrowserActivity.this, "Vẫn không vào được " + WebDoh.site(h)
+                            + " qua DNS AdGuard: nhà mạng chặn theo cách khác, thử Firefox (GeckoView)", Toast.LENGTH_LONG).show();
+                }
+                return;
+            }
+            WebDoh.setSite(WebBrowserActivity.this, h, true);
+            if (t == active) Toast.makeText(WebBrowserActivity.this, WebDoh.site(h)
+                    + " bị chặn, đang tải lại qua DNS AdGuard…", Toast.LENGTH_SHORT).show();
+            view.post(() -> view.loadUrl(u));
         }
 
         @Override
@@ -1837,6 +1882,14 @@ public class WebBrowserActivity extends AppCompatActivity {
                         AdBlock.setAllowedSite(this, host, !v);
                         if (web != null) web.reload();
                     });
+            if (Prefs.webDohOn(this) || WebDoh.savedSite(this, host))
+                sh.toggle(R.drawable.ic_globe, "Đi qua DNS AdGuard trên " + WebDoh.site(host),
+                        active != null && active.viaDoh ? "Trang này đang tải qua DNS AdGuard"
+                                : "Bật khi nhà mạng chặn trang (lỗi connection refused)",
+                        WebDoh.savedSite(this, host), v -> {
+                            WebDoh.setSite(this, host, v);
+                            reloadPage();
+                        });
         }
         if (page) {
             sh.group().add(R.drawable.ic_visibility_off, "Chọn phần tử để ẩn",

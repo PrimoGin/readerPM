@@ -156,6 +156,17 @@ public class SettingsActivity extends AppCompatActivity {
             Ui.addRow(this, g, Ui.row(this, R.drawable.ic_edit, "Quy tắc riêng",
                     "Quy tắc kiểu uBlock và các phần tử đã ẩn trên trang", null, false,
                     () -> WebAdBlockUi.rulesDialog(this, this::recreate)));
+            int doh = WebDoh.count(this);
+            Ui.addRow(this, g, Ui.switchRow(this, R.drawable.ic_globe, "Tự vượt chặn của nhà mạng",
+                    "Trang bị nhà mạng chặn (lỗi connection refused) được tải lại qua DNS AdGuard"
+                            + (doh > 0 ? "\nĐang đi vòng: " + doh + " trang" : ""),
+                    Prefs.webDohOn(this), v -> Prefs.setWebDohOn(this, v)));
+            if (doh > 0)
+                Ui.addRow(this, g, Ui.row(this, R.drawable.ic_refresh, "Xóa danh sách trang đi vòng",
+                        "Các trang sẽ tải thẳng lại, bị chặn thì tự thêm lại", null, false, () -> {
+                            WebDoh.clear(this);
+                            recreate();
+                        }));
         }
 
         section("Thông báo");

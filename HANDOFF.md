@@ -238,3 +238,14 @@ Sơn hỏi thêm DNS AdGuard, chọn "Làm cả hai". Một công tắc **DNS Ad
 Chỉ sửa mã, commit `[skip ci]`, chưa build. Không soát được `Gecko.java` bằng `javac` (thiếu thư viện GeckoView ở máy soát); các file khác không lỗi.
 
 **Build 17/12/2026:** Sơn nói "Build": run `49962192785` (commit `e30feb3`, gồm §13a và §13b) **thành công**, APK lên tag `test` (arm64 khoảng 148,5 MB). `latest` vẫn 4.6.4, chưa gộp `main`. Chờ Sơn thử.
+
+### 13c. Vượt chặn DNS của nhà mạng cho WebView (17/12/2026)
+
+Sơn báo vài trang Gecko mở được mà WebView lỗi `net::ERR_CONNECTION_REFUSED`. Lý do có lẽ nhà mạng chặn bằng DNS (trả địa chỉ giả), Gecko đi qua DNS AdGuard nên không bị. Sơn chọn "Cách 2":
+- `WebDoh.java`: OkHttp với `okhttp-dnsoverhttps:4.12.0` (thêm vào `app/build.gradle`), hỏi tên miền ở AdGuard DoH (bootstrap 94.140.14.14 / 94.140.15.15), không trả lời được thì hỏi Cloudflare DoH. `fetch()` tải hộ WebView các yêu cầu GET/HEAD: chép header, gắn cookie từ `CookieManager`, lưu `Set-Cookie` lại; trang chính không theo chuyển hướng mà trả một trang nhỏ `location.replace()` (WebView không nhận mã 3xx).
+- `TabClient.onReceivedError`: trang chính lỗi `ERROR_CONNECT` / `ERROR_HOST_LOOKUP` / `ERROR_TIMEOUT` → lưu tên miền gốc vào danh sách (prefs `webdoh`/`sites`), báo "đang tải lại qua DNS AdGuard" rồi tải lại. Lỗi của ảnh/script trên trang → thêm tên miền đó tới khi tắt app. Đã đi qua AdGuard mà vẫn lỗi → báo nhà mạng chặn cách khác, không lặp.
+- `shouldInterceptRequest`: tên miền trong danh sách thì tải qua `WebDoh.fetch()` (sau bước chặn quảng cáo), lỗi thì để WebView tải như thường.
+- Giao diện: công tắc "Tự vượt chặn của nhà mạng" (pref `web_doh`, mặc định bật) và "Xóa danh sách trang đi vòng" ở Cài đặt > Duyệt web (khi dùng WebView); trong bảng Chặn quảng cáo có công tắc "Đi qua DNS AdGuard trên <tên miền>".
+- Giới hạn: POST (đăng nhập, gửi biểu mẫu) không đi vòng được vì WebView không đưa nội dung POST; WebSocket, service worker và một số video phát trực tiếp có thể vẫn lỗi; chặn theo SNI/IP thì DNS không giúp được.
+
+Chỉ sửa mã, commit `[skip ci]`, chưa build. Soát bằng `javac` (có jar OkHttp): không lỗi.

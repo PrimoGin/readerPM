@@ -342,6 +342,10 @@ public final class Prefs {
     public static boolean adguardDns(Context c) { return sp(c).getBoolean("adguard_dns", false); }
     public static void setAdguardDns(Context c, boolean v) { sp(c).edit().putBoolean("adguard_dns", v).apply(); }
 
+    /** WebView: a site the carrier blocks (connection refused, name not found) is loaded again through AdGuard DNS. */
+    public static boolean webDohOn(Context c) { return sp(c).getBoolean("web_doh", true); }
+    public static void setWebDohOn(Context c, boolean v) { sp(c).edit().putBoolean("web_doh", v).apply(); }
+
     // ------------------------------------------------------------------ saved share links
 
     /** Share links kept in the app: [{id, pass, title, time}], newest first. */

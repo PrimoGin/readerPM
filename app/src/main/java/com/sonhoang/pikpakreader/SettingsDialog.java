@@ -38,7 +38,7 @@ public final class SettingsDialog {
 
     static void cacheDialog(Activity a, Runnable changed) {
         final java.io.File img = new java.io.File(AppDirs.base(a), "img");
-        final java.io.File meta = new java.io.File(AppDirs.base(a), "meta");
+        final java.io.File meta = AppDirs.metaDir(a);
         final java.io.File subs = new java.io.File(AppDirs.base(a), "subs");
         final java.io.File webCache = a.getCacheDir();
         final java.io.File webData = webDataDir(a);

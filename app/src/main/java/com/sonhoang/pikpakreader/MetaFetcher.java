@@ -77,6 +77,8 @@ public final class MetaFetcher {
             WAITING.put(code, w);
         }
         POOL.execute(() -> {
+            // a refresh that finds nothing must not wipe what we already had
+            final MovieMeta old = force ? cached(c, code) : null;
             MovieMeta m = null;
             boolean[] netErr = {false};
             try {
@@ -84,7 +86,8 @@ public final class MetaFetcher {
             } catch (Exception e) {
                 netErr[0] = true;
             }
-            if (m != null || !netErr[0]) save(c, code, m);   // don't remember "not found" after a network error
+            if (m == null && old != null) m = old;
+            else if (m != null || !netErr[0]) save(c, code, m);   // don't remember "not found" after a network error
             final MovieMeta result = m;
             List<Callback> list;
             synchronized (MetaFetcher.class) {
@@ -114,7 +117,7 @@ public final class MetaFetcher {
 
     public static synchronized void clearCache(Context c) {
         MEMORY.clear();
-        File dir = AppDirs.sub(c, "meta");
+        File dir = AppDirs.metaDir(c);
         File[] fs = dir.listFiles();
         if (fs != null) for (File f : fs) //noinspection ResultOfMethodCallIgnored
             f.delete();
@@ -308,7 +311,7 @@ public final class MetaFetcher {
         if (tagVi == null) {
             tagVi = new HashMap<>();
             try {
-                File f = new File(AppDirs.sub(c, "meta"), "_tags_vi.json");
+                File f = new File(AppDirs.metaDir(c), "_tags_vi.json");
                 if (f.exists()) {
                     JSONObject o = new JSONObject(new String(Files.readAllBytes(f.toPath()), StandardCharsets.UTF_8));
                     java.util.Iterator<String> it = o.keys();
@@ -321,7 +324,7 @@ public final class MetaFetcher {
 
     private static synchronized void saveTagCache(Context c) {
         try {
-            File f = new File(AppDirs.sub(c, "meta"), "_tags_vi.json");
+            File f = new File(AppDirs.metaDir(c), "_tags_vi.json");
             AppDirs.writeAtomic(f, new JSONObject(tagVi).toString().getBytes(StandardCharsets.UTF_8));
         } catch (Exception ignored) { }
     }
@@ -410,7 +413,7 @@ public final class MetaFetcher {
     }
 
     private static File file(Context c, String code) {
-        File dir = AppDirs.sub(c, "meta");
+        File dir = AppDirs.metaDir(c);
         return new File(dir, code.replaceAll("[^A-Za-z0-9_-]", "_") + ".json");
     }
 

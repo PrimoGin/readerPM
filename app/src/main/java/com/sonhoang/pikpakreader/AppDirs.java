@@ -31,6 +31,22 @@ public final class AppDirs {
         return d;
     }
 
+    /**
+     * Data to keep: Android/data/com.sonhoang.pikpakreader/files/. Unlike the cache folder, the phone's cleaner
+     * and "Clear cache" in the system settings leave it alone.
+     */
+    public static File keep(Context c, String name) {
+        File b = c.getExternalFilesDir(null);
+        if (b == null) b = c.getFilesDir();
+        File d = new File(b, name);
+        //noinspection ResultOfMethodCallIgnored
+        d.mkdirs();
+        return d;
+    }
+
+    /** Movie metadata, the movie index and the tag list. */
+    public static File metaDir(Context c) { return keep(c, "meta"); }
+
     /** Human-readable location for the settings screen. */
     public static String display(Context c) {
         String p = base(c).getAbsolutePath();
@@ -40,6 +56,7 @@ public final class AppDirs {
 
     /** One-time move from the older scattered locations. */
     public static void migrate(Context c) {
+        moveMeta(c);
         if (c.getSharedPreferences("settings", Context.MODE_PRIVATE).getBoolean("dirs_v2", false)) return;
         SettingsDialog.wipe(new File(c.getCacheDir(), "img"));
         SettingsDialog.wipe(new File(c.getFilesDir(), "meta"));
@@ -47,6 +64,36 @@ public final class AppDirs {
         copyTree(oldSubs, sub(c, "subs"));
         SettingsDialog.wipe(oldSubs);
         c.getSharedPreferences("settings", Context.MODE_PRIVATE).edit().putBoolean("dirs_v2", true).apply();
+    }
+
+    /** One-time move of movie metadata out of the cache folder (cleaners used to delete it). */
+    private static void moveMeta(Context c) {
+        android.content.SharedPreferences sp = c.getSharedPreferences("settings", Context.MODE_PRIVATE);
+        if (sp.getBoolean("meta_kept", false)) return;
+        File from = new File(base(c), "meta");
+        File[] fs = from.listFiles();
+        if (fs != null && fs.length > 0) {
+            File to = metaDir(c);
+            boolean ok = true;
+            for (File f : fs) {
+                if (f.isDirectory()) continue;
+                File dst = new File(to, f.getName());
+                if (dst.exists()) { //noinspection ResultOfMethodCallIgnored
+                    f.delete(); continue; }
+                if (f.renameTo(dst)) continue;
+                try (InputStream in = new FileInputStream(f); OutputStream out = new FileOutputStream(dst)) {
+                    byte[] buf = new byte[16384];
+                    int n;
+                    while ((n = in.read(buf)) > 0) out.write(buf, 0, n);
+                } catch (Exception e) { ok = false; continue; }
+                //noinspection ResultOfMethodCallIgnored
+                f.delete();
+            }
+            if (!ok) return;   // try again next start
+            //noinspection ResultOfMethodCallIgnored
+            from.delete();
+        }
+        sp.edit().putBoolean("meta_kept", true).apply();
     }
 
     private static void copyTree(File from, File to) {

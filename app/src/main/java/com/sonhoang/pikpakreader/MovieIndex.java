@@ -25,7 +25,7 @@ public final class MovieIndex {
     private static boolean dirty;
     private static final Object SAVE = new Object();
 
-    private static File file(Context c) { return new File(AppDirs.sub(c, "meta"), "_index.json"); }
+    private static File file(Context c) { return new File(AppDirs.metaDir(c), "_index.json"); }
 
     private static synchronized LinkedHashMap<String, JSONObject> load(Context c) {
         if (map == null) {

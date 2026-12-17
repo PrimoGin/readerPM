@@ -146,7 +146,7 @@ public class OfflineActivity extends AppCompatActivity {
     /** Tap and hold on a file of the download folder. */
     private void fileMenu(DlFolder.F f) {
         Ui.Sheet sheet = new Ui.Sheet(this).header(f.name, App.humanSize(f.size) + " · " + DownloadService.folderName(this), null, 0);
-        if (f.video()) sheet.add(R.drawable.ic_play_fill, "Phát trong app", () -> DlFolder.open(this, f));
+        if (f.video()) sheet.add(R.drawable.ic_play_fill, "Phát trong app", () -> DlFolder.open(this, f, new java.util.ArrayList<>(files)));
         sheet.add(R.drawable.ic_link, "Mở bằng app khác", () -> DlFolder.openWith(this, f));
         sheet.add(R.drawable.ic_share, "Gửi", () -> DlFolder.share(this, f));
         sheet.group().hold(R.drawable.ic_delete, "xoá khỏi máy", () -> deleteFile(f));
@@ -347,7 +347,7 @@ public class OfflineActivity extends AppCompatActivity {
             h.progress.setProgress(Math.round(p * 1000));
             h.placeholder.setText(ext.isEmpty() ? "FILE" : ext);
             DlFolder.thumb(h.poster, f);
-            h.itemView.setOnClickListener(v -> DlFolder.open(OfflineActivity.this, f));
+            h.itemView.setOnClickListener(v -> DlFolder.open(OfflineActivity.this, f, new java.util.ArrayList<>(files)));
             h.itemView.setOnLongClickListener(v -> { fileMenu(f); return true; });
         }
 

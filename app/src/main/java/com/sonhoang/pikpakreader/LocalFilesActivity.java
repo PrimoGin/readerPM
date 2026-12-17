@@ -419,7 +419,7 @@ public class LocalFilesActivity extends BaseActivity {
             else openDir(new File(f.uri.getPath()));
             return;
         }
-        DlFolder.open(this, f);
+        DlFolder.open(this, f, new ArrayList<>(rows));
     }
 
     private void hold(DlFolder.F f) {
@@ -438,7 +438,7 @@ public class LocalFilesActivity extends BaseActivity {
         }
         if (f.dir || f.mime.startsWith("action/")) return;
         Ui.Sheet s = new Ui.Sheet(this).title(f.name);
-        if (f.playable()) s.add(R.drawable.ic_play_fill, "Phát trong app", () -> DlFolder.open(this, f));
+        if (f.playable()) s.add(R.drawable.ic_play_fill, "Phát trong app", () -> DlFolder.open(this, f, new ArrayList<>(rows)));
         s.add(R.drawable.ic_link, "Mở bằng app khác", () -> DlFolder.openWith(this, f));
         s.add(R.drawable.ic_share, "Gửi", () -> DlFolder.share(this, f));
         s.show();

@@ -126,15 +126,38 @@ final class DlFolder {
     }
 
     /** Video: plays in the app's player. Anything else: the phone's apps for that file type. */
-    static void open(Activity a, F f) {
+    static void open(Activity a, F f) { open(a, f, null); }
+
+    /** Plays {@code f}; with {@code folder}, the player's next / previous walk its other video and music files in that order. */
+    static void open(Activity a, F f, java.util.List<F> folder) {
         if (f.playable()) {
             String key = "local:" + f.uri;
-            a.startActivity(new Intent(a, PlayerActivity.class)
+            Intent i = new Intent(a, PlayerActivity.class)
                     .putExtra("url", f.uri.toString())
                     .putExtra("name", Library.stripExt(f.name))
                     .putExtra("fileId", key)
                     .putExtra("resume", Prefs.resumeMs(a, key))
-                    .putExtra("noCache", true));
+                    .putExtra("noCache", true);
+            if (folder != null) {
+                java.util.ArrayList<String> urls = new java.util.ArrayList<>(), names = new java.util.ArrayList<>();
+                int at = -1;
+                for (F g : folder) {
+                    if (g == null || !g.playable() || g.uri == null) continue;
+                    if (g == f || g.uri.equals(f.uri)) at = urls.size();
+                    urls.add(g.uri.toString());
+                    names.add(Library.stripExt(g.name));
+                }
+                // keep the intent small in very big folders: 200 files either side of this one
+                if (at >= 0 && urls.size() > 401) {
+                    int from = Math.max(0, Math.min(at - 200, urls.size() - 401)), to = from + 401;
+                    urls = new java.util.ArrayList<>(urls.subList(from, to));
+                    names = new java.util.ArrayList<>(names.subList(from, to));
+                    at -= from;
+                }
+                if (at >= 0 && urls.size() > 1)
+                    i.putStringArrayListExtra("queueUrls", urls).putStringArrayListExtra("queueNames", names).putExtra("queueIndex", at);
+            }
+            a.startActivity(i);
             return;
         }
         openWith(a, f);

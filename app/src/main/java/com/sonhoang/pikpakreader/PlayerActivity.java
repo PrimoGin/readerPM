@@ -38,6 +38,9 @@ public class PlayerActivity extends AppCompatActivity {
     private boolean triedFallback = false;
     private long resumeAt = 0;
     private PlayerRotate rotate;
+    /** Files of the same phone folder (local playback): the player's next / previous buttons walk them. */
+    private ArrayList<String> qUrls, qNames;
+    private int qIdx = -1;
 
     @Override
     protected void onCreate(Bundle savedInstanceState) {
@@ -183,6 +186,10 @@ public class PlayerActivity extends AppCompatActivity {
             url = savedInstanceState.getString("url", url);
             triedFallback = savedInstanceState.getBoolean("fb", false);
         }
+        qUrls = getIntent().getStringArrayListExtra("queueUrls");
+        qNames = getIntent().getStringArrayListExtra("queueNames");
+        qIdx = savedInstanceState != null ? savedInstanceState.getInt("qIdx", -1) : getIntent().getIntExtra("queueIndex", -1);
+        if (qUrls == null || qUrls.size() < 2 || qIdx < 0 || qIdx >= qUrls.size()) { qUrls = null; qIdx = -1; }
         String name = getIntent().getStringExtra("name");
         if (name != null) Toast.makeText(this, name, Toast.LENGTH_SHORT).show();
         hideBars();
@@ -279,6 +286,59 @@ public class PlayerActivity extends AppCompatActivity {
         }, e -> Toast.makeText(this, "Không mở được bản tiếp theo: " + App.errorText(e), Toast.LENGTH_LONG).show());
     }
 
+    /** Switch to file {@code i} of the folder queue. */
+    private void playQueue(int i) {
+        if (qUrls == null || i < 0 || i >= qUrls.size()) return;
+        release();
+        qIdx = i;
+        url = qUrls.get(i);
+        fallback = null;
+        triedFallback = false;
+        fileId = "local:" + url;
+        resumeAt = Prefs.resumeMs(this, fileId);
+        String n = qNames != null && i < qNames.size() ? qNames.get(i) : null;
+        getIntent().putExtra("url", url).putExtra("fileId", fileId).putExtra("name", n);
+        nextShown = false;
+        start();
+        if (n != null) Toast.makeText(this, n, Toast.LENGTH_SHORT).show();
+    }
+
+    /** Lets the player's own next / previous buttons move through the folder queue. */
+    @OptIn(markerClass = UnstableApi.class)
+    private class QueuePlayer extends androidx.media3.common.ForwardingPlayer {
+        QueuePlayer(Player p) { super(p); }
+
+        private boolean hasNext() { return qUrls != null && qIdx + 1 < qUrls.size(); }
+        private boolean hasPrev() { return qUrls != null && qIdx > 0; }
+
+        @Override public boolean isCommandAvailable(int c) {
+            if (c == COMMAND_SEEK_TO_NEXT || c == COMMAND_SEEK_TO_NEXT_MEDIA_ITEM) return hasNext();
+            if (c == COMMAND_SEEK_TO_PREVIOUS_MEDIA_ITEM) return hasPrev();
+            if (c == COMMAND_SEEK_TO_PREVIOUS) return true;
+            return super.isCommandAvailable(c);
+        }
+
+        @NonNull @Override public Commands getAvailableCommands() {
+            Commands.Builder b = super.getAvailableCommands().buildUpon()
+                    .removeAll(COMMAND_SEEK_TO_NEXT, COMMAND_SEEK_TO_NEXT_MEDIA_ITEM, COMMAND_SEEK_TO_PREVIOUS_MEDIA_ITEM)
+                    .add(COMMAND_SEEK_TO_PREVIOUS);
+            if (hasNext()) b.addAll(COMMAND_SEEK_TO_NEXT, COMMAND_SEEK_TO_NEXT_MEDIA_ITEM);
+            if (hasPrev()) b.add(COMMAND_SEEK_TO_PREVIOUS_MEDIA_ITEM);
+            return b.build();
+        }
+
+        @Override public boolean hasNextMediaItem() { return hasNext(); }
+        @Override public boolean hasPreviousMediaItem() { return hasPrev(); }
+        @Override public void seekToNext() { if (hasNext()) playQueue(qIdx + 1); }
+        @Override public void seekToNextMediaItem() { seekToNext(); }
+        @Override public void seekToPreviousMediaItem() { if (hasPrev()) playQueue(qIdx - 1); }
+        @Override public void seekToPrevious() {
+            // like a music player: past the first 3 seconds, go back to the start of this file
+            if (!hasPrev() || getCurrentPosition() > 3000) seekTo(0);
+            else playQueue(qIdx - 1);
+        }
+    }
+
     private void hideBars() {
         WindowCompat.setDecorFitsSystemWindows(getWindow(), false);
         WindowInsetsControllerCompat c = WindowCompat.getInsetsController(getWindow(), getWindow().getDecorView());
@@ -316,7 +376,7 @@ public class PlayerActivity extends AppCompatActivity {
                 .setSeekBackIncrementMs(10_000)
                 .setSeekForwardIncrementMs(10_000)
                 .build();
-        view.setPlayer(player);
+        view.setPlayer(qUrls != null ? new QueuePlayer(player) : player);
         player.addListener(new Player.Listener() {
             @Override
             public void onIsPlayingChanged(boolean playing) {
@@ -326,7 +386,9 @@ public class PlayerActivity extends AppCompatActivity {
 
             @Override
             public void onPlaybackStateChanged(int state) {
-                if (state == Player.STATE_ENDED) offerNext();
+                if (state != Player.STATE_ENDED) return;
+                if (qUrls != null && qIdx + 1 < qUrls.size()) playQueue(qIdx + 1);
+                else offerNext();
             }
 
             @Override
@@ -454,6 +516,7 @@ public class PlayerActivity extends AppCompatActivity {
         out.putLong("pos", player != null ? player.getCurrentPosition() : resumeAt);
         out.putString("url", url);
         out.putBoolean("fb", triedFallback);
+        out.putInt("qIdx", qIdx);
     }
 
     @Override

@@ -1,0 +1,2072 @@
+package com.sonhoang.pikpakreader;
+
+import android.annotation.SuppressLint;
+import android.content.Intent;
+import android.content.pm.ActivityInfo;
+import android.graphics.Bitmap;
+import android.graphics.Canvas;
+import android.graphics.drawable.GradientDrawable;
+import android.net.Uri;
+import android.net.http.SslError;
+import android.os.Bundle;
+import android.os.Handler;
+import android.os.Looper;
+import android.os.Message;
+import android.view.Gravity;
+import android.view.KeyEvent;
+import android.view.View;
+import android.view.ViewGroup;
+import android.view.inputmethod.EditorInfo;
+import android.view.inputmethod.InputMethodManager;
+import android.webkit.CookieManager;
+import android.webkit.HttpAuthHandler;
+import android.webkit.JavascriptInterface;
+import android.webkit.RenderProcessGoneDetail;
+import android.webkit.SslErrorHandler;
+import android.webkit.ValueCallback;
+import android.webkit.WebChromeClient;
+import android.webkit.WebResourceRequest;
+import android.webkit.WebResourceResponse;
+import android.webkit.WebSettings;
+import android.webkit.WebView;
+import android.webkit.WebViewClient;
+import android.widget.EditText;
+import android.widget.FrameLayout;
+import android.widget.GridLayout;
+import android.widget.ImageView;
+import android.widget.LinearLayout;
+import android.widget.ProgressBar;
+import android.widget.TextView;
+import android.widget.Toast;
+
+import androidx.activity.OnBackPressedCallback;
+import androidx.activity.result.ActivityResultLauncher;
+import androidx.activity.result.contract.ActivityResultContracts;
+import androidx.appcompat.app.AlertDialog;
+import androidx.appcompat.app.AppCompatActivity;
+import androidx.core.view.WindowCompat;
+import androidx.core.view.WindowInsetsCompat;
+import androidx.core.view.WindowInsetsControllerCompat;
+import androidx.webkit.WebViewCompat;
+import androidx.webkit.WebViewFeature;
+
+import org.json.JSONArray;
+import org.json.JSONObject;
+
+import java.util.ArrayList;
+import java.util.Collections;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Locale;
+import java.util.Map;
+import java.util.concurrent.atomic.AtomicInteger;
+
+/**
+ * TEST: the in-app browser on the phone's own WebView instead of GeckoView, with Brave's ad blocker
+ * (WebAdBlock) in place of uBlock Origin. Chosen in Settings > Duyệt web > Lõi trình duyệt, so both engines
+ * can be compared in one APK. Same tabs, history, pins, start page, PikPak link catch, video button and
+ * long-press menu as BrowserActivity; Firefox extensions are not available here.
+ */
+public class WebBrowserActivity extends AppCompatActivity {
+
+    private FrameLayout host;
+    /** WebView of the active tab. */
+    private WebView web;
+    private EditText url;
+    private ImageView star;
+    private ProgressBar progress;
+    private TextView banner, playBtn;
+    private View startPage, bar, navBox;
+    private GridLayout speedDial;
+
+    /** Text the app itself just put on the clipboard (not shown back as a "page copied a link" sheet). */
+    private String ownCopy;
+    private String currentUrl = "", currentTitle = "", userAgent = "";
+    private boolean canGoBack = false, canGoForward = false, fullScreen = false;
+    private List<PikPakApi.Share> pageShares = new ArrayList<>();
+    private String pageCode;
+    /** Video streams seen on the current page, newest first: url -> {referer, cookie}. */
+    private LinkedHashMap<String, String[]> media = new LinkedHashMap<>();
+    private int blockedPopups, blockedRedirects;
+
+    /** The page's own full-screen video view (WebChromeClient.onShowCustomView). */
+    private View customView;
+    private WebChromeClient.CustomViewCallback customCallback;
+    private ValueCallback<Uri[]> fileCallback;
+    /** WebView's own user agent, before our changes. */
+    private static String baseUa;
+
+    // ------------------------------------------------------------------ tabs
+
+    /** One browser tab; the activity's page fields above belong to the active one while it is shown. */
+    static class Tab {
+        WebView w;
+        /** Address of the page, read on WebView's network threads. */
+        volatile String page = "";
+        String url = "", title = "";
+        boolean canBack, canFwd, start = true, desktop, docStart;
+        LinkedHashMap<String, String[]> media = new LinkedHashMap<>();
+        List<PikPakApi.Share> shares = new ArrayList<>();
+        String code;
+        int popups, redirects;
+        /** Requests the ad blocker stopped on the current page. */
+        final AtomicInteger blocked = new AtomicInteger();
+        android.graphics.Bitmap thumb;
+        long used;
+    }
+
+    /** WebViews kept open at once; older tabs sleep and reload when chosen. */
+    private static final int MAX_LIVE = 6;
+    private final List<Tab> tabs = new ArrayList<>();
+    private Tab active;
+    private LinearLayout tabStrip;
+    private TextView tabCount;
+
+    private final ActivityResultLauncher<Intent> pickFiles = registerForActivityResult(
+            new ActivityResultContracts.StartActivityForResult(), r -> {
+                if (fileCallback == null) return;
+                fileCallback.onReceiveValue(WebChromeClient.FileChooserParams.parseResult(r.getResultCode(), r.getData()));
+                fileCallback = null;
+            });
+
+    @Override
+    protected void onCreate(Bundle savedInstanceState) {
+        super.onCreate(savedInstanceState);
+        setContentView(R.layout.activity_browser_web);
+        host = findViewById(R.id.web);
+        url = findViewById(R.id.url);
+        star = findViewById(R.id.bStar);
+        progress = findViewById(R.id.pageProgress);
+        banner = findViewById(R.id.banner);
+        playBtn = findViewById(R.id.playInApp);
+        startPage = findViewById(R.id.startPage);
+        speedDial = findViewById(R.id.speedDial);
+        bar = findViewById(R.id.bar);
+        navBox = findViewById(R.id.navBox);
+
+        WebAdBlock.init(this);
+
+        tabStrip = findViewById(R.id.tabStrip);
+        tabCount = findViewById(R.id.bTabs);
+        tabCount.setBackgroundResource(0);
+        tabCount.setOnClickListener(v -> tabManager());
+        findViewById(R.id.bNewTab).setOnClickListener(v -> newTab(null, true));
+        setupFind();
+        setupPalette();
+        restoreTabs();
+
+        url.setOnEditorActionListener((v, actionId, ev) -> {
+            if (actionId == EditorInfo.IME_ACTION_GO
+                    || (ev != null && ev.getKeyCode() == KeyEvent.KEYCODE_ENTER)) {
+                go(url.getText().toString());
+                return true;
+            }
+            return false;
+        });
+        findViewById(R.id.bReload).setOnClickListener(v -> { if (!isStartShown() && web != null) web.reload(); });
+        star.setOnClickListener(v -> toggleBookmark());
+        findViewById(R.id.bMenu).setOnClickListener(v -> menu());
+        banner.setOnClickListener(v -> bannerClick());
+        playBtn.setOnClickListener(v -> mediaSheet());
+        playBtn.setOnLongClickListener(v -> {
+            new Ui.Sheet(this)
+                    .add(R.drawable.ic_open_in_new, "Phát bằng trình phát khác…", this::playWithChooser)
+                    .add(R.drawable.ic_download, "Lưu video về máy", () -> {
+                        List<String> direct = new ArrayList<>();
+                        for (String u : sortedMedia()) if (isDirect(u)) direct.add(u);
+                        if (direct.isEmpty()) {
+                            Toast.makeText(this, "Trang này phát dạng luồng chia nhỏ (HLS/DASH), không có file video trực tiếp để lưu",
+                                    Toast.LENGTH_LONG).show();
+                        } else if (direct.size() == 1) {
+                            saveVideo(direct.get(0));
+                        } else {
+                            Ui.Sheet pick = new Ui.Sheet(this).title("Lưu video nào?");
+                            for (String u : direct) pick.add(R.drawable.ic_download, describe(u), () -> saveVideo(u));
+                            pick.show();
+                        }
+                    })
+                    .show();
+            return true;
+        });
+
+        getOnBackPressedDispatcher().addCallback(this, new OnBackPressedCallback(true) {
+            @Override
+            public void handleOnBackPressed() {
+                if (findViewById(R.id.palette).getVisibility() == View.VISIBLE) hidePalette();
+                else if (findViewById(R.id.findBar).getVisibility() == View.VISIBLE) closeFind();
+                else if (customView != null) hideCustom();
+                else if (!isStartShown() && web != null && web.canGoBack()) web.goBack();
+                else if (!isStartShown()) showStart(true);
+                else finish();
+            }
+        });
+
+        String start = getIntent().getStringExtra("url");
+        if (start != null && !start.isEmpty()) newTab(start, true);
+        else if (active.start) showStart(true);
+    }
+
+    @Override
+    protected void onNewIntent(Intent intent) {
+        super.onNewIntent(intent);
+        String u = intent.getStringExtra("url");
+        if (u != null && !u.isEmpty()) newTab(u, true);
+    }
+
+    @Override
+    protected void onResume() {
+        super.onResume();
+        if (web != null) web.onResume();
+        try { ((android.content.ClipboardManager) getSystemService(CLIPBOARD_SERVICE)).addPrimaryClipChangedListener(clipWatch); }
+        catch (Exception ignored) { }
+        NavBar.attach(this, R.id.nav_web, !fullScreen);
+        if (isStartShown()) renderStart();
+    }
+
+    /**
+     * Pages often offer magnet / ed2k links as "Copy" buttons (script, not a real link, so a long press finds
+     * nothing). When such a link lands on the clipboard while the browser is open, offer where to send it.
+     */
+    private final android.content.ClipboardManager.OnPrimaryClipChangedListener clipWatch = () -> {
+        try {
+            android.content.ClipboardManager cm = (android.content.ClipboardManager) getSystemService(CLIPBOARD_SERVICE);
+            if (cm == null || !cm.hasPrimaryClip() || cm.getPrimaryClip() == null || cm.getPrimaryClip().getItemCount() == 0) return;
+            CharSequence t = cm.getPrimaryClip().getItemAt(0).coerceToText(this);
+            if (t == null) return;
+            String text = t.toString().trim();
+            if (text.equals(this.ownCopy)) { this.ownCopy = null; return; }
+            String low = text.toLowerCase(Locale.ROOT);
+            int k = low.indexOf("magnet:?");
+            if (k < 0) k = low.indexOf("ed2k://");
+            if (k < 0) return;
+            String link = text.substring(k).split("\\s")[0];
+            if (link.length() < 20) return;
+            App.MAIN.post(() -> magnetMenu(link));
+        } catch (Exception ignored) { }
+    };
+
+    @Override
+    protected void onPause() {
+        super.onPause();
+        try { ((android.content.ClipboardManager) getSystemService(CLIPBOARD_SERVICE)).removePrimaryClipChangedListener(clipWatch); }
+        catch (Exception ignored) { }
+        if (web != null) web.onPause();
+        CookieManager.getInstance().flush();
+        saveTabs();
+    }
+
+    @Override
+    protected void onDestroy() {
+        host.removeAllViews();
+        for (Tab t : tabs) destroyView(t);
+        super.onDestroy();
+    }
+
+    // ------------------------------------------------------------------ WebView set-up
+
+    private static void destroyView(Tab t) {
+        if (t.w == null) return;
+        try {
+            ViewGroup p = (ViewGroup) t.w.getParent();
+            if (p != null) p.removeView(t.w);
+            t.w.stopLoading();
+            t.w.destroy();
+        } catch (Exception ignored) { }
+        t.w = null;
+    }
+
+    /** Looks like the phone's Chrome rather than an app's WebView ("; wv", "Version/4.0"), so fewer sites refuse it. */
+    private static String mobileUa(String ua) {
+        return ua.replace("; wv)", ")").replaceAll("Version/[0-9.]+ ", "");
+    }
+
+    private static String desktopUa(String ua) {
+        return mobileUa(ua).replaceAll("\\(Linux; Android[^)]*\\)", "(X11; Linux x86_64)").replace(" Mobile Safari", " Safari");
+    }
+
+    private static void applyDesktop(WebView w, boolean on) {
+        WebSettings s = w.getSettings();
+        s.setUserAgentString(on ? desktopUa(baseUa) : mobileUa(baseUa));
+        s.setUseWideViewPort(true);
+        s.setLoadWithOverviewMode(on);
+    }
+
+    @SuppressLint({"SetJavaScriptEnabled", "JavascriptInterface"})
+    private WebView openView(Tab t) {
+        WebView w = new WebView(this);
+        WebSettings s = w.getSettings();
+        if (baseUa == null) baseUa = s.getUserAgentString();
+        s.setJavaScriptEnabled(true);
+        s.setDomStorageEnabled(true);
+        s.setDatabaseEnabled(true);
+        s.setMediaPlaybackRequiresUserGesture(true);
+        s.setSupportMultipleWindows(true);
+        s.setJavaScriptCanOpenWindowsAutomatically(false);
+        s.setBuiltInZoomControls(true);
+        s.setDisplayZoomControls(false);
+        s.setSupportZoom(true);
+        s.setAllowFileAccess(false);
+        s.setAllowContentAccess(false);
+        s.setMixedContentMode(WebSettings.MIXED_CONTENT_COMPATIBILITY_MODE);
+        applyDesktop(w, t.desktop);
+        CookieManager.getInstance().setAcceptCookie(true);
+        CookieManager.getInstance().setAcceptThirdPartyCookies(w, true);
+        w.addJavascriptInterface(new Bridge(t), "__rpm");
+        t.docStart = false;
+        try {
+            if (WebViewFeature.isFeatureSupported(WebViewFeature.DOCUMENT_START_SCRIPT)) {
+                WebViewCompat.addDocumentStartJavaScript(w, WebAdBlock.PAGE_START_JS + HELPER_JS, Collections.singleton("*"));
+                t.docStart = true;
+            }
+        } catch (Exception ignored) { }
+        w.setWebViewClient(new TabClient(t));
+        w.setWebChromeClient(new TabChrome(t));
+        w.setDownloadListener((u, ua, disposition, mime, length) -> {
+            if (t != active) return;
+            String type = mime == null ? "" : mime.toLowerCase(Locale.ROOT);
+            if (type.startsWith("video/") || isMedia(u)) {
+                addMedia(u, currentUrl, CookieManager.getInstance().getCookie(u));
+                play(u, null);
+            } else {
+                Toast.makeText(this, "Trình duyệt này không tải file", Toast.LENGTH_SHORT).show();
+            }
+        });
+        w.setFindListener((ordinal, total, done) -> {
+            if (w != web) return;
+            ((TextView) findViewById(R.id.findCount)).setText(total == 0 ? "0/0" : (ordinal + 1) + "/" + total);
+        });
+        w.setOnLongClickListener(v -> longPress(t));
+        w.setLayoutParams(new FrameLayout.LayoutParams(-1, -1));
+        w.setBackgroundColor(getColor(R.color.bg));
+        return w;
+    }
+
+    /**
+     * The helper extension of the Firefox browser, as a page script: PikPak share links and the title
+     * (top frame), and &lt;video&gt; elements that play a direct file.
+     */
+    static final String HELPER_JS = "(function(){if(window.__rpmH||!window.__rpm)return;window.__rpmH=1;"
+            + "function scan(){try{var l=[];document.querySelectorAll('a[href*=\"mypikpak.com/s/\"]').forEach(function(a){l.push(a.href)});"
+            + "var t=document.body?document.body.innerText:'';var m=t.match(/https?:\\/\\/mypikpak\\.com\\/s\\/[A-Za-z0-9_-]+/g);"
+            + "if(m)l=l.concat(m);__rpm.page(JSON.stringify(l.slice(0,300)),document.title||'',location.href)}catch(x){}}"
+            + "if(window===window.top){if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',"
+            + "function(){scan();setTimeout(scan,3000)});else{scan();setTimeout(scan,3000)}}"
+            + "document.addEventListener('play',function(e){var v=e.target;if(v&&v.currentSrc&&v.currentSrc.indexOf('http')===0)"
+            + "__rpm.media(v.currentSrc,location.href)},true);})();";
+
+    /** Is ad blocking on for this page (switch in the menu, and the per-site exception)? */
+    private boolean adOn(String pageUrl) {
+        if (!Prefs.webAdblockOn(this)) return false;
+        String h = pageUrl == null ? null : Uri.parse(pageUrl).getHost();
+        return h == null || !AdBlock.allowedSite(this, h);
+    }
+
+    /** Called by page scripts (on WebView's own thread, not the UI thread). */
+    private class Bridge {
+        final Tab t;
+        Bridge(Tab t) { this.t = t; }
+
+        @JavascriptInterface
+        public String cosmetic(String pageUrl) {
+            return WebAdBlock.cosmeticJson(pageUrl, adOn(pageUrl));
+        }
+
+        /** The page forbids eval (CSP): run the filter's scriptlets from the app instead. */
+        @JavascriptInterface
+        public void needEval(String pageUrl) {
+            if (!adOn(pageUrl)) return;
+            String js;
+            try { js = new JSONObject(WebAdBlock.cosmeticJson(pageUrl, true)).optString("js"); }
+            catch (Exception e) { return; }
+            if (js.isEmpty()) return;
+            App.MAIN.post(() -> { if (t.w != null) t.w.evaluateJavascript(js, null); });
+        }
+
+        @JavascriptInterface
+        public void page(String linksJson, String title, String pageUrl) {
+            App.MAIN.post(() -> onPage(t, linksJson, title, pageUrl));
+        }
+
+        @JavascriptInterface
+        public void media(String u, String referer) {
+            String cookie = CookieManager.getInstance().getCookie(u);
+            App.MAIN.post(() -> mediaFound(t, u, referer, cookie));
+        }
+    }
+
+    private void mediaFound(Tab t, String u, String referer, String cookie) {
+        if (u == null || !u.startsWith("http")) return;
+        if (t == active) { addMedia(u, referer, cookie); return; }
+        if (AdBlock.blocked(Uri.parse(u))) return;
+        t.media.put(u, new String[]{referer == null ? "" : referer, cookie == null ? "" : cookie});
+    }
+
+    private void onPage(Tab t, String linksJson, String title, String pageUrl) {
+        if (t != active || !sameDocument(currentUrl, pageUrl)) return;
+        StringBuilder sb = new StringBuilder();
+        try {
+            JSONArray links = new JSONArray(linksJson);
+            for (int i = 0; i < links.length(); i++) sb.append(links.optString(i)).append('\n');
+        } catch (Exception ignored) { }
+        pageShares.clear();
+        pageShares.addAll(PikPakApi.Share.parseAll(sb.toString()));
+        String code = JavCode.find(title);
+        if (code != null) pageCode = code;
+        showInfoBanner();
+    }
+
+    // ------------------------------------------------------------------ tabs
+
+    /** Keep the page state of the tab being left. */
+    private void stashActive() {
+        if (active == null) return;
+        active.url = isStartShown() ? "" : currentUrl;
+        active.title = currentTitle;
+        active.canBack = canGoBack;
+        active.canFwd = canGoForward;
+        active.start = isStartShown();
+        active.media = media;
+        active.shares = pageShares;
+        active.code = pageCode;
+        active.popups = blockedPopups;
+        active.redirects = blockedRedirects;
+    }
+
+    private void captureThumb(Tab t, Runnable then) {
+        if (t == null || t.start || t.w == null || t.w.getWidth() == 0 || t.w.getHeight() == 0) {
+            if (then != null) then.run();
+            return;
+        }
+        try {
+            int w = 360, h = Math.max(1, Math.round(t.w.getHeight() * 360f / t.w.getWidth()));
+            Bitmap b = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888);
+            Canvas c = new Canvas(b);
+            float sc = 360f / t.w.getWidth();
+            c.scale(sc, sc);
+            c.translate(-t.w.getScrollX(), -t.w.getScrollY());
+            t.w.draw(c);
+            t.thumb = b;
+        } catch (Throwable ignored) { }
+        if (then != null) then.run();
+    }
+
+    private void activate(Tab t) {
+        if (t == active && web != null) { renderTabs(); return; }
+        closeFind();
+        if (active != null) {
+            stashActive();
+            Tab old = active;
+            captureThumb(old, null);
+            if (old.w != null) old.w.onPause();
+            host.removeAllViews();
+        }
+        active = t;
+        t.used = System.currentTimeMillis();
+        boolean fresh = t.w == null;
+        if (fresh) t.w = openView(t);
+        web = t.w;
+        host.addView(web);
+        web.onResume();
+        userAgent = web.getSettings().getUserAgentString();
+
+        currentUrl = t.url;
+        currentTitle = t.title;
+        canGoBack = t.canBack;
+        canGoForward = t.canFwd;
+        media = t.media;
+        pageShares = t.shares;
+        pageCode = t.code;
+        blockedPopups = t.popups;
+        blockedRedirects = t.redirects;
+        progress.setVisibility(View.GONE);
+        banner.setVisibility(View.GONE);
+        if (t.start || t.url.isEmpty()) {
+            showStart(true);
+        } else {
+            startPage.setVisibility(View.GONE);
+            url.setText(t.url);
+            if (fresh) web.loadUrl(t.url);
+            shownMediaCount = media.size();
+            paintMediaButton();
+            showInfoBanner();
+        }
+        updateUrlIcon();
+        sleepOldTabs();
+        renderTabs();
+    }
+
+    /** Close the WebViews of the least recently used tabs beyond MAX_LIVE (they reload when chosen). */
+    private void sleepOldTabs() {
+        List<Tab> live = new ArrayList<>();
+        for (Tab t : tabs) if (t.w != null && t != active) live.add(t);
+        live.sort((a, b) -> Long.compare(a.used, b.used));
+        while (live.size() > MAX_LIVE - 1) destroyView(live.remove(0));
+    }
+
+    private Tab newTab(String u, boolean show) {
+        Tab t = new Tab();
+        int at = active == null ? tabs.size() : tabs.indexOf(active) + 1;
+        tabs.add(Math.max(0, Math.min(at, tabs.size())), t);
+        if (show) {
+            activate(t);
+            if (u != null && !u.isEmpty()) go(u);
+            else {
+                showStart(true);
+                url.requestFocus();
+            }
+        } else {
+            t.url = u == null ? "" : u;
+            t.start = t.url.isEmpty();
+            t.title = t.url;
+            renderTabs();
+        }
+        return t;
+    }
+
+    private void closeTab(Tab t) {
+        int i = tabs.indexOf(t);
+        if (i < 0) return;
+        if (t == active) stashActive();
+        final String u = t.url, title = t.title;
+        if (t == active) {
+            host.removeAllViews();
+            active = null;
+            web = null;
+        }
+        destroyView(t);
+        tabs.remove(i);
+        if (tabs.isEmpty()) {
+            newTab(null, true);
+        } else if (active == null) {
+            activate(tabs.get(Math.max(0, Math.min(i, tabs.size()) - (i >= tabs.size() ? 1 : 0))));
+        } else {
+            renderTabs();
+        }
+        if (!u.isEmpty()) {
+            Ui.undoable(this, "Đã đóng thẻ " + (title.isEmpty() ? Uri.parse(u).getHost() : title),
+                    () -> newTab(u, true), null);
+        }
+    }
+
+    private void closeAllTabs() {
+        host.removeAllViews();
+        for (Tab t : tabs) destroyView(t);
+        tabs.clear();
+        active = null;
+        web = null;
+        newTab(null, true);
+    }
+
+    private void saveTabs() {
+        stashActive();
+        JSONArray a = new JSONArray();
+        for (Tab t : tabs) {
+            try {
+                JSONObject o = new JSONObject();
+                o.put("url", t.url);
+                o.put("title", t.title);
+                o.put("desktop", t.desktop);
+                a.put(o);
+            } catch (Exception ignored) { }
+        }
+        Prefs.saveTabs(this, a.toString(), Math.max(0, tabs.indexOf(active)));
+    }
+
+    private void restoreTabs() {
+        try {
+            JSONArray a = new JSONArray(Prefs.tabs(this));
+            for (int i = 0; i < a.length() && i < 50; i++) {
+                JSONObject o = a.getJSONObject(i);
+                Tab t = new Tab();
+                t.url = o.optString("url");
+                t.title = o.optString("title");
+                t.desktop = o.optBoolean("desktop");
+                t.start = t.url.isEmpty();
+                tabs.add(t);
+            }
+        } catch (Exception ignored) { }
+        if (tabs.isEmpty()) tabs.add(new Tab());
+        activate(tabs.get(Math.max(0, Math.min(Prefs.tabActive(this), tabs.size() - 1))));
+    }
+
+    private static String hostOf(String u) {
+        String h = Uri.parse(u == null ? "" : u).getHost();
+        return h == null ? "" : h.replaceFirst("^www\\.", "");
+    }
+
+    private View favicon(String host, int size) {
+        TextView f = new TextView(this);
+        f.setText(host.isEmpty() ? "+" : host.substring(0, 1).toUpperCase(Locale.ROOT));
+        f.setTextColor(0xFFFFFFFF);
+        f.setTextSize(size > 20 ? 12 : 10);
+        f.setTypeface(null, android.graphics.Typeface.BOLD);
+        f.setGravity(Gravity.CENTER);
+        GradientDrawable c = new GradientDrawable();
+        c.setShape(GradientDrawable.OVAL);
+        c.setColor(host.isEmpty() ? getColor(R.color.stroke) : colorFor(host));
+        f.setBackground(c);
+        f.setLayoutParams(new LinearLayout.LayoutParams(dp(size), dp(size)));
+        return f;
+    }
+
+    private String tabLabel(Tab t) {
+        boolean cur = t == active;
+        String title = cur ? currentTitle : t.title;
+        String u = cur ? (isStartShown() ? "" : currentUrl) : t.url;
+        if (u.isEmpty()) return "Thẻ mới";
+        return title == null || title.isEmpty() ? hostOf(u) : title;
+    }
+
+    private void renderTabs() {
+        if (tabStrip == null) return;
+        tabStrip.removeAllViews();
+        View activeChip = null;
+        for (Tab t : tabs) {
+            boolean cur = t == active;
+            LinearLayout chip = new LinearLayout(this);
+            chip.setGravity(Gravity.CENTER_VERTICAL);
+            chip.setBackgroundResource(cur ? R.drawable.bg_tab_on : R.drawable.bg_tab);
+            chip.setPadding(dp(8), dp(6), dp(cur ? 4 : 12), dp(6));
+            String u = cur ? (isStartShown() ? "" : currentUrl) : t.url;
+            chip.addView(favicon(hostOf(u), 18));
+            TextView name = new TextView(this);
+            name.setText(tabLabel(t));
+            name.setTextColor(getColor(cur ? R.color.text : R.color.text2));
+            name.setTextSize(13);
+            name.setSingleLine(true);
+            name.setEllipsize(android.text.TextUtils.TruncateAt.END);
+            name.setMaxWidth(dp(cur ? 120 : 96));
+            name.setPadding(dp(7), 0, dp(2), 0);
+            chip.addView(name);
+            if (cur) {
+                ImageView x = new ImageView(this);
+                x.setImageResource(R.drawable.ic_close);
+                x.setImageTintList(android.content.res.ColorStateList.valueOf(getColor(R.color.text2)));
+                x.setPadding(dp(5), dp(5), dp(5), dp(5));
+                x.setOnClickListener(v -> closeTab(t));
+                chip.addView(x, new LinearLayout.LayoutParams(dp(26), dp(26)));
+            }
+            chip.setOnClickListener(v -> activate(t));
+            chip.setOnLongClickListener(v -> { closeTab(t); return true; });
+            LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(-2, dp(36));
+            lp.setMarginEnd(dp(6));
+            tabStrip.addView(chip, lp);
+            if (cur) activeChip = chip;
+        }
+        tabCount.setText(tabs.size() > 99 ? ":D" : String.valueOf(tabs.size()));
+        tabCount.setBackground(null);
+        GradientDrawable box = new GradientDrawable();
+        box.setStroke(dp(1.8f), getColor(R.color.text));
+        box.setCornerRadius(dp(5));
+        android.graphics.drawable.InsetDrawable inset = new android.graphics.drawable.InsetDrawable(box, dp(11));
+        tabCount.setBackground(inset);
+        final View ac = activeChip;
+        if (ac != null) findViewById(R.id.tabScroll).post(() ->
+                ((android.widget.HorizontalScrollView) findViewById(R.id.tabScroll)).smoothScrollTo(
+                        Math.max(0, ac.getLeft() - dp(40)), 0));
+    }
+
+    /** Grid of all tabs with their pictures. */
+    private void tabManager() {
+        stashActive();
+        captureThumb(active, this::showTabManager);
+    }
+
+    private void showTabManager() {
+        android.app.Dialog d = new android.app.Dialog(this, R.style.Theme_PikPakReader_NoBar);
+        LinearLayout root = new LinearLayout(this);
+        root.setOrientation(LinearLayout.VERTICAL);
+        root.setBackgroundColor(getColor(R.color.bg));
+        LinearLayout head = new LinearLayout(this);
+        head.setGravity(Gravity.CENTER_VERTICAL);
+        head.setPadding(dp(18), dp(14), dp(10), dp(10));
+        TextView title = Ui.text(this, tabs.size() + " thẻ", 18, getColor(R.color.text));
+        title.setTypeface(null, android.graphics.Typeface.BOLD);
+        head.addView(title, new LinearLayout.LayoutParams(0, -2, 1));
+        TextView done = Ui.text(this, "Xong", 15, getColor(R.color.accent));
+        done.setPadding(dp(12), dp(8), dp(12), dp(8));
+        done.setOnClickListener(v -> d.dismiss());
+        head.addView(done);
+        root.addView(head);
+
+        GridLayout grid = new GridLayout(this);
+        grid.setColumnCount(2);
+        grid.setPadding(dp(10), 0, dp(10), dp(10));
+        int w = (getResources().getDisplayMetrics().widthPixels - dp(20)) / 2 - dp(12);
+        for (Tab t : tabs) {
+            LinearLayout card = new LinearLayout(this);
+            card.setOrientation(LinearLayout.VERTICAL);
+            GradientDrawable bg = new GradientDrawable();
+            bg.setColor(getColor(R.color.surface));
+            bg.setCornerRadius(dp(14));
+            if (t == active) bg.setStroke(dp(2), getColor(R.color.accent));
+            card.setBackground(bg);
+            card.setClipToOutline(true);
+            LinearLayout top = new LinearLayout(this);
+            top.setGravity(Gravity.CENTER_VERTICAL);
+            top.setPadding(dp(8), dp(6), dp(2), dp(6));
+            top.addView(favicon(hostOf(t.url), 18));
+            TextView name = Ui.text(this, tabLabel(t), 12, getColor(R.color.text));
+            name.setSingleLine(true);
+            name.setEllipsize(android.text.TextUtils.TruncateAt.END);
+            name.setPadding(dp(6), 0, 0, 0);
+            top.addView(name, new LinearLayout.LayoutParams(0, -2, 1));
+            ImageView x = new ImageView(this);
+            x.setImageResource(R.drawable.ic_close);
+            x.setImageTintList(android.content.res.ColorStateList.valueOf(getColor(R.color.text2)));
+            x.setPadding(dp(8), dp(8), dp(8), dp(8));
+            top.addView(x, new LinearLayout.LayoutParams(dp(34), dp(34)));
+            card.addView(top);
+            ImageView pic = new ImageView(this);
+            pic.setScaleType(ImageView.ScaleType.CENTER_CROP);
+            pic.setBackgroundColor(getColor(R.color.surface2));
+            if (t.thumb != null) pic.setImageBitmap(t.thumb);
+            card.addView(pic, new LinearLayout.LayoutParams(-1, dp(150)));
+            if (t.thumb == null) {
+                TextView hint = Ui.text(this, t.url.isEmpty() ? "Trang đầu" : hostOf(t.url), 12, getColor(R.color.text2));
+                hint.setGravity(Gravity.CENTER);
+                hint.setPadding(0, -dp(90), 0, dp(76));
+                card.addView(hint, new LinearLayout.LayoutParams(-1, -2));
+            }
+            card.setOnClickListener(v -> { d.dismiss(); activate(t); });
+            x.setOnClickListener(v -> { d.dismiss(); closeTab(t); if (tabs.size() > 1) showTabManager(); });
+            GridLayout.LayoutParams lp = new GridLayout.LayoutParams();
+            lp.width = w;
+            lp.setMargins(dp(6), dp(6), dp(6), dp(6));
+            grid.addView(card, lp);
+        }
+        TextView add = Ui.text(this, "＋\nThẻ mới", 14, getColor(R.color.text2));
+        add.setGravity(Gravity.CENTER);
+        GradientDrawable dash = new GradientDrawable();
+        dash.setCornerRadius(dp(14));
+        dash.setStroke(dp(1.5f), getColor(R.color.stroke), dp(6), dp(4));
+        add.setBackground(dash);
+        add.setOnClickListener(v -> { d.dismiss(); newTab(null, true); });
+        GridLayout.LayoutParams al = new GridLayout.LayoutParams();
+        al.width = w;
+        al.height = dp(196);
+        al.setMargins(dp(6), dp(6), dp(6), dp(6));
+        grid.addView(add, al);
+
+        android.widget.ScrollView sv = new android.widget.ScrollView(this);
+        sv.addView(grid);
+        root.addView(sv, new LinearLayout.LayoutParams(-1, 0, 1));
+        TextView closeAll = Ui.text(this, "Đóng tất cả thẻ", 15, 0xFFFF6B6B);
+        closeAll.setGravity(Gravity.CENTER);
+        closeAll.setPadding(0, dp(14), 0, dp(18));
+        closeAll.setOnClickListener(v -> Ui.slideConfirm(this, "Đóng tất cả " + tabs.size() + " thẻ?", null,
+                "Trượt để đóng hết", () -> { if (d.isShowing()) d.dismiss(); closeAllTabs(); }));
+        root.addView(closeAll);
+        d.setContentView(root);
+        d.show();
+    }
+
+    private void updateUrlIcon() {
+        ImageView ic = findViewById(R.id.urlIcon);
+        boolean secure = !isStartShown() && currentUrl.startsWith("https://");
+        ic.setImageResource(isStartShown() || currentUrl.isEmpty() ? R.drawable.ic_search
+                : secure ? R.drawable.ic_lock : R.drawable.ic_info);
+        ic.setImageTintList(android.content.res.ColorStateList.valueOf(
+                secure ? getColor(R.color.green) : getColor(R.color.text2)));
+    }
+
+    // ------------------------------------------------------------------ per-tab WebView clients: background tabs
+    // only keep their own state, the active tab updates the screen
+
+    private static final String PAGE_SCRIPTS = WebAdBlock.PAGE_START_JS + HELPER_JS;
+
+    private class TabClient extends WebViewClient {
+        final Tab t;
+        TabClient(Tab t) { this.t = t; }
+
+        /** Every request of the page (WebView's network thread): ad blocking and video detection. */
+        @Override
+        public WebResourceResponse shouldInterceptRequest(WebView view, WebResourceRequest req) {
+            String u = req.getUrl().toString();
+            if (req.isForMainFrame()) {
+                t.page = u;
+                t.blocked.set(0);
+                return null;
+            }
+            String page = t.page;
+            WebResourceResponse r = adOn(page) ? WebAdBlock.check(req, page) : null;
+            if (r != null) {
+                t.blocked.incrementAndGet();
+                return r;
+            }
+            if (isMedia(u)) {
+                String ref = null;
+                Map<String, String> h = req.getRequestHeaders();
+                if (h != null) for (Map.Entry<String, String> e : h.entrySet()) {
+                    if ("referer".equalsIgnoreCase(e.getKey())) { ref = e.getValue(); break; }
+                }
+                String referer = ref == null || ref.isEmpty() ? page : ref;
+                String cookie = CookieManager.getInstance().getCookie(u);
+                App.MAIN.post(() -> mediaFound(t, u, referer, cookie));
+            }
+            return null;
+        }
+
+        @Override
+        public boolean shouldOverrideUrlLoading(WebView view, WebResourceRequest req) {
+            String u = req.getUrl().toString();
+            String scheme = req.getUrl().getScheme();
+            boolean inBrowser = scheme != null && (scheme.startsWith("http") || scheme.equals("about") || scheme.equals("data")
+                    || scheme.equals("blob") || scheme.equals("javascript"));
+            if (!req.isForMainFrame()) return !inBrowser;   // frames may not jump to apps
+            PikPakApi.Share sh = u.contains("mypikpak.com/s/") ? PikPakApi.Share.parse(u, null) : null;
+            if (sh != null) {
+                if (t == active) openShare(sh);
+                return true;
+            }
+            if (u.startsWith("magnet:") || u.toLowerCase(Locale.ROOT).startsWith("ed2k:")) {
+                if (t == active) startActivity(new Intent(WebBrowserActivity.this, TorrentActivity.class).putExtra("magnet", u));
+                return true;
+            }
+            if (!inBrowser) {
+                if (t == active) askLeave(u, true);   // intent:// market:// … usually ad redirects
+                return true;
+            }
+            // jumping to another site without a tap (pop-under / tab-under trick): hold it
+            String cur = t == active ? currentUrl : t.url;
+            if (Prefs.adblockOn(WebBrowserActivity.this) && !req.hasGesture() && !req.isRedirect()
+                    && !cur.isEmpty() && !sameSite(u, cur) && scheme.startsWith("http")) {
+                if (t == active) {
+                    blockedRedirects++;
+                    askLeave(u, false);
+                }
+                return true;
+            }
+            return false;
+        }
+
+        @Override
+        public void onPageStarted(WebView view, String u, Bitmap favicon) {
+            if (u == null || u.equals("about:blank")) return;
+            t.page = u;
+            if (!t.docStart) view.evaluateJavascript(PAGE_SCRIPTS, null);
+            if (t != active) {
+                if (!sameDocument(t.url, u)) { t.media = new LinkedHashMap<>(); t.shares = new ArrayList<>(); t.code = JavCode.find(u); }
+                t.url = u;
+                t.start = false;
+                return;
+            }
+            progress.setVisibility(View.VISIBLE);
+            startPage.setVisibility(View.GONE);
+            currentUrl = u;
+            resetPage();
+            if (!url.hasFocus()) url.setText(u);
+            updateStar();
+            updateUrlIcon();
+        }
+
+        @Override
+        public void onPageCommitVisible(WebView view, String u) {
+            if (!t.docStart) view.evaluateJavascript(PAGE_SCRIPTS, null);
+        }
+
+        @Override
+        public void onPageFinished(WebView view, String u) {
+            if (!t.docStart) view.evaluateJavascript(PAGE_SCRIPTS, null);
+            if (t == active) {
+                progress.setVisibility(View.GONE);
+                canGoBack = view.canGoBack();
+                canGoForward = view.canGoForward();
+            } else {
+                t.canBack = view.canGoBack();
+                t.canFwd = view.canGoForward();
+            }
+        }
+
+        /** Address changes, also those made by the page's script (history.pushState). */
+        @Override
+        public void doUpdateVisitedHistory(WebView view, String u, boolean isReload) {
+            if (u == null || u.equals("about:blank") || u.startsWith("data:")) return;
+            t.page = u;
+            if (t != active) {
+                if (!sameDocument(t.url, u)) { t.media = new LinkedHashMap<>(); t.shares = new ArrayList<>(); t.code = JavCode.find(u); }
+                t.url = u;
+                t.start = false;
+                t.canBack = view.canGoBack();
+                t.canFwd = view.canGoForward();
+                return;
+            }
+            boolean newPage = !sameDocument(currentUrl, u);
+            currentUrl = u;
+            if (!url.hasFocus()) url.setText(u);
+            if (newPage) resetPage();
+            canGoBack = view.canGoBack();
+            canGoForward = view.canGoForward();
+            updateStar();
+            updateUrlIcon();
+            renderTabs();
+        }
+
+        @Override
+        public boolean onRenderProcessGone(WebView view, RenderProcessGoneDetail detail) {
+            boolean wasActive = t == active && t.w == view;
+            if (t.w == view) {
+                if (wasActive) { host.removeAllViews(); web = null; }
+                destroyView(t);
+            } else {
+                try { view.destroy(); } catch (Exception ignored) { }
+            }
+            if (wasActive) {
+                Toast.makeText(WebBrowserActivity.this, "Trang bị lỗi, đang tải lại…", Toast.LENGTH_SHORT).show();
+                t.w = openView(t);
+                web = t.w;
+                host.addView(web);
+                if (!currentUrl.isEmpty()) web.loadUrl(currentUrl);
+            }
+            return true;   // the app keeps running; a sleeping tab reloads when chosen
+        }
+
+        @Override
+        public void onReceivedHttpAuthRequest(WebView view, HttpAuthHandler handler, String h, String realm) {
+            if (t != active) { handler.cancel(); return; }
+            LinearLayout box = new LinearLayout(WebBrowserActivity.this);
+            box.setOrientation(LinearLayout.VERTICAL);
+            box.setPadding(dp(20), dp(8), dp(20), 0);
+            EditText user = new EditText(WebBrowserActivity.this);
+            user.setHint("Tên đăng nhập");
+            user.setSingleLine(true);
+            EditText pass = new EditText(WebBrowserActivity.this);
+            pass.setHint("Mật khẩu");
+            pass.setSingleLine(true);
+            pass.setInputType(android.text.InputType.TYPE_CLASS_TEXT | android.text.InputType.TYPE_TEXT_VARIATION_PASSWORD);
+            box.addView(user);
+            box.addView(pass);
+            new AlertDialog.Builder(WebBrowserActivity.this)
+                    .setTitle(h)
+                    .setMessage(realm)
+                    .setView(box)
+                    .setPositiveButton("Đăng nhập", (d, w) -> handler.proceed(user.getText().toString(), pass.getText().toString()))
+                    .setNegativeButton("Huỷ", (d, w) -> handler.cancel())
+                    .setOnCancelListener(d -> handler.cancel())
+                    .show();
+        }
+
+        /** Certificate problems are refused, like a normal browser without an "accept anyway" button. */
+        @Override
+        public void onReceivedSslError(WebView view, SslErrorHandler handler, SslError error) {
+            handler.cancel();
+            if (t == active) Toast.makeText(WebBrowserActivity.this, "Trang có chứng chỉ bảo mật không hợp lệ, đã chặn",
+                    Toast.LENGTH_LONG).show();
+        }
+    }
+
+    private class TabChrome extends WebChromeClient {
+        final Tab t;
+        TabChrome(Tab t) { this.t = t; }
+
+        @Override
+        public void onReceivedTitle(WebView view, String title) {
+            String u = t == active ? currentUrl : t.url;
+            if (title != null && !title.isEmpty() && u.startsWith("http") && !u.equals(title)) {
+                Prefs.addHistory(WebBrowserActivity.this, u, title);
+            }
+            if (t == active) {
+                currentTitle = title == null ? "" : title;
+                String code = JavCode.find(currentTitle);
+                if (code != null) {
+                    pageCode = code;
+                    showInfoBanner();
+                }
+            } else {
+                t.title = title == null ? "" : title;
+            }
+            renderTabs();
+        }
+
+        @Override
+        public void onProgressChanged(WebView view, int p) {
+            if (t != active) return;
+            progress.setProgress(p);
+            progress.setVisibility(p < 100 ? View.VISIBLE : View.GONE);
+        }
+
+        @Override
+        public void onShowCustomView(View v, CustomViewCallback cb) {
+            if (t != active) { cb.onCustomViewHidden(); return; }
+            if (customView != null) hideCustom();
+            customView = v;
+            customCallback = cb;
+            ((FrameLayout) getWindow().getDecorView()).addView(v, new FrameLayout.LayoutParams(-1, -1));
+            setFull(true);
+        }
+
+        @Override
+        public void onHideCustomView() {
+            if (customView == null) return;
+            ((FrameLayout) getWindow().getDecorView()).removeView(customView);
+            customView = null;
+            customCallback = null;
+            setFull(false);
+        }
+
+        /** New window / pop-up: real link taps open here, the rest is dropped. */
+        @Override
+        public boolean onCreateWindow(WebView view, boolean isDialog, boolean isUserGesture, Message resultMsg) {
+            if (!isUserGesture || t != active) {
+                if (t == active) {
+                    blockedPopups++;
+                    toastBlocked("Đã chặn cửa sổ bật lên");
+                }
+                return false;
+            }
+            WebView tmp = new WebView(WebBrowserActivity.this);
+            boolean[] done = {false};
+            tmp.setWebViewClient(new WebViewClient() {
+                private void take(String u) {
+                    if (done[0] || u == null || u.equals("about:blank")) return;
+                    done[0] = true;
+                    App.MAIN.post(() -> {
+                        try { tmp.stopLoading(); tmp.destroy(); } catch (Exception ignored) { }
+                        openWindow(u);
+                    });
+                }
+                @Override public boolean shouldOverrideUrlLoading(WebView v, WebResourceRequest r) {
+                    take(r.getUrl().toString());
+                    return true;
+                }
+                @Override public void onPageStarted(WebView v, String u, Bitmap f) { take(u); }
+            });
+            App.MAIN.postDelayed(() -> { if (!done[0]) { done[0] = true; try { tmp.destroy(); } catch (Exception ignored) { } } }, 15000);
+            WebView.WebViewTransport tr = (WebView.WebViewTransport) resultMsg.obj;
+            tr.setWebView(tmp);
+            resultMsg.sendToTarget();
+            return true;
+        }
+
+        @Override
+        public void onCloseWindow(WebView window) {
+            if (t.w == window) closeTab(t);
+        }
+
+        @Override
+        public boolean onShowFileChooser(WebView view, ValueCallback<Uri[]> cb, FileChooserParams params) {
+            if (fileCallback != null) fileCallback.onReceiveValue(null);
+            fileCallback = cb;
+            try {
+                pickFiles.launch(params.createIntent());
+            } catch (Exception e) {
+                fileCallback = null;
+                cb.onReceiveValue(null);
+                return false;
+            }
+            return true;
+        }
+
+        /** No grey "play" picture over videos before they start. */
+        @Override
+        public Bitmap getDefaultVideoPoster() {
+            return Bitmap.createBitmap(1, 1, Bitmap.Config.ARGB_8888);
+        }
+    }
+
+    /** A link the page opened in a new window, after a tap. */
+    private void openWindow(String u) {
+        PikPakApi.Share sh = u.contains("mypikpak.com/s/") ? PikPakApi.Share.parse(u, null) : null;
+        if (sh != null) { openShare(sh); return; }
+        if (u.startsWith("magnet:") || u.toLowerCase(Locale.ROOT).startsWith("ed2k:")) {
+            startActivity(new Intent(this, TorrentActivity.class).putExtra("magnet", u));
+            return;
+        }
+        String scheme = Uri.parse(u).getScheme();
+        if (scheme == null || !scheme.startsWith("http")) { askLeave(u, true); return; }
+        if (sameSite(u)) newTab(u, true); else askLeave(u, false);
+    }
+
+    private void setFull(boolean full) {
+        fullScreen = full;
+        bar.setVisibility(full ? View.GONE : View.VISIBLE);
+        navBox.setVisibility(full ? View.GONE : View.VISIBLE);
+        playBtn.setVisibility(full || media.isEmpty() ? View.GONE : View.VISIBLE);
+        WindowInsetsControllerCompat c = WindowCompat.getInsetsController(getWindow(), getWindow().getDecorView());
+        if (full) {
+            setRequestedOrientation(ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE);
+            c.hide(WindowInsetsCompat.Type.systemBars());
+            c.setSystemBarsBehavior(WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE);
+        } else {
+            setRequestedOrientation(ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED);
+            c.show(WindowInsetsCompat.Type.systemBars());
+        }
+    }
+
+    /** Leave the page's full-screen video. */
+    private void hideCustom() {
+        if (customView == null) return;
+        WebChromeClient.CustomViewCallback cb = customCallback;
+        ((FrameLayout) getWindow().getDecorView()).removeView(customView);
+        customView = null;
+        customCallback = null;
+        setFull(false);
+        if (cb != null) cb.onCustomViewHidden();
+    }
+
+    private static boolean sameDocument(String a, String b) {
+        return a.split("#")[0].equals(b.split("#")[0]);
+    }
+
+    private void resetPage() {
+        banner.setVisibility(View.GONE);
+        media.clear();
+        shownMediaCount = 0;
+        playBtn.setVisibility(View.GONE);
+        pageShares.clear();
+        pageCode = JavCode.find(currentUrl);
+        blockedPopups = blockedRedirects = 0;
+    }
+
+    private void showInfoBanner() {
+        if (banner.getVisibility() == View.VISIBLE && banner.getText().toString().startsWith("Trang muốn chuyển")) return;
+        if (!pageShares.isEmpty()) {
+            iconText(banner, R.drawable.ic_link, pageShares.size() + " link PikPak trên trang · Mở", 0xFFFFFFFF);
+            banner.setVisibility(View.VISIBLE);
+        } else if (pageCode != null && Prefs.metadataOn(this)) {
+            iconText(banner, R.drawable.ic_info_fill, "Thông tin " + pageCode, 0xFFFFFFFF);
+            banner.setVisibility(View.VISIBLE);
+        }
+    }
+
+    // ------------------------------------------------------------------ start page
+
+    private boolean isStartShown() { return startPage.getVisibility() == View.VISIBLE; }
+
+    private void showStart(boolean show) {
+        startPage.setVisibility(show ? View.VISIBLE : View.GONE);
+        if (show) {
+            url.setText("");
+            closeFind();
+            updateUrlIcon();
+            playBtn.setVisibility(View.GONE);
+            banner.setVisibility(View.GONE);
+            star.setImageResource(R.drawable.ic_bookmark_border);
+            renderStart();
+        }
+    }
+
+    private void renderStart() {
+        speedDial.removeAllViews();
+        int w = (getResources().getDisplayMetrics().widthPixels - dp(32)) / 4;
+        for (JSONObject b : Prefs.bookmarks(this)) {
+            final String u = b.optString("url");
+            String title = b.optString("title");
+            Uri bu = Uri.parse(u);
+            String host = bu.getHost() == null ? u : bu.getHost().replaceFirst("^www\\.", "");
+            LinearLayout tile = new LinearLayout(this);
+            tile.setOrientation(LinearLayout.VERTICAL);
+            tile.setGravity(Gravity.CENTER_HORIZONTAL);
+            tile.setPadding(dp(4), dp(10), dp(4), dp(10));
+            tile.setBackgroundResource(R.drawable.bg_row);
+            TextView icon = new TextView(this);
+            icon.setText(host.isEmpty() ? "?" : host.substring(0, 1).toUpperCase(Locale.ROOT));
+            icon.setTextColor(0xFFFFFFFF);
+            icon.setTextSize(20);
+            icon.setTypeface(icon.getTypeface(), android.graphics.Typeface.BOLD);
+            icon.setGravity(Gravity.CENTER);
+            GradientDrawable circle = new GradientDrawable();
+            circle.setShape(GradientDrawable.OVAL);
+            circle.setColor(colorFor(host));
+            icon.setBackground(circle);
+            tile.addView(icon, new LinearLayout.LayoutParams(dp(48), dp(48)));
+            TextView name = new TextView(this);
+            name.setText(title.isEmpty() || title.equals(u) ? host : title);
+            name.setTextColor(getColor(R.color.text));
+            name.setTextSize(12);
+            name.setGravity(Gravity.CENTER);
+            name.setMaxLines(2);
+            name.setEllipsize(android.text.TextUtils.TruncateAt.END);
+            name.setPadding(0, dp(6), 0, 0);
+            tile.addView(name, new LinearLayout.LayoutParams(-1, -2));
+            tile.setOnClickListener(v -> go(u));
+            tile.setOnLongClickListener(v -> {
+                new AlertDialog.Builder(this)
+                        .setMessage("Bỏ ghim " + host + "?")
+                        .setPositiveButton("Bỏ ghim", (d, x) -> { Prefs.setBookmark(this, u, null, false); renderStart(); })
+                        .setNegativeButton("Huỷ", null)
+                        .show();
+                return true;
+            });
+            GridLayout.LayoutParams lp = new GridLayout.LayoutParams();
+            lp.width = w - dp(8);
+            lp.setMargins(dp(4), dp(4), dp(4), dp(4));
+            speedDial.addView(tile, lp);
+        }
+        ((TextView) findViewById(R.id.startHint)).setText(Prefs.bookmarks(this).isEmpty()
+                ? "Gõ địa chỉ hoặc từ khoá vào thanh trên cùng. Bấm 🔖 để ghim trang vào đây."
+                : "Bấm 🔖 trên thanh địa chỉ để ghim thêm trang. Nhấn giữ một ô để bỏ ghim.");
+        TextView info = findViewById(R.id.adInfo);
+        info.setText("🛡 Chặn quảng cáo (lõi Brave): " + (Prefs.webAdblockOn(this) ? WebAdBlock.status() : "đang tắt")
+                + "\nLõi trình duyệt: WebView của máy (bản thử) · " + webviewVersion(this));
+    }
+
+    private static int colorFor(String s) {
+        int[] c = {0xFF7C5CFF, 0xFF1E88E5, 0xFF43A047, 0xFFF4511E, 0xFF8E24AA, 0xFF00897B, 0xFFE53935, 0xFF6D4C41};
+        return c[Math.abs(s.hashCode() % c.length)];
+    }
+
+    // ------------------------------------------------------------------ long-press menu
+
+    /** Long press (or a page's "Copy" button) on a magnet / ed2k link: NAS, PikPak, Torrent screen, other apps. */
+    private void magnetMenu(String m) {
+        boolean ed2k = m.toLowerCase(Locale.ROOT).startsWith("ed2k:");
+        Nas q = ed2k ? null : Nas.withQb(this);
+        Ui.Sheet sh = new Ui.Sheet(this).header(TorrentStream.nameOf(m), ed2k ? "Link ed2k (eMule)" : "Link magnet", null, 0);
+        if (App.api(this).isLoggedIn()) {
+            sh.add(R.drawable.ic_cloud, "Gửi lên PikPak (tải trên mây)", "Vào thư mục My Pack khi xong", null, false,
+                    () -> App.bg(() -> { App.api(this).addOffline(m); return true; },
+                            ok -> Ui.snack(this, "PikPak đã nhận link", "Xem", () ->
+                                    startActivity(new Intent(this, TorrentActivity.class))),
+                            e -> Ui.snack(this, "PikPak chưa nhận: " + App.errorText(e))));
+        }
+        if (q != null) {
+            sh.add(R.drawable.ic_dns, "Gửi về qBittorrent trên " + q.name, "NAS tải, xem trong mục Torrent", null, false,
+                    () -> App.bg(() -> { QBit.add(q, m); return true; },
+                            ok -> Ui.snack(this, "Đã gửi về " + q.name, "Xem", () ->
+                                    startActivity(new Intent(this, TorrentActivity.class))),
+                            e -> Ui.snack(this, "Chưa gửi được: " + App.errorText(e))));
+        }
+        sh.add(R.drawable.ic_download, "Mở mục Torrent & ed2k", ed2k ? "Xem tiến độ trên PikPak" : "Chọn NAS, PikPak hoặc xem trên máy", null, false,
+                () -> startActivity(new Intent(this, TorrentActivity.class).putExtra("magnet", m)));
+        // other apps that open magnet links (MDM, torrent apps…)
+        Intent view = new Intent(Intent.ACTION_VIEW, Uri.parse(m));
+        for (android.content.pm.ResolveInfo ri : getPackageManager().queryIntentActivities(view, 0)) {
+            String pkg = ri.activityInfo.packageName;
+            if (pkg.equals(getPackageName())) continue;
+            String name = ri.loadLabel(getPackageManager()).toString();
+            sh.add(R.drawable.ic_open_in_new, "Mở bằng " + name, null, null, false, () -> {
+                try { startActivity(new Intent(view).setClassName(pkg, ri.activityInfo.name)); }
+                catch (Exception e) { Ui.snack(this, "Không mở được " + name); }
+            });
+        }
+        sh.group()
+                .add(R.drawable.ic_share, "Gửi link sang app khác…", "Chọn MDM hoặc app tải bất kỳ", null, false, () ->
+                        startActivity(Intent.createChooser(new Intent(Intent.ACTION_SEND).setType("text/plain")
+                                .putExtra(Intent.EXTRA_TEXT, m), "Gửi link")))
+                .add(R.drawable.ic_copy, "Sao chép link", () -> copy(m));
+        sh.show();
+    }
+
+    // ------------------------------------------------------------------ long-press menu
+
+    /** What a long press hit: a link, a picture, or a picture inside a link. */
+    private static class Hit {
+        static final int LINK = 1, IMAGE = 2;
+        int type;
+        String link, src, title;
+    }
+
+    /** Long press on the page: links and pictures get the app's menu; text keeps WebView's own selection. */
+    private boolean longPress(Tab t) {
+        if (t != active || web == null) return false;
+        WebView.HitTestResult r = web.getHitTestResult();
+        if (r == null) return false;
+        int type = r.getType();
+        String extra = r.getExtra();
+        if (type == WebView.HitTestResult.SRC_ANCHOR_TYPE || type == WebView.HitTestResult.SRC_IMAGE_ANCHOR_TYPE
+                || type == WebView.HitTestResult.IMAGE_TYPE) {
+            Hit h = new Hit();
+            if (type == WebView.HitTestResult.IMAGE_TYPE) {
+                h.type = Hit.IMAGE;
+                h.src = extra;
+                contextMenu(h);
+                return true;
+            }
+            if (type == WebView.HitTestResult.SRC_ANCHOR_TYPE) {
+                h.type = Hit.LINK;
+                h.link = extra;
+            } else {
+                h.type = Hit.IMAGE;
+                h.src = extra;
+            }
+            // the link (and its title) under the finger comes back in a message
+            Handler handler = new Handler(Looper.getMainLooper(), m -> {
+                Bundle b = m.getData();
+                String link = b.getString("url");
+                if (link != null && !link.isEmpty()) h.link = link;
+                String title = b.getString("title");
+                if (title != null && !title.isEmpty()) h.title = title;
+                if (h.src == null) {
+                    String src = b.getString("src");
+                    if (src != null && !src.isEmpty() && type == WebView.HitTestResult.SRC_IMAGE_ANCHOR_TYPE) h.src = src;
+                }
+                contextMenu(h);
+                return true;
+            });
+            web.requestFocusNodeHref(handler.obtainMessage());
+            return true;
+        }
+        return false;
+    }
+
+    private void contextMenu(Hit el) {
+        if (el.link != null && (el.link.startsWith("magnet:") || el.link.toLowerCase(Locale.ROOT).startsWith("ed2k:"))) {
+            magnetMenu(el.link);
+            return;
+        }
+        List<String> labels = new ArrayList<>();
+        List<Runnable> acts = new ArrayList<>();
+        String src = el.src, link = el.link;
+        String title = el.title != null && !el.title.isEmpty() ? el.title : null;
+
+        if (el.type == Hit.IMAGE && src != null) {
+            if (src.startsWith("http")) {
+                labels.add("💾  Lưu ảnh vào " + DownloadService.folderName(this));
+                acts.add(() -> saveImage(src));
+            }
+            labels.add("🖼  Mở ảnh");
+            acts.add(() -> { startPage.setVisibility(View.GONE); web.loadUrl(src); });
+            labels.add("📋  Sao chép địa chỉ ảnh");
+            acts.add(() -> copy(src));
+        }
+        if (link != null && !link.isEmpty()) {
+            PikPakApi.Share sh = link.contains("mypikpak.com/s/") ? PikPakApi.Share.parse(link, null) : null;
+            if (sh != null) {
+                labels.add("☁  Mở link PikPak trong app");
+                acts.add(() -> openShare(sh));
+            }
+            labels.add("↗  Mở link");
+            acts.add(() -> { currentUrl = link; web.loadUrl(link); });
+            labels.add("➕  Mở trong thẻ mới");
+            acts.add(() -> newTab(link, true));
+            labels.add("📋  Sao chép link");
+            acts.add(() -> copy(link));
+            labels.add("🔖  Ghim link vào trang đầu");
+            acts.add(() -> {
+                Prefs.setBookmark(this, link, title, true);
+                Toast.makeText(this, "Đã ghim", Toast.LENGTH_SHORT).show();
+            });
+        }
+        if (labels.isEmpty()) return;
+        String head = title != null ? title : link != null ? link : src;
+        String sub = link != null && !link.equals(head) ? link : null;
+        Ui.Sheet sheet = new Ui.Sheet(this).header(head != null && head.length() > 80 ? head.substring(0, 79) + "…" : head,
+                sub, el.type == Hit.IMAGE ? src : null, ImageLoader.FULL);
+        for (int i = 0; i < labels.size(); i++) sheet.add(labels.get(i), acts.get(i));
+        sheet.show();
+    }
+
+    /** Same rule as Firefox's "Save Video As": only a whole video file, not a segmented stream. */
+    private static boolean isDirectFile(String u) {
+        String p = Uri.parse(u).getPath();
+        p = p == null ? "" : p.toLowerCase(Locale.ROOT);
+        return !(p.endsWith(".m3u8") || p.endsWith(".mpd") || u.toLowerCase(Locale.ROOT).contains(".m3u8?"));
+    }
+
+    private boolean isDirect(String u) {
+        return isDirectFile(u) && !streams.contains(u);
+    }
+
+    private void saveVideo(String u) {
+        String[] info = media.get(u);
+        String referer = info != null && !info[0].isEmpty() ? info[0] : currentUrl;
+        String cookie = info != null ? info[1] : "";
+        String last = Uri.parse(u).getLastPathSegment();
+        String ext = last != null && last.matches("(?i).*\\.(mp4|webm|mkv|mov|m4v|flv)$")
+                ? last.substring(last.lastIndexOf('.')) : ".mp4";
+        String base = currentTitle.isEmpty() ? (last == null ? "video" : last) : currentTitle;
+        base = base.replaceAll("[\\\\/:*?\"<>|]", " ").trim();
+        if (base.length() > 80) base = base.substring(0, 80).trim();
+        if (!base.toLowerCase(Locale.ROOT).endsWith(ext.toLowerCase(Locale.ROOT))) base += ext;
+        DownloadService.enqueueWeb(this, u, base, referer, cookie, userAgent);
+        Toast.makeText(this, "Đang lưu video vào " + DownloadService.folderName(this)
+                + " — xem tiến độ ở thanh thông báo", Toast.LENGTH_LONG).show();
+    }
+
+    private void copy(String text) {
+        ownCopy = text;
+        android.content.ClipboardManager cm = (android.content.ClipboardManager) getSystemService(CLIPBOARD_SERVICE);
+        cm.setPrimaryClip(android.content.ClipData.newPlainText("link", text));
+        Toast.makeText(this, "Đã sao chép", Toast.LENGTH_SHORT).show();
+    }
+
+    private void saveImage(String src) {
+        String name = Uri.parse(src).getLastPathSegment();
+        if (name == null || name.isEmpty()) name = "image";
+        if (!name.matches("(?i).*\\.(jpe?g|png|gif|webp|bmp|avif|svg)$")) name = name + ".jpg";
+        DownloadService.enqueueUrl(this, src, name, 0);
+        Toast.makeText(this, "Đang lưu ảnh vào " + DownloadService.folderName(this), Toast.LENGTH_SHORT).show();
+    }
+
+    // ------------------------------------------------------------------ pop-up / redirect guard
+
+    private boolean sameSite(String link) { return sameSite(link, currentUrl); }
+
+    private static boolean sameSite(String link, String page) {
+        String h = Uri.parse(link).getHost();
+        String cur = Uri.parse(page).getHost();
+        return h != null && cur != null && AdBlock.baseDomain(h).equals(AdBlock.baseDomain(cur));
+    }
+
+    private void askLeave(String target, boolean app) {
+        Uri t = Uri.parse(target);
+        String where = app ? "một app khác" : (t.getHost() == null ? target : t.getHost());
+        iconText(banner, R.drawable.ic_block, "Trang muốn chuyển sang " + where + " · Bấm để mở", 0xFFFFFFFF);
+        banner.setVisibility(View.VISIBLE);
+        banner.setOnClickListener(v -> {
+            banner.setVisibility(View.GONE);
+            banner.setOnClickListener(x -> bannerClick());
+            if (app) {
+                try { startActivity(Intent.parseUri(target, Intent.URI_INTENT_SCHEME)); } catch (Exception ignored) { }
+            } else {
+                currentUrl = target;   // chosen by the user: not a redirect any more
+                web.loadUrl(target);
+            }
+        });
+        banner.removeCallbacks(hideBanner);
+        banner.postDelayed(hideBanner, 6000);
+    }
+
+    private final Runnable hideBanner = () -> {
+        banner.setVisibility(View.GONE);
+        banner.setOnClickListener(v -> bannerClick());
+        showInfoBanner();
+    };
+
+    private long lastToast = 0;
+
+    private void toastBlocked(String s) {
+        long now = System.currentTimeMillis();
+        if (now - lastToast < 4000) return;
+        lastToast = now;
+        Toast.makeText(this, s, Toast.LENGTH_SHORT).show();
+    }
+
+    // ------------------------------------------------------------------ page videos -> the app's players
+
+    static boolean isMedia(String u) {
+        String p = u.toLowerCase(Locale.ROOT).split("[?#]")[0];
+        if (p.endsWith(".m3u8") || p.endsWith(".mpd")) return true;
+        if (p.endsWith(".mp4") || p.endsWith(".webm") || p.endsWith(".mkv") || p.endsWith(".mov")
+                || p.endsWith(".m4v") || p.endsWith(".flv")) return true;
+        String q = u.toLowerCase(Locale.ROOT);
+        return q.contains("mime=video") || q.contains(".m3u8?");
+    }
+
+    private final Map<String, Long> mediaSize = new java.util.concurrent.ConcurrentHashMap<>();
+    private final java.util.Set<String> streams = java.util.Collections.synchronizedSet(new java.util.HashSet<>());
+    private int shownMediaCount;
+
+    private void addMedia(String u, String referer, String cookie) {
+        if (u == null || !u.startsWith("http")) return;
+        if (AdBlock.blocked(Uri.parse(u))) return;   // known ad networks' preroll clips
+        if (!media.containsKey(u) && isDirectFile(u) && !mediaSize.containsKey(u)) probeSize(u, referer, cookie);
+        String[] info = media.remove(u);
+        if (info == null) info = new String[]{referer == null || referer.isEmpty() ? currentUrl : referer,
+                cookie == null ? "" : cookie};
+        else if (cookie != null && !cookie.isEmpty()) info[1] = cookie;
+        LinkedHashMap<String, String[]> next = new LinkedHashMap<>();
+        next.put(u, info);
+        next.putAll(media);
+        media.clear();
+        int n = 0;
+        for (Map.Entry<String, String[]> e : next.entrySet()) { if (n++ >= 12) break; media.put(e.getKey(), e.getValue()); }
+        paintMediaButton();
+    }
+
+    /** A floating button's text with its icon in a small round badge before it. */
+    private void iconText(TextView tv, int icon, String text, int color) {
+        int s = Ui.dp(this, 26), pad = Ui.dp(this, 6);
+        android.graphics.drawable.GradientDrawable ring = new android.graphics.drawable.GradientDrawable();
+        ring.setShape(android.graphics.drawable.GradientDrawable.OVAL);
+        ring.setColor((color & 0x00FFFFFF) | 0x2E000000);
+        android.graphics.drawable.Drawable ic = getDrawable(icon).mutate();
+        ic.setTint(color);
+        android.graphics.drawable.LayerDrawable badge = new android.graphics.drawable.LayerDrawable(new android.graphics.drawable.Drawable[]{ring, ic});
+        badge.setLayerInset(1, pad, pad, pad, pad);
+        badge.setBounds(0, 0, s, s);
+        tv.setCompoundDrawablesRelative(badge, null, null, null);
+        tv.setCompoundDrawablePadding(Ui.dp(this, 10));
+        tv.setText(text);
+    }
+
+    /** The floating "video found" button, like a download manager's: count, and whether it can be saved. */
+    private void paintMediaButton() {
+        int direct = 0;
+        for (String u : media.keySet()) if (isDirect(u)) direct++;
+        boolean any = !media.isEmpty();
+        iconText(playBtn, direct > 0 ? R.drawable.ic_download : R.drawable.ic_play_fill,
+                (direct > 0 ? "Tải video" : "Video trên trang") + (media.size() > 1 ? " · " + media.size() : ""), getColor(R.color.on_accent));
+        playBtn.setVisibility(any && !fullScreen ? View.VISIBLE : View.GONE);
+        if (any && media.size() != shownMediaCount) {
+            if (shownMediaCount == 0) {
+                playBtn.setScaleX(.6f);
+                playBtn.setScaleY(.6f);
+                playBtn.setAlpha(0f);
+                playBtn.animate().scaleX(1f).scaleY(1f).alpha(1f).setDuration(450).setInterpolator(Fx.pop()).start();
+            } else {
+                Fx.popScale(playBtn);
+            }
+        }
+        shownMediaCount = media.size();
+    }
+
+    /** File size of a direct video (HEAD, with the page's cookie), for the list. */
+    private void probeSize(String u, String referer, String cookie) {
+        App.bg(() -> {
+            java.net.HttpURLConnection c = (java.net.HttpURLConnection) new java.net.URL(u).openConnection();
+            c.setRequestMethod("HEAD");
+            c.setConnectTimeout(6000);
+            c.setReadTimeout(6000);
+            c.setInstanceFollowRedirects(true);
+            if (userAgent != null) c.setRequestProperty("User-Agent", userAgent);
+            if (referer != null && !referer.isEmpty()) c.setRequestProperty("Referer", referer);
+            if (cookie != null && !cookie.isEmpty()) c.setRequestProperty("Cookie", cookie);
+            long len = c.getContentLengthLong();
+            String ct = c.getContentType();
+            c.disconnect();
+            if (ct != null && ct.toLowerCase(Locale.ROOT).contains("mpegurl")) streams.add(u);
+            return len;
+        }, len -> { if (len > 0) mediaSize.put(u, len); }, e -> { });
+    }
+
+    /** Everything found on the page: saving a whole file is one tap; streams can be watched. */
+    private void mediaSheet() {
+        if (media.isEmpty()) return;
+        List<String> list = sortedMedia();
+        list.sort((a, b) -> {
+            boolean da = isDirect(a), db = isDirect(b);
+            if (da != db) return da ? -1 : 1;
+            return Long.compare(mediaSize.getOrDefault(b, 0L), mediaSize.getOrDefault(a, 0L));
+        });
+        Ui.Sheet sh = new Ui.Sheet(this).header(currentTitle.isEmpty() ? "Video trên trang" : currentTitle,
+                media.size() + " video tìm thấy trên trang này", null, 0);
+        boolean anyStream = false;
+        for (String u : list) {
+            Uri x = Uri.parse(u);
+            String last = x.getLastPathSegment() == null ? "" : x.getLastPathSegment();
+            if (last.length() > 42) last = last.substring(0, 41) + "…";
+            if (isDirect(u)) {
+                Long size = mediaSize.get(u);
+                String ext = last.matches("(?i).*\\.(mp4|webm|mkv|mov|m4v|flv)$") ? last.substring(last.lastIndexOf('.') + 1).toUpperCase(Locale.ROOT) : "Video";
+                sh.add(R.drawable.ic_download, ext + (size != null ? " · " + App.humanSize(size) : ""),
+                        x.getHost() + (last.isEmpty() ? "" : " · " + last), "Tải", false, () -> saveVideo(u));
+            } else {
+                anyStream = true;
+                sh.add(R.drawable.ic_play, (u.contains(".mpd") ? "DASH" : "HLS") + " · dạng luồng",
+                        "Chỉ xem được, không tải trực tiếp · " + x.getHost(), "Phát", false, () -> play(u, null));
+            }
+        }
+        sh.group()
+                .add(R.drawable.ic_play, "Phát trong app", this::playInApp)
+                .add(R.drawable.ic_open_in_new, "Phát bằng trình phát khác…", this::playWithChooser);
+        if (anyStream) {
+            sh.group().add(R.drawable.ic_info, "Vì sao luồng không tải được?",
+                    "Trang phát video thành nhiều mảnh nhỏ (HLS/DASH), không có file trọn vẹn để lưu", null, false, () -> { });
+        }
+        sh.show();
+    }
+
+    private List<String> sortedMedia() {
+        List<String> list = new ArrayList<>(media.keySet());
+        list.sort((a, b) -> Integer.compare(rank(b), rank(a)));
+        return list;
+    }
+
+    private void pickStream(String title, PlayerLauncher.Chosen then) {
+        List<String> list = sortedMedia();
+        if (list.size() == 1) { then.go(list.get(0)); return; }
+        String[] labels = new String[list.size()];
+        for (int i = 0; i < labels.length; i++) labels[i] = describe(list.get(i));
+        new AlertDialog.Builder(this).setTitle(title).setItems(labels, (d, w) -> then.go(list.get(w))).show();
+    }
+
+    private void playInApp() {
+        if (media.isEmpty()) return;
+        pickStream("Chọn luồng video", u -> play(u, null));
+    }
+
+    private void playWithChooser() {
+        if (media.isEmpty()) {
+            Toast.makeText(this, "Chưa thấy video nào trên trang, hãy bấm phát video trước", Toast.LENGTH_SHORT).show();
+            return;
+        }
+        PlayerLauncher.choosePlayer(this, p -> pickStream("Chọn luồng video", u -> play(u, p)));
+    }
+
+    private static int rank(String u) {
+        String p = u.toLowerCase(Locale.ROOT);
+        if (p.contains("master") && p.contains(".m3u8")) return 3;
+        if (p.contains(".m3u8") || p.contains(".mpd")) return 2;
+        return 1;
+    }
+
+    private static String describe(String u) {
+        Uri x = Uri.parse(u);
+        String last = x.getLastPathSegment() == null ? "" : x.getLastPathSegment();
+        String kind = u.contains(".m3u8") ? "HLS" : u.contains(".mpd") ? "DASH" : "Video";
+        return kind + " · " + x.getHost() + "\n" + (last.length() > 48 ? last.substring(0, 47) + "…" : last);
+    }
+
+    /** @param player null = default from settings; VLC/Exo constant or an app's package name */
+    private void play(String u, String player) {
+        hideCustom();
+        if (web != null) web.evaluateJavascript(   // pauses the page's own player
+                "document.querySelectorAll('video,audio').forEach(function(v){try{v.pause()}catch(x){}})", null);
+        String[] info = media.get(u);
+        String referer = info != null && !info[0].isEmpty() ? info[0] : currentUrl;
+        String cookie = info != null ? info[1] : "";
+        String title = currentTitle.isEmpty() ? "Video" : currentTitle;
+        if (player == null) player = Prefs.player(this);
+        if (Prefs.PLAYER_ASK.equals(player)) {
+            PlayerLauncher.choosePlayer(this, p -> play(u, p));
+            return;
+        }
+        if (!Prefs.PLAYER_VLC.equals(player) && !Prefs.PLAYER_EXO.equals(player)) {
+            PlayerLauncher.openStreamExternal(this, u, player, title, referer, userAgent, cookie);
+            return;
+        }
+        Class<?> target = Prefs.PLAYER_EXO.equals(player) ? PlayerActivity.class : VlcPlayerActivity.class;
+        startActivity(new Intent(this, target)
+                .putExtra("url", u)
+                .putExtra("name", title)
+                .putExtra("referer", referer)
+                .putExtra("ua", userAgent)
+                .putExtra("cookie", cookie)
+                .putExtra("web", true));
+    }
+
+    // ------------------------------------------------------------------ navigation
+
+    private void go(String text) {
+        String t = text.trim();
+        if (t.isEmpty()) return;
+        String target;
+        if (t.matches("^[a-zA-Z][a-zA-Z0-9+.-]*:.*")) target = t;
+        else if (!t.contains(" ") && t.matches("^[^\\s]+\\.[a-zA-Z]{2,}(/.*)?$")) target = "https://" + t;
+        else {
+            target = Prefs.searchUrl(this, t);
+        }
+        url.clearFocus();
+        findViewById(R.id.palette).setVisibility(View.GONE);
+        ((InputMethodManager) getSystemService(INPUT_METHOD_SERVICE)).hideSoftInputFromWindow(url.getWindowToken(), 0);
+        PikPakApi.Share sh = target.contains("mypikpak.com/s/") ? PikPakApi.Share.parse(target, null) : null;
+        if (sh != null) { openShare(sh); return; }
+        startPage.setVisibility(View.GONE);
+        currentUrl = target;   // typed by the user: never treated as a redirect
+        web.loadUrl(target);
+    }
+
+    private void openShare(PikPakApi.Share sh) {
+        Prefs.addShareLink(this, sh.id, sh.passCode, null);
+        if (!App.api(this).isLoggedIn()) {
+            Toast.makeText(this, "Đã lưu link. Đăng nhập PikPak (tab Thư viện) để mở.", Toast.LENGTH_LONG).show();
+            return;
+        }
+        startActivity(new Intent(this, MainActivity.class).putExtra("share", sh));
+    }
+
+    private void bannerClick() {
+        if (!pageShares.isEmpty()) {
+            if (pageShares.size() == 1) { openShare(pageShares.get(0)); return; }
+            String[] labels = new String[pageShares.size() + 1];
+            labels[0] = "Lưu tất cả vào \"Link chia sẻ đã lưu\"";
+            for (int i = 0; i < pageShares.size(); i++) labels[i + 1] = "mypikpak.com/s/" + pageShares.get(i).id;
+            new AlertDialog.Builder(this)
+                    .setTitle("Link PikPak trên trang")
+                    .setItems(labels, (d, w) -> {
+                        if (w == 0) {
+                            int n = 0;
+                            for (PikPakApi.Share s : pageShares) if (Prefs.addShareLink(this, s.id, s.passCode, null)) n++;
+                            Toast.makeText(this, "Đã lưu " + n + " link mới", Toast.LENGTH_SHORT).show();
+                        } else openShare(pageShares.get(w - 1));
+                    })
+                    .show();
+        } else if (pageCode != null) {
+            showMeta(pageCode);
+        }
+    }
+
+    private void showMeta(String code) {
+        Toast.makeText(this, "Đang tìm " + code + "…", Toast.LENGTH_SHORT).show();
+        MetaFetcher.get(this, code, false, m -> {
+            if (isFinishing()) return;
+            if (m == null) {
+                Toast.makeText(this, "Không tìm thấy thông tin " + code, Toast.LENGTH_SHORT).show();
+                return;
+            }
+            LinearLayout box = new LinearLayout(this);
+            box.setOrientation(LinearLayout.VERTICAL);
+            int pad = dp(18);
+            box.setPadding(pad, pad / 2, pad, 0);
+            ImageView cover = new ImageView(this);
+            cover.setAdjustViewBounds(true);
+            box.addView(cover, new LinearLayout.LayoutParams(-1, -2));
+            ImageLoader.load(cover, m.cover, ImageLoader.FULL, 900);
+            TextView t = new TextView(this);
+            StringBuilder sb = new StringBuilder(m.displayTitle());
+            if (!m.releaseDate.isEmpty()) sb.append("\n\n📅 ").append(m.releaseDate);
+            if (m.runtimeMin > 0) sb.append("   ⏱ ").append(m.runtimeMin).append(" phút");
+            if (!m.maker.isEmpty()) sb.append("\n🏢 ").append(m.maker);
+            if (!m.actorNames().isEmpty()) sb.append("\n👤 ").append(m.actorNames());
+            if (!m.displayTags().isEmpty()) sb.append("\n🏷 ").append(String.join(", ", m.displayTags()));
+            t.setText(sb.toString());
+            t.setTextColor(getColor(R.color.text));
+            t.setTextSize(14);
+            t.setPadding(0, pad / 2, 0, 0);
+            box.addView(t);
+            android.widget.ScrollView sv = new android.widget.ScrollView(this);
+            sv.addView(box);
+            new AlertDialog.Builder(this).setTitle(code).setView(sv).setPositiveButton("Đóng", null).show();
+        });
+    }
+
+    private void updateStar() {
+        boolean on = !currentUrl.isEmpty() && !isStartShown() && Prefs.isBookmarked(this, currentUrl);
+        star.setImageResource(on ? R.drawable.ic_bookmark : R.drawable.ic_bookmark_border);
+    }
+
+    private void toggleBookmark() {
+        if (currentUrl.isEmpty() || isStartShown()) return;
+        boolean on = !Prefs.isBookmarked(this, currentUrl);
+        Prefs.setBookmark(this, currentUrl, currentTitle, on);
+        Toast.makeText(this, on ? "Đã ghim vào trang đầu" : "Đã bỏ ghim", Toast.LENGTH_SHORT).show();
+        updateStar();
+    }
+
+    // ------------------------------------------------------------------ ad blocker and engine info
+
+    /** "WebView 132.0.6834.163 (com.huawei.webview)" — the phone's WebView, to see if it is new enough. */
+    static String webviewVersion(android.content.Context c) {
+        try {
+            android.content.pm.PackageInfo p = WebView.getCurrentWebViewPackage();
+            if (p == null) return "không rõ";
+            return p.versionName + " (" + p.packageName + ")";
+        } catch (Throwable t) {
+            return "không rõ";
+        }
+    }
+
+    private void adblockSheet() {
+        String host = Uri.parse(currentUrl).getHost();
+        boolean page = !isStartShown() && !currentUrl.isEmpty() && host != null;
+        Ui.Sheet sh = new Ui.Sheet(this).header("Chặn quảng cáo", "Lõi chặn của Brave · " + WebAdBlock.summary(this), null, 0);
+        sh.toggle(R.drawable.ic_shield, "Chặn quảng cáo và theo dõi",
+                page && active != null ? "Trang này: đã chặn " + active.blocked.get() + " mục" : null,
+                Prefs.webAdblockOn(this), v -> {
+                    Prefs.setWebAdblockOn(this, v);
+                    if (!isStartShown() && web != null) web.reload();
+                });
+        if (page) {
+            sh.toggle(R.drawable.ic_block, "Chặn trên " + AdBlock.baseDomain(host),
+                    "Tắt nếu trang bị lỗi khi chặn", !AdBlock.allowedSite(this, host), v -> {
+                        AdBlock.setAllowedSite(this, host, !v);
+                        if (web != null) web.reload();
+                    });
+        }
+        sh.group().add(R.drawable.ic_refresh, "Cập nhật bộ lọc ngay", "EasyList, EasyPrivacy, uBlock filters, ABPVN",
+                null, false, () -> {
+                    Toast.makeText(this, "Đang tải bộ lọc…", Toast.LENGTH_SHORT).show();
+                    App.bg(() -> WebAdBlock.update(this),
+                            n -> Toast.makeText(this, "Đã cập nhật " + n + " danh sách lọc", Toast.LENGTH_SHORT).show(),
+                            e -> Toast.makeText(this, App.errorText(e), Toast.LENGTH_LONG).show());
+                });
+        sh.add(R.drawable.ic_info, "Lõi trình duyệt: WebView (bản thử)", "WebView " + webviewVersion(this),
+                null, false, this::engineSheet);
+        sh.show();
+    }
+
+    private void engineSheet() {
+        new Ui.Sheet(this).header("Lõi trình duyệt", "Đang dùng: WebView của máy (bản thử)\nWebView " + webviewVersion(this)
+                        + "\nTrình duyệt Firefox (GeckoView) vẫn còn trong app, chọn lại được ở Cài đặt", null, 0)
+                .add(R.drawable.ic_globe, "Chuyển về Firefox (GeckoView)", "Có uBlock Origin và tiện ích Firefox", null, false, () -> {
+                    saveTabs();
+                    Prefs.setWebviewEngine(this, false);
+                    startActivity(new Intent(this, BrowserActivity.class));
+                    overridePendingTransition(0, 0);
+                    finish();
+                })
+                .show();
+    }
+
+    // ------------------------------------------------------------------ menu
+
+    private void menu() {
+        stashActive();
+        boolean page = !isStartShown() && !currentUrl.isEmpty();
+        Ui.Sheet sh = new Ui.Sheet(this);
+        sh.actions(
+                new Ui.Sheet.Item(R.drawable.ic_arrow_back, "Quay lại", page && web != null && web.canGoBack(), () -> web.goBack()),
+                new Ui.Sheet.Item(R.drawable.ic_arrow_forward, "Tiến", page && web != null && web.canGoForward(), () -> web.goForward()),
+                new Ui.Sheet.Item(R.drawable.ic_share, "Chia sẻ", page, () -> {
+                    Intent i = new Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_TEXT, currentUrl);
+                    startActivity(Intent.createChooser(i, "Chia sẻ trang"));
+                }),
+                new Ui.Sheet.Item(R.drawable.ic_refresh, "Làm mới", page, () -> web.reload()));
+        if (page) {
+            boolean pinned = Prefs.isBookmarked(this, currentUrl);
+            sh.add(pinned ? R.drawable.ic_star : R.drawable.ic_star_border,
+                    pinned ? "Bỏ ghim khỏi trang đầu" : "Ghim vào trang đầu", this::toggleBookmark);
+            sh.add(R.drawable.ic_search, "Tìm trong trang", this::showFind);
+            sh.toggle(R.drawable.ic_desktop, "Trang web cho máy tính", null, active.desktop, this::setDesktop);
+        }
+        String host = Uri.parse(currentUrl).getHost();
+        boolean on = Prefs.webAdblockOn(this) && (!page || host == null || !AdBlock.allowedSite(this, host));
+        sh.add(R.drawable.ic_shield, "Chặn quảng cáo",
+                !on ? "Đang tắt" + (Prefs.webAdblockOn(this) ? " trên trang này" : "")
+                        : page && active != null ? "Trang này: đã chặn " + active.blocked.get() + " mục · " + WebAdBlock.status()
+                        : WebAdBlock.status(),
+                null, false, this::adblockSheet);
+        sh.toggle(R.drawable.ic_block, "Chặn cửa sổ bật lên và chuyển hướng lạ",
+                page && blockedPopups + blockedRedirects > 0
+                        ? "Trang này: đã chặn " + blockedPopups + " cửa sổ, " + blockedRedirects + " chuyển hướng" : null,
+                Prefs.adblockOn(this), v -> Prefs.setAdblockOn(this, v));
+
+        if (page) {
+            sh.group();
+            if (!media.isEmpty()) {
+                sh.add(R.drawable.ic_link, "Link video trên trang", null, String.valueOf(media.size()), false,
+                        () -> pickStream("Chọn luồng video", u -> {
+                            String[] info = media.get(u);
+                            PlayerLauncher.linkMenu(this, u, currentTitle, info == null ? currentUrl : info[0], userAgent,
+                                    info == null ? "" : info[1]);
+                        }));
+            }
+            sh.add(R.drawable.ic_open_in_new, "Mở bằng trình duyệt ngoài", () -> {
+                try { startActivity(new Intent(Intent.ACTION_VIEW, Uri.parse(currentUrl))); }
+                catch (Exception ignored) { }
+            });
+            sh.add(R.drawable.ic_home, "Trang đầu", () -> { showStart(true); renderTabs(); });
+        }
+        sh.tiles(
+                new Ui.Sheet.Item(R.drawable.ic_history, "Lịch sử", true, this::historySheet),
+                new Ui.Sheet.Item(R.drawable.ic_bookmarks_tile, "Đã ghim", true, this::pinnedSheet),
+                new Ui.Sheet.Item(R.drawable.ic_download, "Tải xuống", true, () -> Transfers.show(this)),
+                new Ui.Sheet.Item(R.drawable.ic_play, "Trình phát", true, this::playWithChooser));
+        sh.group().add(R.drawable.ic_info, "Lõi trình duyệt: WebView (bản thử)", "WebView " + webviewVersion(this),
+                null, false, this::engineSheet);
+        sh.add(R.drawable.ic_settings, "Cài đặt", () -> SettingsDialog.show(this, null));
+        sh.show();
+    }
+
+    private void setDesktop(boolean on) {
+        active.desktop = on;
+        if (web == null) return;
+        applyDesktop(web, on);
+        userAgent = web.getSettings().getUserAgentString();
+        web.reload();
+    }
+
+    private void historySheet() {
+        List<JSONObject> list = Prefs.history(this);
+        Ui.Sheet sh = new Ui.Sheet(this).title("Lịch sử");
+        if (list.isEmpty()) sh.add(R.drawable.ic_info, "Chưa có trang nào", null);
+        java.text.DateFormat df = android.text.format.DateFormat.getTimeFormat(this);
+        int n = 0;
+        for (JSONObject o : list) {
+            if (n++ >= 80) break;
+            final String u = o.optString("url");
+            String t = o.optString("title");
+            long time = o.optLong("time");
+            boolean today = android.text.format.DateUtils.isToday(time);
+            String when = today ? df.format(new java.util.Date(time))
+                    : android.text.format.DateFormat.format("dd/MM", time).toString();
+            sh.add(R.drawable.ic_history, t.isEmpty() ? u : t, hostOf(u) + " · " + when, null, false, () -> go(u));
+        }
+        if (!list.isEmpty()) sh.group().add(R.drawable.ic_delete, "Xoá toàn bộ lịch sử", null, null, true, () -> {
+            List<JSONObject> backup = Prefs.history(this);
+            Prefs.clearHistory(this);
+            Ui.undoable(this, "Đã xoá lịch sử", () -> {
+                for (int k = backup.size() - 1; k >= 0; k--)
+                    Prefs.addHistory(this, backup.get(k).optString("url"), backup.get(k).optString("title"));
+            }, null);
+        });
+        sh.show();
+    }
+
+    private void pinnedSheet() {
+        List<JSONObject> list = Prefs.bookmarks(this);
+        Ui.Sheet sh = new Ui.Sheet(this).title("Đã ghim");
+        if (list.isEmpty()) sh.add(R.drawable.ic_info, "Chưa ghim trang nào", "Menu ⋮ → Ghim vào trang đầu", null, false, null);
+        for (JSONObject b : list) {
+            final String u = b.optString("url");
+            String t = b.optString("title");
+            sh.add(R.drawable.ic_star, t.isEmpty() ? hostOf(u) : t, hostOf(u), null, false, () -> go(u));
+        }
+        sh.show();
+    }
+
+    // ------------------------------------------------------------------ address bar as a command palette (#046)
+
+    private void setupPalette() {
+        url.setOnFocusChangeListener((v, has) -> {
+            findViewById(R.id.palette).setVisibility(has ? View.VISIBLE : View.GONE);
+            if (has) renderPalette("");
+        });
+        url.addTextChangedListener(new android.text.TextWatcher() {
+            @Override public void beforeTextChanged(CharSequence c, int a, int b, int d) { }
+            @Override public void onTextChanged(CharSequence c, int a, int b, int d) { }
+            @Override public void afterTextChanged(android.text.Editable e) {
+                if (url.hasFocus()) {
+                    String q = e.toString().trim();
+                    renderPalette(q.equals(currentUrl) ? "" : q);
+                }
+            }
+        });
+    }
+
+    private void hidePalette() {
+        url.clearFocus();
+        findViewById(R.id.palette).setVisibility(View.GONE);
+        ((InputMethodManager) getSystemService(INPUT_METHOD_SERVICE)).hideSoftInputFromWindow(url.getWindowToken(), 0);
+    }
+
+    private static boolean matches(String q, String... fields) {
+        if (q.isEmpty()) return true;
+        String low = q.toLowerCase(Locale.ROOT);
+        for (String f : fields) if (f != null && f.toLowerCase(Locale.ROOT).contains(low)) return true;
+        return false;
+    }
+
+    private void paletteSection(LinearLayout box, String name) {
+        TextView t = Ui.text(this, name, 12, getColor(R.color.text2));
+        t.setPadding(dp(28), dp(12), 0, dp(6));
+        box.addView(t);
+    }
+
+    private String suggestFor = "";
+
+    /** Search suggestions from the chosen engine, added under "Đi tới" while the query is unchanged. */
+    private void suggest(String q, LinearLayout group) {
+        suggestFor = q;
+        App.bg(() -> {
+            String e = java.net.URLEncoder.encode(q, "UTF-8");
+            String api = Prefs.searchDdg(this) ? "https://duckduckgo.com/ac/?type=list&q=" + e
+                    : "https://suggestqueries.google.com/complete/search?client=firefox&hl=vi&q=" + e;
+            java.net.HttpURLConnection c = (java.net.HttpURLConnection) new java.net.URL(api).openConnection();
+            c.setConnectTimeout(4000);
+            c.setReadTimeout(4000);
+            c.setRequestProperty("User-Agent", "Mozilla/5.0");
+            java.io.InputStream in = c.getInputStream();
+            java.io.ByteArrayOutputStream bo = new java.io.ByteArrayOutputStream();
+            byte[] b = new byte[8192];
+            for (int n; (n = in.read(b)) > 0; ) bo.write(b, 0, n);
+            in.close();
+            org.json.JSONArray arr = new org.json.JSONArray(bo.toString("UTF-8")).getJSONArray(1);
+            java.util.List<String> out = new java.util.ArrayList<>();
+            for (int k = 0; k < arr.length() && out.size() < 5; k++) {
+                String s2 = arr.optString(k);
+                if (!s2.isEmpty() && !s2.equalsIgnoreCase(q)) out.add(s2);
+            }
+            return out;
+        }, list -> {
+            if (!q.equals(suggestFor) || group.getParent() == null) return;
+            for (String s2 : list) {
+                Ui.addRow(this, group, Ui.row(this, R.drawable.ic_search, s2, null, null, false,
+                        () -> { hidePalette(); go(Prefs.searchUrl(this, s2)); }));
+            }
+        }, e -> { });
+    }
+
+    private void renderPalette(String q) {
+        LinearLayout box = findViewById(R.id.paletteBox);
+        box.removeAllViews();
+        stashActive();
+
+        LinearLayout g = null;
+        int n = 0;
+        for (Tab t : tabs) {
+            if (t == active || t.url.isEmpty() || !matches(q, t.title, t.url) || n >= 5) continue;
+            if (g == null) { paletteSection(box, "Thẻ đang mở"); g = Ui.group(this); box.addView(g); }
+            n++;
+            Ui.addRow(this, g, Ui.row(this, R.drawable.ic_open_in_new, t.title.isEmpty() ? hostOf(t.url) : t.title,
+                    hostOf(t.url), "Chuyển", false, () -> { hidePalette(); activate(t); }));
+        }
+        g = null;
+        n = 0;
+        for (JSONObject b : Prefs.bookmarks(this)) {
+            String u = b.optString("url"), t = b.optString("title");
+            if (!matches(q, t, u) || n >= 5) continue;
+            if (g == null) { paletteSection(box, "Đã ghim"); g = Ui.group(this); box.addView(g); }
+            n++;
+            Ui.addRow(this, g, Ui.row(this, R.drawable.ic_star, t.isEmpty() ? hostOf(u) : t, hostOf(u), null, false,
+                    () -> { hidePalette(); go(u); }));
+        }
+        g = null;
+        n = 0;
+        for (JSONObject h : Prefs.history(this)) {
+            String u = h.optString("url"), t = h.optString("title");
+            if (!matches(q, t, u) || n >= (q.isEmpty() ? 6 : 10)) continue;
+            if (g == null) { paletteSection(box, q.isEmpty() ? "Xem gần đây" : "Lịch sử"); g = Ui.group(this); box.addView(g); }
+            n++;
+            Ui.addRow(this, g, Ui.row(this, R.drawable.ic_history, t.isEmpty() ? u : t, hostOf(u), null, false,
+                    () -> { hidePalette(); go(u); }));
+        }
+        if (!q.isEmpty()) {
+            paletteSection(box, "Đi tới");
+            LinearLayout gg = Ui.group(this);
+            box.addView(gg);
+            boolean looksUrl = !q.contains(" ") && q.matches("^[^\\s]+\\.[a-zA-Z]{2,}(/.*)?$");
+            if (looksUrl) Ui.addRow(this, gg, Ui.row(this, R.drawable.ic_globe, "Mở " + q, null, null, false,
+                    () -> { hidePalette(); go(q); }));
+            Ui.addRow(this, gg, Ui.row(this, R.drawable.ic_search, "Tìm \"" + q + "\" trên " + Prefs.searchName(this), null, null, false,
+                    () -> {
+                        hidePalette();
+                        go(Prefs.searchUrl(this, q));
+                    }));
+            if (!looksUrl) suggest(q, gg);
+        }
+        if (box.getChildCount() == 0) {
+            TextView t = Ui.text(this, "Gõ địa chỉ hoặc từ khoá. Thẻ đang mở, trang đã ghim và lịch sử sẽ hiện ở đây.",
+                    14, getColor(R.color.text2));
+            t.setPadding(dp(28), dp(20), dp(28), 0);
+            box.addView(t);
+        }
+    }
+
+    // ------------------------------------------------------------------ find in page
+
+    private String lastFind = "";
+
+    private void setupFind() {
+        EditText ft = findViewById(R.id.findText);
+        ft.setOnEditorActionListener((v, id, ev) -> { find(false); return true; });
+        ft.addTextChangedListener(new android.text.TextWatcher() {
+            @Override public void beforeTextChanged(CharSequence c, int a, int b, int d) { }
+            @Override public void onTextChanged(CharSequence c, int a, int b, int d) { }
+            @Override public void afterTextChanged(android.text.Editable e) { find(false); }
+        });
+        findViewById(R.id.findUp).setOnClickListener(v -> find(true));
+        findViewById(R.id.findDown).setOnClickListener(v -> find(false));
+        findViewById(R.id.findClose).setOnClickListener(v -> closeFind());
+    }
+
+    private void showFind() {
+        findViewById(R.id.urlRow).setVisibility(View.GONE);
+        findViewById(R.id.findBar).setVisibility(View.VISIBLE);
+        EditText ft = findViewById(R.id.findText);
+        ft.requestFocus();
+        ((InputMethodManager) getSystemService(INPUT_METHOD_SERVICE)).showSoftInput(ft, 0);
+    }
+
+    private void find(boolean back) {
+        String q = ((EditText) findViewById(R.id.findText)).getText().toString();
+        TextView count = findViewById(R.id.findCount);
+        if (q.isEmpty() || web == null) {
+            count.setText("");
+            lastFind = "";
+            if (web != null) web.clearMatches();
+            return;
+        }
+        if (!q.equals(lastFind)) {
+            lastFind = q;
+            web.findAllAsync(q);
+        } else {
+            web.findNext(!back);
+        }
+    }
+
+    private void closeFind() {
+        View fb = findViewById(R.id.findBar);
+        if (fb == null || fb.getVisibility() != View.VISIBLE) return;
+        fb.setVisibility(View.GONE);
+        findViewById(R.id.urlRow).setVisibility(View.VISIBLE);
+        lastFind = "";
+        if (web != null) web.clearMatches();
+        EditText ft = findViewById(R.id.findText);
+        ((InputMethodManager) getSystemService(INPUT_METHOD_SERVICE)).hideSoftInputFromWindow(ft.getWindowToken(), 0);
+    }
+
+    private int dp(float v) { return Math.round(v * getResources().getDisplayMetrics().density); }
+}

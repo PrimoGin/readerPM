@@ -121,6 +121,23 @@ public class SettingsActivity extends AppCompatActivity {
                 "Tắt: tìm bằng Google (mặc định)", Prefs.searchDdg(this), v -> Prefs.setSearchDdg(this, v)));
         Ui.addRow(this, g, Ui.switchRow(this, R.drawable.ic_block, "Chặn cửa sổ bật lên và chuyển hướng lạ",
                 null, Prefs.adblockOn(this), v -> Prefs.setAdblockOn(this, v)));
+        String[] engines = {"Firefox (GeckoView) · có uBlock Origin",
+                "WebView của máy (bản thử) · chặn quảng cáo lõi Brave"};
+        Ui.addRow(this, g, Ui.row(this, R.drawable.ic_globe, "Lõi trình duyệt",
+                engines[Prefs.webviewEngine(this) ? 1 : 0] + "\nWebView của máy: " + WebBrowserActivity.webviewVersion(this),
+                null, false, () -> choose("Lõi trình duyệt", engines, Prefs.webviewEngine(this) ? 1 : 0, i -> {
+                    Prefs.setWebviewEngine(this, i == 1);
+                    if (i == 1) WebAdBlock.init(this);
+                    recreate();
+                })));
+        if (Prefs.webviewEngine(this))
+            Ui.addRow(this, g, Ui.row(this, R.drawable.ic_shield, "Bộ lọc quảng cáo (WebView)",
+                    WebAdBlock.summary(this) + " · bấm để cập nhật ngay", null, false, () -> {
+                        Toasts.show(this, "Đang tải bộ lọc…");
+                        App.bg(() -> WebAdBlock.update(getApplicationContext()),
+                                n -> Toasts.show(this, "Đã cập nhật " + n + " danh sách lọc"),
+                                e -> Toasts.show(this, "Cập nhật chưa được: " + App.errorText(e)));
+                    }));
 
         section("Thông báo");
         g = group();

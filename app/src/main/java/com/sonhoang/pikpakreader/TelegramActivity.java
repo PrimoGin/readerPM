@@ -311,7 +311,7 @@ public class TelegramActivity extends BaseActivity implements Tg.Listener {
                     Tg.start(this);
                     render();
                 });
-                link(box, "Mở my.telegram.org", () -> startActivity(new Intent(this, BrowserActivity.class)
+                link(box, "Mở my.telegram.org", () -> startActivity(new Intent(this, Prefs.browserClass(this))
                         .putExtra("url", "https://my.telegram.org/apps")));
                 link(box, "Nhập từ file đăng nhập", () -> startActivity(new Intent(this, CredActivity.class)));
                 break;

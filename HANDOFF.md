@@ -38,6 +38,7 @@ readerPM (tên cũ: PikPak Reader) là app Android xem phim từ nhiều nguồn
 - **Package id:** `com.sonhoang.pikpakreader`. **Giữ nguyên**: đổi id thì không cài đè được, Sơn mất đăng nhập và dữ liệu.
 - **Nhánh khác trên remote:**
   - `claude/project-thread-n7mggk`: nhánh làm việc hiện tại, bản 4.6.5 (mục 8).
+  - `claude/project-thread-28civd`: nhánh thử trình duyệt WebView có chặn quảng cáo, tách từ nhánh trên (mục 13).
   - `tdlib-build`: dùng để kích hoạt workflow dựng TDLib.
   - `gecko-162`, `probe`: nhánh thử nghiệm cũ, không còn dùng; phiên cũ không xoá được do lỗi mạng. Sơn có thể xoá.
 - **Thông số build** (`app/build.gradle`): minSdk 26, targetSdk 34, compileSdk 37, GeckoView 162, split APK `arm64-v8a` và `armeabi-v7a`.
@@ -180,3 +181,32 @@ Phiên bản trên nhánh: **4.6.5, versionCode 47**. Các commit có `[skip ci]
   - Mức kính mặc định: Sơn chọn "Trong" ở 4.3; đến 4.3.1 Sơn nói kính lốm đốm, "làm đục đi", nên mặc định đổi sang "Vừa". Repo dùng "Vừa" (`Glass.level`, mặc định `MEDIUM`).
   - Lưu video web: lúc đầu (2.5–2.6) không làm; từ 3.5 và 4.2.1 có làm sau khi Sơn cam kết chỉ xem offline rồi xoá. Giới hạn chỉ file nguyên khối vẫn giữ.
   - Phiên cũ nói "Tải tạm dừng khi vuốt tắt app". Nhánh hiện tại (mục 8) xử lý chuyện này, nhưng chưa build.
+
+## 13. Thử trình duyệt WebView có chặn quảng cáo (nhánh `claude/project-thread-28civd`)
+
+**Vì sao:** GeckoView chiếm khoảng 92 MB trong APK 147 MB (đo bản 4.6.5 arm64: libxul 66 MB, omni.ja 15 MB). Sơn dùng trình duyệt trong app và muốn chặn quảng cáo, nên hỏi có lõi nào nhẹ hơn. Ngày 17/12/2026 Sơn nói "Làm bản thử". Nhánh này tách từ `claude/project-thread-n7mggk` (4.6.5), **giữ nguyên Gecko**, thêm lõi thứ hai để so sánh trong cùng một APK. Phiên bản vẫn 4.6.5/47.
+
+**Cách dùng:** Cài đặt > Duyệt web > **Lõi trình duyệt**: "Firefox (GeckoView)" (mặc định) hoặc "WebView của máy (bản thử)". Dòng này hiện luôn bản WebView của máy. Khi chọn WebView có thêm dòng **Bộ lọc quảng cáo** (số danh sách, lần cập nhật, bấm để cập nhật). Trong trình duyệt WebView, menu có mục "Lõi trình duyệt" để chuyển về Firefox.
+
+**Thư viện chặn quảng cáo:** `io.github.mlm-games:adblock:0.1.3` (Maven Central, giấy phép MPL-2.0, repo github.com/mlm-games/adblock-rs-kt-wrapper). Là lớp bọc Kotlin/JNI cho **adblock-rust 0.13.2 của Brave**: đọc cú pháp EasyList/uBlock, chặn theo yêu cầu mạng, ẩn phần tử riêng từng trang, chạy scriptlet (`resources.json` đi kèm). Thêm khoảng 1,3 MB nén cho arm64. Rủi ro: thư viện mới (2 bản, một người làm), file `.so` dựng sẵn. Đã loại `Edsuns/AdblockAndroid` (LGPL, ngừng từ 2022, không tài liệu).
+
+**Bộ lọc:** EasyList, EasyPrivacy, uBlock filters, uBlock unbreak, ABPVN (mỗi cái có địa chỉ dự phòng). Tải lần đầu khi mở trình duyệt WebView, tự cập nhật mỗi 7 ngày, lưu bộ chặn đã dựng ở `files/webadblock/engine.bin`. Khi chưa tải xong thì dùng danh sách máy chủ quảng cáo cũ (`AdBlock.java`). Bật/tắt chung và tắt riêng từng trang ở nút khiên (dùng chung `AdBlock.allowedSite`).
+
+**File:**
+- `WebBrowserActivity.java` (mới): bản WebView của `BrowserActivity`. Giữ: thẻ (tối đa 6 thẻ sống), lịch sử, dấu trang, trang ghim, bảng lệnh, tìm trong trang, chế độ máy tính, toàn màn hình video, cửa sổ bật lên mở thành thẻ, chặn chuyển hướng lạ, bắt link chia sẻ PikPak/magnet/ed2k, nhấn giữ link và ảnh, nút video nổi (bắt link video theo đuôi file, sự kiện phát, m3u8), lưu video, chọn file để tải lên, đăng nhập HTTP, khôi phục khi trang bị sập.
+- `WebAdBlock.java` (mới): quản lý bộ chặn (tải, dựng, lưu, kiểm tra yêu cầu, CSS ẩn và scriptlet cho trang).
+- `res/layout/activity_browser_web.xml`: bản sao `activity_browser.xml`, chỉ đổi `GeckoView` thành `FrameLayout`.
+- `Prefs`: `browser_engine` (gecko/webview), `web_adblock`, `browserClass()`. `NavBar`, `TelegramActivity` mở trình duyệt theo lựa chọn. `SettingsActivity`: hai dòng mới. `AndroidManifest`: thêm activity. `build.gradle`: thêm `adblock` và `androidx.webkit:webkit:1.12.1`.
+
+**Không mang sang được (so với Gecko):**
+- Không có tiện ích Firefox, không có bảng uBlock Origin, không cài thêm tiện ích.
+- Ẩn phần tử chung kém hơn uBO (thư viện chỉ trả quy tắc riêng từng trang; bù bằng CSS ẩn sẵn trong `AdBlock.HIDE_CSS`).
+- Nhấn giữ lên video không có menu (WebView không báo loại phần tử); video vẫn lấy qua nút nổi.
+- Video có đường dẫn không đuôi file mà máy chủ chỉ báo loại qua header thì có thể không bắt được.
+- Toàn màn hình, PiP, chất lượng phát phụ thuộc WebView của máy (trên Huawei chạy qua 卓易通, chưa rõ bản).
+- Đăng nhập Google có thể từ chối WebView.
+- Mục Dung lượng vẫn chỉ đếm dữ liệu Gecko (`files/mozilla`).
+
+**Nếu sau này bỏ hẳn Gecko:** APK arm64 giảm khoảng 90 MB (từ ~147 MB còn ~57 MB).
+
+**Trạng thái:** đã soát bằng `javac` với `android-all` (Robolectric) và các lớp androidx giả lập: các file mới và file sửa không có lỗi; hai đoạn JS chạy `node --check` đạt. **Chưa dựng bằng Gradle, chưa build APK.** Mọi commit có `[skip ci]`. Chờ Sơn nói "build" thì mới build thử (lên tag `test`), không gộp vào `main`.

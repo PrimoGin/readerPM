@@ -236,3 +236,5 @@ Sơn hỏi thêm DNS AdGuard, chọn "Làm cả hai". Một công tắc **DNS Ad
 - Nếu HarmonyOS có mục DNS riêng tư cho cả máy thì có thể dùng dns.adguard-dns.com ở đó, không cần app (chưa kiểm tra).
 
 Chỉ sửa mã, commit `[skip ci]`, chưa build. Không soát được `Gecko.java` bằng `javac` (thiếu thư viện GeckoView ở máy soát); các file khác không lỗi.
+
+**Build 17/12/2026:** Sơn nói "Build": run `49962192785` (commit `e30feb3`, gồm §13a và §13b) **thành công**, APK lên tag `test` (arm64 khoảng 148,5 MB). `latest` vẫn 4.6.4, chưa gộp `main`. Chờ Sơn thử.

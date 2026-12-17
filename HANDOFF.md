@@ -289,3 +289,11 @@ Sơn thử bản tách gói (§13e): qua được nhà mạng ngay lần đầu 
 - Chưa kiểm được: chỉ soát bằng `javac` với stub (không lỗi mới), chưa build Gradle; đăng nhập các trang trong Firefox cũ không chuyển sang WebView, anh cần đăng nhập lại.
 
 Chỉ sửa mã, commit `[skip ci]`, chưa build.
+
+### 13g. Nút thông tin phim nhỏ, kéo được (17/12/2026)
+Ảnh chụp của Sơn: viên "Thông tin <mã>" ở giữa đáy che mất nút "Ẩn" của thanh chọn phần tử.
+- Mã phim trên trang giờ hiện bằng nút tròn 40dp chỉ có chữ "i" (`infoDot` trong `WebBrowserActivity`), mặc định ở góc dưới bên phải. Bấm để xem thông tin, giữ để hiện mã, kéo để dời. Thả ra thì nút bám vào cạnh trái hoặc phải gần nhất và giữ độ cao; vị trí được nhớ cho mọi trang (pref `info_dot_end`, `info_dot_y`).
+- Khi thanh chọn phần tử đang mở (`picking`), app ẩn nút "i", viên báo link PikPak và nút video. Script của thanh gọi `__rpm.pickDone()` khi đóng để hiện lại. Đổi trang hoặc đổi tab cũng xoá trạng thái này.
+- Viên giữa đáy vẫn dùng cho "N link PikPak trên trang" và "Trang muốn chuyển sang…".
+
+Chỉ sửa mã, commit `[skip ci]`, chưa build. Soát bằng `javac`: không lỗi.

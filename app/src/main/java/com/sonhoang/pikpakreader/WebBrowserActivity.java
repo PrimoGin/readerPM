@@ -76,6 +76,10 @@ public class WebBrowserActivity extends AppCompatActivity {
     private ImageView star;
     private ProgressBar progress;
     private TextView banner, playBtn;
+    /** Small round "i" button for the movie info of the page's code; can be dragged, keeps its place. */
+    private ImageView infoDot;
+    /** The element picker's bar is on the page: keep the app's floating buttons off it. */
+    private boolean picking;
     private View startPage, bar, navBox;
     private GridLayout speedDial;
 
@@ -173,6 +177,7 @@ public class WebBrowserActivity extends AppCompatActivity {
         star.setOnClickListener(v -> toggleBookmark());
         findViewById(R.id.bMenu).setOnClickListener(v -> menu());
         banner.setOnClickListener(v -> bannerClick());
+        setupInfoDot();
         playBtn.setOnClickListener(v -> mediaSheet());
         playBtn.setOnLongClickListener(v -> {
             new Ui.Sheet(this)
@@ -402,7 +407,7 @@ public class WebBrowserActivity extends AppCompatActivity {
             + "var G=['pointerdown','pointerup','mousedown','mouseup','touchstart','touchend','auxclick'];"
             + "function stop(){G.forEach(function(t){window.removeEventListener(t,guard,true)});window.removeEventListener('click',tap,true);"
             + "window.removeEventListener('scroll',draw,true);window.removeEventListener('resize',draw);box.remove();host.remove();"
-            + "window.__rpmPick=null}"
+            + "window.__rpmPick=null;try{__rpm.pickDone()}catch(x){}}"
             + "G.forEach(function(t){window.addEventListener(t,guard,true)});window.addEventListener('click',tap,true);"
             + "window.addEventListener('scroll',draw,true);window.addEventListener('resize',draw);window.__rpmPick=stop;"
             + "root.addEventListener('click',function(ev){var b=ev.target.closest&&ev.target.closest('button');if(!b||b.disabled)return;"
@@ -418,7 +423,19 @@ public class WebBrowserActivity extends AppCompatActivity {
         if (web == null || isStartShown()) return;
         if (!Prefs.webAdblockOn(this)) Toast.makeText(this, "Chặn quảng cáo đang tắt: phần tử ẩn sẽ có tác dụng khi bật lại",
                 Toast.LENGTH_LONG).show();
+        picking = true;
+        banner.setVisibility(View.GONE);
+        infoDot.setVisibility(View.GONE);
+        playBtn.setVisibility(View.GONE);
         web.evaluateJavascript(PICKER_JS + (atTouch ? "(window.__rpmTouch||null)" : "(null)"), null);
+    }
+
+    /** The picker bar closed (or the page changed): bring the floating buttons back. */
+    private void pickerClosed() {
+        if (!picking) return;
+        picking = false;
+        playBtn.setVisibility(fullScreen || media.isEmpty() || isStartShown() ? View.GONE : View.VISIBLE);
+        showInfoBanner();
     }
 
     /** Is ad blocking on for this page (switch in the menu, and the per-site exception)? */
@@ -444,6 +461,12 @@ public class WebBrowserActivity extends AppCompatActivity {
         public String generic(String tokensJson, String pageUrl) {
             if (!adOn(pageUrl)) return "";
             return WebAdBlock.genericCss(tokensJson, pageUrl);
+        }
+
+        /** The picker's bar closed. */
+        @JavascriptInterface
+        public void pickDone() {
+            if (t == active) App.MAIN.post(WebBrowserActivity.this::pickerClosed);
         }
 
         /** The picker hid an element: keep it hidden on this site from now on. */
@@ -565,6 +588,8 @@ public class WebBrowserActivity extends AppCompatActivity {
         blockedRedirects = t.redirects;
         progress.setVisibility(View.GONE);
         banner.setVisibility(View.GONE);
+        infoDot.setVisibility(View.GONE);
+        picking = false;
         if (t.start || t.url.isEmpty()) {
             showStart(true);
         } else {
@@ -1208,7 +1233,8 @@ public class WebBrowserActivity extends AppCompatActivity {
         fullScreen = full;
         bar.setVisibility(full ? View.GONE : View.VISIBLE);
         navBox.setVisibility(full ? View.GONE : View.VISIBLE);
-        playBtn.setVisibility(full || media.isEmpty() ? View.GONE : View.VISIBLE);
+        playBtn.setVisibility(full || picking || media.isEmpty() ? View.GONE : View.VISIBLE);
+        if (full) infoDot.setVisibility(View.GONE); else showInfoBanner();
         WindowInsetsControllerCompat c = WindowCompat.getInsetsController(getWindow(), getWindow().getDecorView());
         if (full) {
             setRequestedOrientation(ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE);
@@ -1236,7 +1262,9 @@ public class WebBrowserActivity extends AppCompatActivity {
     }
 
     private void resetPage() {
+        picking = false;
         banner.setVisibility(View.GONE);
+        infoDot.setVisibility(View.GONE);
         media.clear();
         shownMediaCount = 0;
         playBtn.setVisibility(View.GONE);
@@ -1246,14 +1274,105 @@ public class WebBrowserActivity extends AppCompatActivity {
     }
 
     private void showInfoBanner() {
+        if (picking || fullScreen || isStartShown()) return;
+        infoDot.setVisibility(pageCode != null && Prefs.metadataOn(this) ? View.VISIBLE : View.GONE);
         if (banner.getVisibility() == View.VISIBLE && banner.getText().toString().startsWith("Trang muốn chuyển")) return;
         if (!pageShares.isEmpty()) {
             iconText(banner, R.drawable.ic_link, pageShares.size() + " link PikPak trên trang · Mở", 0xFFFFFFFF);
             banner.setVisibility(View.VISIBLE);
-        } else if (pageCode != null && Prefs.metadataOn(this)) {
-            iconText(banner, R.drawable.ic_info_fill, "Thông tin " + pageCode, 0xFFFFFFFF);
-            banner.setVisibility(View.VISIBLE);
         }
+    }
+
+    // ------------------------------------------------------------------ movie info button
+
+    private void setupInfoDot() {
+        final FrameLayout parent = (FrameLayout) banner.getParent();
+        infoDot = new ImageView(this);
+        infoDot.setImageResource(R.drawable.ic_info_fill);
+        infoDot.setImageTintList(android.content.res.ColorStateList.valueOf(0xFFFFFFFF));
+        int pad = dp(10);
+        infoDot.setPadding(pad, pad, pad, pad);
+        GradientDrawable bg = new GradientDrawable();
+        bg.setShape(GradientDrawable.OVAL);
+        bg.setColor(0xCC202124);
+        bg.setStroke(dp(1), 0x40FFFFFF);
+        infoDot.setBackground(bg);
+        infoDot.setElevation(dp(6));
+        infoDot.setContentDescription("Thông tin phim");
+        infoDot.setVisibility(View.GONE);
+        parent.addView(infoDot, new FrameLayout.LayoutParams(dp(DOT), dp(DOT), Gravity.TOP | Gravity.START));
+        parent.addOnLayoutChangeListener((v, l, t, r, b, ol, ot, or, ob) -> {
+            if (r - l != or - ol || b - t != ob - ot) placeInfoDot(false);
+        });
+        infoDot.setOnClickListener(v -> { if (pageCode != null) showMeta(pageCode); });
+        infoDot.setOnLongClickListener(v -> {
+            if (pageCode != null) Toast.makeText(this, "Thông tin " + pageCode + " · giữ rồi kéo để dời nút", Toast.LENGTH_SHORT).show();
+            return true;
+        });
+        final int slop = android.view.ViewConfiguration.get(this).getScaledTouchSlop();
+        infoDot.setOnTouchListener(new View.OnTouchListener() {
+            float ox, oy, sx, sy;
+            boolean drag;
+
+            @Override
+            public boolean onTouch(View v, android.view.MotionEvent e) {
+                switch (e.getActionMasked()) {
+                    case android.view.MotionEvent.ACTION_DOWN:
+                        sx = e.getRawX(); sy = e.getRawY();
+                        ox = v.getX() - sx; oy = v.getY() - sy;
+                        drag = false;
+                        v.setPressed(true);
+                        return true;
+                    case android.view.MotionEvent.ACTION_MOVE:
+                        if (!drag && Math.hypot(e.getRawX() - sx, e.getRawY() - sy) > slop) {
+                            drag = true;
+                            v.setPressed(false);
+                        }
+                        if (drag) {
+                            v.setX(Math.max(0, Math.min(parent.getWidth() - v.getWidth(), e.getRawX() + ox)));
+                            v.setY(Math.max(0, Math.min(parent.getHeight() - v.getHeight(), e.getRawY() + oy)));
+                        }
+                        return true;
+                    case android.view.MotionEvent.ACTION_UP:
+                        v.setPressed(false);
+                        if (!drag) {
+                            if (e.getEventTime() - e.getDownTime() >= android.view.ViewConfiguration.getLongPressTimeout())
+                                v.performLongClick();
+                            else v.performClick();
+                            return true;
+                        }
+                        // stick to the nearer side, keep the height; remembered for every page
+                        int m = dp(DOT_MARGIN);
+                        float room = parent.getHeight() - dp(DOT) - 2f * m;
+                        float fy = room <= 0 ? 1f : (v.getY() - m) / room;
+                        Prefs.setInfoDot(WebBrowserActivity.this,
+                                v.getX() + v.getWidth() / 2f > parent.getWidth() / 2f,
+                                Math.max(0f, Math.min(1f, fy)));
+                        placeInfoDot(true);
+                        return true;
+                    case android.view.MotionEvent.ACTION_CANCEL:
+                        v.setPressed(false);
+                        placeInfoDot(true);
+                        return true;
+                }
+                return false;
+            }
+        });
+        parent.post(() -> placeInfoDot(false));
+    }
+
+    private static final int DOT = 40, DOT_MARGIN = 12;
+
+    /** Puts the info button where it was left (bottom-right corner at first). */
+    private void placeInfoDot(boolean animate) {
+        View parent = (View) infoDot.getParent();
+        int w = parent.getWidth(), h = parent.getHeight();
+        if (w == 0 || h == 0) return;
+        int s = dp(DOT), m = dp(DOT_MARGIN);
+        float x = Prefs.infoDotEnd(this) ? w - s - m : m;
+        float y = m + Math.max(0, h - s - 2 * m) * Prefs.infoDotY(this);
+        if (animate) infoDot.animate().x(x).y(y).setDuration(180).start();
+        else { infoDot.setX(x); infoDot.setY(y); }
     }
 
     // ------------------------------------------------------------------ start page
@@ -1268,6 +1387,7 @@ public class WebBrowserActivity extends AppCompatActivity {
             updateUrlIcon();
             playBtn.setVisibility(View.GONE);
             banner.setVisibility(View.GONE);
+            infoDot.setVisibility(View.GONE);
             star.setImageResource(R.drawable.ic_bookmark_border);
             renderStart();
         }
@@ -1619,7 +1739,7 @@ public class WebBrowserActivity extends AppCompatActivity {
         boolean any = !media.isEmpty();
         iconText(playBtn, direct > 0 ? R.drawable.ic_download : R.drawable.ic_play_fill,
                 (direct > 0 ? "Tải video" : "Video trên trang") + (media.size() > 1 ? " · " + media.size() : ""), getColor(R.color.on_accent));
-        playBtn.setVisibility(any && !fullScreen ? View.VISIBLE : View.GONE);
+        playBtn.setVisibility(any && !fullScreen && !picking ? View.VISIBLE : View.GONE);
         if (any && media.size() != shownMediaCount) {
             if (shownMediaCount == 0) {
                 playBtn.setScaleX(.6f);

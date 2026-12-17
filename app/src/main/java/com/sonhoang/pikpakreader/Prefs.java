@@ -325,6 +325,13 @@ public final class Prefs {
     public static boolean adblockOn(Context c) { return sp(c).getBoolean("adblock", true); }
     public static void setAdblockOn(Context c, boolean v) { sp(c).edit().putBoolean("adblock", v).apply(); }
 
+    /** Browser's round movie-info button: right or left side, and height (0 top .. 1 bottom). */
+    public static boolean infoDotEnd(Context c) { return sp(c).getBoolean("info_dot_end", true); }
+    public static float infoDotY(Context c) { return sp(c).getFloat("info_dot_y", 1f); }
+    public static void setInfoDot(Context c, boolean end, float y) {
+        sp(c).edit().putBoolean("info_dot_end", end).putFloat("info_dot_y", y).apply();
+    }
+
     /** The in-app browser screen (the phone's own WebView with Brave's ad blocker; GeckoView was removed). */
     public static Class<?> browserClass(Context c) { return WebBrowserActivity.class; }
     /** Ad blocking in the WebView browser (Brave's engine). */

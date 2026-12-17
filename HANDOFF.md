@@ -320,6 +320,7 @@ Chỉ sửa mã, commit `[skip ci]`, chưa build.
 - Mã phim trên trang giờ hiện bằng nút tròn 40dp chỉ có chữ "i" (`infoDot` trong `WebBrowserActivity`), mặc định ở góc dưới bên phải. Bấm để xem thông tin, giữ để hiện mã, kéo để dời. Thả ra thì nút bám vào cạnh trái hoặc phải gần nhất và giữ độ cao; vị trí được nhớ cho mọi trang (pref `info_dot_end`, `info_dot_y`).
 - Khi thanh chọn phần tử đang mở (`picking`), app ẩn nút "i", viên báo link PikPak và nút video. Script của thanh gọi `__rpm.pickDone()` khi đóng để hiện lại. Đổi trang hoặc đổi tab cũng xoá trạng thái này.
 - Viên giữa đáy vẫn dùng cho "N link PikPak trên trang" và "Trang muốn chuyển sang…".
+- **Lỗi văng (sửa 17/12/2026):** bản build `49988011233` văng mỗi lần mở trình duyệt (`NullPointerException` ở `activate()`), vì `setupInfoDot()` được gọi sau `restoreTabs()` mà `activate()` đã ẩn nút. Đã chuyển `setupInfoDot()` lên trước `restoreTabs()`. Chưa build lại.
 
 Chỉ sửa mã, commit `[skip ci]`, chưa build. Soát bằng `javac`: không lỗi.
 

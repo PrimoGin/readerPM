@@ -178,6 +178,7 @@ public class WebBrowserActivity extends AppCompatActivity {
         findViewById(R.id.bNewTab).setOnClickListener(v -> newTab(null, true));
         setupFind();
         setupPalette();
+        setupInfoDot();   // before the tabs: activate() hides it
         restoreTabs();
 
         url.setOnEditorActionListener((v, actionId, ev) -> {
@@ -192,7 +193,6 @@ public class WebBrowserActivity extends AppCompatActivity {
         star.setOnClickListener(v -> toggleBookmark());
         findViewById(R.id.bMenu).setOnClickListener(v -> menu());
         banner.setOnClickListener(v -> bannerClick());
-        setupInfoDot();
         playBtn.setOnClickListener(v -> mediaSheet());
         playBtn.setOnLongClickListener(v -> {
             new Ui.Sheet(this)

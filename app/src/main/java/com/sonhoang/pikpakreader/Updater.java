@@ -25,7 +25,6 @@ public final class Updater {
 
     static final String REPO = "PrimoGin/readerPM-Public-APK";
     static final String PAGE = "https://github.com/" + REPO + "/releases/tag/latest";
-    private static final long EVERY_MS = 12L * 3600 * 1000;
 
     public static class Info {
         public int code;
@@ -100,15 +99,14 @@ public final class Updater {
         } catch (Exception ignored) { }
     }
 
-    /** When the last check (quiet or by hand) was made; 0 if never. */
+    /** When the last check by hand was made; 0 if never. */
     public static long lastChecked(Context c) { return sp(c).getLong("upd_checked", 0); }
 
     /** True while a check started from Settings is running. */
     public static volatile boolean checking;
 
-    public static boolean autoOn(Context c) { return sp(c).getBoolean("upd_auto", true); }
-
-    public static void setAutoOn(Context c, boolean v) { sp(c).edit().putBoolean("upd_auto", v).apply(); }
+    /** Set when a check by hand starts the download: Settings opens the installer once it is done. */
+    public static volatile boolean installWhenReady;
 
     /** The release notes as short bullet lines. */
     public static java.util.List<String> bullets(Info i) {
@@ -128,20 +126,11 @@ public final class Updater {
         return out.size() > 6 ? out.subList(0, 6) : out;
     }
 
-    /** Quiet check at most twice a day: remembers a newer build for the card and the dot. */
-    public static void autoCheck(Activity a) {
-        if (!autoOn(a)) return;
-        long last = sp(a).getLong("upd_checked", 0);
-        if (System.currentTimeMillis() - last < EVERY_MS) return;
-        sp(a).edit().putLong("upd_checked", System.currentTimeMillis()).apply();
-        App.bg(Updater::fetch, info -> {
-            if (info.privateRepo) return;
-            remember(a, info);
-            if (pending(a) != null) NavBar.refreshDots(a);
-        }, e -> { });
-    }
-
-    /** "Kiểm tra bản mới" in Settings; {@code done} redraws the screen. */
+    /**
+     * "Kiểm tra bản mới" in Settings, the only update check (no timed check since 4.6.6, Sơn
+     * updates by hand). A newer build starts downloading at once; Settings opens the installer
+     * when it is done. {@code done} redraws the screen.
+     */
     public static void manualCheck(Activity a, Runnable done) {
         checking = true;
         if (done != null) done.run();
@@ -150,7 +139,12 @@ public final class Updater {
             sp(a).edit().putLong("upd_checked", System.currentTimeMillis()).apply();
             if (info.privateRepo) { open(a, PAGE); if (done != null) done.run(); return; }
             remember(a, info);
-            if (pending(a) == null) Toasts.show(a, "Đang dùng bản mới nhất (" + CrashLog.version(a) + ")");
+            Info next = pending(a);
+            if (next == null) Toasts.show(a, "Đang dùng bản mới nhất (" + CrashLog.version(a) + ")");
+            else {
+                installWhenReady = true;
+                download(a, next);
+            }
             NavBar.refreshDots(a);
             if (done != null) done.run();
         }, e -> {

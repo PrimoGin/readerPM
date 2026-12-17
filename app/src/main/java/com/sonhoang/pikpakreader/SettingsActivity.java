@@ -69,7 +69,6 @@ public class SettingsActivity extends AppCompatActivity {
         if (page().equals("net")) { netPage(); return; }
         Runnable re = this::build;
         updateCard();
-        autoCard();
 
         section("Xem phim");
         LinearLayout g = group();
@@ -379,13 +378,6 @@ public class SettingsActivity extends AppCompatActivity {
     private ProgressPill updatePill;
     private final Runnable updateTick = this::paintUpdate;
 
-    /** "Tự kiểm tra bản mới" on a card of its own, under the version card (as in readestPM). */
-    private void autoCard() {
-        LinearLayout g = group();
-        Ui.addRow(this, g, Ui.switchRow(this, 0, "Tự kiểm tra bản mới",
-                "Có bản mới thì tab Cài đặt hiện chấm màu", Updater.autoOn(this), v -> Updater.setAutoOn(this, v)));
-    }
-
     /** The app icon on its set's tile. */
     private android.widget.ImageView appIcon(int sizeDp) {
         android.widget.ImageView iv = new android.widget.ImageView(this);
@@ -496,6 +488,10 @@ public class SettingsActivity extends AppCompatActivity {
         updatePill.removeCallbacks(updateTick);
         if (Updater.ready != null) {
             updatePill.set(1, "Cài đặt", "Đã tải xong");
+            if (Updater.installWhenReady) {   // a check by hand found it: open the installer once
+                Updater.installWhenReady = false;
+                Updater.install(this);
+            }
         } else if (Updater.progress >= 0) {
             float p = Updater.progress;
             updatePill.set(Math.max(p, 0.02f), Math.round(p * 100) + "%", "Đang tải");

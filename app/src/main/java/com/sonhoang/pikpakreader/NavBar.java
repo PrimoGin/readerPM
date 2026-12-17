@@ -11,7 +11,6 @@ public final class NavBar {
 
     private NavBar() { }
 
-    private static boolean startupChecks = false;
     /** The tab that was current before the last switch, so the next screen's bubble can spring from it. */
     static int lastTab;
 
@@ -24,10 +23,6 @@ public final class NavBar {
     /** @param visible false on sub-screens (folders, share links…), where the bar is hidden */
     public static void attach(Activity a, int current, boolean visible) {
         CrashLog.offer(a);
-        if (!startupChecks) {
-            startupChecks = true;
-            Updater.autoCheck(a);
-        }
         View v = a.findViewById(R.id.navBox);
         if (v == null) return;
         v.setVisibility(visible ? View.VISIBLE : View.GONE);

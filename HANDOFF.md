@@ -10,7 +10,7 @@ Tài liệu bàn giao cho phiên làm việc sau. Viết ngày 16/12/2026, cập
 
 - **Bản chính thức** (tag `latest`, app tự cập nhật từ đây): **4.6.4**, nhánh `main`. Chưa có gì mới lên `main`.
 - **Toàn bộ việc mới nằm trên nhánh `claude/project-thread-28civd`**, chưa gộp vào `main`. Nhánh này chứa mọi thứ của nhánh `claude/project-thread-n7mggk` (4.6.5, mục 8) cộng thêm trình duyệt WebView (mục 13). **Muốn làm tiếp thì làm trên `claude/project-thread-28civd`**; nhánh `n7mggk` đã cũ hơn, không cần nữa.
-- **Bản thử** mới nhất: tag `test` (pre-release) trên repo public `PrimoGin/readerPM-Public-APK`, xem dòng "Build" cuối mục 13h.
+- **Bản thử** mới nhất: tag `test` (pre-release) trên repo public `PrimoGin/readerPM-Public-APK`, run `49988011233` ngày 17/12/2026, đủ mọi việc tới §13h, APK arm64 54 MB. Sơn chưa thử.
 - **Trình duyệt giờ chỉ còn WebView** (Gecko đã bỏ, §13f), có chặn quảng cáo kiểu uBlock (adblock-rust của Brave + bộ lọc của uBO, §13, §13a, §13h), DNS riêng (§13c, §13d), tách gói qua chặn SNI của nhà mạng (§13e).
 - **Kế hoạch đã thống nhất với Sơn:** gom hết vào bản **4.6.6** rồi gộp `main` và phát hành **một lần**, chỉ khi Sơn nói "build". Việc cần làm lúc đó và việc còn chờ Sơn chọn: mục 9.
 - **Cách làm tiếp ở chat Claude thường:** mục 14.
@@ -342,6 +342,8 @@ Sơn hỏi vì sao tiện ích uBO trên Gecko chặn tốt hơn bộ lọc trê
 **Rủi ro cần để ý khi Sơn thử:** quy tắc nâng cao có thể làm trang nặng hơn một chút (chạy lại tối đa mỗi 100–1.000 ms khi trang thay đổi); scriptlet chạy sớm hơn nên trang nào trước đây chạy được có thể bị vỡ (tắt chặn riêng trang đó ở nút khiên).
 
 **Build 17/12/2026:** Sơn cho phép riêng lần này ("Em code xong tự build luôn nhé, chỉ lần này thôi"): build lên tag `test`, gồm §13f (bỏ Gecko), §13g (nút "i") và §13h. Kết quả ghi ở dòng dưới. Các lần sau vẫn chờ Sơn nói "build".
+
+**Kết quả:** run `49988011233` (commit `6512fc0`) **thành công**. Tag `test` trên `readerPM-Public-APK` đã cập nhật: `readerPM-arm64-v8a.apk` 54,0 MB (trước khi bỏ Gecko là 148,5 MB), `readerPM-armeabi-v7a.apk` 49,5 MB. `latest` vẫn 4.6.4, chưa gộp `main`. Chưa thử trên máy.
 
 ### 13z. Trình duyệt WebView hiện có gì (tổng hợp)
 

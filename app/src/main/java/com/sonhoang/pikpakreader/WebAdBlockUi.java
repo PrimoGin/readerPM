@@ -87,7 +87,7 @@ final class WebAdBlockUi {
     /** Rebuild in the background (only lists not on the phone yet are downloaded). */
     static void rebuild(Activity a, Runnable after) {
         Toast.makeText(a, "Đang dựng lại bộ chặn…", Toast.LENGTH_SHORT).show();
-        App.bg(() -> WebAdBlock.rebuild(a.getApplicationContext()),
+        App.bg(WebAdBlock.EXEC, () -> WebAdBlock.rebuild(a.getApplicationContext()),
                 n -> {
                     Toast.makeText(a, "Bộ chặn dùng " + n + " danh sách", Toast.LENGTH_SHORT).show();
                     if (after != null) after.run();

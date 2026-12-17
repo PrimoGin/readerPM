@@ -85,7 +85,11 @@ public abstract class BaseActivity extends AppCompatActivity {
     /** Spinner hook for subclasses. */
     protected void onBusy(boolean busy) { }
 
+    /** False once the screen is closing: nothing should be shown on it then. */
+    public boolean alive() { return !isFinishing() && !isDestroyed(); }
+
     protected void handleError(Exception e, Runnable retry) {
+        if (!alive()) return;   // the answer came after the screen was closed
         if (e instanceof PikPakApi.NeedCaptchaException) {
             retryAfterCaptcha = retry;
             captcha.launch(new Intent(this, CaptchaActivity.class)
@@ -208,6 +212,7 @@ public abstract class BaseActivity extends AppCompatActivity {
      * file, not the video. Usually a share link that was not saved to the drive.
      */
     public void noOriginal(PikPakApi.PFile file) {
+        if (!alive()) return;
         new AlertDialog.Builder(this)
                 .setTitle("Không tải được file gốc")
                 .setMessage("PikPak chỉ cấp luồng phát (.m3u8) cho \"" + file.name + "\", không cấp file gốc. "

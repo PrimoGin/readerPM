@@ -139,12 +139,18 @@ final class WebFrag {
             }
             cout.write("HTTP/1.1 200 Connection Established\r\n\r\n".getBytes(StandardCharsets.US_ASCII));
             cout.flush();
-            client.setSoTimeout(0);
+            // a connection left for dead (Wi-Fi to mobile data, the phone asleep) would hold two threads
+            // forever: each side wakes every minute and the pair closes after IDLE_MS with nothing in either way
+            client.setSoTimeout(TICK_MS);
+            up.setSoTimeout(TICK_MS);
+            client.setKeepAlive(true);
+            up.setKeepAlive(true);
             OutputStream uout = up.getOutputStream();
             sendFirst(cin, uout, Prefs.webFragMode(app));
             Socket u = up;
-            POOL.execute(() -> pipe(u, client));
-            pipe(client, up);
+            java.util.concurrent.atomic.AtomicLong last = new java.util.concurrent.atomic.AtomicLong(System.currentTimeMillis());
+            POOL.execute(() -> pipe(u, client, last));
+            pipe(client, up, last);
         } catch (IOException | RuntimeException e) {
             closeQuietly(client);
             closeQuietly(up);
@@ -307,13 +313,26 @@ final class WebFrag {
         return b;
     }
 
-    private static void pipe(Socket from, Socket to) {
+    private static final int TICK_MS = 60_000;
+    private static final long IDLE_MS = 5 * 60_000L;
+
+    /** Copies one way until either side closes, or until nothing has moved in either way for IDLE_MS. */
+    private static void pipe(Socket from, Socket to, java.util.concurrent.atomic.AtomicLong last) {
         byte[] buf = new byte[16384];
         try {
             InputStream in = from.getInputStream();
             OutputStream out = to.getOutputStream();
-            int n;
-            while ((n = in.read(buf)) >= 0) {
+            while (true) {
+                int n;
+                try {
+                    n = in.read(buf);
+                } catch (java.net.SocketTimeoutException quiet) {
+                    if (from.isClosed() || to.isClosed()) break;
+                    if (System.currentTimeMillis() - last.get() > IDLE_MS) break;
+                    continue;   // the other way may still be busy (a long download)
+                }
+                if (n < 0) break;
+                last.set(System.currentTimeMillis());
                 out.write(buf, 0, n);
                 out.flush();
             }

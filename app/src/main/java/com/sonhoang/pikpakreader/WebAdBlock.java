@@ -118,6 +118,16 @@ public final class WebAdBlock {
 
     private static final long UPDATE_EVERY_MS = 7L * 24 * 3600 * 1000;
 
+    /**
+     * Downloading and building the lists takes a while and a lot of memory: it runs on its own low-priority
+     * thread so pictures and folder lists (the shared pool) do not wait behind it.
+     */
+    static final java.util.concurrent.ExecutorService EXEC = java.util.concurrent.Executors.newSingleThreadExecutor(r -> {
+        Thread t = new Thread(r, "adblock-build");
+        t.setPriority(Thread.MIN_PRIORITY);
+        return t;
+    });
+
     private static volatile AdblockEngine engine;
     private static volatile Generic generic = new Generic();
     private static volatile Proc proc = new Proc();
@@ -254,7 +264,7 @@ public final class WebAdBlock {
         final Context c = ctx.getApplicationContext();
         if (loading) return;
         loading = true;
-        App.IO.execute(() -> {
+        EXEC.execute(() -> {
             try {
                 userHides = parseUserHides(myRules(c));
                 if (engine == null) {
@@ -320,20 +330,22 @@ public final class WebAdBlock {
             for (String[] s : sources) {
                 File f = new File(listDir(c), s[0] + ".txt");
                 keep.add(f.getName());
-                String text = null;
+                // straight to the file and read back line by line: a big list (AdGuard DNS, ~200 000 lines)
+                // is never held whole in memory next to the rules being built
                 if (refresh || !f.exists()) {
-                    for (int k = 1; k < s.length && text == null; k++) {
-                        try { text = fetch(s[k]); } catch (Exception ignored) { }
+                    boolean got = false;
+                    for (int k = 1; k < s.length && !got; k++) {
+                        try { fetchTo(s[k], f); got = true; } catch (Exception ignored) { }
                     }
-                    if (text != null) writeFile(f, text);
                 }
-                if (text == null && f.exists()) text = readFile(f);   // offline: last copy
-                if (text == null) { failed++; continue; }
-                addList(text, all, g, pr);
+                if (!f.exists()) { failed++; continue; }   // offline: the last copy, if any
+                try (BufferedReader r = new BufferedReader(new InputStreamReader(new FileInputStream(f), StandardCharsets.UTF_8), 1 << 16)) {
+                    addList(r, all, g, pr);
+                } catch (Exception ex) { failed++; continue; }
                 ok++;
             }
             String mine = myRules(c);
-            if (!mine.isEmpty()) addList(mine, all, g, pr);
+            if (!mine.isEmpty()) addList(new BufferedReader(new StringReader(mine)), all, g, pr);
             // lists no longer picked
             File[] old = listDir(c).listFiles();
             if (old != null) for (File f : old) if (!keep.contains(f.getName())) //noinspection ResultOfMethodCallIgnored
@@ -345,13 +357,21 @@ public final class WebAdBlock {
             }
             status = "Đang dựng bộ chặn…";
             AdblockEngine e = AdblockEngine.Companion.create();
-            if (!e.loadFilterList(all.toString())) {
+            String rules = all.toString();
+            all.setLength(0);
+            all.trimToSize();   // only one copy of the rules in memory while the engine reads them
+            boolean read = e.loadFilterList(rules);
+            rules = null;
+            if (!read) {
                 e.close();
                 status = engine == null ? "Bộ lọc bị lỗi" : "Sẵn sàng";
                 throw new Exception("Bộ chặn không đọc được danh sách lọc");
             }
             loadResources(c, e);
-            e.serializeTo(new File(dir(c), "engine.bin"));
+            File binTmp = new File(dir(c), "engine.bin.tmp");   // whole or not at all, if the app is killed meanwhile
+            if (e.serializeTo(binTmp)) {
+                try { AppDirs.replace(binTmp, new File(dir(c), "engine.bin")); } catch (Exception ignored) { }
+            } else binTmp.delete();
             g.save(new File(dir(c), "generic.txt"));
             pr.save(new File(dir(c), "proc.txt"));
             AdblockEngine before = engine;
@@ -371,8 +391,8 @@ public final class WebAdBlock {
     }
 
     /** Feed one list to the engine text and the generic table; hosts-file lines become "||host^". */
-    private static void addList(String text, StringBuilder all, Generic g, Proc pr) {
-        try (BufferedReader r = new BufferedReader(new StringReader(text))) {
+    private static void addList(BufferedReader r, StringBuilder all, Generic g, Proc pr) {
+        try {
             for (String line; (line = r.readLine()) != null; ) {
                 String l = line.trim();
                 if (l.isEmpty() || l.charAt(0) == '!' || l.startsWith("[Adblock")) continue;
@@ -397,20 +417,37 @@ public final class WebAdBlock {
         } catch (Exception ignored) { }
     }
 
-    private static String fetch(String u) throws Exception {
+    /** Downloads a list into its file (through a temporary file, so a failed download keeps the old copy). */
+    private static void fetchTo(String u, File f) throws Exception {
         HttpURLConnection con = (HttpURLConnection) new URL(u).openConnection();
         con.setConnectTimeout(20000);
         con.setReadTimeout(60000);
         con.setRequestProperty("User-Agent", "Mozilla/5.0");
+        File tmp = new File(f.getPath() + ".part");
         try {
             if (con.getResponseCode() != 200) throw new Exception("HTTP " + con.getResponseCode());
-            try (InputStream in = con.getInputStream()) {
-                String s = readAll(in);
-                if (s.length() < 200 || s.trim().startsWith("<")) throw new Exception("Không phải danh sách lọc");
-                return s;
+            long n = 0;
+            byte[] head = new byte[256];
+            int headLen = 0;
+            try (InputStream in = con.getInputStream(); FileOutputStream out = new FileOutputStream(tmp)) {
+                byte[] b = new byte[64 * 1024];
+                for (int k; (k = in.read(b)) > 0; ) {
+                    if (headLen < head.length) {
+                        int c = Math.min(k, head.length - headLen);
+                        System.arraycopy(b, 0, head, headLen, c);
+                        headLen += c;
+                    }
+                    out.write(b, 0, k);
+                    n += k;
+                }
             }
+            String start = new String(head, 0, headLen, StandardCharsets.UTF_8).trim();
+            if (n < 200 || start.startsWith("<")) throw new Exception("Không phải danh sách lọc");
+            AppDirs.replace(tmp, f);
         } finally {
             con.disconnect();
+            if (tmp.exists()) //noinspection ResultOfMethodCallIgnored
+                tmp.delete();
         }
     }
 
@@ -426,8 +463,7 @@ public final class WebAdBlock {
     }
 
     private static void writeFile(File f, String s) {
-        try (FileOutputStream o = new FileOutputStream(f)) { o.write(s.getBytes(StandardCharsets.UTF_8)); }
-        catch (Exception ignored) { }
+        try { AppDirs.writeAtomic(f, s.getBytes(StandardCharsets.UTF_8)); } catch (Exception ignored) { }
     }
 
     // ------------------------------------------------------------------ requests
@@ -765,13 +801,15 @@ public final class WebAdBlock {
 
         /** One rule per line: "G sel", "E host sel", "N host". */
         void save(File f) {
-            try (Writer w = new OutputStreamWriter(new FileOutputStream(f), StandardCharsets.UTF_8)) {
+            File tmp = new File(f.getPath() + ".tmp");
+            try (Writer w = new OutputStreamWriter(new FileOutputStream(tmp), StandardCharsets.UTF_8)) {
                 for (List<String> l : keyed.values()) for (String s : l) w.write("G\t" + s + "\n");
                 for (Map.Entry<String, Set<String>> e : except.entrySet())
                     for (String s : e.getValue()) w.write("E\t" + e.getKey() + "\t" + s + "\n");
                 for (String h : noGeneric) w.write("N\t" + h + "\n");
                 for (String x : never) w.write("X\t" + x + "\n");
-            } catch (Exception ignored) { }
+            } catch (Exception e) { tmp.delete(); return; }
+            try { AppDirs.replace(tmp, f); } catch (Exception ignored) { }
         }
 
         static Generic load(File f) {
@@ -881,9 +919,11 @@ public final class WebAdBlock {
         }
 
         void save(File f) {
-            try (Writer w = new OutputStreamWriter(new FileOutputStream(f), StandardCharsets.UTF_8)) {
+            File tmp = new File(f.getPath() + ".tmp");
+            try (Writer w = new OutputStreamWriter(new FileOutputStream(tmp), StandardCharsets.UTF_8)) {
                 for (String l : lines) w.write(l + "\n");
-            } catch (Exception ignored) { }
+            } catch (Exception e) { tmp.delete(); return; }
+            try { AppDirs.replace(tmp, f); } catch (Exception ignored) { }
         }
 
         static Proc load(File f) {

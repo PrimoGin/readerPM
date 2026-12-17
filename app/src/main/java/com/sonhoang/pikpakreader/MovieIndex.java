@@ -23,6 +23,7 @@ public final class MovieIndex {
     private static final int MAX = 20000;
     private static LinkedHashMap<String, JSONObject> map;
     private static boolean dirty;
+    private static final Object SAVE = new Object();
 
     private static File file(Context c) { return new File(AppDirs.sub(c, "meta"), "_index.json"); }
 
@@ -63,13 +64,16 @@ public final class MovieIndex {
     }
 
     private static void save(Context c) {
-        String json;
+        LinkedHashMap<String, JSONObject> copy;
         synchronized (MovieIndex.class) {
             if (!dirty || map == null) return;
             dirty = false;
-            json = new JSONObject((Map<?, ?>) map).toString();
+            copy = new LinkedHashMap<>(map);   // turn it into text outside the lock: searches need not wait
         }
-        try { Files.write(file(c).toPath(), json.getBytes(StandardCharsets.UTF_8)); } catch (Exception ignored) { }
+        synchronized (SAVE) {
+            String json = new JSONObject((Map<?, ?>) copy).toString();
+            try { AppDirs.writeAtomic(file(c), json.getBytes(StandardCharsets.UTF_8)); } catch (Exception ignored) { }
+        }
     }
 
     public static synchronized int size(Context c) { return load(c).size(); }

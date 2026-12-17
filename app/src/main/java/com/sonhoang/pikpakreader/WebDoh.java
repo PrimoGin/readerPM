@@ -146,7 +146,7 @@ final class WebDoh {
     private static String clientKey;
 
     /** Forgets the client so the next request uses the DNS chosen now. */
-    static synchronized void reset() { client = null; clientKey = null; }
+    static synchronized void reset() { client = null; clientKey = null; synchronized (DNS_CACHE) { DNS_CACHE.clear(); } }
 
     private static Dns doh(OkHttpClient boot, String url, String[] ips) throws UnknownHostException {
         InetAddress[] a = new InetAddress[ips.length];
@@ -178,14 +178,19 @@ final class WebDoh {
             }
             Dns first = chosen, second = spare;
             Dns dns = host -> {
+                List<InetAddress> hit = cached(host);
+                if (hit != null) return hit;
+                List<InetAddress> a;
                 try {
-                    List<InetAddress> a = first.lookup(host);
+                    a = first.lookup(host);
                     // a filtering DNS answers 0.0.0.0 for ad domains: that is a real block, not a failure
-                    if (!a.isEmpty()) return a;
+                    if (a.isEmpty()) a = second.lookup(host);
                 } catch (UnknownHostException e) {
                     // service unreachable or no answer: ask the spare one
+                    a = second.lookup(host);
                 }
-                return second.lookup(host);
+                remember(host, a);
+                return a;
             };
             OkHttpClient.Builder cb = new OkHttpClient.Builder().dns(dns)
                     .followRedirects(true).followSslRedirects(true)
@@ -202,8 +207,32 @@ final class WebDoh {
             });
             client = cb.build();
             clientKey = key;
+            synchronized (DNS_CACHE) { DNS_CACHE.clear(); }   // another DNS service may answer differently
             return client;
         }
+    }
+
+    // ------------------------------------------------------------------ answers kept for a few minutes
+
+    /** Each new connection would otherwise ask the DNS service again over HTTPS (a round trip of its own). */
+    private static final long DNS_TTL_MS = 5 * 60_000L;
+    private static final java.util.LinkedHashMap<String, Object[]> DNS_CACHE = new java.util.LinkedHashMap<String, Object[]>(64, 0.75f, true) {
+        @Override protected boolean removeEldestEntry(java.util.Map.Entry<String, Object[]> e) { return size() > 300; }
+    };
+
+    @SuppressWarnings("unchecked")
+    private static List<InetAddress> cached(String host) {
+        synchronized (DNS_CACHE) {
+            Object[] e = DNS_CACHE.get(host);
+            if (e == null) return null;
+            if (System.currentTimeMillis() > (Long) e[0]) { DNS_CACHE.remove(host); return null; }
+            return (List<InetAddress>) e[1];
+        }
+    }
+
+    private static void remember(String host, List<InetAddress> a) {
+        if (a == null || a.isEmpty()) return;
+        synchronized (DNS_CACHE) { DNS_CACHE.put(host, new Object[]{System.currentTimeMillis() + DNS_TTL_MS, a}); }
     }
 
     /** Looks a name up at the chosen DNS (the packet-splitting proxy uses this for sites that go that way). */

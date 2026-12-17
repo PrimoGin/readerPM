@@ -322,7 +322,7 @@ public final class MetaFetcher {
     private static synchronized void saveTagCache(Context c) {
         try {
             File f = new File(AppDirs.sub(c, "meta"), "_tags_vi.json");
-            java.nio.file.Files.write(f.toPath(), new JSONObject(tagVi).toString().getBytes(StandardCharsets.UTF_8));
+            AppDirs.writeAtomic(f, new JSONObject(tagVi).toString().getBytes(StandardCharsets.UTF_8));
         } catch (Exception ignored) { }
     }
 
@@ -433,9 +433,7 @@ public final class MetaFetcher {
                 o.put("notFound", true);
                 o.put("time", System.currentTimeMillis());
             }
-            try (FileOutputStream out = new FileOutputStream(file(c, code))) {
-                out.write(o.toString().getBytes(StandardCharsets.UTF_8));
-            }
+            AppDirs.writeAtomic(file(c, code), o.toString().getBytes(StandardCharsets.UTF_8));
         } catch (Exception ignored) { }
         // found at last: it leaves the "không tìm thấy" list in Settings
         if (m != null) MetaMissing.remove(c, code);

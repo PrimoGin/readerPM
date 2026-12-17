@@ -180,8 +180,12 @@ public class SearchActivity extends AppCompatActivity implements BrowseAdapter.L
                 top.add(chips);
             }
             adapter.submit(top, new ArrayList<>(), false);
-            status.setText("Tìm trong " + MovieIndex.size(this) + " phim app đã thấy. Mở thêm thư mục hoặc dùng "
-                    + "\"Lấy thông tin phim cả thư mục\" để app biết nhiều phim hơn.");
+            // the index can hold 20 000 movies: read it off the UI thread (the first time it is parsed from disk)
+            App.bg(() -> MovieIndex.size(this), n -> {
+                if (my != seq) return;
+                status.setText("Tìm trong " + n + " phim app đã thấy. Mở thêm thư mục hoặc dùng "
+                        + "\"Lấy thông tin phim cả thư mục\" để app biết nhiều phim hơn.");
+            }, e -> { });
             return;
         }
         App.bg(() -> MovieIndex.search(this, q, 300), hits -> {

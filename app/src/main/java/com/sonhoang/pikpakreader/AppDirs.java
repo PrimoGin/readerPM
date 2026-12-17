@@ -64,4 +64,30 @@ public final class AppDirs {
             } catch (Exception ignored) { }
         }
     }
+
+    /**
+     * Writes a file whole or not at all: into a temporary file first, then renamed over the old one. If the app
+     * is killed half way, the old file stays as it was instead of being cut off.
+     */
+    public static void writeAtomic(File f, byte[] data) throws java.io.IOException {
+        File tmp = new File(f.getPath() + ".tmp");
+        try (java.io.FileOutputStream o = new java.io.FileOutputStream(tmp)) {
+            o.write(data);
+            o.getFD().sync();
+        }
+        replace(tmp, f);
+    }
+
+    /** Moves a finished temporary file over the real one (as one step where the system allows). */
+    public static void replace(File tmp, File f) throws java.io.IOException {
+        try {
+            java.nio.file.Files.move(tmp.toPath(), f.toPath(), java.nio.file.StandardCopyOption.REPLACE_EXISTING,
+                    java.nio.file.StandardCopyOption.ATOMIC_MOVE);
+        } catch (Exception e) {
+            if (!tmp.renameTo(f)) {
+                tmp.delete();
+                throw new java.io.IOException("Không ghi được " + f.getName());
+            }
+        }
+    }
 }

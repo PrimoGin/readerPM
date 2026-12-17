@@ -29,6 +29,7 @@ public class App extends Application {
         api(this);
         AppDirs.migrate(this);
         dropGeckoProfile();
+        IO.execute(() -> { try { MovieIndex.size(this); } catch (Throwable ignored) { } });   // read the movie index early, off the UI thread
     }
 
     /** GeckoView was removed: delete its old profile (cache, cookies, uBlock Origin), often tens of MB. */
@@ -57,15 +58,39 @@ public class App extends Application {
     public interface Fail { void err(Exception e); }
 
     /** Run work on a background thread and deliver the result on the UI thread. */
-    public static <T> void bg(Task<T> task, Done<T> done, Fail fail) {
-        IO.execute(() -> {
+    public static <T> void bg(Task<T> task, Done<T> done, Fail fail) { bg(IO, task, done, fail); }
+
+    /** The same on a given executor: long jobs (building the ad blocker) keep the shared pool free. */
+    public static <T> void bg(java.util.concurrent.Executor on, Task<T> task, Done<T> done, Fail fail) {
+        on.execute(() -> {
             try {
                 T v = task.run();
-                MAIN.post(() -> done.ok(v));
+                MAIN.post(() -> deliver(() -> done.ok(v)));
             } catch (Exception e) {
-                MAIN.post(() -> fail.err(e));
+                MAIN.post(() -> deliver(() -> fail.err(e)));
+            } catch (OutOfMemoryError e) {
+                // without this the screen's spinner would turn forever
+                MAIN.post(() -> deliver(() -> fail.err(new java.io.IOException("Máy thiếu bộ nhớ, thử lại sau"))));
+            } catch (Throwable e) {
+                MAIN.post(() -> deliver(() -> fail.err(new RuntimeException(e))));
             }
         });
+    }
+
+    /**
+     * Runs a result on the UI thread. The screen that asked may have been closed meanwhile: a dialog shown on
+     * it then fails with a dead window, which would close the app. That one case is dropped (logged).
+     */
+    private static void deliver(Runnable r) {
+        try {
+            r.run();
+        } catch (android.view.WindowManager.BadTokenException e) {
+            android.util.Log.w("App", "result for a closed screen", e);
+        } catch (IllegalStateException e) {
+            String m = String.valueOf(e.getMessage());
+            if (!m.contains("destroyed") && !m.contains("onSaveInstanceState")) throw e;
+            android.util.Log.w("App", "result for a closed screen", e);
+        }
     }
 
     public static String humanSize(long b) {

@@ -2134,7 +2134,7 @@ public class WebBrowserActivity extends AppCompatActivity {
         sh.add(R.drawable.ic_refresh, "Cập nhật bộ lọc ngay", "Tải lại mọi danh sách đang chọn",
                 null, false, () -> {
                     Toast.makeText(this, "Đang tải bộ lọc…", Toast.LENGTH_SHORT).show();
-                    App.bg(() -> WebAdBlock.update(this),
+                    App.bg(WebAdBlock.EXEC, () -> WebAdBlock.update(this),
                             n -> Toast.makeText(this, "Đã cập nhật " + n + " danh sách lọc", Toast.LENGTH_SHORT).show(),
                             e -> Toast.makeText(this, App.errorText(e), Toast.LENGTH_LONG).show());
                 });

@@ -132,7 +132,7 @@ public class SettingsActivity extends AppCompatActivity {
         Ui.addRow(this, g, Ui.row(this, R.drawable.ic_shield, "Bộ lọc quảng cáo",
                 WebAdBlock.summary(this) + " · bấm để cập nhật ngay", null, false, () -> {
                     Toasts.show(this, "Đang tải bộ lọc…");
-                    App.bg(() -> WebAdBlock.update(getApplicationContext()),
+                    App.bg(WebAdBlock.EXEC, () -> WebAdBlock.update(getApplicationContext()),
                             n -> Toasts.show(this, "Đã cập nhật " + n + " danh sách lọc"),
                             e -> Toasts.show(this, "Cập nhật chưa được: " + App.errorText(e)));
                 }));

@@ -272,6 +272,13 @@ public class PikPakApi {
         throw last != null ? last : new IOException("Không làm mới được phiên đăng nhập");
     }
 
+    /** The server refused this token: refresh, unless another request already did while this one waited. */
+    private synchronized void refreshAfterReject(String usedToken) throws IOException {
+        String now = store.get("access_token");
+        if (now != null && !now.isEmpty() && !now.equals(usedToken)) return;
+        refresh(store.get("refresh_token"));
+    }
+
     /** Signs in again with the remembered password (encrypted on this phone); false if there is none. */
     private boolean reLogin() throws IOException {
         String u = username();
@@ -308,7 +315,12 @@ public class PikPakApi {
         if (!sub.isEmpty()) store.put("user_id", sub);
     }
 
-    private void ensureAccessToken() throws IOException {
+    /**
+     * Synchronized: when the token runs out, every request (browsing, downloads, movie info) would refresh at
+     * once with the same refresh token, and the later ones fail once PikPak has replaced it. One refreshes, the
+     * others wait and use the new token.
+     */
+    private synchronized void ensureAccessToken() throws IOException {
         String at = store.get("access_token");
         long exp = parseLong(store.get("expiry"));
         if (at == null || at.isEmpty() || System.currentTimeMillis() > exp) {
@@ -675,6 +687,7 @@ public class PikPakApi {
         boolean refreshed = false, recaptcha = false;
         while (true) {
             ensureAccessToken();
+            final String usedToken = store.get("access_token");
             String captcha = currentCaptcha(action);
             String url = DRIVE_HOST + path + (query == null || query.isEmpty() ? "" : "?" + encode(query));
             HttpResult r = http(method, url, body, baseHeaders(true, captcha));
@@ -683,7 +696,7 @@ public class PikPakApi {
             if (code == 0 && r.status >= 200 && r.status < 300) return json;
             if ((code == 16 || code == 4121 || code == 4122 || r.status == 401) && !refreshed) {
                 refreshed = true;
-                refresh(store.get("refresh_token"));
+                refreshAfterReject(usedToken);
                 continue;
             }
             if ((code == 9 || code == 4002 || "captcha_invalid".equals(json.optString("error"))) && !recaptcha) {

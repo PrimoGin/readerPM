@@ -546,3 +546,4 @@ Sơn chọn cách 2.
 - ExoPlayer: `onVideoSizeChanged` (tính `unappliedRotationDegrees`, `pixelWidthHeightRatio`); nút xoay ở hàng công cụ trên trái. VLC: `Event.Vout`/`Playing` → `checkShape` (tính `VideoTrack.orientation`); nút `btnRotate` trong `activity_vlc.xml`. Icon mới `ic_rotate.xml`.
 
 **Build thử 15e–15i:** 17/12/2026 18:00 Sơn nói "Build": dựng bản test từ nhánh này (tab Tải xuống có file đã tải, link Telegram mở trong app, thanh tab trong chat Telegram, Thư mục trên máy, xoay trình phát), không gộp, `latest` giữ 4.6.6.
+Kết quả: run 50120737562 thành công, tag `test` có `readerPM-arm64-v8a.apk` 80,674,342 B (18:03). Đã mở APK kiểm tra: có LocalFilesActivity, PlayerRotate, chuỗi "Thư mục trên máy", "Đã tải về máy", fromLink; chữ ký cùng cert c7506ac4…a676.

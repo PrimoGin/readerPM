@@ -11,7 +11,7 @@ Tài liệu bàn giao cho phiên làm việc sau. Viết ngày 16/12/2026, cập
 - **Bản chính thức** (tag `latest`, app tự cập nhật từ đây): **4.6.4**, nhánh `main`. Chưa có gì mới lên `main`.
 - **Toàn bộ việc mới nằm trên nhánh `claude/project-thread-28civd`**, chưa gộp vào `main`. Nhánh này chứa mọi thứ của nhánh `claude/project-thread-n7mggk` (4.6.5, mục 8) cộng thêm trình duyệt WebView (mục 13). **Muốn làm tiếp thì làm trên `claude/project-thread-28civd`**; nhánh `n7mggk` đã cũ hơn, không cần nữa.
 - **Bản thử** mới nhất: tag `test` (pre-release) trên repo public `PrimoGin/readerPM-Public-APK`, run `49988011233` ngày 17/12/2026, đủ mọi việc tới §13h, APK arm64 54 MB. Bản này **văng khi mở trình duyệt** (lỗi nút "i", đã sửa ở §13g).
-- **Sau bản thử đó, trên nhánh đã có thêm (chưa build):** sửa lỗi văng nút "i" (§13g) và đợt rà soát ổn định + giao diện (§13i: 8 mục ổn định, 5 mục giao diện). Chờ Sơn nói "build" để ra bản thử mới.
+- **Bản thử mới (run `50018065499`, 17/12/2026, commit `2208c12`):** có sửa lỗi văng nút "i" (§13g) và đợt rà soát ổn định + giao diện (§13i). Đã lên tag `test`, Sơn chưa thử.
 - **Trình duyệt giờ chỉ còn WebView** (Gecko đã bỏ, §13f), có chặn quảng cáo kiểu uBlock (adblock-rust của Brave + bộ lọc của uBO, §13, §13a, §13h), DNS riêng (§13c, §13d), tách gói qua chặn SNI của nhà mạng (§13e).
 - **Kế hoạch đã thống nhất với Sơn:** gom hết vào bản **4.6.6** rồi gộp `main` và phát hành **một lần**, chỉ khi Sơn nói "build". Việc cần làm lúc đó và việc còn chờ Sơn chọn: mục 9.
 - **Cách làm tiếp ở chat Claude thường:** mục 14.
@@ -171,7 +171,7 @@ Phiên bản trên nhánh: **4.6.5, versionCode 47**. Các commit có `[skip ci]
 - Dọn tên nội bộ cũ (`Theme.PikPakReader`, giao diện JS "PikPakReader", `rootProject.name`). Package id thì **không đổi**.
 - Xoá các nhánh cũ `gecko-162`, `probe` (và `n7mggk` sau khi gộp).
 - Kết quả Sơn thử bản `test` mới nhất (§13h): chặn quảng cáo có sạch hơn không, trang nào bị vỡ.
-- Build bản thử mới có sửa lỗi văng nút "i" (§13g) và đợt rà soát §13i. Chỉ build khi Sơn nói "build". Khi thử cần xem: thanh dưới trình duyệt có giật không, dòng "Cho chạy nền" mở được hộp xin phép trên 卓易通 không, màu Telegram ở cả 3 bộ màu sáng/tối.
+- Kết quả Sơn thử bản `test` run `50018065499` (§13g, §13i). Cần xem: thanh dưới trình duyệt có giật không, dòng "Cho chạy nền" mở được hộp xin phép trên 卓易通 không, màu Telegram ở cả 3 bộ màu sáng/tối.
 
 **Việc của Sơn:** bật xác thực 2 lớp GitHub trước **29/01/2027**.
 
@@ -371,7 +371,9 @@ Sơn nhờ rà soát cả app ("Rà soát lại xem cần làm gì và thêm gì
 
 **File:** `App`, `BaseActivity`, `PikPakApi`, `SearchActivity`, `MovieIndex`, `AppDirs`, `MetaFetcher`, `WebAdBlock`, `WebAdBlockUi`, `WebFrag`, `WebDoh`, `SettingsActivity`, `Glass`, `GlassView`, `NavBar`, `WebBrowserActivity`, `Ui`, `EmptyBox` (mới), `BrowseAdapter`, `MainActivity`, `OfflineActivity`, `TelegramActivity`, `TgChatActivity`, `TgTopicsActivity`, `TgFilesActivity`, `TorrentActivity`, `Transfers`, `OtpView`, `NasEditActivity`, `AndroidManifest.xml`, `item_file.xml`, `view_empty.xml`.
 
-**Đã soát:** `javac` với lớp giả lập: số lỗi ở mọi file y như trước khi sửa (chỉ lỗi thiếu thư viện giả lập: jsoup, recyclerview, material, TDLib…), các file chỉ dùng Android thuần không lỗi. **Chưa build, chưa thử trên máy.**
+**Đã soát:** `javac` với lớp giả lập: số lỗi ở mọi file y như trước khi sửa (chỉ lỗi thiếu thư viện giả lập: jsoup, recyclerview, material, TDLib…), các file chỉ dùng Android thuần không lỗi.
+
+**Build 17/12/2026:** Sơn nói "Build". Run `50018065499` (commit `2208c12`) **thành công**, tag `test` cập nhật: arm64 khoảng 54 MB, v7a khoảng 49,5 MB. `latest` vẫn 4.6.4, chưa gộp `main`. Chưa thử trên máy.
 
 ### 13z. Trình duyệt WebView hiện có gì (tổng hợp)
 

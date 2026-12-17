@@ -502,3 +502,5 @@ Sơn thử bản 15b: dòng đầu hiện độ dài, 2 dòng sau vẫn không c
 - `HlsGrab.Info` có `why` (lý do) và `at` (lúc đọc). Lý do: không phải danh sách HLS, danh sách chất lượng rỗng, máy chủ trả lời quá chậm, không tìm thấy máy chủ, máy chủ trả lỗi N, đọc quá lâu (>15 s).
 - `mediaSheet()`: luồng đọc hỏng được đọc lại khi mở danh sách sau 20 s; dòng hỏng ghi "HLS · chưa đọc được luồng" / "Lý do: … · vẫn bấm Tải được".
 - Gộp dòng: so địa chỉ bỏ phần `?…` (token), nên bản chất lượng của danh sách chính đã đọc được không hiện thành dòng riêng; các dòng hỏng trùng địa chỉ (khác token) chỉ hiện một.
+
+**Build thử 15c:** 17/12/2026 15:38 Sơn nói "Build": dựng bản test từ nhánh này, không gộp, `latest` giữ 4.6.6.

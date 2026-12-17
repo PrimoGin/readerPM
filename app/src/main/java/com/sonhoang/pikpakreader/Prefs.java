@@ -338,6 +338,10 @@ public final class Prefs {
     public static boolean webAdblockOn(Context c) { return sp(c).getBoolean("web_adblock", true); }
     public static void setWebAdblockOn(Context c, boolean v) { sp(c).edit().putBoolean("web_adblock", v).apply(); }
 
+    /** AdGuard DNS: Firefox resolves names over DNS-over-HTTPS at AdGuard; WebView loads AdGuard's DNS list. */
+    public static boolean adguardDns(Context c) { return sp(c).getBoolean("adguard_dns", false); }
+    public static void setAdguardDns(Context c, boolean v) { sp(c).edit().putBoolean("adguard_dns", v).apply(); }
+
     // ------------------------------------------------------------------ saved share links
 
     /** Share links kept in the app: [{id, pass, title, time}], newest first. */

@@ -40,11 +40,31 @@ public final class Gecko {
     /** Activity shown when an install prompt comes in (null = install silently, used for uBlock). */
     private static volatile Activity promptHost;
 
+    /** AdGuard DNS (default servers: blocks ads and trackers), DNS-over-HTTPS. */
+    static final String ADGUARD_DOH = "https://dns.adguard-dns.com/dns-query";
+
+    /**
+     * TRR "first": names go to AdGuard, and only when AdGuard cannot be reached does Firefox fall back to the
+     * phone's DNS (a blocked name answered by AdGuard is not retried elsewhere).
+     */
+    private static int dnsMode(Context c) {
+        return Prefs.adguardDns(c) ? GeckoRuntimeSettings.TRR_MODE_FIRST : GeckoRuntimeSettings.TRR_MODE_OFF;
+    }
+
+    /** Apply the AdGuard DNS switch to a running browser at once. */
+    public static synchronized void applyDns(Context c) {
+        if (runtime == null) return;
+        runtime.getSettings().setTrustedRecursiveResolverUri(ADGUARD_DOH);
+        runtime.getSettings().setTrustedRecursiveResolverMode(dnsMode(c));
+    }
+
     public static synchronized GeckoRuntime runtime(Context c) {
         if (runtime == null) {
             GeckoRuntimeSettings s = new GeckoRuntimeSettings.Builder()
                     .consoleOutput(false)
                     .aboutConfigEnabled(false)
+                    .trustedRecursiveResolverUri(ADGUARD_DOH)
+                    .trustedRecursiveResolverMode(dnsMode(c))
                     .build();
             runtime = GeckoRuntime.create(c.getApplicationContext(), s);
             runtime.getWebExtensionController().setPromptDelegate(new InstallPrompt());

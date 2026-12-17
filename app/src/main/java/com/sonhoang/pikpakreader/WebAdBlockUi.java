@@ -28,7 +28,7 @@ final class WebAdBlockUi {
                         + "đóng bảng này là bộ chặn được dựng lại.", null, 0);
         for (WebAdBlock.List_ l : WebAdBlock.LISTS) {
             if (l == WebAdBlock.LISTS[0]) sh.group();
-            if (l.id.equals("adg-base")) sh.group();   // the lists that are off by default
+            if (l.id.equals(WebAdBlock.DNS_LIST)) sh.group();   // the lists that are off by default
             sh.check(R.drawable.ic_shield, l.name, l.note, WebAdBlock.listOn(a, l), on -> {
                 WebAdBlock.setListOn(a, l, on);
                 changed[0] = true;

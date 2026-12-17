@@ -93,6 +93,9 @@ public final class WebAdBlock {
                     "https://malware-filter.pages.dev/urlhaus-filter-ag-online.txt"),
             new List_("abpvn", "ABPVN", "Trang Việt Nam", true,
                     "https://abpvn.com/filter/abpvn-ublock.txt", GH + "abpvn/abpvn/master/filter/abpvn_ublock.txt"),
+            new List_("adg-dns", "AdGuard DNS filter", "Danh sách tên miền mà DNS AdGuard chặn (bật bằng công tắc DNS AdGuard)", false,
+                    "https://adguardteam.github.io/AdGuardSDNSFilter/Filters/filter.txt",
+                    GH + "AdguardTeam/FiltersRegistry/master/filters/filter_15_DnsFilter/filter.txt"),
             new List_("adg-base", "AdGuard Base", "Quảng cáo, bổ sung EasyList (nặng)", false,
                     "https://filters.adtidy.org/extension/ublock/filters/2.txt",
                     GH + "AdguardTeam/FiltersRegistry/master/filters/filter_2_Base/filter.txt"),
@@ -145,9 +148,18 @@ public final class WebAdBlock {
 
     // ------------------------------------------------------------------ the user's picks
 
-    public static boolean listOn(Context c, List_ l) { return sp(c).getBoolean("on_" + l.id, l.def); }
+    /** The AdGuard DNS list follows the "DNS AdGuard" switch in Settings (one switch for both browsers). */
+    static final String DNS_LIST = "adg-dns";
 
-    public static void setListOn(Context c, List_ l, boolean on) { sp(c).edit().putBoolean("on_" + l.id, on).apply(); }
+    public static boolean listOn(Context c, List_ l) {
+        if (DNS_LIST.equals(l.id)) return Prefs.adguardDns(c);
+        return sp(c).getBoolean("on_" + l.id, l.def);
+    }
+
+    public static void setListOn(Context c, List_ l, boolean on) {
+        if (DNS_LIST.equals(l.id)) { Prefs.setAdguardDns(c, on); Gecko.applyDns(c); return; }
+        sp(c).edit().putBoolean("on_" + l.id, on).apply();
+    }
 
     /** Addresses of lists the user added, one per line. */
     public static String customUrls(Context c) { return sp(c).getString("custom_urls", ""); }

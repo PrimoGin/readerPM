@@ -121,6 +121,14 @@ public class SettingsActivity extends AppCompatActivity {
                 "Tắt: tìm bằng Google (mặc định)", Prefs.searchDdg(this), v -> Prefs.setSearchDdg(this, v)));
         Ui.addRow(this, g, Ui.switchRow(this, R.drawable.ic_block, "Chặn cửa sổ bật lên và chuyển hướng lạ",
                 null, Prefs.adblockOn(this), v -> Prefs.setAdblockOn(this, v)));
+        Ui.addRow(this, g, Ui.switchRow(this, R.drawable.ic_shield, "DNS AdGuard",
+                "Firefox: hỏi tên miền qua dns.adguard-dns.com (chặn tên miền quảng cáo)\n"
+                        + "WebView: thêm danh sách tên miền của DNS AdGuard vào bộ chặn",
+                Prefs.adguardDns(this), v -> {
+                    Prefs.setAdguardDns(this, v);
+                    Gecko.applyDns(this);
+                    if (Prefs.webviewEngine(this)) WebAdBlockUi.rebuild(this, null);
+                }));
         String[] engines = {"Firefox (GeckoView) · có uBlock Origin",
                 "WebView của máy (bản thử) · chặn quảng cáo lõi Brave"};
         Ui.addRow(this, g, Ui.row(this, R.drawable.ic_globe, "Lõi trình duyệt",

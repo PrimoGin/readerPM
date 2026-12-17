@@ -227,3 +227,12 @@ Sơn thử bản WebView: có chặn nhưng chưa triệt để, chọn "Làm c�
 **File:** `WebAdBlock.java` (viết lại), `WebAdBlockUi.java` (mới), `WebBrowserActivity.java` (Bridge `generic`, `hide`; picker; mục menu), `SettingsActivity.java` (3 dòng).
 
 **Đã soát:** `javac` với lớp giả lập (không lỗi ở các file trên), ba đoạn JS `node --check` đạt, bộ đọc quy tắc chung chạy thử với EasyList + uBlock filters: 13.227 quy tắc, 548 trang có ngoại lệ, 547 trang tắt ẩn chung. Chưa dựng bằng Gradle, chưa thử trên máy.
+
+### 13b. DNS AdGuard (17/12/2026)
+
+Sơn hỏi thêm DNS AdGuard, chọn "Làm cả hai". Một công tắc **DNS AdGuard** ở Cài đặt > Duyệt web (pref `adguard_dns`, mặc định tắt):
+- **Firefox (Gecko):** `Gecko.runtime()` đặt DNS qua HTTPS `https://dns.adguard-dns.com/dns-query`, chế độ TRR "first" (hỏi AdGuard trước, chỉ dùng DNS của máy khi không tới được AdGuard; tên miền AdGuard đã chặn thì không hỏi lại chỗ khác). API `GeckoRuntimeSettings` có từ GeckoView 124. Bật/tắt áp dụng ngay qua `Gecko.applyDns()`.
+- **WebView:** WebView không cho app đổi DNS, nên công tắc bật danh sách `adg-dns` (AdGuard DNS filter, khoảng 200.000 dòng `||tên^`) trong `WebAdBlock.LISTS` rồi dựng lại bộ chặn. Mục này trong bảng chọn danh sách dùng chung công tắc đó.
+- Nếu HarmonyOS có mục DNS riêng tư cho cả máy thì có thể dùng dns.adguard-dns.com ở đó, không cần app (chưa kiểm tra).
+
+Chỉ sửa mã, commit `[skip ci]`, chưa build. Không soát được `Gecko.java` bằng `javac` (thiếu thư viện GeckoView ở máy soát); các file khác không lỗi.

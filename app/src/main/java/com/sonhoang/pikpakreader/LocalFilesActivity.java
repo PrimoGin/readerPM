@@ -13,6 +13,7 @@ import android.os.Environment;
 import android.provider.DocumentsContract;
 import android.provider.Settings;
 import android.view.Gravity;
+import android.view.Menu;
 import android.view.MenuItem;
 import android.view.View;
 import android.view.ViewGroup;
@@ -61,6 +62,8 @@ public class LocalFilesActivity extends BaseActivity {
     private Uri tree;
     private final Deque<String[]> docs = new ArrayDeque<>();   // {documentId, name}
     private boolean askedSettings;
+    /** "Hiện file ẩn": names that start with a dot. Read by the listing code on a worker thread. */
+    private static volatile boolean showHidden;
 
     private final ActivityResultLauncher<Uri> pickTree = registerForActivityResult(
             new ActivityResultContracts.OpenDocumentTree(), uri -> {
@@ -83,6 +86,7 @@ public class LocalFilesActivity extends BaseActivity {
     @Override
     protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
+        showHidden = sp(this).getBoolean("hidden", false);
         LinearLayout root = new LinearLayout(this);
         root.setOrientation(LinearLayout.VERTICAL);
         root.setBackgroundColor(getColor(R.color.bg));
@@ -137,7 +141,29 @@ public class LocalFilesActivity extends BaseActivity {
     }
 
     @Override
+    public boolean onCreateOptionsMenu(Menu menu) {
+        menu.add(0, 30, 0, "Thêm tuỳ chọn").setIcon(R.drawable.ic_more_vert).setShowAsAction(MenuItem.SHOW_AS_ACTION_ALWAYS);
+        return true;
+    }
+
+    private void moreMenu() {
+        PopMenu m = new PopMenu(this);
+        m.item(showHidden ? R.drawable.ic_visibility : R.drawable.ic_visibility_off, 0, "Hiện file ẩn",
+                "Tên bắt đầu bằng dấu chấm", showHidden, false, () -> {
+                    showHidden = !showHidden;
+                    sp(this).edit().putBoolean("hidden", showHidden).apply();
+                    Ui.snack(this, showHidden ? "Đang hiện file ẩn" : "Đã ẩn file ẩn");
+                    if (dir != null) openDir(dir);
+                    else if (tree != null) openDoc();
+                });
+        View anchor = findViewById(30);
+        if (anchor == null) anchor = getWindow().getDecorView();
+        m.show(anchor, false, true);
+    }
+
+    @Override
     public boolean onOptionsItemSelected(@NonNull MenuItem item) {
+        if (item.getItemId() == 30) { moreMenu(); return true; }
         if (item.getItemId() == android.R.id.home) { getOnBackPressedDispatcher().onBackPressed(); return true; }
         return super.onOptionsItemSelected(item);
     }
@@ -291,7 +317,7 @@ public class LocalFilesActivity extends BaseActivity {
         File[] kids = d.listFiles();
         if (kids == null) throw new IllegalStateException("unreadable");
         for (File k : kids) {
-            if (k.getName().startsWith(".")) continue;
+            if (!showHidden && k.getName().startsWith(".")) continue;
             DlFolder.F f = new DlFolder.F();
             f.name = k.getName();
             f.dir = k.isDirectory();
@@ -317,7 +343,7 @@ public class LocalFilesActivity extends BaseActivity {
             if (c == null) throw new IllegalStateException("unreadable");
             while (c.moveToNext()) {
                 String name = c.getString(1);
-                if (name == null || name.startsWith(".")) continue;
+                if (name == null || (!showHidden && name.startsWith("."))) continue;
                 DlFolder.F f = new DlFolder.F();
                 f.docId = c.getString(0);
                 f.name = name;

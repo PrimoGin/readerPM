@@ -156,9 +156,29 @@ public class SettingsActivity extends AppCompatActivity {
             Ui.addRow(this, g, Ui.row(this, R.drawable.ic_edit, "Quy tắc riêng",
                     "Quy tắc kiểu uBlock và các phần tử đã ẩn trên trang", null, false,
                     () -> WebAdBlockUi.rulesDialog(this, this::recreate)));
+            WebDoh.Provider dns = WebDoh.provider(this);
+            String[] names = new String[WebDoh.DNS.length];
+            int cur = 0;
+            for (int i = 0; i < names.length; i++) {
+                names[i] = WebDoh.DNS[i].name + " · " + WebDoh.DNS[i].note;
+                if (WebDoh.DNS[i] == dns) cur = i;
+            }
+            final int curDns = cur;
+            String nextId = Prefs.nextDnsId(this).trim();
+            Ui.addRow(this, g, Ui.row(this, R.drawable.ic_globe, "DNS cho WebView",
+                    dns.name + " · " + dns.note + (dns.id.equals("nextdns") ? (nextId.isEmpty() ? " · chưa có ID" : " · ID " + nextId) : ""),
+                    null, false, () -> choose("DNS cho WebView", names, curDns, i -> {
+                        WebDoh.Provider p = WebDoh.DNS[i];
+                        Prefs.setWebDns(this, p.id);
+                        WebDoh.reset();
+                        if (p.id.equals("nextdns")) nextDnsDialog(); else recreate();
+                    })));
+            Ui.addRow(this, g, Ui.switchRow(this, R.drawable.ic_globe, "Dùng DNS này cho mọi trang (thử)",
+                    "Tắt: chỉ trang bị nhà mạng chặn mới đi qua DNS này. Bật: mọi trang, trừ đăng nhập và gửi biểu mẫu",
+                    Prefs.webDnsAll(this), v -> Prefs.setWebDnsAll(this, v)));
             int doh = WebDoh.count(this);
             Ui.addRow(this, g, Ui.switchRow(this, R.drawable.ic_globe, "Tự vượt chặn của nhà mạng",
-                    "Trang bị nhà mạng chặn (lỗi connection refused) được tải lại qua DNS AdGuard"
+                    "Trang bị nhà mạng chặn (lỗi connection refused) được tải lại qua DNS ở trên"
                             + (doh > 0 ? "\nĐang đi vòng: " + doh + " trang" : ""),
                     Prefs.webDohOn(this), v -> Prefs.setWebDohOn(this, v)));
             if (doh > 0)
@@ -406,6 +426,29 @@ public class SettingsActivity extends AppCompatActivity {
     }
 
     private interface Pick { void on(int i); }
+
+    /** NextDNS needs the configuration ID from my.nextdns.io; without one it answers without filtering. */
+    private void nextDnsDialog() {
+        android.widget.EditText e = new android.widget.EditText(this);
+        e.setSingleLine(true);
+        e.setHint("abc123");
+        e.setText(Prefs.nextDnsId(this));
+        android.widget.FrameLayout f = new android.widget.FrameLayout(this);
+        int pad = Math.round(20 * getResources().getDisplayMetrics().density);
+        f.setPadding(pad, pad / 2, pad, 0);
+        f.addView(e);
+        new androidx.appcompat.app.AlertDialog.Builder(this)
+                .setTitle("ID NextDNS")
+                .setMessage("Mã cấu hình 6 ký tự ở my.nextdns.io (mục Thiết lập). Để trống: NextDNS không lọc gì.")
+                .setView(f)
+                .setPositiveButton("Lưu", (d, w) -> {
+                    Prefs.setNextDnsId(this, e.getText().toString().trim().replaceAll("[^A-Za-z0-9]", ""));
+                    WebDoh.reset();
+                    recreate();
+                })
+                .setNegativeButton("Bỏ qua", (d, w) -> recreate())
+                .show();
+    }
 
     private void choose(String title, String[] options, int current, Pick p) {
         Ui.Sheet sh = new Ui.Sheet(this).title(title);

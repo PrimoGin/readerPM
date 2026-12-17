@@ -251,3 +251,12 @@ Sơn báo vài trang Gecko mở được mà WebView lỗi `net::ERR_CONNECTION_
 Chỉ sửa mã, commit `[skip ci]`, chưa build. Soát bằng `javac` (có jar OkHttp): không lỗi.
 
 **Build 17/12/2026:** Sơn nói "Build luôn" (chưa thêm nút mở bằng Firefox cho lỗi connection reset): run `49975648009` (commit `d261787`) **thành công**, APK lên tag `test`. `latest` vẫn 4.6.4, chưa gộp `main`.
+
+### 13d. Chọn DNS cho WebView (17/12/2026)
+
+Sơn muốn thử thêm các DNS khác cho WebView. `WebDoh.DNS` có 9 lựa chọn (DNS qua HTTPS, kèm IP khởi động): AdGuard (mặc định), AdGuard không lọc, Cloudflare 1.1.1.1, Cloudflare 1.1.1.2 (chặn độc hại), Google, Quad9, Mullvad, Mullvad chặn quảng cáo, NextDNS (ô nhập ID cấu hình, để trống thì không lọc). Không tới được DNS đã chọn thì hỏi Cloudflare (hoặc Google nếu đã chọn Cloudflare).
+- Cài đặt > Duyệt web (khi dùng WebView): "DNS cho WebView" (pref `web_dns`, `nextdns_id`), công tắc "Dùng DNS này cho mọi trang (thử)" (pref `web_dns_all`, mặc định tắt: mọi yêu cầu GET/HEAD đi qua OkHttp, POST vẫn đi đường thường), "Tự vượt chặn của nhà mạng" giờ dùng DNS đã chọn.
+- Firefox (Gecko) vẫn dùng AdGuard qua công tắc "DNS AdGuard" như §13b, chưa theo lựa chọn này.
+- Chưa thử được các địa chỉ DNS từ máy soát (mạng ở đó chặn), địa chỉ lấy theo trang chính thức của từng nơi.
+
+Chỉ sửa mã, commit `[skip ci]`, chưa build. Soát bằng `javac`: không lỗi.

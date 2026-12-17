@@ -34,14 +34,59 @@ import okhttp3.dnsoverhttps.DnsOverHttps;
 /**
  * WebView cannot change its DNS. When the carrier blocks a site by DNS (the page fails with
  * ERR_CONNECTION_REFUSED or ERR_NAME_NOT_RESOLVED while Firefox with AdGuard DNS opens it),
- * the WebView browser loads that site's requests itself, resolving names at AdGuard DNS over HTTPS.
+ * the WebView browser loads that site's requests itself, resolving names over HTTPS at the DNS
+ * chosen in Settings (AdGuard by default; Cloudflare, Google, Quad9, Mullvad, NextDNS).
  * Only GET and HEAD can be loaded this way: WebView does not hand over the body of a POST.
  */
 final class WebDoh {
     private WebDoh() {}
 
-    static final String ADGUARD = "https://dns.adguard-dns.com/dns-query";
-    private static final String CLOUDFLARE = "https://cloudflare-dns.com/dns-query";
+    /** One DNS-over-HTTPS service: its address and the IPs that reach it without asking any DNS. */
+    static final class Provider {
+        final String id, name, note, url;
+        final String[] ips;
+        Provider(String id, String name, String note, String url, String... ips) {
+            this.id = id; this.name = name; this.note = note; this.url = url; this.ips = ips;
+        }
+    }
+
+    static final Provider[] DNS = {
+            new Provider("adguard", "AdGuard", "Chặn quảng cáo và theo dõi",
+                    "https://dns.adguard-dns.com/dns-query", "94.140.14.14", "94.140.15.15"),
+            new Provider("adguard-plain", "AdGuard không lọc", "Không chặn gì",
+                    "https://unfiltered.adguard-dns.com/dns-query", "94.140.14.140", "94.140.14.141"),
+            new Provider("cloudflare", "Cloudflare 1.1.1.1", "Nhanh, không chặn gì",
+                    "https://cloudflare-dns.com/dns-query", "1.1.1.1", "1.0.0.1"),
+            new Provider("cloudflare-security", "Cloudflare 1.1.1.2", "Chặn trang độc hại",
+                    "https://security.cloudflare-dns.com/dns-query", "1.1.1.2", "1.0.0.2"),
+            new Provider("google", "Google 8.8.8.8", "Ổn định, không chặn gì",
+                    "https://dns.google/dns-query", "8.8.8.8", "8.8.4.4"),
+            new Provider("quad9", "Quad9 9.9.9.9", "Chặn trang độc hại và lừa đảo",
+                    "https://dns.quad9.net/dns-query", "9.9.9.9", "149.112.112.112"),
+            new Provider("mullvad", "Mullvad", "Không chặn gì",
+                    "https://dns.mullvad.net/dns-query", "194.242.2.2"),
+            new Provider("mullvad-adblock", "Mullvad chặn quảng cáo", "Chặn quảng cáo và theo dõi",
+                    "https://adblock.dns.mullvad.net/dns-query", "194.242.2.3"),
+            new Provider("nextdns", "NextDNS", "Danh sách chặn tự chọn trên my.nextdns.io",
+                    "https://dns.nextdns.io/", "45.90.28.0", "45.90.30.0"),
+    };
+
+    static Provider provider(Context c) {
+        String id = Prefs.webDns(c);
+        for (Provider p : DNS) if (p.id.equals(id)) return p;
+        return DNS[0];
+    }
+
+    /** The service's address; NextDNS carries the user's configuration ID in it. */
+    static String url(Context c, Provider p) {
+        if (!p.id.equals("nextdns")) return p.url;
+        String id = Prefs.nextDnsId(c).trim();
+        return id.isEmpty() ? p.url + "dns-query" : p.url + id;
+    }
+
+    /** Short name for messages, e.g. "DNS Quad9 9.9.9.9". */
+    static String name(Context c) { return "DNS " + provider(c).name; }
+
     private static final String PREFS = "webdoh", KEY = "sites";
 
     /** Base domains whose pages go through AdGuard DNS: saved ones (pages) and, for this run, blocked parts of pages. */
@@ -65,9 +110,11 @@ final class WebDoh {
 
     static String site(String host) { return AdBlock.baseDomain(host); }
 
-    /** True when requests to this host go through AdGuard DNS. */
+    /** True when requests to this host go through the chosen DNS (every host when that is switched on). */
     static boolean on(Context c, String host) {
-        if (host == null || host.isEmpty() || !Prefs.webDohOn(c)) return false;
+        if (host == null || host.isEmpty()) return false;
+        if (Prefs.webDnsAll(c)) return true;
+        if (!Prefs.webDohOn(c)) return false;
         String s = site(host);
         return saved(c).contains(s) || session.contains(s);
     }
@@ -96,32 +143,45 @@ final class WebDoh {
         sp(c).edit().remove(KEY).apply();
     }
 
-    private static OkHttpClient client() {
+    private static String clientKey;
+
+    /** Forgets the client so the next request uses the DNS chosen now. */
+    static synchronized void reset() { client = null; clientKey = null; }
+
+    private static Dns doh(OkHttpClient boot, String url, String[] ips) throws UnknownHostException {
+        InetAddress[] a = new InetAddress[ips.length];
+        for (int i = 0; i < ips.length; i++) a[i] = InetAddress.getByName(ips[i]);   // literal addresses: no lookup
+        return new DnsOverHttps.Builder().client(boot).url(HttpUrl.get(url))
+                .bootstrapDnsHosts(a).includeIPv6(false).build();
+    }
+
+    private static OkHttpClient client(Context c) {
+        Provider p = provider(c);
+        String url = url(c, p);
         OkHttpClient cl = client;
-        if (cl != null) return cl;
+        if (cl != null && url.equals(clientKey)) return cl;
         synchronized (WebDoh.class) {
-            if (client != null) return client;
+            if (client != null && url.equals(clientKey)) return client;
             OkHttpClient boot = new OkHttpClient.Builder()
                     .connectTimeout(10, TimeUnit.SECONDS).readTimeout(10, TimeUnit.SECONDS).build();
-            Dns adguard, cloudflare;
+            Dns chosen, spare;
             try {
-                adguard = new DnsOverHttps.Builder().client(boot).url(HttpUrl.get(ADGUARD))
-                        .bootstrapDnsHosts(InetAddress.getByName("94.140.14.14"), InetAddress.getByName("94.140.15.15"))
-                        .includeIPv6(false).build();
-                cloudflare = new DnsOverHttps.Builder().client(boot).url(HttpUrl.get(CLOUDFLARE))
-                        .bootstrapDnsHosts(InetAddress.getByName("1.1.1.1"), InetAddress.getByName("1.0.0.1"))
-                        .includeIPv6(false).build();
-            } catch (UnknownHostException e) {   // literal addresses: never happens
+                chosen = doh(boot, url, p.ips);
+                // when the chosen service cannot be reached, ask another one so the page still opens
+                spare = p.id.startsWith("cloudflare")
+                        ? doh(boot, "https://dns.google/dns-query", new String[]{"8.8.8.8", "8.8.4.4"})
+                        : doh(boot, "https://cloudflare-dns.com/dns-query", new String[]{"1.1.1.1", "1.0.0.1"});
+            } catch (UnknownHostException | IllegalArgumentException e) {
                 throw new IllegalStateException(e);
             }
-            Dns first = adguard, second = cloudflare;
+            Dns first = chosen, second = spare;
             Dns dns = host -> {
                 try {
                     List<InetAddress> a = first.lookup(host);
-                    // AdGuard answers 0.0.0.0 for ad domains: that is a real block, not a failure
+                    // a filtering DNS answers 0.0.0.0 for ad domains: that is a real block, not a failure
                     if (!a.isEmpty()) return a;
                 } catch (UnknownHostException e) {
-                    // AdGuard unreachable or no answer: ask Cloudflare
+                    // service unreachable or no answer: ask the spare one
                 }
                 return second.lookup(host);
             };
@@ -129,6 +189,7 @@ final class WebDoh {
                     .followRedirects(true).followSslRedirects(true)
                     .connectTimeout(15, TimeUnit.SECONDS).readTimeout(30, TimeUnit.SECONDS)
                     .build();
+            clientKey = url;
             return client;
         }
     }
@@ -137,7 +198,7 @@ final class WebDoh {
      * Loads one request of the page through AdGuard DNS. Returns null when it cannot (a POST, or the load failed),
      * and WebView then loads it the usual way.
      */
-    static WebResourceResponse fetch(WebResourceRequest req, String userAgent) {
+    static WebResourceResponse fetch(Context c, WebResourceRequest req, String userAgent) {
         String method = req.getMethod() == null ? "GET" : req.getMethod().toUpperCase(Locale.ROOT);
         if (!method.equals("GET") && !method.equals("HEAD")) return null;
         String url = req.getUrl().toString();
@@ -159,7 +220,12 @@ final class WebDoh {
         CookieManager cm = CookieManager.getInstance();
         String cookie = cm.getCookie(url);
         if (cookie != null && !cookie.isEmpty()) b.header("Cookie", cookie);
-        OkHttpClient cl = client();
+        OkHttpClient cl;
+        try {
+            cl = client(c);
+        } catch (RuntimeException e) {
+            return null;
+        }
         if (main) cl = cl.newBuilder().followRedirects(false).followSslRedirects(false).build();
         Response r;
         try {

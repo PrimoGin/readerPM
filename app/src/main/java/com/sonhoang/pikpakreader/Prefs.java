@@ -346,6 +346,16 @@ public final class Prefs {
     public static boolean webDohOn(Context c) { return sp(c).getBoolean("web_doh", true); }
     public static void setWebDohOn(Context c, boolean v) { sp(c).edit().putBoolean("web_doh", v).apply(); }
 
+    /** Which DNS-over-HTTPS service the WebView browser uses for blocked sites (see WebDoh.DNS). */
+    public static String webDns(Context c) { return sp(c).getString("web_dns", "adguard"); }
+    public static void setWebDns(Context c, String v) { sp(c).edit().putString("web_dns", v).apply(); }
+    /** NextDNS configuration ID (from my.nextdns.io), empty for none. */
+    public static String nextDnsId(Context c) { return sp(c).getString("nextdns_id", ""); }
+    public static void setNextDnsId(Context c, String v) { sp(c).edit().putString("nextdns_id", v).apply(); }
+    /** WebView: load every page through the chosen DNS, not only blocked sites (test). */
+    public static boolean webDnsAll(Context c) { return sp(c).getBoolean("web_dns_all", false); }
+    public static void setWebDnsAll(Context c, boolean v) { sp(c).edit().putBoolean("web_dns_all", v).apply(); }
+
     // ------------------------------------------------------------------ saved share links
 
     /** Share links kept in the app: [{id, pass, title, time}], newest first. */

@@ -895,7 +895,7 @@ public class WebBrowserActivity extends AppCompatActivity {
         /** Loads the request through AdGuard DNS (the carrier blocks this site by DNS). */
         private WebResourceResponse viaDoh(WebResourceRequest req) {
             String ua = baseUa == null ? null : t.desktop ? desktopUa(baseUa) : mobileUa(baseUa);
-            WebResourceResponse r = WebDoh.fetch(req, ua);
+            WebResourceResponse r = WebDoh.fetch(WebBrowserActivity.this, req, ua);
             if (r != null && req.isForMainFrame()) t.viaDoh = true;
             return r;
         }
@@ -921,13 +921,14 @@ public class WebBrowserActivity extends AppCompatActivity {
                 if (t == active && !u.equals(t.dohFailed)) {
                     t.dohFailed = u;
                     Toast.makeText(WebBrowserActivity.this, "Vẫn không vào được " + WebDoh.site(h)
-                            + " qua DNS AdGuard: nhà mạng chặn theo cách khác, thử Firefox (GeckoView)", Toast.LENGTH_LONG).show();
+                            + " qua " + WebDoh.name(WebBrowserActivity.this)
+                            + ": nhà mạng chặn theo cách khác, thử Firefox (GeckoView)", Toast.LENGTH_LONG).show();
                 }
                 return;
             }
             WebDoh.setSite(WebBrowserActivity.this, h, true);
             if (t == active) Toast.makeText(WebBrowserActivity.this, WebDoh.site(h)
-                    + " bị chặn, đang tải lại qua DNS AdGuard…", Toast.LENGTH_SHORT).show();
+                    + " bị chặn, đang tải lại qua " + WebDoh.name(WebBrowserActivity.this) + "…", Toast.LENGTH_SHORT).show();
             view.post(() -> view.loadUrl(u));
         }
 
@@ -1869,7 +1870,8 @@ public class WebBrowserActivity extends AppCompatActivity {
     private void adblockSheet() {
         String host = Uri.parse(currentUrl).getHost();
         boolean page = !isStartShown() && !currentUrl.isEmpty() && host != null;
-        Ui.Sheet sh = new Ui.Sheet(this).header("Chặn quảng cáo", "Lõi chặn của Brave · " + WebAdBlock.summary(this), null, 0);
+        Ui.Sheet sh = new Ui.Sheet(this).header("Chặn quảng cáo", "Lõi chặn của Brave · " + WebAdBlock.summary(this)
+                + (Prefs.webDnsAll(this) ? "\nMọi trang đi qua " + WebDoh.name(this) : ""), null, 0);
         sh.toggle(R.drawable.ic_shield, "Chặn quảng cáo và theo dõi",
                 page && active != null ? "Trang này: đã chặn " + active.blocked.get() + " mục" : null,
                 Prefs.webAdblockOn(this), v -> {
@@ -1882,9 +1884,9 @@ public class WebBrowserActivity extends AppCompatActivity {
                         AdBlock.setAllowedSite(this, host, !v);
                         if (web != null) web.reload();
                     });
-            if (Prefs.webDohOn(this) || WebDoh.savedSite(this, host))
-                sh.toggle(R.drawable.ic_globe, "Đi qua DNS AdGuard trên " + WebDoh.site(host),
-                        active != null && active.viaDoh ? "Trang này đang tải qua DNS AdGuard"
+            if ((Prefs.webDohOn(this) || WebDoh.savedSite(this, host)) && !Prefs.webDnsAll(this))
+                sh.toggle(R.drawable.ic_globe, "Đi vòng qua " + WebDoh.name(this) + " trên " + WebDoh.site(host),
+                        active != null && active.viaDoh ? "Trang này đang tải qua " + WebDoh.name(this)
                                 : "Bật khi nhà mạng chặn trang (lỗi connection refused)",
                         WebDoh.savedSite(this, host), v -> {
                             WebDoh.setSite(this, host, v);

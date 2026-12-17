@@ -462,6 +462,8 @@ Sơn nhờ rà soát cả app ("Rà soát lại xem cần làm gì và thêm gì
 
 **Đã soát:** `javac` với `android-all` + lớp androidx giả lập + jar của youtubedl-android: các file mới (`MultiGet`, `Mux`, `HlsGrab`, `Ytdl`, `Ffmpeg`, `FfmpegInfo`) không lỗi; các file sửa chỉ còn lỗi do thiếu lớp androidx giả lập. Chưa build, chưa thử trên máy.
 
+**Build thử:** 17/12/2026 13:26 Sơn nói "build": nhánh này dựng bản test (tag `test` trên repo công khai), không gộp vào `main`, tag `latest` giữ 4.6.6.
+
 Bản ffmpeg dựng ra đã soát: `libffmpeg.so` là chương trình PIE arm64, chỉ cần thư viện của chính nó và của Android (`build.sh` của MDM tự kiểm), mọi phân đoạn căn 16 KB. Chưa chạy thử trên máy.
 
 **File:** mới `MultiGet.java`, `HlsGrab.java`, `Mux.java`, `Ytdl.java`, `Ffmpeg.java`, `FfmpegInfo.java`; `.github/workflows/build.yml` (bước ffmpeg); sửa `DownloadService.java` (viết lại phần chạy: nhiều luồng, HLS, ghép, tạm dừng, chờ mạng, nhiều file cùng lúc, thông báo), `WebBrowserActivity.java`, `Transfers.java`, `Prefs.java`, `SettingsDialog.java`, `SettingsActivity.java`, `app/build.gradle`.

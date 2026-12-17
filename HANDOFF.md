@@ -260,3 +260,5 @@ Sơn muốn thử thêm các DNS khác cho WebView. `WebDoh.DNS` có 9 lựa ch�
 - Chưa thử được các địa chỉ DNS từ máy soát (mạng ở đó chặn), địa chỉ lấy theo trang chính thức của từng nơi.
 
 Chỉ sửa mã, commit `[skip ci]`, chưa build. Soát bằng `javac`: không lỗi.
+
+**Build 17/12/2026:** Sơn nói "Build luôn" (Firefox vẫn AdGuard): run `49977938317` (commit `92ebd6c`) **thành công**, APK lên tag `test`. `latest` vẫn 4.6.4, chưa gộp `main`.

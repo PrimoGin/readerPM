@@ -493,3 +493,5 @@ Sơn thấy 3 dòng "HLS · tải từng mảnh rồi gộp" giống hệt nhau.
 - Dưới 90 giây ghi "Đoạn ngắn … · Có thể là quảng cáo hoặc đoạn xem trước", xếp cuối. Luồng trực tiếp ghi "Trực tiếp". Đọc lỗi ghi "chưa đọc được thông tin", vẫn bấm Tải được.
 - Bảng chọn chất lượng khi Tải có thêm dung lượng ước tính của từng bản.
 File: `HlsGrab.java` (`variantsOf`, `mediaOf`, `Info`, `probe`), `WebBrowserActivity.java` (`mediaSheet`, `hlsText`, `hlsNet`, `saveHls`).
+
+**Build thử 15b:** 17/12/2026 15:26 Sơn nói "Build": dựng bản test từ nhánh này, không gộp, `latest` giữ 4.6.6.

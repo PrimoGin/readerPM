@@ -249,3 +249,5 @@ Sơn báo vài trang Gecko mở được mà WebView lỗi `net::ERR_CONNECTION_
 - Giới hạn: POST (đăng nhập, gửi biểu mẫu) không đi vòng được vì WebView không đưa nội dung POST; WebSocket, service worker và một số video phát trực tiếp có thể vẫn lỗi; chặn theo SNI/IP thì DNS không giúp được.
 
 Chỉ sửa mã, commit `[skip ci]`, chưa build. Soát bằng `javac` (có jar OkHttp): không lỗi.
+
+**Build 17/12/2026:** Sơn nói "Build luôn" (chưa thêm nút mở bằng Firefox cho lỗi connection reset): run `49975648009` (commit `d261787`) **thành công**, APK lên tag `test`. `latest` vẫn 4.6.4, chưa gộp `main`.

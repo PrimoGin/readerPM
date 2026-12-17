@@ -12,7 +12,7 @@ Tài liệu bàn giao cho phiên làm việc sau. Viết ngày 16/12/2026, cập
 - **Toàn bộ việc mới nằm trên nhánh `claude/project-thread-28civd`**, chưa gộp vào `main`. Nhánh này chứa mọi thứ của nhánh `claude/project-thread-n7mggk` (4.6.5, mục 8) cộng thêm trình duyệt WebView (mục 13). **Muốn làm tiếp thì làm trên `claude/project-thread-28civd`**; nhánh `n7mggk` đã cũ hơn, không cần nữa.
 - **Bản thử** mới nhất: tag `test` (pre-release) trên repo public `PrimoGin/readerPM-Public-APK`, run `49988011233` ngày 17/12/2026, đủ mọi việc tới §13h, APK arm64 54 MB. Bản này **văng khi mở trình duyệt** (lỗi nút "i", đã sửa ở §13g).
 - **Bản thử mới (run `50018065499`, 17/12/2026, commit `2208c12`):** có sửa lỗi văng nút "i" (§13g) và đợt rà soát ổn định + giao diện (§13i). Đã lên tag `test`, Sơn chưa thử.
-- **Sau bản đó (chưa build):** §13j tự nhận biết banner quảng cáo mà danh sách lọc chưa có (Sơn vẫn thấy banner nhà cái trên một trang phim).
+- **Bản thử mới nhất (run `50028805045`, commit `44406c4`):** thêm §13j tự nhận biết banner quảng cáo mà danh sách lọc chưa có. Đã lên tag `test`, Sơn chưa thử.
 - **Trình duyệt giờ chỉ còn WebView** (Gecko đã bỏ, §13f), có chặn quảng cáo kiểu uBlock (adblock-rust của Brave + bộ lọc của uBO, §13, §13a, §13h), DNS riêng (§13c, §13d), tách gói qua chặn SNI của nhà mạng (§13e).
 - **Kế hoạch đã thống nhất với Sơn:** gom hết vào bản **4.6.6** rồi gộp `main` và phát hành **một lần**, chỉ khi Sơn nói "build". Việc cần làm lúc đó và việc còn chờ Sơn chọn: mục 9.
 - **Cách làm tiếp ở chat Claude thường:** mục 14.
@@ -393,6 +393,8 @@ Sơn nhờ rà soát cả app ("Rà soát lại xem cần làm gì và thêm gì
 **File:** `adblock.js`, `WebAdBlock` (bannersOn/setBannersOn, bannersOffOn/setBannersOffOn, `banners` trong `cosmeticJson`), `WebBrowserActivity` (Bridge.hid, công tắc trong nút khiên), `SettingsActivity`.
 
 **Đã soát:** `node --check`; thử bằng jsdom trên trang giả: ẩn đúng popup cố định dẫn ra ngoài, thanh GIF dẫn sang trang nhà cái, banner "9bet" đi qua `/go/`, khối `.banner-preload`; không ẩn đầu trang dính có logo, ảnh bài viết có alt dài, huy hiệu Google Play, ảnh phim trong trang, khung YouTube, ứng dụng nằm trong khung cố định. `javac` với lớp giả lập: số lỗi không đổi. **Chưa build, chưa thử trên máy.** Rủi ro: có thể ẩn nhầm ảnh dẫn ra ngoài có hình dạng banner (tắt riêng trang ở nút khiên).
+
+**Build 17/12/2026:** Sơn nói "Build". Run `50028805045` (commit `44406c4`) **thành công**, tag `test` cập nhật: arm64 khoảng 54 MB, v7a khoảng 49,6 MB. `latest` vẫn 4.6.4, chưa gộp `main`. Chưa thử trên máy.
 
 ### 13z. Trình duyệt WebView hiện có gì (tổng hợp)
 

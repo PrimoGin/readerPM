@@ -494,4 +494,4 @@ Sơn thấy 3 dòng "HLS · tải từng mảnh rồi gộp" giống hệt nhau.
 - Bảng chọn chất lượng khi Tải có thêm dung lượng ước tính của từng bản.
 File: `HlsGrab.java` (`variantsOf`, `mediaOf`, `Info`, `probe`), `WebBrowserActivity.java` (`mediaSheet`, `hlsText`, `hlsNet`, `saveHls`).
 
-**Build thử 15b:** 17/12/2026 15:26 Sơn nói "Build": dựng bản test từ nhánh này, không gộp, `latest` giữ 4.6.6.
+**Build thử 15b:** 17/12/2026 15:26 Sơn nói "Build": dựng bản test từ nhánh này, không gộp, `latest` giữ 4.6.6. Run `50088355992` thành công, tag `test` có `readerPM-arm64-v8a.apk` 80,6 MB (80.644.742 byte), đã mở APK thấy code mới.

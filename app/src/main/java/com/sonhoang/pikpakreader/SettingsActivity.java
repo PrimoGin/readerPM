@@ -138,6 +138,17 @@ public class SettingsActivity extends AppCompatActivity {
                                 n -> Toasts.show(this, "Đã cập nhật " + n + " danh sách lọc"),
                                 e -> Toasts.show(this, "Cập nhật chưa được: " + App.errorText(e)));
                     }));
+        if (Prefs.webviewEngine(this)) {
+            Ui.addRow(this, g, Ui.row(this, R.drawable.ic_shield, "Chọn danh sách lọc",
+                    WebAdBlock.pickedNames(this), null, false, () -> WebAdBlockUi.listsSheet(this, this::recreate)));
+            int custom = WebAdBlock.customList(this).size();
+            Ui.addRow(this, g, Ui.row(this, R.drawable.ic_link, "Danh sách lọc bằng link",
+                    custom == 0 ? "Chưa có" : custom + " link", null, false,
+                    () -> WebAdBlockUi.customDialog(this, this::recreate)));
+            Ui.addRow(this, g, Ui.row(this, R.drawable.ic_edit, "Quy tắc riêng",
+                    "Quy tắc kiểu uBlock và các phần tử đã ẩn trên trang", null, false,
+                    () -> WebAdBlockUi.rulesDialog(this, this::recreate)));
+        }
 
         section("Thông báo");
         g = group();

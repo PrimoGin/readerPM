@@ -346,6 +346,8 @@ public class WebBrowserActivity extends AppCompatActivity {
      * (top frame), and &lt;video&gt; elements that play a direct file.
      */
     static final String HELPER_JS = "(function(){if(window.__rpmH||!window.__rpm)return;window.__rpmH=1;"
+            + "if(window===window.top)window.addEventListener('touchstart',function(e){var t=e.touches&&e.touches[0];"
+            + "if(t)window.__rpmTouch=[t.clientX,t.clientY]},{capture:true,passive:true});"
             + "function scan(){try{var l=[];document.querySelectorAll('a[href*=\"mypikpak.com/s/\"]').forEach(function(a){l.push(a.href)});"
             + "var t=document.body?document.body.innerText:'';var m=t.match(/https?:\\/\\/mypikpak\\.com\\/s\\/[A-Za-z0-9_-]+/g);"
             + "if(m)l=l.concat(m);__rpm.page(JSON.stringify(l.slice(0,300)),document.title||'',location.href)}catch(x){}}"
@@ -353,6 +355,65 @@ public class WebBrowserActivity extends AppCompatActivity {
             + "function(){scan();setTimeout(scan,3000)});else{scan();setTimeout(scan,3000)}}"
             + "document.addEventListener('play',function(e){var v=e.target;if(v&&v.currentSrc&&v.currentSrc.indexOf('http')===0)"
             + "__rpm.media(v.currentSrc,location.href)},true);})();";
+
+    /**
+     * Picker: tap an element to hide it ("Rộng hơn" takes its parent, "Hẹp hơn" goes back), "Ẩn" saves
+     * "site##selector" to the user's rules through __rpm.hide. Call as PICKER_JS + "(null)" or with a point [x,y].
+     * Built with DOM calls, not innerHTML, so pages that enforce Trusted Types still accept it.
+     */
+    static final String PICKER_JS = "(function(pre){try{if(window.__rpmPick)window.__rpmPick();"
+            + "var d=document,de=d.documentElement;function mk(t,c,x){var e=d.createElement(t);if(c)e.className=c;if(x)e.textContent=x;return e}"
+            + "var box=mk('div');box.style.cssText='position:fixed;z-index:2147483646;pointer-events:none;border:2px solid #e53935;"
+            + "background:rgba(229,57,53,.2);border-radius:4px;display:none;box-sizing:border-box';"
+            + "var host=mk('div');host.style.cssText='position:fixed;left:0;right:0;bottom:0;z-index:2147483647';"
+            + "var root=host.attachShadow({mode:'closed'});var st=mk('style');"
+            + "st.textContent='.b{margin:8px;padding:10px 10px 8px;background:#1f1f24;color:#fff;border-radius:16px;font:14px sans-serif;"
+            + "box-shadow:0 4px 18px rgba(0,0,0,.45)}.s{font:12px monospace;color:#ddd;margin:0 4px 8px;word-break:break-all;"
+            + "max-height:3.6em;overflow:hidden}.r{display:flex;gap:6px}button{flex:1;border:0;border-radius:10px;padding:10px 4px;"
+            + "background:#3a3a42;color:#fff;font:600 13px sans-serif}button.p{background:#e53935}button:disabled{opacity:.4}';"
+            + "root.appendChild(st);var bar=mk('div','b'),lab=mk('div','s'),row=mk('div','r');bar.appendChild(lab);bar.appendChild(row);"
+            + "root.appendChild(bar);var B={};[['up','Rộng hơn'],['down','Hẹp hơn'],['hide','Ẩn'],['quit','Thoát']].forEach(function(x){"
+            + "var e=mk('button',x[0]==='hide'?'p':'',x[1]);e.setAttribute('data-a',x[0]);B[x[0]]=e;row.appendChild(e)});"
+            + "var cur=null,stack=[],HINT='Chạm vào quảng cáo muốn ẩn';"
+            + "function esc(s){return window.CSS&&CSS.escape?CSS.escape(s):s.replace(/([^a-zA-Z0-9_-])/g,'\\\\$1')}"
+            + "function part(e,nth){var t=e.tagName.toLowerCase();if(e.id&&e.id.length<40&&!/\\d{3}/.test(e.id))return'#'+esc(e.id);"
+            + "var s=t;[].slice.call(e.classList).filter(function(c){return c.length<40&&!/\\d{4}/.test(c)}).slice(0,3)"
+            + ".forEach(function(c){s+='.'+esc(c)});if(nth&&e.parentElement){var k=1,p=e;while((p=p.previousElementSibling))"
+            + "if(p.tagName===e.tagName)k++;s+=':nth-of-type('+k+')'}return s}"
+            + "function path(e,nth){var a=[],n=e,s='';for(var i=0;i<8&&n&&n.nodeType===1&&n!==de&&n!==d.body;i++){var p=part(n,nth);"
+            + "a.unshift(p);s=a.join(' > ');try{if(d.querySelectorAll(s).length===1)return s}catch(x){}if(p.charAt(0)==='#')break;"
+            + "n=n.parentElement}return nth?s:null}"
+            + "function sel(e){return path(e,false)||path(e,true)}"
+            + "function draw(){if(!cur){box.style.display='none';return}var r=cur.getBoundingClientRect();box.style.display='block';"
+            + "box.style.left=r.left+'px';box.style.top=r.top+'px';box.style.width=r.width+'px';box.style.height=r.height+'px'}"
+            + "function btn(){B.hide.disabled=!cur;B.down.disabled=!stack.length;var p=cur&&cur.parentElement;"
+            + "B.up.disabled=!p||p===d.body||p===de}"
+            + "function set(e){cur=e;lab.textContent=e?sel(e):HINT;draw();btn()}"
+            + "function at(x,y){var e=d.elementFromPoint(x,y);return e&&e!==host&&e!==d.body&&e!==de?e:null}"
+            + "function guard(ev){if(ev.target===host)return;ev.stopPropagation();ev.stopImmediatePropagation()}"
+            + "function tap(ev){if(ev.target===host)return;ev.preventDefault();ev.stopPropagation();ev.stopImmediatePropagation();"
+            + "var e=at(ev.clientX,ev.clientY);if(e){stack=[];set(e)}}"
+            + "var G=['pointerdown','pointerup','mousedown','mouseup','touchstart','touchend','auxclick'];"
+            + "function stop(){G.forEach(function(t){window.removeEventListener(t,guard,true)});window.removeEventListener('click',tap,true);"
+            + "window.removeEventListener('scroll',draw,true);window.removeEventListener('resize',draw);box.remove();host.remove();"
+            + "window.__rpmPick=null}"
+            + "G.forEach(function(t){window.addEventListener(t,guard,true)});window.addEventListener('click',tap,true);"
+            + "window.addEventListener('scroll',draw,true);window.addEventListener('resize',draw);window.__rpmPick=stop;"
+            + "root.addEventListener('click',function(ev){var b=ev.target.closest&&ev.target.closest('button');if(!b||b.disabled)return;"
+            + "var a=b.getAttribute('data-a');if(a==='up'){stack.push(cur);set(cur.parentElement)}"
+            + "else if(a==='down'){set(stack.pop())}"
+            + "else if(a==='hide'){var s=sel(cur);var h=mk('style');h.textContent=s+'{display:none!important}';(d.head||de).appendChild(h);"
+            + "stop();try{__rpm.hide(s,location.href)}catch(x){}}else stop()});"
+            + "de.appendChild(box);de.appendChild(host);set(pre?at(pre[0],pre[1]):null)"
+            + "}catch(x){}})";
+
+    /** Start the picker on the open page; at the last touched point when asked (long press). */
+    private void startPicker(boolean atTouch) {
+        if (web == null || isStartShown()) return;
+        if (!Prefs.webAdblockOn(this)) Toast.makeText(this, "Chặn quảng cáo đang tắt: phần tử ẩn sẽ có tác dụng khi bật lại",
+                Toast.LENGTH_LONG).show();
+        web.evaluateJavascript(PICKER_JS + (atTouch ? "(window.__rpmTouch||null)" : "(null)"), null);
+    }
 
     /** Is ad blocking on for this page (switch in the menu, and the per-site exception)? */
     private boolean adOn(String pageUrl) {
@@ -372,6 +433,24 @@ public class WebBrowserActivity extends AppCompatActivity {
         }
 
         /** The page forbids eval (CSP): run the filter's scriptlets from the app instead. */
+        /** Generic hide rules for the classes and ids the page uses (JSON array of ".class" / "#id"). */
+        @JavascriptInterface
+        public String generic(String tokensJson, String pageUrl) {
+            if (!adOn(pageUrl)) return "";
+            return WebAdBlock.genericCss(tokensJson, pageUrl);
+        }
+
+        /** The picker hid an element: keep it hidden on this site from now on. */
+        @JavascriptInterface
+        public void hide(String selector, String pageUrl) {
+            if (t != active) return;
+            String host = pageUrl == null ? null : Uri.parse(pageUrl).getHost();
+            if (host == null || selector == null || selector.isEmpty()) return;
+            WebAdBlock.hideOnSite(getApplicationContext(), host, selector);
+            App.MAIN.post(() -> Toast.makeText(WebBrowserActivity.this,
+                    "Đã ẩn trên " + host + ". Bỏ ẩn ở mục Chặn quảng cáo", Toast.LENGTH_SHORT).show());
+        }
+
         @JavascriptInterface
         public void needEval(String pageUrl) {
             if (!adOn(pageUrl)) return;
@@ -1338,6 +1417,10 @@ public class WebBrowserActivity extends AppCompatActivity {
                 Toast.makeText(this, "Đã ghim", Toast.LENGTH_SHORT).show();
             });
         }
+        if (!labels.isEmpty() && !isStartShown()) {
+            labels.add("🚫  Ẩn phần tử này (chọn để ẩn)");
+            acts.add(() -> startPicker(true));
+        }
         if (labels.isEmpty()) return;
         String head = title != null ? title : link != null ? link : src;
         String sub = link != null && !link.equals(head) ? link : null;
@@ -1755,7 +1838,25 @@ public class WebBrowserActivity extends AppCompatActivity {
                         if (web != null) web.reload();
                     });
         }
-        sh.group().add(R.drawable.ic_refresh, "Cập nhật bộ lọc ngay", "EasyList, EasyPrivacy, uBlock filters, ABPVN",
+        if (page) {
+            sh.group().add(R.drawable.ic_visibility_off, "Chọn phần tử để ẩn",
+                    "Chạm vào quảng cáo còn sót, bấm Ẩn: lần sau trang này tự ẩn", null, false, () -> startPicker(false));
+            int hidden = WebAdBlock.hiddenOnSite(this, host);
+            if (hidden > 0) sh.add(R.drawable.ic_visibility, "Bỏ các phần tử đã ẩn trên trang này", host, String.valueOf(hidden),
+                    false, () -> {
+                        WebAdBlock.unhideSite(this, host);
+                        WebAdBlockUi.rebuild(this, this::reloadPage);
+                        reloadPage();
+                    });
+        }
+        sh.group().add(R.drawable.ic_shield, "Chọn danh sách lọc", WebAdBlock.pickedNames(this), null, false,
+                () -> WebAdBlockUi.listsSheet(this, this::reloadPage));
+        sh.add(R.drawable.ic_edit, "Quy tắc riêng và link danh sách", "Cú pháp uBlock, mỗi dòng một quy tắc", null, false,
+                () -> new Ui.Sheet(this).title("Bộ lọc riêng")
+                        .add(R.drawable.ic_edit, "Quy tắc riêng", () -> WebAdBlockUi.rulesDialog(this, this::reloadPage))
+                        .add(R.drawable.ic_link, "Danh sách lọc bằng link", () -> WebAdBlockUi.customDialog(this, this::reloadPage))
+                        .show());
+        sh.add(R.drawable.ic_refresh, "Cập nhật bộ lọc ngay", "Tải lại mọi danh sách đang chọn",
                 null, false, () -> {
                     Toast.makeText(this, "Đang tải bộ lọc…", Toast.LENGTH_SHORT).show();
                     App.bg(() -> WebAdBlock.update(this),
@@ -1765,6 +1866,12 @@ public class WebBrowserActivity extends AppCompatActivity {
         sh.add(R.drawable.ic_info, "Lõi trình duyệt: WebView (bản thử)", "WebView " + webviewVersion(this),
                 null, false, this::engineSheet);
         sh.show();
+    }
+
+    private void startPicker0() { startPicker(false); }
+
+    private void reloadPage() {
+        if (!isStartShown() && web != null) web.reload();
     }
 
     private void engineSheet() {
@@ -1799,6 +1906,7 @@ public class WebBrowserActivity extends AppCompatActivity {
             sh.add(pinned ? R.drawable.ic_star : R.drawable.ic_star_border,
                     pinned ? "Bỏ ghim khỏi trang đầu" : "Ghim vào trang đầu", this::toggleBookmark);
             sh.add(R.drawable.ic_search, "Tìm trong trang", this::showFind);
+            sh.add(R.drawable.ic_visibility_off, "Chọn phần tử để ẩn", this::startPicker0);
             sh.toggle(R.drawable.ic_desktop, "Trang web cho máy tính", null, active.desktop, this::setDesktop);
         }
         String host = Uri.parse(currentUrl).getHost();

@@ -200,7 +200,7 @@ Phiên bản trên nhánh: **4.6.5, versionCode 47**. Các commit có `[skip ci]
 
 **Không mang sang được (so với Gecko):**
 - Không có tiện ích Firefox, không có bảng uBlock Origin, không cài thêm tiện ích.
-- Ẩn phần tử chung kém hơn uBO (thư viện chỉ trả quy tắc riêng từng trang; bù bằng CSS ẩn sẵn trong `AdBlock.HIDE_CSS`).
+- Ẩn phần tử chung: thư viện không trả quy tắc chung theo class/id, nên app tự làm (xem §13a).
 - Nhấn giữ lên video không có menu (WebView không báo loại phần tử); video vẫn lấy qua nút nổi.
 - Video có đường dẫn không đuôi file mà máy chủ chỉ báo loại qua header thì có thể không bắt được.
 - Toàn màn hình, PiP, chất lượng phát phụ thuộc WebView của máy (trên Huawei chạy qua 卓易通, chưa rõ bản).
@@ -212,3 +212,18 @@ Phiên bản trên nhánh: **4.6.5, versionCode 47**. Các commit có `[skip ci]
 **Build:** thư viện chặn quảng cáo dựng cho Java 21, nên workflow đổi JDK 17 → 21 (17/12/2026).
 
 **Trạng thái:** đã soát bằng `javac` với `android-all` (Robolectric) và các lớp androidx giả lập: các file mới và file sửa không có lỗi; hai đoạn JS chạy `node --check` đạt. Sơn nói "Build" ngày 17/12/2026: run `49945141850` (commit `1c5583d`) **thành công**, APK lên tag `test` của `readerPM-Public-APK` (arm64 khoảng 148,5 MB). `latest` vẫn 4.6.4, chưa gộp vào `main`. Đang chờ Sơn thử và so với Gecko.
+
+### 13a. Chặn quảng cáo kỹ hơn (4 hướng, 17/12/2026)
+
+Sơn thử bản WebView: có chặn nhưng chưa triệt để, chọn "Làm cả 4 hướng". Chỉ sửa mã, commit `[skip ci]`, **chưa build**.
+
+1. **Ẩn khung quảng cáo chung kiểu uBlock.** Thư viện chỉ trả quy tắc ẩn riêng từng trang; khoảng 13.000 quy tắc chung theo class/id của EasyList (`##.ad-banner`, `###top_ad`) bị bỏ sót. Nay khi dựng bộ chặn, `WebAdBlock.Generic` đọc các dòng đó (bỏ cú pháp riêng của uBO như `:has-text(`), cả ngoại lệ `site#@#sel`, `~site##sel` và `@@||site^$generichide`, lưu ở `files/webadblock/generic.txt`. Script đầu trang (`PAGE_START_JS`) gom class/id trang đang dùng (lúc đầu và khi trang thay đổi), gửi theo lô cho `__rpm.generic`, nhận CSS ẩn đúng các phần tử đó.
+2. **Chọn danh sách lọc.** `WebAdBlock.LISTS` (id, tên, ghi chú, bật sẵn, địa chỉ + dự phòng raw.githubusercontent). Bật sẵn giống uBO: EasyList, EasyPrivacy, uBlock filters/unbreak/quick fixes/badware/privacy, Peter Lowe, URLhaus, ABPVN. Tắt sẵn: AdGuard Base, AdGuard Mobile, bảng hỏi cookie, cửa sổ phiền (uBO), Fanboy Annoyances. Tệp hosts được đổi sang `||tên^`. Danh sách tải về lưu ở `files/webadblock/lists/`, đổi lựa chọn chỉ tải cái mới (`rebuild`), cập nhật tuần/“Cập nhật ngay” tải lại hết (`update`).
+3. **Link danh sách riêng và quy tắc riêng.** Hai ô nhập nhiều dòng (`WebAdBlockUi.customDialog`, `rulesDialog`), lưu ở prefs `webadblock` (`custom_urls`, `my_rules`), lưu xong dựng lại bộ chặn. Quy tắc `site##sel` có hiệu lực ngay không cần dựng lại.
+4. **Chọn phần tử để ẩn.** `PICKER_JS` trong `WebBrowserActivity`: chạm chọn phần tử, khung đỏ, thanh dưới có Rộng hơn / Hẹp hơn / Ẩn / Thoát (dựng bằng DOM trong shadow root, không dùng innerHTML vì trang có Trusted Types). "Ẩn" ghi `host##selector` vào quy tắc riêng. Mở từ menu (“Chọn phần tử để ẩn”), từ bảng Chặn quảng cáo, và từ menu nhấn giữ link/ảnh (“Ẩn phần tử này”, chọn sẵn chỗ vừa chạm). Bảng Chặn quảng cáo có “Bỏ các phần tử đã ẩn trên trang này”.
+
+**Chỗ chỉnh:** Cài đặt > Duyệt web (khi đang dùng WebView): Chọn danh sách lọc, Danh sách lọc bằng link, Quy tắc riêng. Trong trình duyệt: menu > Chặn quảng cáo.
+
+**File:** `WebAdBlock.java` (viết lại), `WebAdBlockUi.java` (mới), `WebBrowserActivity.java` (Bridge `generic`, `hide`; picker; mục menu), `SettingsActivity.java` (3 dòng).
+
+**Đã soát:** `javac` với lớp giả lập (không lỗi ở các file trên), ba đoạn JS `node --check` đạt, bộ đọc quy tắc chung chạy thử với EasyList + uBlock filters: 13.227 quy tắc, 548 trang có ngoại lệ, 547 trang tắt ẩn chung. Chưa dựng bằng Gradle, chưa thử trên máy.

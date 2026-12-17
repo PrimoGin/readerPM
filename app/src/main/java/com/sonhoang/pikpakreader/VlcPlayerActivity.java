@@ -27,6 +27,7 @@ import org.videolan.libvlc.interfaces.IMedia;
 import org.videolan.libvlc.util.VLCVideoLayout;
 
 import java.util.ArrayList;
+import java.util.Locale;
 
 /** Built-in VLC player: plays almost anything (MKV, HEVC, AVI, ASS subtitles…). */
 public class VlcPlayerActivity extends AppCompatActivity {
@@ -83,6 +84,22 @@ public class VlcPlayerActivity extends AppCompatActivity {
                 new android.widget.FrameLayout.LayoutParams(android.view.ViewGroup.LayoutParams.MATCH_PARENT,
                         android.view.ViewGroup.LayoutParams.MATCH_PARENT));
 
+        int dp = Math.round(getResources().getDisplayMetrics().density);
+        aiText = new TextView(this);
+        aiText.setTextColor(0xFFFFFFFF);
+        aiText.setTextSize(18);
+        aiText.setGravity(android.view.Gravity.CENTER);
+        aiText.setShadowLayer(4f, 0f, 1f, 0xFF000000);
+        aiText.setBackgroundColor(0x66000000);
+        aiText.setPadding(dp * 10, dp * 4, dp * 10, dp * 4);
+        aiText.setMaxLines(3);
+        aiText.setVisibility(View.GONE);
+        android.widget.FrameLayout.LayoutParams al = new android.widget.FrameLayout.LayoutParams(-2, -2,
+                android.view.Gravity.BOTTOM | android.view.Gravity.CENTER_HORIZONTAL);
+        al.bottomMargin = dp * 72;
+        al.leftMargin = al.rightMargin = dp * 24;
+        ((android.widget.FrameLayout) findViewById(R.id.root)).addView(aiText, 1, al);
+
         url = getIntent().getStringExtra("url");
         fallback = getIntent().getStringExtra("fallback");
         fileId = getIntent().getStringExtra("fileId");
@@ -114,6 +131,9 @@ public class VlcPlayerActivity extends AppCompatActivity {
             });
         }
         findViewById(R.id.btnAudio).setOnClickListener(v -> chooseAudio());
+        aiBtn = findViewById(R.id.btnAi);
+        aiBtn.setVisibility(isPikPakId(fileId) ? View.VISIBLE : View.GONE);
+        aiBtn.setOnClickListener(v -> { aiMenu(v); scheduleHide(); });
         findViewById(R.id.btnRotate).setOnClickListener(v -> { flash(rotate.flip()); scheduleHide(); });
         findViewById(R.id.btnAspect).setOnClickListener(v -> {
             scaleIndex = (scaleIndex + 1) % SCALES.length;
@@ -136,7 +156,7 @@ public class VlcPlayerActivity extends AppCompatActivity {
             @Override public void onStartTrackingTouch(SeekBar s) { dragging = true; }
             @Override public void onStopTrackingTouch(SeekBar s) {
                 dragging = false;
-                if (mp != null && length > 0) mp.setTime(length * s.getProgress() / 1000);
+                if (mp != null && length > 0) jumpTo(length * s.getProgress() / 1000);
                 scheduleHide();
             }
         });
@@ -304,6 +324,7 @@ public class VlcPlayerActivity extends AppCompatActivity {
     @Override
     protected void onStop() {
         super.onStop();
+        stopAi();
         release();
         if (Pip.active(this)) finish();   // the small window was closed
     }
@@ -386,6 +407,19 @@ public class VlcPlayerActivity extends AppCompatActivity {
             media.addOption(":prefetch-buffer-size=" + (lvl == 1 ? 153600 : 307200));
             media.addOption(":prefetch-read-size=1048576");
         }
+        aiPos = resumeAt;
+        aiWatchPosted = false;
+        if (aiTarget != null && isPikPakId(fileId) && !aiNoSout) {
+            pipe = VlcAiPipe.open(this, () -> aiPos, resumeAt);
+            if (pipe != null) {
+                // show the film and copy its sound for the AI subtitles; start exactly here so the count matches
+                media.addOption(pipe.soutOption());
+                if (resumeAt > 0) {
+                    media.addOption(String.format(Locale.ROOT, ":start-time=%.3f", resumeAt / 1000.0));
+                    seekedToResume = true;
+                }
+            }
+        }
         mp.setMedia(media);
         media.release();
         if (subUrls != null) {
@@ -393,12 +427,16 @@ public class VlcPlayerActivity extends AppCompatActivity {
                 mp.addSlave(IMedia.Slave.Type.Subtitle, Uri.parse(subUrls.get(i)), i == 0);
             }
         }
-        seekedToResume = resumeAt <= 0;
+        if (pipe == null) seekedToResume = resumeAt <= 0;
         mp.setEventListener(this::onEvent);
         mp.setVideoScale(SCALES[scaleIndex]);
         mp.play();
         loading.setVisibility(View.VISIBLE);
         scheduleHide();
+        if (aiTarget != null) {
+            if (ai == null) startAi();
+            else if (pipe != null) pipe.attach(ai);
+        }
     }
 
     /** Milliseconds VLC waits/buffers before starting and after a stall (VLC allows up to 60 s). */
@@ -416,9 +454,11 @@ public class VlcPlayerActivity extends AppCompatActivity {
                 checkShape();
                 { int[] s = videoSize(); Pip.update(this, true, s[0], s[1]); }
                 morph(R.drawable.ic_pause);
+                if (ai != null) ai.resume();
+                if (pipe != null && !aiWatchPosted) { aiWatchPosted = true; handler.postDelayed(aiWatch, 12_000); }
                 if (!seekedToResume) {
                     seekedToResume = true;
-                    mp.setTime(resumeAt);
+                    jumpTo(resumeAt);
                     flash("Tiếp tục từ " + MovieActivity.time(resumeAt));
                 }
                 if (SPEEDS[speedIndex] != 1f) mp.setRate(SPEEDS[speedIndex]);
@@ -426,6 +466,7 @@ public class VlcPlayerActivity extends AppCompatActivity {
                 break;
             case MediaPlayer.Event.Paused:
                 morph(R.drawable.ic_play);
+                if (ai != null) ai.pause();
                 if (!Pip.active(this)) controls.setVisibility(View.VISIBLE);
                 { int[] s = videoSize(); Pip.update(this, false, s[0], s[1]); }
                 break;
@@ -438,6 +479,7 @@ public class VlcPlayerActivity extends AppCompatActivity {
                 break;
             case MediaPlayer.Event.TimeChanged:
                 long t = ev.getTimeChanged();
+                aiPos = t;
                 if (length <= 0) {
                     length = mp.getLength();
                     if (length > 0) dur.setText(MovieActivity.time(length));
@@ -454,6 +496,7 @@ public class VlcPlayerActivity extends AppCompatActivity {
                 finish();
                 break;
             case MediaPlayer.Event.EncounteredError:
+                if (pipe != null) { aiFailed(); break; }
                 if (!triedFallback && fallback != null && !fallback.isEmpty() && !fallback.equals(url)) {
                     triedFallback = true;
                     resumeAt = mp.getTime();
@@ -472,6 +515,7 @@ public class VlcPlayerActivity extends AppCompatActivity {
 
     private void release() {
         handler.removeCallbacksAndMessages(null);
+        if (pipe != null) { pipe.close(); pipe = null; }
         if (mp != null) {
             long t = mp.getTime();
             if (t > 0) resumeAt = t;
@@ -535,7 +579,7 @@ public class VlcPlayerActivity extends AppCompatActivity {
         lastSeekAt = now;
         long t = Math.max(0, mp.getTime() + d);
         if (length > 0) t = Math.min(t, length - 1000);
-        mp.setTime(t);
+        jumpTo(t);
         flash((d > 0 ? "▸▸  +" : "◂◂  −") + Math.abs(seekSum / 1000) + " giây  ·  " + MovieActivity.time(t));
     }
 
@@ -586,6 +630,166 @@ public class VlcPlayerActivity extends AppCompatActivity {
                     d.dismiss();
                 })
                 .show();
+    }
+
+    /** Every jump in the video goes through here, so the AI subtitles count from the right place. */
+    private void jumpTo(long t) {
+        if (mp == null) return;
+        mp.setTime(t);
+        aiPos = t;
+        if (pipe != null) pipe.seeked(t);
+        if (ai != null) ai.seeked(t);
+    }
+
+    // ------------------------------------------------------------------ AI subtitles (PikPak Premium)
+
+    private AiSubtitle ai;
+    /** null = off; else {@link AiSubtitle#DETECT} or a language to translate to. */
+    private String aiTarget;
+    private TextView aiText, aiBtn;
+    /** VLC's copy of the sound, while the AI subtitles are on. */
+    private VlcAiPipe pipe;
+    /** Where the picture is, for the pipe's thread. */
+    private volatile long aiPos;
+    /** VLC on this phone couldn't copy the sound: don't try again in this window. */
+    private boolean aiNoSout, aiWatchPosted;
+
+    /** No sound came through VLC's copy: offer ExoPlayer instead. */
+    private final Runnable aiWatch = () -> {
+        if (pipe != null && !pipe.gotAudio() && mp != null && mp.isPlaying()) aiFailed();
+    };
+
+    private static boolean isPikPakId(String id) {
+        return id != null && id.matches("[A-Za-z0-9_-]{12,64}");
+    }
+
+    private void aiMenu(View anchor) {
+        PopMenu m = new PopMenu(this);
+        String q = ai != null ? ai.quotaText() : "";
+        m.header("Phụ đề AI của PikPak", q.isEmpty() ? "Nhận giọng khi xem · cần PikPak Premium" : q);
+        m.item(R.drawable.ic_close, 0, "Tắt", null, aiTarget == null, false, () -> setAi(null));
+        m.item(R.drawable.ic_subtitles, 0, "Tự nhận ngôn ngữ", "Giữ tiếng gốc của phim", AiSubtitle.DETECT.equals(aiTarget), false,
+                () -> setAi(AiSubtitle.DETECT));
+        m.item(R.drawable.ic_translate, 0, "Dịch sang tiếng Việt", null, "vi".equals(aiTarget), false, () -> setAi("vi"));
+        m.item(R.drawable.ic_translate, 0, "Dịch sang tiếng Anh", null, "en".equals(aiTarget), false, () -> setAi("en"));
+        m.item(R.drawable.ic_open_in_new, 0, "Xem tiếp bằng ExoPlayer", "Dùng khi VLC không lấy được tiếng phim", false, false,
+                this::openInExo);
+        m.show(anchor, false, false);
+    }
+
+    private void setAi(String target) {
+        if (java.util.Objects.equals(target, aiTarget) && (target == null || ai != null)) return;
+        stopAi();
+        boolean copying = pipe != null;
+        aiTarget = target;
+        if (target == null) {
+            Toast.makeText(this, "Đã tắt Phụ đề AI", Toast.LENGTH_SHORT).show();
+            if (copying) { release(); start(); }      // stop VLC's sound copy
+            return;
+        }
+        if (aiNoSout) { offerExo(); return; }
+        if (!copying) {
+            // VLC takes its sound copy only when it opens the film: reopen at the same place
+            Toast.makeText(this, "Đang bật Phụ đề AI…", Toast.LENGTH_SHORT).show();
+            release();
+            start();                                   // start() also opens the subtitle session
+        } else {
+            startAi();
+        }
+    }
+
+    private void stopAi() {
+        AiSubtitle a = ai;
+        ai = null;
+        if (pipe != null) pipe.attach(null);
+        if (a != null) a.close();
+        if (aiText != null) aiText.setVisibility(View.GONE);
+    }
+
+    private void startAi() {
+        if (ai != null || aiTarget == null || mp == null || !isPikPakId(fileId)) return;
+        final String id = fileId, target = aiTarget, playing = url;
+        PikPakApi api = App.api(this);
+        App.bg(() -> {
+            PikPakApi.PFile f = api.getFile(id);
+            if (f.hash == null || f.hash.isEmpty()) throw new java.io.IOException("PikPak không cho mã nội dung của phim này");
+            return new Object[]{f.hash, api.aiSubtitleNode(f.hash), api.accessToken()};
+        }, r -> {
+            if (isFinishing() || mp == null || ai != null || !target.equals(aiTarget) || !id.equals(fileId)) return;
+            String gcid = (String) r[0];
+            String media = null;
+            try { media = Uri.parse(playing).getQueryParameter("g"); } catch (Exception ignored) { }
+            AiSubtitle a = new AiSubtitle(api, aiView, id, gcid,
+                    media != null && media.matches("[0-9A-Fa-f]{40}") ? media.toUpperCase(Locale.ROOT) : gcid, target);
+            a.setPosition(aiPos);
+            ai = a;
+            if (pipe != null) pipe.attach(a);
+            a.connect((org.json.JSONObject) r[1], (String) r[2]);
+            String q = a.quotaText();
+            Toast.makeText(this, "Đã bật Phụ đề AI" + (q.isEmpty() ? "" : "\n" + q), Toast.LENGTH_LONG).show();
+        }, e -> {
+            if (!target.equals(aiTarget)) return;
+            aiTarget = null;
+            if (pipe != null) { release(); start(); }
+            String reason = e instanceof PikPakApi.ApiException ? ((PikPakApi.ApiException) e).reason : "";
+            Toast.makeText(this, reason != null && !reason.isEmpty() ? AiSubtitle.errorText(reason, e.getMessage())
+                    : "Không bật được Phụ đề AI: " + App.errorText(e), Toast.LENGTH_LONG).show();
+        });
+    }
+
+    private final AiSubtitle.View aiView = new AiSubtitle.View() {
+        @Override public void show(String text) {
+            boolean on = text != null && !text.isEmpty();
+            if (on) aiText.setText(text);
+            aiText.setVisibility(on ? View.VISIBLE : View.GONE);
+        }
+
+        @Override public void note(String msg) { Toast.makeText(VlcPlayerActivity.this, msg, Toast.LENGTH_LONG).show(); }
+
+        @Override public long position() { return aiPos; }
+    };
+
+    /** VLC couldn't copy the sound here (error, or nothing came): play on without it and offer ExoPlayer. */
+    private void aiFailed() {
+        if (aiNoSout) return;
+        aiNoSout = true;
+        handler.post(() -> {
+            String keep = aiTarget;
+            stopAi();
+            aiTarget = null;                      // reopen without the copy and without a session
+            release();
+            start();
+            aiTarget = keep;
+            offerExo();
+        });
+    }
+
+    private void offerExo() {
+        if (isFinishing()) return;
+        new AlertDialog.Builder(this)
+                .setTitle("Phụ đề AI")
+                .setMessage("VLC trên máy này không lấy được tiếng phim cho Phụ đề AI. Xem tiếp bằng ExoPlayer ở đúng chỗ này để dùng Phụ đề AI?")
+                .setPositiveButton("Xem bằng ExoPlayer", (d, w) -> openInExo())
+                .setNegativeButton("Thôi", (d, w) -> aiTarget = null)
+                .setOnCancelListener(d -> aiTarget = null)
+                .show();
+    }
+
+    /** Carries on in ExoPlayer from the same place, with the same AI subtitle choice. */
+    private void openInExo() {
+        if (url == null) return;
+        long t = mp != null ? mp.getTime() : resumeAt;
+        android.content.Intent i = new android.content.Intent(getIntent()).setClass(this, PlayerActivity.class);
+        // VLC got PikPak's original file first; ExoPlayer prefers PikPak's ready-to-play stream
+        if (fallback != null && !fallback.isEmpty()) i.putExtra("url", fallback).putExtra("fallback", url);
+        else i.putExtra("url", url);
+        i.putExtra("resume", Math.max(0, t));
+        if (aiTarget != null) i.putExtra("ai", aiTarget);
+        else i.removeExtra("ai");
+        stopAi();
+        aiTarget = null;
+        startActivity(i);
+        finish();
     }
 
     private void hideBars() {

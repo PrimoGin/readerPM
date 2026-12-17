@@ -200,6 +200,7 @@ public class PlayerActivity extends AppCompatActivity {
         subUrls = getIntent().getStringArrayListExtra("subUrls");
         subNames = getIntent().getStringArrayListExtra("subNames");
         resumeAt = getIntent().getLongExtra("resume", 0);
+        if (savedInstanceState == null) aiTarget = getIntent().getStringExtra("ai");   // carried over from VLC
         if (savedInstanceState != null) {
             resumeAt = savedInstanceState.getLong("pos", resumeAt);
             url = savedInstanceState.getString("url", url);

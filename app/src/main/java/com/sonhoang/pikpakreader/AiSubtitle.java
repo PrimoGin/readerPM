@@ -120,6 +120,9 @@ final class AiSubtitle {
     /** The sink that copies the playing audio to the server; put it in the player's audio sink. */
     TeeAudioProcessor.AudioBufferSink audioSink() { return sink; }
 
+    /** 16 kHz mono 16-bit sound that someone else decoded (VLC), with where it starts in the video. Any thread. */
+    void feed(short[] pcm, int n, long positionMs) { sendAudio(pcm, n, positionMs); }
+
     /** Main thread, every tick and on seeks. */
     void setPosition(long ms) { posMs = ms; }
 

@@ -57,30 +57,14 @@ public class FolderPickActivity extends AppCompatActivity {
         }
     }
 
-    /** Show the download folder in a file manager. */
+    /**
+     * Show the download folder: inside the app, in the Tải xuống tab ("Đã tải về máy"). Asking the phone
+     * for a file manager only showed unrelated apps on HarmonyOS, whose Android layer has none for folders.
+     */
     public static void openFolder(android.app.Activity a) {
-        String tree = Prefs.downloadTree(a);
-        Uri dir;
-        if (!tree.isEmpty()) {
-            Uri t = Uri.parse(tree);
-            dir = DocumentsContract.buildDocumentUriUsingTree(t, DocumentsContract.getTreeDocumentId(t));
-        } else {
-            dir = DocumentsContract.buildDocumentUri("com.android.externalstorage.documents", "primary:Download/PikPak");
-        }
-        Intent i = new Intent(Intent.ACTION_VIEW);
-        i.setDataAndType(dir, DocumentsContract.Document.MIME_TYPE_DIR);
-        i.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION | Intent.FLAG_ACTIVITY_NEW_TASK);
-        try {
-            a.startActivity(i);
-            return;
-        } catch (Exception ignored) { }
-        try {   // fall back: open the phone's file manager
-            Intent f = Intent.makeMainSelectorActivity(Intent.ACTION_MAIN, Intent.CATEGORY_APP_FILES);
-            f.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
-            a.startActivity(f);
-            Toast.makeText(a, "Thư mục: " + DownloadService.folderName(a), Toast.LENGTH_LONG).show();
-        } catch (Exception e) {
-            Toast.makeText(a, "Mở trình quản lý file rồi vào: " + DownloadService.folderName(a), Toast.LENGTH_LONG).show();
-        }
+        a.startActivity(new Intent(a, OfflineActivity.class)
+                .putExtra("folder", true)
+                .addFlags(Intent.FLAG_ACTIVITY_REORDER_TO_FRONT));
+        a.overridePendingTransition(0, 0);
     }
 }

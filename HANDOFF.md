@@ -514,3 +514,9 @@ Trước đây chữ trong tin Telegram dùng `setAutoLinkMask(WEB_URLS)`: bấm
 - App chưa vẽ nút bấm dưới tin (inline keyboard) và khung xem trước link, nên chưa có gì để sửa ở đó.
 
 **Build thử 15d:** 17/12/2026 16:08 Sơn nói "Build": dựng bản test từ nhánh này, không gộp, `latest` giữ 4.6.6. Run `50096779686` thành công, tag `test` có `readerPM-arm64-v8a.apk` 80,6 MB (80.646.934 byte), đã mở APK thấy code mới.
+
+### 15e. File đã tải hiện trong tab Tải xuống, "Mở thư mục tải về" mở trong app (17/12/2026, chưa build)
+Sơn: bấm "Mở thư mục tải về" thì máy hiện bảng "Mở bằng" (Trình cài đặt gói, OpenVPN, Trình duyệt, AirDroid) hoặc quay vòng; phim tải xong không hiện ở tab Tải xuống. Lý do: `openFolder` gửi `ACTION_VIEW` với kiểu thư mục, lớp Android của HarmonyOS không có app quản lý file nhận; tab Tải xuống chỉ liệt kê phim "Tải tạm", còn "Tải về"/trình tải trình duyệt lưu ra Download/PikPak nên không hiện. Sơn chọn cách 1 (màn thư mục trong app).
+- File mới `DlFolder.java`: đọc thư mục tải về (thư mục chọn trong Cài đặt qua SAF; mặc định Download/PikPak qua MediaStore.Downloads, Android 10+ chỉ thấy file app tự lưu, file từ trước lần cài lại không thấy), mở (video phát bằng ExoPlayer trong app, `fileId` = `local:<uri>` để nhớ chỗ xem; file khác mở bằng app ngoài), gửi, xoá, ảnh nhỏ video (`loadThumbnail`).
+- `OfflineActivity`: sau các phim Tải tạm có tiêu đề "Đã tải về máy · <thư mục>" và danh sách file; bấm để mở, giữ để Phát/Mở bằng app khác/Gửi/Xoá (có Hoàn tác). Tóm tắt trên cùng đếm cả hai; trống cả hai thì hiện "Chưa có gì tải về". Một lượt tải về xong là danh sách tự cập nhật. Menu ⋮ "Đến file đã tải về máy".
+- `FolderPickActivity.openFolder`: mở tab Tải xuống và cuộn tới phần "Đã tải về máy" (dùng cho Thư viện, Cài đặt).

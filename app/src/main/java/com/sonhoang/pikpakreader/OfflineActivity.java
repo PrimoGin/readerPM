@@ -22,10 +22,18 @@ import org.json.JSONObject;
 import java.util.ArrayList;
 import java.util.List;
 
-/** "Ngoại tuyến": videos kept on the phone by "Tải tạm"; plays without signal, no login needed. */
+/**
+ * "Tải xuống": videos kept on the phone by "Tải tạm" (play without signal, no login needed), then the
+ * files saved to the download folder ("Đã tải về máy": Tải về, browser downloads), read inside the app.
+ */
 public class OfflineActivity extends AppCompatActivity {
 
     private final List<JSONObject> items = new ArrayList<>();
+    /** Files in the download folder, shown under a header after the "Tải tạm" videos. */
+    private final List<DlFolder.F> files = new ArrayList<>();
+    private final java.util.Map<String, DlFolder.F> pendingFileDelete = new java.util.HashMap<>();
+    private boolean scrollToFiles;
+    private int lastActive;
     private RecyclerView list;
     private TextView summary, transfersChip;
     /** Videos hidden while their "Hoàn tác" snackbar is showing; deleted when it goes away. */
@@ -42,10 +50,11 @@ public class OfflineActivity extends AppCompatActivity {
         transfersChip = findViewById(R.id.transfersChip);
         transfersChip.setOnClickListener(v -> Transfers.show(this));
         if (getIntent().getBooleanExtra("transfers", false)) list.post(() -> Transfers.show(this));
+        scrollToFiles = getIntent().getBooleanExtra("folder", false);
         list.setLayoutManager(new LinearLayoutManager(this));
         list.setAdapter(new Adapter());
         ListFx.pull(list, s -> { reload(); s.setRefreshing(false); });
-        ListFx.swipeToDelete(list, p -> p < items.size(), p -> delete(items.get(p)));
+        ListFx.swipeToDelete(list, p -> p < items.size(), p -> delete(items.get(p)));   // folder files: long press
         BackToTop.attach(list);
     }
 
@@ -61,6 +70,7 @@ public class OfflineActivity extends AppCompatActivity {
     protected void onNewIntent(android.content.Intent intent) {
         super.onNewIntent(intent);
         if (intent.getBooleanExtra("transfers", false)) Transfers.show(this);
+        if (intent.getBooleanExtra("folder", false)) { scrollToFiles = true; reload(); }
     }
 
     @Override
@@ -76,6 +86,9 @@ public class OfflineActivity extends AppCompatActivity {
             boolean any = false;
             for (JSONObject o : items) if (MediaCache.isRunning(o.optString("id"))) any = true;
             if (any) list.getAdapter().notifyDataSetChanged();
+            int active = Transfers.activeCount();
+            if (active < lastActive) reload();   // a "Tải về" just finished: its file joins the list
+            lastActive = active;
             updateTransfersChip();
             handler.postDelayed(this, 1500);
         }
@@ -92,17 +105,61 @@ public class OfflineActivity extends AppCompatActivity {
             total += have;
             items.add(o);
         }
+        final long cached = total;
+        App.bg(() -> DlFolder.list(this), fs -> {
+            if (isFinishing()) return;
+            files.clear();
+            for (DlFolder.F f : fs) if (!pendingFileDelete.containsKey(f.uri.toString())) files.add(f);
+            showList(cached);
+        }, e -> showList(cached));
+        showList(cached);
+    }
+
+    private void showList(long cached) {
         list.getAdapter().notifyDataSetChanged();
-        if (items.isEmpty()) {
-            Ui.empty(this, R.drawable.ic_cloud, "Xem phim khi không có sóng",
-                    "Mở một phim trong Thư viện, bấm Tải tạm ở bản muốn xem. Phim tải xong nằm ở đây, xem không cần mạng, xem xong xoá được.",
+        if (items.isEmpty() && files.isEmpty()) {
+            Ui.empty(this, R.drawable.ic_download, "Chưa có gì tải về",
+                    "Phim bấm Tải tạm trong Thư viện, và file tải về từ Thư viện hay trình duyệt, đều hiện ở đây khi tải xong.",
                     "Mở thư viện", () -> NavBar.go(this, R.id.nav_library));
         } else {
             Ui.empty(this, 0, null, null, null, null);
         }
-        summary.setVisibility(items.isEmpty() ? View.GONE : View.VISIBLE);
-        summary.setText(items.isEmpty() ? "" : items.size() + " video · " + App.humanSize(total) + " trên máy");
+        long saved = 0;
+        for (DlFolder.F f : files) saved += f.size;
+        List<String> parts = new ArrayList<>();
+        if (!items.isEmpty()) parts.add(items.size() + " video tạm · " + App.humanSize(cached));
+        if (!files.isEmpty()) parts.add(files.size() + " file đã tải · " + App.humanSize(saved));
+        summary.setVisibility(parts.isEmpty() ? View.GONE : View.VISIBLE);
+        summary.setText(android.text.TextUtils.join("   ·   ", parts));
         updateTransfersChip();
+        if (scrollToFiles && !files.isEmpty()) {
+            scrollToFiles = false;
+            list.post(() -> ((LinearLayoutManager) list.getLayoutManager()).scrollToPositionWithOffset(items.size(), 0));
+        } else if (scrollToFiles && items.isEmpty()) {
+            scrollToFiles = false;
+        }
+    }
+
+    /** Tap and hold on a file of the download folder. */
+    private void fileMenu(DlFolder.F f) {
+        Ui.Sheet sheet = new Ui.Sheet(this).header(f.name, App.humanSize(f.size) + " · " + DownloadService.folderName(this), null, 0);
+        if (f.video()) sheet.add(R.drawable.ic_play_fill, "Phát trong app", () -> DlFolder.open(this, f));
+        sheet.add(R.drawable.ic_link, "Mở bằng app khác", () -> DlFolder.openWith(this, f));
+        sheet.add(R.drawable.ic_share, "Gửi", () -> DlFolder.share(this, f));
+        sheet.group().hold(R.drawable.ic_delete, "xoá khỏi máy", () -> deleteFile(f));
+        sheet.show();
+    }
+
+    private void deleteFile(DlFolder.F f) {
+        String key = f.uri.toString();
+        pendingFileDelete.put(key, f);
+        reload();
+        Ui.undoable(this, "Đã xoá " + f.name,
+                () -> { pendingFileDelete.remove(key); reload(); },
+                () -> {
+                    if (pendingFileDelete.remove(key) == null) return;   // already done on leaving the screen
+                    if (!DlFolder.delete(this, f)) Ui.snack(this, "Không xoá được " + f.name);
+                });
     }
 
     private void open(JSONObject o) {
@@ -150,7 +207,6 @@ public class OfflineActivity extends AppCompatActivity {
             Ui.snack(this, "Đang lưu ra " + DownloadService.folderName(this), "Xem tiến độ", () -> Transfers.show(this));
         });
         if (MediaCache.isRunning(id)) sheet.add("⏹  Dừng tải tạm", () -> { MediaCache.cancel(id); reload(); });
-        sheet.add("📂  Mở thư mục tải về", () -> FolderPickActivity.openFolder(this));
         sheet.group().hold(R.drawable.ic_delete, "xoá khỏi máy", () -> delete(o));
         sheet.show();
     }
@@ -179,6 +235,8 @@ public class OfflineActivity extends AppCompatActivity {
             Prefs.removeOffline(this, id);
         }
         pendingDelete.clear();
+        for (DlFolder.F f : new ArrayList<>(pendingFileDelete.values())) DlFolder.delete(this, f);
+        pendingFileDelete.clear();
     }
 
     @Override
@@ -199,7 +257,10 @@ public class OfflineActivity extends AppCompatActivity {
         PopMenu m = new PopMenu(this);
         m.item(R.drawable.ic_download, active > 0 ? "Đang tải (" + active + ")" : "Tải về & tiến độ", () -> Transfers.show(this));
         m.item(R.drawable.ic_pie, "Dung lượng", () -> StorageDialog.show(this));
-        m.item(R.drawable.ic_folder, "Mở thư mục tải về", () -> FolderPickActivity.openFolder(this));
+        m.item(R.drawable.ic_folder, "Đến file đã tải về máy", () -> {
+            if (files.isEmpty()) Ui.snack(this, "Chưa có file nào trong " + DownloadService.folderName(this));
+            else ((LinearLayoutManager) list.getLayoutManager()).scrollToPositionWithOffset(items.size(), 0);
+        });
         m.divider();
         m.item(R.drawable.ic_settings, "Cài đặt", () -> SettingsDialog.show(this, this::reload));
         m.divider();
@@ -217,13 +278,30 @@ public class OfflineActivity extends AppCompatActivity {
     }
 
     class Adapter extends RecyclerView.Adapter<VH> {
+        @Override
+        public int getItemViewType(int i) {
+            return i < items.size() ? 0 : i == items.size() ? 1 : 2;
+        }
+
         @NonNull @Override
         public VH onCreateViewHolder(@NonNull ViewGroup p, int t) {
+            if (t == 1) {
+                TextView head = Ui.text(OfflineActivity.this, "", 13, getColor(R.color.accent));
+                head.setPadding(Ui.dp(OfflineActivity.this, 16), Ui.dp(OfflineActivity.this, 18),
+                        Ui.dp(OfflineActivity.this, 16), Ui.dp(OfflineActivity.this, 6));
+                head.setLayoutParams(new RecyclerView.LayoutParams(-1, -2));
+                return new VH(head);
+            }
             return new VH(LayoutInflater.from(p.getContext()).inflate(R.layout.item_movie_row, p, false));
         }
 
         @Override
         public void onBindViewHolder(@NonNull VH h, int i) {
+            if (i == items.size()) {
+                ((TextView) h.itemView).setText("Đã tải về máy · " + DownloadService.folderName(OfflineActivity.this));
+                return;
+            }
+            if (i > items.size()) { bindFile(h, files.get(i - items.size() - 1)); return; }
             JSONObject o = items.get(i);
             String id = o.optString("id");
             long size = o.optLong("size");
@@ -250,7 +328,26 @@ public class OfflineActivity extends AppCompatActivity {
             h.itemView.setOnLongClickListener(v -> { itemMenu(o); return true; });
         }
 
-        @Override public int getItemCount() { return items.size(); }
+        private void bindFile(VH h, DlFolder.F f) {
+            String ext = f.ext();
+            h.code.setText(Library.stripExt(f.name));
+            h.title.setText(f.name);
+            h.sub.setText(App.humanSize(f.size) + (f.modified > 0 ? " · " + android.text.format.DateFormat
+                    .format("dd/MM HH:mm", f.modified) : ""));
+            h.badge.setText(ext.isEmpty() ? "FILE" : ext);
+            h.badge.setVisibility(View.VISIBLE);
+            String key = "local:" + f.uri;
+            h.watched.setVisibility(View.GONE);
+            float p = Prefs.progress(OfflineActivity.this, key);
+            h.progress.setVisibility(p > 0 ? View.VISIBLE : View.GONE);
+            h.progress.setProgress(Math.round(p * 1000));
+            h.placeholder.setText(ext.isEmpty() ? "FILE" : ext);
+            DlFolder.thumb(h.poster, f);
+            h.itemView.setOnClickListener(v -> DlFolder.open(OfflineActivity.this, f));
+            h.itemView.setOnLongClickListener(v -> { fileMenu(f); return true; });
+        }
+
+        @Override public int getItemCount() { return items.size() + (files.isEmpty() ? 0 : 1 + files.size()); }
     }
 
     static class VH extends RecyclerView.ViewHolder {
@@ -259,6 +356,12 @@ public class OfflineActivity extends AppCompatActivity {
         final ProgressBar progress;
         VH(View v) {
             super(v);
+            if (v instanceof TextView) {   // section header
+                code = title = sub = badge = placeholder = null;
+                poster = watched = null;
+                progress = null;
+                return;
+            }
             code = v.findViewById(R.id.code);
             title = v.findViewById(R.id.title);
             sub = v.findViewById(R.id.sub);

@@ -1,0 +1,193 @@
+package com.sonhoang.pikpakreader;
+
+import android.app.Activity;
+import android.content.ContentResolver;
+import android.content.Context;
+import android.content.Intent;
+import android.database.Cursor;
+import android.graphics.Bitmap;
+import android.net.Uri;
+import android.os.Build;
+import android.os.Environment;
+import android.provider.DocumentsContract;
+import android.provider.MediaStore;
+import android.util.LruCache;
+import android.util.Size;
+import android.webkit.MimeTypeMap;
+import android.widget.ImageView;
+
+import java.io.File;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Locale;
+
+/**
+ * The download folder (Download/PikPak, or the folder chosen in Settings) read inside the app, for the
+ * "Đã tải về máy" part of the Tải xuống tab. Phones without a file manager that takes a folder
+ * (HarmonyOS's Android layer) only showed an "Mở bằng" sheet of unrelated apps before.
+ */
+final class DlFolder {
+    private DlFolder() { }
+
+    static final class F {
+        String name = "", mime = "";
+        Uri uri;
+        long size, modified;
+
+        boolean video() {
+            String n = name.toLowerCase(Locale.ROOT);
+            return mime.startsWith("video/") || n.endsWith(".mkv") || n.endsWith(".mp4") || n.endsWith(".ts")
+                    || n.endsWith(".webm") || n.endsWith(".avi") || n.endsWith(".mov") || n.endsWith(".m4v");
+        }
+
+        String ext() {
+            int d = name.lastIndexOf('.');
+            return d < 0 ? "" : name.substring(d + 1).toUpperCase(Locale.ROOT);
+        }
+    }
+
+    /**
+     * Files in the folder, newest first. On Android 10+ without a chosen folder, Android shows the app only
+     * the files it saved there itself (files from before a reinstall are not seen).
+     */
+    static List<F> list(Context c) {
+        List<F> out = new ArrayList<>();
+        ContentResolver cr = c.getContentResolver();
+        String tree = Prefs.downloadTree(c);
+        try {
+            if (!tree.isEmpty()) {
+                Uri t = Uri.parse(tree);
+                Uri kids = DocumentsContract.buildChildDocumentsUriUsingTree(t, DocumentsContract.getTreeDocumentId(t));
+                try (Cursor q = cr.query(kids, new String[]{DocumentsContract.Document.COLUMN_DOCUMENT_ID,
+                        DocumentsContract.Document.COLUMN_DISPLAY_NAME, DocumentsContract.Document.COLUMN_SIZE,
+                        DocumentsContract.Document.COLUMN_LAST_MODIFIED, DocumentsContract.Document.COLUMN_MIME_TYPE},
+                        null, null, null)) {
+                    while (q != null && q.moveToNext()) {
+                        String mime = q.getString(4) == null ? "" : q.getString(4);
+                        if (DocumentsContract.Document.MIME_TYPE_DIR.equals(mime)) continue;
+                        F f = new F();
+                        f.uri = DocumentsContract.buildDocumentUriUsingTree(t, q.getString(0));
+                        f.name = q.getString(1) == null ? "" : q.getString(1);
+                        f.size = q.getLong(2);
+                        f.modified = q.getLong(3);
+                        f.mime = mime;
+                        out.add(f);
+                    }
+                }
+            } else if (Build.VERSION.SDK_INT >= 29) {
+                String dir = Environment.DIRECTORY_DOWNLOADS + "/PikPak/";
+                try (Cursor q = cr.query(MediaStore.Downloads.EXTERNAL_CONTENT_URI, new String[]{MediaStore.Downloads._ID,
+                        MediaStore.Downloads.DISPLAY_NAME, MediaStore.Downloads.SIZE, MediaStore.Downloads.DATE_MODIFIED,
+                        MediaStore.Downloads.MIME_TYPE},
+                        MediaStore.Downloads.RELATIVE_PATH + "=? AND " + MediaStore.Downloads.IS_PENDING + "=0",
+                        new String[]{dir}, null)) {
+                    while (q != null && q.moveToNext()) {
+                        F f = new F();
+                        f.uri = android.content.ContentUris.withAppendedId(MediaStore.Downloads.EXTERNAL_CONTENT_URI, q.getLong(0));
+                        f.name = q.getString(1) == null ? "" : q.getString(1);
+                        f.size = q.getLong(2);
+                        f.modified = q.getLong(3) * 1000;
+                        f.mime = q.getString(4) == null ? "" : q.getString(4);
+                        out.add(f);
+                    }
+                }
+            } else {
+                File[] fs = new File(Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_DOWNLOADS), "PikPak").listFiles();
+                if (fs != null) for (File x : fs) {
+                    if (!x.isFile()) continue;
+                    F f = new F();
+                    f.uri = Uri.fromFile(x);
+                    f.name = x.getName();
+                    f.size = x.length();
+                    f.modified = x.lastModified();
+                    String ext = MimeTypeMap.getFileExtensionFromUrl(Uri.encode(f.name)).toLowerCase(Locale.ROOT);
+                    String m = MimeTypeMap.getSingleton().getMimeTypeFromExtension(ext);
+                    f.mime = m == null ? "" : m;
+                    out.add(f);
+                }
+            }
+        } catch (Exception ignored) {
+            // folder gone or permission lost: show what we have (nothing)
+        }
+        out.sort((a, b) -> Long.compare(b.modified, a.modified));
+        return out;
+    }
+
+    /** Video: plays in the app's player. Anything else: the phone's apps for that file type. */
+    static void open(Activity a, F f) {
+        if (f.video()) {
+            String key = "local:" + f.uri;
+            a.startActivity(new Intent(a, PlayerActivity.class)
+                    .putExtra("url", f.uri.toString())
+                    .putExtra("name", Library.stripExt(f.name))
+                    .putExtra("fileId", key)
+                    .putExtra("resume", Prefs.resumeMs(a, key))
+                    .putExtra("noCache", true));
+            return;
+        }
+        openWith(a, f);
+    }
+
+    static void openWith(Activity a, F f) {
+        Intent i = new Intent(Intent.ACTION_VIEW)
+                .setDataAndType(shareable(a, f), f.mime.isEmpty() ? Tg.guessMime(f.name) : f.mime)
+                .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION);
+        try {
+            a.startActivity(Intent.createChooser(i, "Mở " + f.name));
+        } catch (Exception e) {
+            Ui.snack(a, "Không có app nào mở được file này");
+        }
+    }
+
+    static void share(Activity a, F f) {
+        Intent i = new Intent(Intent.ACTION_SEND)
+                .setType(f.mime.isEmpty() ? "*/*" : f.mime)
+                .putExtra(Intent.EXTRA_STREAM, shareable(a, f))
+                .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION);
+        try {
+            a.startActivity(Intent.createChooser(i, "Gửi " + f.name));
+        } catch (Exception e) {
+            Ui.snack(a, "Không có app nào nhận file này");
+        }
+    }
+
+    private static Uri shareable(Context c, F f) {
+        if (!"file".equals(f.uri.getScheme())) return f.uri;
+        try {
+            return androidx.core.content.FileProvider.getUriForFile(c, c.getPackageName() + ".files", new File(f.uri.getPath()));
+        } catch (Exception e) {
+            return f.uri;
+        }
+    }
+
+    static boolean delete(Context c, F f) {
+        try {
+            if ("file".equals(f.uri.getScheme())) return new File(f.uri.getPath()).delete();
+            if (DocumentsContract.isDocumentUri(c, f.uri)) return DocumentsContract.deleteDocument(c.getContentResolver(), f.uri);
+            return c.getContentResolver().delete(f.uri, null, null) > 0;
+        } catch (Exception e) {
+            return false;
+        }
+    }
+
+    // ---- small video thumbnails --------------------------------------------------------------
+
+    private static final LruCache<String, Bitmap> THUMBS = new LruCache<String, Bitmap>(12 * 1024 * 1024) {
+        @Override protected int sizeOf(String k, Bitmap b) { return b.getByteCount(); }
+    };
+
+    /** Frame of the video in the poster box (Android 10+); the box keeps its placeholder otherwise. */
+    static void thumb(ImageView iv, F f) {
+        String key = f.uri.toString();
+        iv.setTag(key);
+        Bitmap hit = THUMBS.get(key);
+        iv.setImageBitmap(hit);
+        if (hit != null || !f.video() || Build.VERSION.SDK_INT < 29) return;
+        Context c = iv.getContext().getApplicationContext();
+        App.bg(() -> c.getContentResolver().loadThumbnail(f.uri, new Size(320, 480), null), b -> {
+            if (b == null) return;
+            THUMBS.put(key, b);
+            if (key.equals(iv.getTag())) iv.setImageBitmap(b);
+        }, e -> { });
+    }
+}

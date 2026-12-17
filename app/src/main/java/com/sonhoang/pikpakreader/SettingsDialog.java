@@ -1,5 +1,8 @@
 package com.sonhoang.pikpakreader;
 
+import java.util.ArrayList;
+import java.util.List;
+
 import android.app.Activity;
 import android.widget.EditText;
 import android.widget.FrameLayout;
@@ -56,38 +59,46 @@ public final class SettingsDialog {
             path.setTextSize(13);
             path.setTextIsSelectable(true);
             box.addView(path);
-            final AlertDialog[] dlg = new AlertDialog[1];
+            // tick what to clear; nothing is ticked at first, so movie metadata is never cleared by accident
+            final CheckMark.Row[] rows = new CheckMark.Row[names.length];
             for (int i = 0; i < names.length; i++) {
-                final int k = i;
-                android.widget.TextView row = new android.widget.TextView(a);
-                row.setText(names[i] + "\n" + App.humanSize(s[i]));
-                row.setTextColor(a.getColor(R.color.text));
-                row.setTextSize(15);
-                row.setPadding(0, pad * 3 / 4, 0, pad * 3 / 4);
-                row.setBackgroundResource(android.R.drawable.list_selector_background);
-                row.setOnClickListener(v -> confirm(a, names[k], k == 5 ? "\nCác trang web sẽ bị đăng xuất."
-                        : k == 4 ? "\nCác trang vẫn giữ đăng nhập, chỉ tải lại chậm hơn lần đầu."
-                        : k == 3 ? "\nPhụ đề đã tải sẽ phải tìm lại." : "", () -> {
-                    clear(a, k, img, meta, subs);
-                    if (dlg[0] != null) dlg[0].dismiss();
-                    if (changed != null) changed.run();
-                    cacheDialog(a, changed);
-                }));
+                CheckMark.Row row = new CheckMark.Row(a, names[i] + "\n" + App.humanSize(s[i]), false);
+                row.label.setTextSize(15);
+                row.setPadding(0, pad / 2, 0, pad / 2);
+                rows[i] = row;
                 box.addView(row);
             }
+            // "all browsing data" already covers the browsing cache
+            rows[5].setOnToggle(on -> { if (on && rows[4].isChecked()) rows[4].setChecked(false); });
+            rows[4].setOnToggle(on -> { if (on && rows[5].isChecked()) rows[5].setChecked(false); });
             android.widget.ScrollView sv = new android.widget.ScrollView(a);
             sv.addView(box);
-            dlg[0] = new AlertDialog.Builder(a)
+            AlertDialog dlg = new AlertDialog.Builder(a)
                     .setTitle("Bộ nhớ đệm")
                     .setView(sv)
-                    .setPositiveButton("Xoá tất cả bộ nhớ đệm", (d, w) -> confirm(a, "tất cả bộ nhớ đệm",
-                            "\nGồm video tạm, ảnh bìa, metadata, phụ đề đã tải. Dữ liệu duyệt web giữ nguyên.", () -> {
-                                for (int k = 0; k < 4; k++) clear(a, k, img, meta, subs);
-                                if (changed != null) changed.run();
-                                cacheDialog(a, changed);
-                            }))
+                    .setPositiveButton("Xoá mục đã chọn", null)
                     .setNegativeButton("Đóng", null)
                     .show();
+            dlg.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener(v -> {
+                List<Integer> pick = new ArrayList<>();
+                StringBuilder what = new StringBuilder();
+                for (int i = 0; i < rows.length; i++) if (rows[i].isChecked()) {
+                    pick.add(i);
+                    what.append("\n• ").append(names[i]);
+                }
+                if (pick.isEmpty()) { Toast.makeText(a, "Anh chọn mục cần xoá trước", Toast.LENGTH_SHORT).show(); return; }
+                StringBuilder warn = new StringBuilder();
+                if (pick.contains(2)) warn.append("\n\nThông tin phim sẽ phải tải lại từ web, phim không còn tìm thấy sẽ mất thông tin.");
+                if (pick.contains(3)) warn.append("\n\nPhụ đề đã tải sẽ phải tìm lại.");
+                if (pick.contains(5)) warn.append("\n\nCác trang web sẽ bị đăng xuất.");
+                else if (pick.contains(4)) warn.append("\n\nCác trang vẫn giữ đăng nhập, chỉ tải lại chậm hơn lần đầu.");
+                confirm(a, "các mục sau", what + warn.toString(), () -> {
+                    for (int k : pick) clear(a, k, img, meta, subs);
+                    dlg.dismiss();
+                    if (changed != null) changed.run();
+                    cacheDialog(a, changed);
+                });
+            });
         }, e -> Toast.makeText(a, App.errorText(e), Toast.LENGTH_SHORT).show());
     }
 

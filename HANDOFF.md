@@ -165,6 +165,8 @@ Phiên bản trên nhánh: **4.6.5, versionCode 47**. Các commit có `[skip ci]
 
 **Đã phát hành 4.6.6 (17/12/2026):** Sơn nói "build". Gộp nhánh `claude/project-thread-28civd` vào `main` (fast-forward), tăng lên 4.6.6/48, bỏ `armeabi-v7a` (`splits.abi.include` chỉ còn `arm64-v8a`, bước TDLib trong `build.yml` chỉ chép arm64). CI trên `main` đăng APK lên tag `latest` của hai repo, xoá APK cũ trước. Ghi chú phát hành lấy từ commit message (dòng bắt đầu bằng "-" thành gạch đầu dòng trong thẻ cập nhật, tối đa 6 dòng). Từ nay làm tiếp trên `main` hoặc nhánh mới tách từ `main`.
 
+**Kết quả build:** run `50040525035` (commit `d9e513c`) **thành công**. Tag `latest` trên cả hai repo là "readerPM 4.6.6", versionCode=48, một file `readerPM-arm64-v8a.apk` 54.019.549 byte (khoảng 54 MB); APK cũ của 4.6.4 (tên `PikPakReader-…`, cả v7a) đã bị xoá. Máy đang dùng 4.6.4 bấm "Kiểm tra bản mới" sẽ thấy 4.6.6. Chưa thử cài đè trên máy Sơn.
+
 **Kế hoạch 4.6.6 đã thống nhất (đã làm):** gom mọi việc trên nhánh `claude/project-thread-28civd` vào một bản, gộp `main` và phát hành **một lần**, chỉ khi Sơn nói "build". Đã chốt cho 4.6.6:
 - Tăng phiên bản lên **4.6.6** (versionCode 48 hoặc cao hơn) trong `app/build.gradle`.
 - **Bỏ `armeabi-v7a`** (sửa `splits.abi.include` trong `app/build.gradle` và bước đổi tên/đăng APK trong `build.yml` nếu có nhắc tới).

@@ -1,8 +1,19 @@
 # HANDOFF – readerPM
 
-Tài liệu bàn giao cho phiên làm việc sau. Viết ngày 16/12/2026, đối chiếu giữa phiên build cũ trên claude.ai ("Ứng dụng APK đọc file PikPak", 266 lượt, đọc hết từ lượt 0 đến 265) và mã nguồn trong repo lúc này.
+Tài liệu bàn giao cho phiên làm việc sau. Viết ngày 16/12/2026, cập nhật lần cuối 17/12/2026 trên nhánh `claude/project-thread-28civd` (xem mục 0 để nắm nhanh). Ban đầu viết đối chiếu giữa phiên build cũ trên claude.ai ("Ứng dụng APK đọc file PikPak", 266 lượt, đọc hết từ lượt 0 đến 265) và mã nguồn trong repo lúc này.
 
 > Không có token, mật khẩu hay khoá nào trong file này. Chỉ ghi **tên** secret.
+
+---
+
+## 0. Tóm tắt nhanh (17/12/2026) – đọc trước
+
+- **Bản chính thức** (tag `latest`, app tự cập nhật từ đây): **4.6.4**, nhánh `main`. Chưa có gì mới lên `main`.
+- **Toàn bộ việc mới nằm trên nhánh `claude/project-thread-28civd`**, chưa gộp vào `main`. Nhánh này chứa mọi thứ của nhánh `claude/project-thread-n7mggk` (4.6.5, mục 8) cộng thêm trình duyệt WebView (mục 13). **Muốn làm tiếp thì làm trên `claude/project-thread-28civd`**; nhánh `n7mggk` đã cũ hơn, không cần nữa.
+- **Bản thử** mới nhất: tag `test` (pre-release) trên repo public `PrimoGin/readerPM-Public-APK`, xem dòng "Build" cuối mục 13h.
+- **Trình duyệt giờ chỉ còn WebView** (Gecko đã bỏ, §13f), có chặn quảng cáo kiểu uBlock (adblock-rust của Brave + bộ lọc của uBO, §13, §13a, §13h), DNS riêng (§13c, §13d), tách gói qua chặn SNI của nhà mạng (§13e).
+- **Kế hoạch đã thống nhất với Sơn:** gom hết vào bản **4.6.6** rồi gộp `main` và phát hành **một lần**, chỉ khi Sơn nói "build". Việc cần làm lúc đó và việc còn chờ Sơn chọn: mục 9.
+- **Cách làm tiếp ở chat Claude thường:** mục 14.
 
 ---
 
@@ -26,7 +37,7 @@ readerPM (tên cũ: PikPak Reader) là app Android xem phim từ nhiều nguồn
 - **NAS:** SMB/FTP/WebDAV (NAS của Sơn dùng **SMB**, chạy OMV, khoảng 1 GB RAM), tự đổi giữa địa chỉ mạng nhà và **Tailscale**; qBittorrent trên NAS.
 - **Torrent & ed2k:** gửi về qBittorrent NAS, gửi lên PikPak (tải ngoại tuyến), hoặc tải/xem ngay trên máy (libtorrent4j). ed2k chỉ đi qua PikPak.
 - **Telegram:** qua TDLib, Sơn tự nhập api_id/api_hash của mình trong app (được mã hoá). Chat thật, Kho file (Sơn hay lưu ebook trên Telegram), phát video.
-- **Trình duyệt:** lõi GeckoView (Firefox), uBlock Origin tự cài, tiện ích mở rộng, thẻ, nút tải video nổi kiểu Cốc Cốc (chỉ file video nguyên khối).
+- **Trình duyệt:** bản 4.6.4 dùng GeckoView (Firefox) + uBlock Origin. Từ nhánh `claude/project-thread-28civd` **chỉ còn WebView của máy**, chặn quảng cáo bằng adblock-rust với bộ lọc uBO/EasyList, DNS qua HTTPS tự chọn, tách gói qua chặn SNI; thẻ, nút tải video nổi kiểu Cốc Cốc (chỉ file video nguyên khối), nút "i" thông tin phim (mục 13).
 - **Giao diện:** 3 bộ màu kèm icon app (Kỳ lân mặc định, Phượng hoàng, Rồng biển), mỗi bộ có bản sáng/tối; kính mờ Liquid Glass; nhiều mẫu lấy ý tưởng từ lucianlabs (Lucian UX/UI); icon Uicons by Flaticon.
 - **Cập nhật trong app:** kiểu readestPM, đọc bản mới từ repo public, tải và mở trình cài ngay trong app.
 
@@ -37,11 +48,11 @@ readerPM (tên cũ: PikPak Reader) là app Android xem phim từ nhiều nguồn
 - **Bản trên `main`:** 4.6.4, versionCode 46 (commit `7f73394`). Đã build và phát hành ngày 16/12/2026.
 - **Package id:** `com.sonhoang.pikpakreader`. **Giữ nguyên**: đổi id thì không cài đè được, Sơn mất đăng nhập và dữ liệu.
 - **Nhánh khác trên remote:**
-  - `claude/project-thread-n7mggk`: nhánh làm việc hiện tại, bản 4.6.5 (mục 8).
-  - `claude/project-thread-28civd`: nhánh thử trình duyệt WebView có chặn quảng cáo, tách từ nhánh trên (mục 13).
+  - `claude/project-thread-28civd`: **nhánh làm việc hiện tại**, chứa 4.6.5 (mục 8) + trình duyệt WebView (mục 13). Gộp vào `main` từ nhánh này.
+  - `claude/project-thread-n7mggk`: bản 4.6.5 (mục 8), đã nằm trọn trong nhánh trên; giữ làm mốc, không làm tiếp ở đây.
   - `tdlib-build`: dùng để kích hoạt workflow dựng TDLib.
   - `gecko-162`, `probe`: nhánh thử nghiệm cũ, không còn dùng; phiên cũ không xoá được do lỗi mạng. Sơn có thể xoá.
-- **Thông số build** (`app/build.gradle`): minSdk 26, targetSdk 34, compileSdk 37, GeckoView 162, split APK `arm64-v8a` và `armeabi-v7a`.
+- **Thông số build** (`app/build.gradle`): minSdk 26, targetSdk 34, compileSdk 37, split APK `arm64-v8a` và `armeabi-v7a` (4.6.6 dự định bỏ `armeabi-v7a`). Nhánh 28civd không còn GeckoView; thêm `io.github.mlm-games:adblock:0.1.3`, `androidx.webkit:webkit:1.12.1`, `okhttp-dnsoverhttps:4.12.0`. CI dùng **JDK 21** (thư viện adblock cần).
 - **Khoá ký APK:** `app/pikpak-reader.jks` nằm trong repo, mật khẩu nằm trong `build.gradle`. Repo private nên chấp nhận được, nhưng **không được làm mất hoặc đổi khoá**: đổi khoá thì Sơn phải gỡ app mới cài được.
 
 ## 4. Kiến trúc và các file chính
@@ -58,14 +69,14 @@ Toàn bộ là Java, gói `com.sonhoang.pikpakreader` (khoảng 90 lớp, `app/s
 | Phụ đề | `SubtitleSearchActivity`, `SubCat`, `LocalSubs` |
 | NAS, torrent | `Nas`, `NasFs`, `NasEditActivity`, `QBit`, `TorrentActivity`, `TorrentStream` |
 | Telegram | `Tg`, `TelegramActivity`, `TgChatActivity`, `TgFilesActivity`, `OtpView` |
-| Trình duyệt | `BrowserActivity`, `Gecko`, `AdBlock`, `WebPrompts` |
+| Trình duyệt (nhánh 28civd) | `WebBrowserActivity` (thẻ, menu, Bridge `__rpm`, chọn phần tử, nút "i"), `WebAdBlock` (bộ chặn), `WebAdBlockUi` (bảng chọn danh sách/quy tắc), `WebDoh` (DNS qua HTTPS), `WebFrag` (proxy tách gói), `AdBlock` (danh sách máy chủ quảng cáo cũ, dự phòng), `assets/rpm/adblock.js` (script đầu trang). Bản 4.6.4 trên `main` vẫn là `BrowserActivity`, `Gecko`, `WebPrompts`. |
 | Cài đặt, cập nhật | `SettingsActivity`, `Updater`, `AboutSheet`, `StorageDialog`, `SpeedTestActivity`/`SpeedGauge`, `CrashLog` |
 | Giao diện dùng chung | `Ui`, `Glass`/`GlassView`, `ColorSet`, `PillTabs`, `PopMenu`, `Toasts`, `Island`, `StretchSwitch`, `CheckMark`, `MorphButton`, `ProgressPill`, `ConfirmDialog`, `Fx`, `ListFx` |
 
 Thư mục trên máy:
 - Bộ nhớ đệm: `Android/data/com.sonhoang.pikpakreader/cache/` (`media/`, `img/`, `meta/`, `subs/`), xoá trong Cài đặt.
 - Tải về: mặc định `Download/PikPak`, hoặc thư mục Sơn tự chọn (SAF).
-- Dữ liệu trình duyệt: `files/mozilla/` trong vùng riêng của app.
+- Dữ liệu trình duyệt: WebView lưu ở `app_webview/`; bộ chặn ở `files/webadblock/` (`engine.bin`, `generic.txt`, `proc.txt`, `lists/`). Hồ sơ Gecko cũ `files/mozilla/` bị xoá khi mở app (nhánh 28civd).
 
 ## 5. Build và phát hành
 
@@ -83,7 +94,8 @@ Thư mục trên máy:
 
 - **Huawei Mate 80 RS Ultimate, HarmonyOS 7**, chạy APK qua lớp tương thích **卓易通**.
 - Log lỗi từ app ghi máy là **"HUAWEI SGU-AL10 · Android 16 (API 36)"** (thông tin do 卓易通 báo ra).
-- Không có Google Play; WebView là Huawei WebView, vì vậy trình duyệt dùng GeckoView đi kèm app.
+- Không có Google Play; WebView là Huawei WebView (lõi Chromium). Bản 4.6.4 dùng GeckoView đi kèm app; nhánh 28civd chuyển hẳn sang WebView sau khi Sơn thử và thấy ổn (§13e, §13f).
+- Nhà mạng của Sơn chặn một số trang bằng DNS (trả REFUSED/địa chỉ giả) và bằng SNI (`ERR_CONNECTION_RESET`). Cách tách gói mặc định (§13e) qua được ngày 17/12/2026.
 - Đã gặp trên máy: ký tự ▶ bị Huawei vẽ thành emoji ô vuông xanh (đã thay bằng icon ở 4.6.4); icon app ngoài màn hình chính có thể mất vài giây khi đổi bộ màu.
 - **Chưa thử:** cách 卓易通 xử lý dịch vụ chạy nền, wake lock và quyền thông báo.
 
@@ -146,21 +158,32 @@ Phiên bản trên nhánh: **4.6.5, versionCode 47**. Các commit có `[skip ci]
 
 **Khi Sơn nói "build" để phát hành:** gộp nhánh vào `main` (build và phát hành lên hai repo), xem kết quả Actions. Mỗi lần phát hành sau phải tăng versionCode/versionName.
 
-## 9. Đang chờ Sơn quyết định
+## 9. Đang chờ Sơn quyết định (17/12/2026)
 
-- **Giấy phép icon app:** hình kỳ lân, phượng hoàng, rồng biển trông như lấy từ Flaticon. Điều khoản Flaticon không cho dùng làm biểu tượng app, mà APK đang phát hành công khai. Đã nói với Sơn ba lần; Sơn chưa quyết, icon vẫn giữ nguyên.
+**Kế hoạch 4.6.6 đã thống nhất:** gom mọi việc trên nhánh `claude/project-thread-28civd` vào một bản, gộp `main` và phát hành **một lần**, chỉ khi Sơn nói "build". Đã chốt cho 4.6.6:
+- Tăng phiên bản lên **4.6.6** (versionCode 48 hoặc cao hơn) trong `app/build.gradle`.
+- **Bỏ `armeabi-v7a`** (sửa `splits.abi.include` trong `app/build.gradle` và bước đổi tên/đăng APK trong `build.yml` nếu có nhắc tới).
+- Giấy phép icon: Sơn nói không phải lo, giữ nguyên.
+
+**Còn chờ Sơn chọn (hỏi trước khi làm):**
+- Thêm cài đặt chu kỳ kiểm tra bản mới (hiện cứng 12 tiếng) hay kiểm tra mỗi lần mở app.
+- Dọn tên nội bộ cũ (`Theme.PikPakReader`, giao diện JS "PikPakReader", `rootProject.name`). Package id thì **không đổi**.
+- Xoá các nhánh cũ `gecko-162`, `probe` (và `n7mggk` sau khi gộp).
+- Kết quả Sơn thử bản `test` mới nhất (§13h): chặn quảng cáo có sạch hơn không, trang nào bị vỡ.
+
+**Việc của Sơn:** bật xác thực 2 lớp GitHub trước **29/01/2027**.
 
 ## 10. Việc chưa làm và ý tưởng để ngỏ
 
 Đã đề xuất trong phiên cũ nhưng chưa làm (kiểm tra lại trong repo hôm nay):
 
 - **Cập nhật trong app:** kiểm tra bản mới vẫn 12 tiếng một lần thay vì mỗi lần mở app. (Xoá APK cập nhật cũ đã làm ở 4.6.5.)
-- **Bỏ bản `armeabi-v7a`:** máy Sơn không dùng; bỏ thì build nhanh hơn. Hiện vẫn build cả hai.
+- **Bỏ bản `armeabi-v7a`:** Sơn đã đồng ý, làm trong 4.6.6 (mục 9). Hiện vẫn build cả hai.
 - **Telegram:** video chưa có trang chi tiết như phim PikPak/NAS (Sơn bỏ việc này ngày 16/12/2026); chưa lấy metadata theo mã phim trong chú thích.
 - **Thư viện:** chưa có dòng "Xin chào Sơn", mục "Phim mới thêm", ảnh ngang cho "Tiếp tục xem".
-- **Kính mờ:** thanh tiêu đề phía trên chưa thành kính; trong Duyệt web thanh đáy không trong suốt thật (không chụp được trang Gecko).
+- **Kính mờ:** thanh tiêu đề phía trên chưa thành kính; trong Duyệt web thanh đáy không trong suốt thật (bản Gecko không chụp được trang; với WebView chưa làm lại).
 - **Bảo mật:** chưa bật 2FA GitHub (hạn 29/01/2027).
-- **Dọn nhánh** `gecko-162`, `probe`.
+- **Dọn nhánh** `gecko-162`, `probe` (chờ Sơn, mục 9).
 
 Đã **từ chối** trong phiên cũ và giữ nguyên trong repo (không làm nếu Sơn không bàn lại):
 
@@ -184,6 +207,8 @@ Phiên bản trên nhánh: **4.6.5, versionCode 47**. Các commit có `[skip ci]
 
 ## 13. Thử trình duyệt WebView có chặn quảng cáo (nhánh `claude/project-thread-28civd`)
 
+> Đoạn mở đầu mục 13 tả bản thử đầu tiên (còn Gecko song song). Từ §13f Gecko đã bỏ; các ý về "Lõi trình duyệt" và Gecko dưới đây chỉ còn là lịch sử.
+
 **Vì sao:** GeckoView chiếm khoảng 92 MB trong APK 147 MB (đo bản 4.6.5 arm64: libxul 66 MB, omni.ja 15 MB). Sơn dùng trình duyệt trong app và muốn chặn quảng cáo, nên hỏi có lõi nào nhẹ hơn. Ngày 17/12/2026 Sơn nói "Làm bản thử". Nhánh này tách từ `claude/project-thread-n7mggk` (4.6.5), **giữ nguyên Gecko**, thêm lõi thứ hai để so sánh trong cùng một APK. Phiên bản vẫn 4.6.5/47.
 
 **Cách dùng:** Cài đặt > Duyệt web > **Lõi trình duyệt**: "Firefox (GeckoView)" (mặc định) hoặc "WebView của máy (bản thử)". Dòng này hiện luôn bản WebView của máy. Khi chọn WebView có thêm dòng **Bộ lọc quảng cáo** (số danh sách, lần cập nhật, bấm để cập nhật). Trong trình duyệt WebView, menu có mục "Lõi trình duyệt" để chuyển về Firefox.
@@ -200,12 +225,12 @@ Phiên bản trên nhánh: **4.6.5, versionCode 47**. Các commit có `[skip ci]
 
 **Không mang sang được (so với Gecko):**
 - Không có tiện ích Firefox, không có bảng uBlock Origin, không cài thêm tiện ích.
-- Ẩn phần tử chung: thư viện không trả quy tắc chung theo class/id, nên app tự làm (xem §13a).
+- Ẩn phần tử chung: thư viện không trả quy tắc chung theo class/id, nên app tự làm (xem §13a). Quy tắc ẩn nâng cao, scriptlet bị CSP chặn, loại yêu cầu, khung about:blank, service worker: xem §13h.
 - Nhấn giữ lên video không có menu (WebView không báo loại phần tử); video vẫn lấy qua nút nổi.
 - Video có đường dẫn không đuôi file mà máy chủ chỉ báo loại qua header thì có thể không bắt được.
 - Toàn màn hình, PiP, chất lượng phát phụ thuộc WebView của máy (trên Huawei chạy qua 卓易通, chưa rõ bản).
 - Đăng nhập Google có thể từ chối WebView.
-- Mục Dung lượng vẫn chỉ đếm dữ liệu Gecko (`files/mozilla`).
+- Mục Dung lượng vẫn chỉ đếm dữ liệu Gecko (`files/mozilla`) (đã sửa ở §13f: đo `app_webview`).
 
 **Nếu sau này bỏ hẳn Gecko:** APK arm64 giảm khoảng 90 MB (từ ~147 MB còn ~57 MB).
 
@@ -297,3 +322,41 @@ Chỉ sửa mã, commit `[skip ci]`, chưa build.
 - Viên giữa đáy vẫn dùng cho "N link PikPak trên trang" và "Trang muốn chuyển sang…".
 
 Chỉ sửa mã, commit `[skip ci]`, chưa build. Soát bằng `javac`: không lỗi.
+
+Build: chưa build riêng; được build chung ở §13h.
+
+### 13h. Thu hẹp khoảng cách với uBlock Origin (17/12/2026)
+
+Sơn hỏi vì sao tiện ích uBO trên Gecko chặn tốt hơn bộ lọc trên WebView dù đã thêm nhiều danh sách và DNS AdGuard. Đã tìm ra 5 chỗ hụt, Sơn chọn "Làm cả 5 mục":
+
+1. **Quy tắc ẩn nâng cao (procedural) bị mất.** Thư viện adblock-rust có tính các quy tắc `:has-text()`, `:upward()`, `:remove()`, `:style()`… nhưng lớp bọc JNI không trả ra (chỉ trả `selectors` và `js`). Nay `WebAdBlock.Proc` tự đọc các dòng `site#?#…` và `site##…` có cú pháp nâng cao lúc dựng bộ chặn, lưu `files/webadblock/proc.txt` (EasyList ~290, uBO filters ~240, ABPVN ~9 quy tắc, có quy tắc `:style()` cho trang Việt). Script đầu trang có bộ chạy riêng: `has-text`/`contains`, `min-text-length`, `upward`/`nth-ancestor`, `xpath`, `matches-css(-before/-after)`, `matches-attr`, `matches-path`, `watch-attr`, `has`/`if`, `not`/`if-not` (lồng được), và hành động ẩn, `remove()`, `style()`, `remove-attr()`, `remove-class()`. Chưa hỗ trợ `:others()`, `:matches-prop()` (bỏ qua quy tắc đó). `:style()` trên bộ chọn thường được đổi thẳng thành CSS.
+2. **Scriptlet bị CSP chặn `eval`.** Trước đây scriptlet chạy bằng `eval` trong trang nên trang có CSP chặn hết. Nay khi trang chính được tải, `WebBrowserActivity.preScripts` đăng ký scriptlet của đúng tên miền đó bằng `WebViewCompat.addDocumentStartJavaScript` (chạy trước mọi script của trang, không bị CSP, ở mọi khung cùng nguồn), gỡ bản đăng ký cũ khi đổi trang. `eval` chỉ còn là dự phòng; trang chặn `eval` ở khung chính thì gọi `__rpm.needEval` để app chạy bằng `evaluateJavascript`.
+3. **Đoán sai loại yêu cầu.** WebView không cho biết yêu cầu là script, XHR hay ảnh, nên quy tắc `$script`, `$xhr`… hay trượt. Nay script đầu trang móc `XMLHttpRequest.open`, `fetch`, `sendBeacon` báo loại qua `__rpm.kind` (lưu tạm theo thẻ, tối đa 3.000 địa chỉ), còn `WebAdBlock.type()` đoán thêm theo `Sec-Fetch-Dest`, đuôi file (`.json`/`.xml` → xhr; `.mpd`/`.ts`/`.m4s` hoặc có `Range` → media), phương thức không phải GET, header `X-Requested-With`, và `Accept: */*` không đuôi → script.
+4. **Khung `about:blank`/`srcdoc` không được ẩn quảng cáo.** WebView không chạy script đầu trang trong các khung này. Nay script ở trang cha tự gắn vào mọi khung cùng nguồn (khi khung tải xong và khi trang thêm khung), dùng địa chỉ của trang cha để lấy quy tắc.
+5. **Yêu cầu từ service worker không qua bộ chặn.** Thêm `ServiceWorkerControllerCompat` + `ServiceWorkerClientCompat` (khi WebView hỗ trợ): yêu cầu của service worker được kiểm tra theo trang ở thẻ đang mở, bị chặn thì trả rỗng và cộng vào số đã chặn.
+
+**File:** `assets/rpm/adblock.js` (mới, thay hằng `PAGE_START_JS` cũ; `WebAdBlock.pageJs()` nạp một lần), `WebAdBlock.java` (`Proc`, `type()`, `cosmeticJson()`, `scriptlets()`, bộ nhớ quy tắc theo tên miền), `WebBrowserActivity.java` (`preScripts`, `swClient`, Bridge `kind`, `needEval`).
+
+**Đã soát:** `javac` với lớp giả lập (không lỗi ở hai file Java); `node --check` đạt; chạy thử script trong jsdom: ẩn/xoá/đổi style theo quy tắc nâng cao, `:not(:has-text())` không ẩn nhầm, scriptlet chạy, XHR báo loại đúng, khung about:blank được gắn CSS, phần tử thêm sau được ẩn. **Chưa thử trên máy.**
+
+**Rủi ro cần để ý khi Sơn thử:** quy tắc nâng cao có thể làm trang nặng hơn một chút (chạy lại tối đa mỗi 100–1.000 ms khi trang thay đổi); scriptlet chạy sớm hơn nên trang nào trước đây chạy được có thể bị vỡ (tắt chặn riêng trang đó ở nút khiên).
+
+**Build 17/12/2026:** Sơn cho phép riêng lần này ("Em code xong tự build luôn nhé, chỉ lần này thôi"): build lên tag `test`, gồm §13f (bỏ Gecko), §13g (nút "i") và §13h. Kết quả ghi ở dòng dưới. Các lần sau vẫn chờ Sơn nói "build".
+
+### 13z. Trình duyệt WebView hiện có gì (tổng hợp)
+
+**Cài đặt > Duyệt web:** WebView của máy (chỉ xem phiên bản) · Bộ lọc quảng cáo (số danh sách, lần cập nhật, bấm để cập nhật) · Chọn danh sách lọc · Danh sách lọc bằng link · Quy tắc riêng · DNS AdGuard (thêm danh sách tên miền của AdGuard vào bộ chặn) · Tách gói để qua chặn tên trang (mặc định bật) · Cách tách gói · DNS cho WebView (9 lựa chọn, NextDNS có ô ID) · Dùng DNS này cho mọi trang (thử, mặc định tắt) · Tự vượt chặn của nhà mạng (mặc định bật) · Xóa danh sách trang đi vòng.
+
+**Trong trình duyệt:** nút khiên/menu > Chặn quảng cáo (bật/tắt chung, tắt riêng trang, đi qua DNS trên tên miền này, tách gói và cách tách để so nhanh, bỏ phần tử đã ẩn trên trang); menu > Chọn phần tử để ẩn; nhấn giữ link/ảnh > Ẩn phần tử này; nút "i" thông tin phim (kéo được); nút video nổi; viên báo link PikPak.
+
+**Bộ chặn có 5 lớp:** (1) chặn yêu cầu mạng bằng adblock-rust, (2) CSS ẩn riêng từng trang + scriptlet, (3) ẩn chung theo class/id (`generic.txt`), (4) quy tắc ẩn nâng cao (`proc.txt`), (5) danh sách máy chủ quảng cáo cũ (`AdBlock`) khi bộ chặn chưa dựng xong. Dữ liệu ở `files/webadblock/`, tự cập nhật mỗi 7 ngày.
+
+## 14. Cách làm tiếp (khi chuyển sang chat Claude thường)
+
+1. **Đọc mục 0, 1, 9 trước.** Quy tắc: viết tiếng Việt, bàn trước, chỉ build khi Sơn nói "build".
+2. **Lấy mã:** repo private `PrimoGin/readerPM`, nhánh `claude/project-thread-28civd`. Chat thường có thể không có quyền repo; khi đó Sơn tải zip nhánh này từ GitHub và gửi file cần sửa, hoặc dùng Claude Code gắn repo.
+3. **Sửa mã:** mọi commit thêm `[skip ci]` nếu chưa muốn build (mỗi push đều kích hoạt build).
+4. **Build thử (khi Sơn nói "build"):** push lên nhánh `claude/…` không có `[skip ci]`, hoặc chạy tay workflow "Build APK" (Actions > Build APK > Run workflow, chọn nhánh). Bản thử lên **tag `test`** (pre-release) của `readerPM-Public-APK`; app không tự mời cập nhật lên bản thử, Sơn tải APK trong trang release đó và cài đè.
+5. **Phát hành chính thức (4.6.6):** tăng versionCode/versionName, bỏ `armeabi-v7a` (mục 9), gộp nhánh vào `main` rồi push: workflow xoá APK cũ trong `latest`, đăng release `latest` ở cả hai repo bằng secret `PUBLIC_REPO_TOKEN`, app trên máy Sơn sẽ mời cập nhật. Ghi chú phát hành viết dạng gạch đầu dòng.
+6. **Soát lỗi không cần build:** đã quen dùng `javac` với jar `android-all` (Robolectric) cộng vài lớp androidx giả lập; JS chạy `node --check` và thử trong jsdom. Lỗi ở các file khác do thiếu stub là bình thường.
+7. **Ghi lại** mỗi đợt việc vào HANDOFF này (mục mới dưới mục 13 hoặc mục 8), kèm commit và run id khi build.

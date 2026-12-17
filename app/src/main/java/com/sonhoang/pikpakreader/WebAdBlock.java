@@ -31,6 +31,7 @@ import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.HashSet;
+import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Locale;
@@ -41,12 +42,17 @@ import java.util.Set;
  * Ad / tracker blocking for the WebView browser (WebBrowserActivity), on Brave's adblock-rust engine
  * (library io.github.mlm-games:adblock, MPL-2.0). Reads the same filter lists as uBlock Origin.
  *
- * Four layers:
- * 1. network requests, checked in WebViewClient.shouldInterceptRequest (the engine);
- * 2. site rules and scriptlets for the page (the engine), applied by a script at the start of every page;
+ * Five layers:
+ * 1. network requests, checked in WebViewClient.shouldInterceptRequest and for service workers (the engine);
+ *    the request type comes from the page script (XHR / fetch / beacon), the headers and the file name;
+ * 2. site rules and scriptlets for the page (the engine), applied by assets/rpm/adblock.js at the start of
+ *    every page and frame; the scriptlets are also registered as a start script for the site, so pages that
+ *    forbid eval still get them in time;
  * 3. generic hide rules keyed by class / id ("##.ad-banner", "###top-ad"), which the library does not expose:
  *    kept here (Generic) and matched against the classes and ids the page actually uses, like uBlock does;
- * 4. the user's own rules and the elements hidden with the picker ("site##selector").
+ * 4. uBlock's procedural rules (:has-text, :upward, :xpath, :remove, :style …), which the library parses but
+ *    does not hand out: kept here (Proc) and run by the page script;
+ * 5. the user's own rules and the elements hidden with the picker ("site##selector").
  *
  * Lists are picked in Settings (LISTS, on/off each), plus list addresses the user adds and the user's own rules.
  * Downloaded lists are kept in files/webadblock/lists so a change of the picks only downloads what is new;
@@ -114,6 +120,7 @@ public final class WebAdBlock {
 
     private static volatile AdblockEngine engine;
     private static volatile Generic generic = new Generic();
+    private static volatile Proc proc = new Proc();
     private static volatile Map<String, List<String>> userHides = new HashMap<>();
     private static volatile boolean loading;
     private static volatile String status = "Chưa tải bộ lọc";
@@ -257,6 +264,7 @@ public final class WebAdBlock {
                         if (e.deserializeFrom(bin)) {
                             loadResources(c, e);
                             generic = Generic.load(new File(dir(c), "generic.txt"));
+                            proc = Proc.load(new File(dir(c), "proc.txt"));
                             engine = e;
                             status = "Sẵn sàng";
                         } else {
@@ -265,8 +273,8 @@ public final class WebAdBlock {
                     }
                 }
                 boolean old = System.currentTimeMillis() - updatedAt(c) > UPDATE_EVERY_MS;
-                boolean noGeneric = !new File(dir(c), "generic.txt").exists();
-                if (engine == null || old || noGeneric) doBuild(c, old);
+                boolean noTables = !new File(dir(c), "generic.txt").exists() || !new File(dir(c), "proc.txt").exists();
+                if (engine == null || old || noTables) doBuild(c, old);
             } catch (Throwable t) {
                 if (t instanceof LinkageError) libError = String.valueOf(t.getMessage());
                 else if (engine == null) status = "Chưa tải được bộ lọc: " + t.getMessage();
@@ -306,6 +314,7 @@ public final class WebAdBlock {
 
             StringBuilder all = new StringBuilder(8_000_000);
             Generic g = new Generic();
+            Proc pr = new Proc();
             int ok = 0, failed = 0;
             Set<String> keep = new HashSet<>();
             for (String[] s : sources) {
@@ -320,11 +329,11 @@ public final class WebAdBlock {
                 }
                 if (text == null && f.exists()) text = readFile(f);   // offline: last copy
                 if (text == null) { failed++; continue; }
-                addList(text, all, g);
+                addList(text, all, g, pr);
                 ok++;
             }
             String mine = myRules(c);
-            if (!mine.isEmpty()) addList(mine, all, g);
+            if (!mine.isEmpty()) addList(mine, all, g, pr);
             // lists no longer picked
             File[] old = listDir(c).listFiles();
             if (old != null) for (File f : old) if (!keep.contains(f.getName())) //noinspection ResultOfMethodCallIgnored
@@ -344,13 +353,16 @@ public final class WebAdBlock {
             loadResources(c, e);
             e.serializeTo(new File(dir(c), "engine.bin"));
             g.save(new File(dir(c), "generic.txt"));
+            pr.save(new File(dir(c), "proc.txt"));
             AdblockEngine before = engine;
             engine = e;
             generic = g;
+            proc = pr;
+            synchronized (CACHE) { CACHE.clear(); }
             userHides = parseUserHides(mine);
             if (before != null) App.MAIN.postDelayed(before::close, 30_000);   // requests in flight may still use it
             SharedPreferences.Editor ed = sp(c).edit().putInt("lists", ok).putInt("failed", failed)
-                    .putInt("generic", g.size());
+                    .putInt("generic", g.size()).putInt("proc", pr.size());
             if (refresh || updatedAt(c) == 0) ed.putLong("updated", System.currentTimeMillis());
             ed.apply();
             status = failed > 0 ? "Sẵn sàng (" + failed + " danh sách chưa tải được)" : "Sẵn sàng";
@@ -359,7 +371,7 @@ public final class WebAdBlock {
     }
 
     /** Feed one list to the engine text and the generic table; hosts-file lines become "||host^". */
-    private static void addList(String text, StringBuilder all, Generic g) {
+    private static void addList(String text, StringBuilder all, Generic g, Proc pr) {
         try (BufferedReader r = new BufferedReader(new StringReader(text))) {
             for (String line; (line = r.readLine()) != null; ) {
                 String l = line.trim();
@@ -374,6 +386,7 @@ public final class WebAdBlock {
                 if (l.charAt(0) == '#' && !l.startsWith("##") && !l.startsWith("#@#")) continue;   // hosts comment
                 all.append(l).append('\n');
                 g.offer(l);
+                pr.offer(l);
             }
         } catch (Exception ignored) { }
     }
@@ -423,8 +436,9 @@ public final class WebAdBlock {
      * Decide a request seen by WebView. Returns null to let it load, or the response to serve instead
      * (empty, or a harmless stand-in script the filter asks for).
      * @param pageUrl the page that made the request (the tab's current address)
+     * @param kind 'x' when the page script saw this address go to XHR / fetch, 'p' for a beacon, 0 when unknown
      */
-    public static WebResourceResponse check(WebResourceRequest req, String pageUrl) {
+    public static WebResourceResponse check(WebResourceRequest req, String pageUrl, char kind) {
         Uri u = req.getUrl();
         String scheme = u.getScheme();
         if (scheme == null || !scheme.startsWith("http")) return null;
@@ -432,18 +446,7 @@ public final class WebAdBlock {
         String source = pageUrl == null || pageUrl.isEmpty() ? url : pageUrl;
         AdblockEngine e = engine;
         if (e == null) return AdBlock.blocked(u) && !req.isForMainFrame() ? AdBlock.empty() : null;
-        String type;
-        if (req.isForMainFrame()) {
-            type = "document";
-        } else {
-            Map<String, String> h = req.getRequestHeaders();
-            String accept = null;
-            if (h != null) for (Map.Entry<String, String> x : h.entrySet()) {
-                if ("accept".equalsIgnoreCase(x.getKey())) { accept = x.getValue(); break; }
-            }
-            type = RequestTypeMapper.INSTANCE.from(u, accept);
-        }
-        BlockDecision d = e.checkNetworkRequest(url, source, type);
+        BlockDecision d = e.checkNetworkRequest(url, source, type(req, kind));
         if (!d.getMatched() || (d.getException() && !d.getImportant())) return null;
         if (req.isForMainFrame()) return null;   // whole pages are never blanked, only what they load
         String redirect = d.getRedirect();
@@ -452,6 +455,48 @@ public final class WebAdBlock {
             if (r != null) return r;
         }
         return AdBlock.empty();
+    }
+
+    /**
+     * The request's type for the filters ($script, $xhr, $image …). WebView does not say it, so: what the page
+     * script saw (XHR / fetch / beacon), then the Accept header and the file name, then the method and the headers.
+     * A request that accepts any type and has no telling file name is taken as a script, as it mostly is.
+     */
+    static String type(WebResourceRequest req, char kind) {
+        if (req.isForMainFrame()) return "document";
+        if (kind == 'x') return "xmlhttprequest";
+        if (kind == 'p') return "ping";
+        Map<String, String> h = req.getRequestHeaders();
+        String accept = null, range = null, dest = null, xrw = null;
+        if (h != null) for (Map.Entry<String, String> x : h.entrySet()) {
+            String k = x.getKey();
+            if (k == null) continue;
+            if ("accept".equalsIgnoreCase(k)) accept = x.getValue();
+            else if ("range".equalsIgnoreCase(k)) range = x.getValue();
+            else if ("sec-fetch-dest".equalsIgnoreCase(k)) dest = x.getValue();
+            else if ("x-requested-with".equalsIgnoreCase(k)) xrw = x.getValue();
+        }
+        if (dest != null) switch (dest) {
+            case "script": case "worker": case "sharedworker": case "serviceworker": return "script";
+            case "style": return "stylesheet";
+            case "image": return "image";
+            case "font": return "font";
+            case "iframe": case "frame": case "embed": case "object": return "subdocument";
+            case "audio": case "video": case "track": return "media";
+            case "empty": return "xmlhttprequest";
+            default: break;
+        }
+        Uri u = req.getUrl();
+        String t = RequestTypeMapper.INSTANCE.from(u, accept);
+        if (!"other".equals(t)) return t;
+        String path = u.getPath() == null ? "" : u.getPath().toLowerCase(Locale.ROOT);
+        if (path.endsWith(".json") || path.endsWith(".xml")) return "xmlhttprequest";
+        if (path.endsWith(".mpd") || path.endsWith(".ts") || path.endsWith(".m4s") || range != null) return "media";
+        String m = req.getMethod();
+        if (m != null && !m.equalsIgnoreCase("GET") && !m.equalsIgnoreCase("HEAD")) return "xmlhttprequest";
+        if ("XMLHttpRequest".equalsIgnoreCase(xrw)) return "xmlhttprequest";
+        if (accept == null || accept.trim().isEmpty() || accept.contains("*/*")) return "script";
+        return "other";
     }
 
     /** "data:text/javascript;base64,..." -> a response. */
@@ -488,44 +533,92 @@ public final class WebAdBlock {
         return out;
     }
 
+    /** What the engine gives for one site: hide CSS and scriptlets. Cosmetic rules depend on the host only. */
+    private static final class SiteRules {
+        final AdblockEngine engine;
+        final String css, js;
+        SiteRules(AdblockEngine engine, String css, String js) { this.engine = engine; this.css = css; this.js = js; }
+    }
+
+    /** The last sites asked for: every frame of a page asks again. */
+    private static final LinkedHashMap<String, SiteRules> CACHE = new LinkedHashMap<String, SiteRules>(16, 0.75f, true) {
+        @Override protected boolean removeEldestEntry(Map.Entry<String, SiteRules> e) { return size() > 12; }
+    };
+
+    private static SiteRules siteRules(String pageUrl) {
+        AdblockEngine e = engine;
+        String host = pageUrl == null ? null : Uri.parse(pageUrl).getHost();
+        if (e == null || host == null || !pageUrl.startsWith("http")) return null;
+        synchronized (CACHE) {
+            SiteRules r = CACHE.get(host);
+            if (r != null && r.engine == e) return r;
+        }
+        StringBuilder css = new StringBuilder();
+        String js = "";
+        CosmeticResources r = e.cosmeticResources(pageUrl);
+        if (r != null) {
+            for (String s : r.getSelectors()) css.append('\n').append(s).append("{display:none!important}");
+            js = r.getJs() == null ? "" : r.getJs();
+        }
+        SiteRules out = new SiteRules(e, css.toString(), js);
+        synchronized (CACHE) { CACHE.put(host, out); }
+        return out;
+    }
+
+    /** The filters' scriptlets for a site, or "" (for the start script the browser registers per site). */
+    public static String scriptlets(String pageUrl) {
+        SiteRules r = siteRules(pageUrl);
+        return r == null ? "" : r.js;
+    }
+
+    /** "div.x:style(color:red)": a plain selector and a style, which CSS can do without the page script. */
+    private static final java.util.regex.Pattern STYLE = java.util.regex.Pattern.compile("^(.*):style\\((.*)\\)$");
+
     /**
-     * Hide rules and scriptlets for a page, as JSON {css, js, generic} for the page-start script.
-     * generic=false tells the script not to look for class / id rules (the site turned them off).
+     * Hide rules and scriptlets for a page, as JSON for the page-start script (assets/rpm/adblock.js):
+     * on, css, js, generic (look for class / id rules; false where the site turned them off),
+     * proc (procedural rules), pre (the scriptlets are already registered as a start script for this site),
+     * kinds (report XHR / fetch / beacon addresses).
      */
-    public static String cosmeticJson(String pageUrl, boolean on) {
+    public static String cosmeticJson(String pageUrl, boolean on, boolean pre) {
         JSONObject o = new JSONObject();
         try {
-            if (!on) {
-                o.put("css", "");
-                o.put("js", "");
-                o.put("generic", false);
-                return o.toString();
-            }
+            o.put("on", on);
+            if (!on) return o.toString();
             StringBuilder css = new StringBuilder(AdBlock.HIDE_CSS);
-            String js = "";
             String host = pageUrl == null ? null : Uri.parse(pageUrl).getHost();
             AdblockEngine e = engine;
-            if (e != null && pageUrl != null && pageUrl.startsWith("http")) {
-                CosmeticResources r = e.cosmeticResources(pageUrl);
-                if (r != null) {
-                    int n = 0;
-                    for (String s : r.getSelectors()) {
-                        if (n++ > 4000) break;
-                        css.append('\n').append(s).append("{display:none!important}");
-                    }
-                    js = r.getJs() == null ? "" : r.getJs();
-                }
-            }
+            SiteRules sr = siteRules(pageUrl);
+            String js = "";
+            if (sr != null) { css.append(sr.css); js = sr.js; }
             Map<String, List<String>> mine = userHides;
             for (String h : hostChain(host)) {
                 List<String> l = mine.get(h);
                 if (l != null) for (String s : l) css.append('\n').append(s).append("{display:none!important}");
             }
+            JSONArray pa = new JSONArray();
+            if (e != null && host != null) for (String sel : proc.forHost(host, generic)) {
+                java.util.regex.Matcher m = STYLE.matcher(sel);
+                if (m.matches() && Generic.plainCss(m.group(1)) && safeStyle(m.group(2))) {
+                    css.append('\n').append(m.group(1)).append('{').append(m.group(2)).append('}');
+                } else if (pa.length() < 300) {
+                    pa.put(sel);
+                }
+            }
             o.put("css", css.toString());
             o.put("js", js);
+            o.put("pre", pre && !js.isEmpty());
             o.put("generic", e != null && !generic.off(host));
+            o.put("proc", pa);
+            o.put("kinds", e != null);
         } catch (Exception ignored) { }
         return o.toString();
+    }
+
+    private static boolean safeStyle(String d) {
+        String l = d.toLowerCase(Locale.ROOT);
+        return !(l.contains("url(") || l.contains("\\") || l.contains("{") || l.contains("}") || l.contains("expression")
+                || l.contains("@import") || l.contains("</"));
     }
 
     /**
@@ -600,9 +693,10 @@ public final class WebAdBlock {
                 if (!h.isEmpty()) noGeneric.add(h);
                 return;
             }
-            int k = l.indexOf("#@#");
+            int k = l.indexOf("#@#"), w = 3;
+            if (k < 0) { k = l.indexOf("#@?#"); w = 4; }
             if (k >= 0) {
-                String sel = l.substring(k + 3).trim();
+                String sel = l.substring(k + w).trim();
                 if (sel.isEmpty()) return;
                 if (k == 0) { never.add(sel); return; }
                 for (String h : l.substring(0, k).split(",")) {
@@ -707,29 +801,118 @@ public final class WebAdBlock {
         }
     }
 
-    /** Runs at the start of every page (and frame): asks the app for that page's rules and applies them. */
-    public static final String PAGE_START_JS = "(function(){try{if(window.__rpmAb)return;window.__rpmAb=1;"
-            + "if(!window.__rpm)return;var r=JSON.parse(__rpm.cosmetic(location.href)||'{}');"
-            + "if(r.js){try{(0,eval)(r.js)}catch(x){if(window===window.top)__rpm.needEval(location.href)}}"
-            + "function put(id,css){var s=document.getElementById(id);if(!s){var p=document.head||document.documentElement;"
-            + "if(!p)return null;s=document.createElement('style');s.id=id;p.appendChild(s)}s.textContent+=css;return s}"
-            + "if(r.css){if(!put('__rpm_ab',r.css))document.addEventListener('DOMContentLoaded',function(){put('__rpm_ab',r.css)})}"
-            // generic class / id rules: collect what the page uses, ask the app in batches
-            + "if(!r.generic)return;var seen=new Set(),q=[],t=0,pend='';"
-            + "function add(k){if(k.length<80&&!seen.has(k)){seen.add(k);q.push(k)}}"
-            + "function el(e){if(!e||e.nodeType!==1)return;if(e.id)add('#'+e.id);var c=e.classList;"
-            + "if(c)for(var i=0;i<c.length;i++)add('.'+c[i])}"
-            + "function tree(n){if(!n||!n.querySelectorAll)return;el(n);var a=n.querySelectorAll('[id],[class]');"
-            + "for(var i=0;i<a.length;i++)el(a[i])}"
-            + "function flush(){if(t||!q.length)return;t=setTimeout(function(){t=0;var b=q.splice(0,3000);"
-            + "try{var css=__rpm.generic(JSON.stringify(b),location.href);if(css){pend+=css;if(put('__rpm_g',pend))pend=''}}catch(x){}"
-            + "if(q.length)flush()},60)}"
-            + "new MutationObserver(function(ms){for(var i=0;i<ms.length;i++){var m=ms[i];"
-            + "if(m.type==='attributes')el(m.target);else for(var j=0;j<m.addedNodes.length;j++)tree(m.addedNodes[j])}flush()})"
-            + ".observe(document,{childList:true,subtree:true,attributes:true,attributeFilter:['class','id']});"
-            + "tree(document.documentElement);flush();"
-            + "document.addEventListener('DOMContentLoaded',function(){tree(document.documentElement);flush()});"
-            + "}catch(x){}})();";
+    /**
+     * uBlock's procedural rules ("site##div:has-text(Quảng cáo)", "site#?#.x:upward(2)", "site##.y:remove()",
+     * "site##body:style(overflow:auto!important)"). The library parses them but only hands out plain selectors,
+     * so they are kept here by site and run by the page script. Generic ones are skipped, as uBlock does.
+     * Exceptions ("site#@#…", "#@?#") come from the Generic table.
+     */
+    static final class Proc {
+        /** site ("a.com", or an entity "google.*") -> {selector, sites it is not for ("b.a.com,c.a.com") or null}. */
+        final Map<String, List<String[]>> bySite = new HashMap<>();
+        final List<String> lines = new ArrayList<>();
+        boolean entities;
+
+        int size() { return lines.size(); }
+
+        void offer(String l) {
+            int k = l.indexOf("#?#"), w = 3;
+            if (k < 0) { k = l.indexOf("##"); w = 2; }
+            if (k <= 0) return;
+            String sel = l.substring(k + w).trim();
+            if (sel.isEmpty() || sel.charAt(0) == '+' || sel.charAt(0) == '^' || Generic.plainCss(sel)) return;
+            if (sel.indexOf('{') >= 0) return;   // AdGuard's "sel { style }" form is not uBlock syntax
+            List<String> on = new ArrayList<>();
+            StringBuilder notOn = new StringBuilder();
+            for (String h : l.substring(0, k).split(",")) {
+                h = h.trim().toLowerCase(Locale.ROOT);
+                if (h.isEmpty()) continue;
+                if (h.startsWith("~")) { if (notOn.length() > 0) notOn.append(','); notOn.append(h.substring(1)); }
+                else on.add(h);
+            }
+            if (on.isEmpty()) return;
+            String[] rule = {sel, notOn.length() == 0 ? null : notOn.toString()};
+            for (String h : on) {
+                if (h.endsWith(".*")) entities = true;
+                List<String[]> list = bySite.get(h);
+                if (list == null) bySite.put(h, list = new ArrayList<>(1));
+                list.add(rule);
+            }
+            lines.add(l);
+        }
+
+        /** The rules for a host, minus the ones the lists turn off there. */
+        Set<String> forHost(String host, Generic g) {
+            Set<String> out = new LinkedHashSet<>();
+            if (host == null || bySite.isEmpty()) return out;
+            List<String> chain = hostChain(host);
+            List<String> keys = new ArrayList<>(chain);
+            if (entities) keys.addAll(entities(host));
+            Set<String> skip = g.exceptions(host);
+            for (String k : keys) {
+                List<String[]> l = bySite.get(k);
+                if (l == null) continue;
+                for (String[] r : l) {
+                    if ((skip != null && skip.contains(r[0])) || g.never.contains(r[0])) continue;
+                    if (r[1] != null && excluded(r[1], chain)) continue;
+                    out.add(r[0]);
+                }
+            }
+            return out;
+        }
+
+        private static boolean excluded(String notOn, List<String> chain) {
+            for (String n : notOn.split(",")) if (chain.contains(n)) return true;
+            return false;
+        }
+
+        /** "www.google.co.uk" -> "www.google.co.*", "google.co.*", "www.google.*", "google.*" … (uBlock's "site.*"). */
+        static List<String> entities(String host) {
+            List<String> out = new ArrayList<>();
+            String[] p = host.toLowerCase(Locale.ROOT).split("\\.");
+            for (int j = p.length - 2; j >= 0 && j >= p.length - 3; j--) {
+                StringBuilder sb = new StringBuilder();
+                for (int i = j; i >= 0; i--) {
+                    sb.insert(0, i == j ? p[i] : p[i] + ".");
+                    out.add(sb + ".*");
+                }
+            }
+            return out;
+        }
+
+        void save(File f) {
+            try (Writer w = new OutputStreamWriter(new FileOutputStream(f), StandardCharsets.UTF_8)) {
+                for (String l : lines) w.write(l + "\n");
+            } catch (Exception ignored) { }
+        }
+
+        static Proc load(File f) {
+            Proc p = new Proc();
+            if (!f.exists()) return p;
+            try (BufferedReader r = new BufferedReader(new InputStreamReader(new FileInputStream(f), StandardCharsets.UTF_8))) {
+                for (String l; (l = r.readLine()) != null; ) if (!l.isEmpty()) p.offer(l);
+            } catch (Exception ignored) { }
+            return p;
+        }
+    }
+
+    private static volatile String pageJs;
+
+    /**
+     * The script that runs at the start of every page and frame (assets/rpm/adblock.js): asks the app for that
+     * page's rules and applies them.
+     */
+    public static String pageJs(Context c) {
+        String s = pageJs;
+        if (s != null) return s;
+        try (InputStream in = c.getAssets().open("rpm/adblock.js")) {
+            s = readAll(in);
+        } catch (Exception e) {
+            s = "";
+        }
+        pageJs = s;
+        return s;
+    }
 
     /** Size of the files kept on the phone (downloaded lists and the compiled engine). */
     public static long diskSize(Context c) {
@@ -745,8 +928,9 @@ public final class WebAdBlock {
         long at = updatedAt(c);
         String when = at == 0 ? "chưa tải" : "cập nhật " + new java.text.SimpleDateFormat("dd/MM HH:mm", Locale.ROOT)
                 .format(new java.util.Date(at));
-        int g = sp(c).getInt("generic", 0);
-        return listCount(c) + " danh sách lọc" + (g > 0 ? " · " + g + " quy tắc ẩn chung" : "") + " · " + when
+        int g = sp(c).getInt("generic", 0), pr = sp(c).getInt("proc", 0);
+        return listCount(c) + " danh sách lọc" + (g > 0 ? " · " + g + " quy tắc ẩn chung" : "")
+                + (pr > 0 ? " · " + pr + " quy tắc ẩn nâng cao" : "") + " · " + when
                 + " · " + status();
     }
 

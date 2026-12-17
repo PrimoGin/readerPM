@@ -48,6 +48,9 @@ import androidx.appcompat.app.AppCompatActivity;
 import androidx.core.view.WindowCompat;
 import androidx.core.view.WindowInsetsCompat;
 import androidx.core.view.WindowInsetsControllerCompat;
+import androidx.webkit.ScriptHandler;
+import androidx.webkit.ServiceWorkerClientCompat;
+import androidx.webkit.ServiceWorkerControllerCompat;
 import androidx.webkit.WebViewCompat;
 import androidx.webkit.WebViewFeature;
 
@@ -56,10 +59,13 @@ import org.json.JSONObject;
 
 import java.util.ArrayList;
 import java.util.Collections;
+import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import java.util.Set;
+import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.atomic.AtomicInteger;
 
 /**
@@ -120,6 +126,12 @@ public class WebBrowserActivity extends AppCompatActivity {
         String dohFailed;
         android.graphics.Bitmap thumb;
         long used;
+        /** Addresses the page script saw go to XHR / fetch ('x') or a beacon ('p'), for the filters' request types. */
+        final ConcurrentHashMap<String, Character> kinds = new ConcurrentHashMap<>();
+        /** Site whose scriptlets are registered as a start script for this tab, and whether it has any. */
+        volatile String slHost;
+        volatile boolean slJs;
+        ScriptHandler slHandle;
     }
 
     /** WebViews kept open at once; older tabs sleep and reload when chosen. */
@@ -152,6 +164,9 @@ public class WebBrowserActivity extends AppCompatActivity {
         navBox = findViewById(R.id.navBox);
 
         WebAdBlock.init(this);
+        pageScripts = WebAdBlock.pageJs(this) + HELPER_JS;
+        live = this;
+        swClient();
         // packet-splitting proxy (passes carrier blocking by site name); pages restored before it is ready load again
         boolean fragLate = Prefs.webFrag(this) && WebFrag.supported() && WebFrag.port() == 0;
         WebFrag.apply(this, () -> { if (fragLate && !isFinishing()) reloadPage(); });
@@ -268,6 +283,7 @@ public class WebBrowserActivity extends AppCompatActivity {
 
     @Override
     protected void onDestroy() {
+        if (live == this) live = null;
         host.removeAllViews();
         for (Tab t : tabs) destroyView(t);
         super.onDestroy();
@@ -324,9 +340,12 @@ public class WebBrowserActivity extends AppCompatActivity {
         CookieManager.getInstance().setAcceptThirdPartyCookies(w, true);
         w.addJavascriptInterface(new Bridge(t), "__rpm");
         t.docStart = false;
+        t.slHost = null;
+        t.slJs = false;
+        t.slHandle = null;
         try {
             if (WebViewFeature.isFeatureSupported(WebViewFeature.DOCUMENT_START_SCRIPT)) {
-                WebViewCompat.addDocumentStartJavaScript(w, WebAdBlock.PAGE_START_JS + HELPER_JS, Collections.singleton("*"));
+                WebViewCompat.addDocumentStartJavaScript(w, pageScripts, Collections.singleton("*"));
                 t.docStart = true;
             }
         } catch (Exception ignored) { }
@@ -452,10 +471,19 @@ public class WebBrowserActivity extends AppCompatActivity {
 
         @JavascriptInterface
         public String cosmetic(String pageUrl) {
-            return WebAdBlock.cosmeticJson(pageUrl, adOn(pageUrl));
+            String h = pageUrl == null ? null : Uri.parse(pageUrl).getHost();
+            boolean pre = t.slJs && h != null && h.equals(t.slHost);
+            return WebAdBlock.cosmeticJson(pageUrl, adOn(pageUrl), pre);
         }
 
-        /** The page forbids eval (CSP): run the filter's scriptlets from the app instead. */
+        /** The page script saw this address go to XHR / fetch ("x") or a beacon ("p"). */
+        @JavascriptInterface
+        public void kind(String u, String k) {
+            if (u == null || k == null || k.isEmpty()) return;
+            if (t.kinds.size() > 3000) t.kinds.clear();
+            t.kinds.put(u, k.charAt(0));
+        }
+
         /** Generic hide rules for the classes and ids the page uses (JSON array of ".class" / "#id"). */
         @JavascriptInterface
         public String generic(String tokensJson, String pageUrl) {
@@ -480,12 +508,11 @@ public class WebBrowserActivity extends AppCompatActivity {
                     "Đã ẩn trên " + host + ". Bỏ ẩn ở mục Chặn quảng cáo", Toast.LENGTH_SHORT).show());
         }
 
+        /** The page forbids eval (CSP) and the start script was not in place: run the scriptlets from the app. */
         @JavascriptInterface
         public void needEval(String pageUrl) {
             if (!adOn(pageUrl)) return;
-            String js;
-            try { js = new JSONObject(WebAdBlock.cosmeticJson(pageUrl, true)).optString("js"); }
-            catch (Exception e) { return; }
+            String js = WebAdBlock.scriptlets(pageUrl);
             if (js.isEmpty()) return;
             App.MAIN.post(() -> { if (t.w != null) t.w.evaluateJavascript(js, null); });
         }
@@ -883,7 +910,67 @@ public class WebBrowserActivity extends AppCompatActivity {
     // ------------------------------------------------------------------ per-tab WebView clients: background tabs
     // only keep their own state, the active tab updates the screen
 
-    private static final String PAGE_SCRIPTS = WebAdBlock.PAGE_START_JS + HELPER_JS;
+    /** The ad-blocking page script and the helper (video links, page info): every page and frame. */
+    private String pageScripts = "";
+
+    /**
+     * Registers the site's scriptlets as a start script before its page arrives (called with the page request),
+     * so they run before the page's own scripts even where the page forbids eval. Pages of the same site
+     * that follow already have it. The page script runs them itself when this came too late.
+     */
+    private void preScripts(Tab t, String u) {
+        if (!t.docStart) return;
+        String host = Uri.parse(u).getHost();
+        boolean on = adOn(u) && WebAdBlock.ready() && host != null;
+        if (on && host.equals(t.slHost)) return;
+        String js = on ? WebAdBlock.scriptlets(u) : "";
+        t.slHost = on ? host : null;
+        t.slJs = !js.isEmpty();
+        App.MAIN.post(() -> {
+            if (t.w == null) return;
+            if (t.slHandle != null) { try { t.slHandle.remove(); } catch (Exception ignored) { } t.slHandle = null; }
+            if (js.isEmpty() || host == null || !host.equals(t.slHost)) return;
+            Set<String> origins = new HashSet<>();
+            origins.add("https://" + host);
+            origins.add("http://" + host);
+            try {
+                t.slHandle = WebViewCompat.addDocumentStartJavaScript(t.w,
+                        "if(!window.__rpmSl){window.__rpmSl=1;\n" + js + "\n}", origins);
+            } catch (Exception e) {
+                t.slJs = false;
+            }
+        });
+    }
+
+    /** The open browser, for service-worker requests (one client for the whole app). */
+    private static volatile WebBrowserActivity live;
+    private static boolean swSet;
+
+    /**
+     * Requests a service worker makes do not reach the tabs' WebViewClient: check them too, against the active
+     * tab's page (a service worker does not say which tab it serves).
+     */
+    private void swClient() {
+        if (swSet) return;
+        try {
+            if (!WebViewFeature.isFeatureSupported(WebViewFeature.SERVICE_WORKER_BASIC_USAGE)
+                    || !WebViewFeature.isFeatureSupported(WebViewFeature.SERVICE_WORKER_SHOULD_INTERCEPT_REQUEST)) return;
+            ServiceWorkerControllerCompat.getInstance().setServiceWorkerClient(new ServiceWorkerClientCompat() {
+                @Override
+                public WebResourceResponse shouldInterceptRequest(WebResourceRequest req) {
+                    WebBrowserActivity a = live;
+                    if (a == null) return null;
+                    Tab t = a.active;
+                    String page = t == null ? null : t.page;
+                    if (page == null || page.isEmpty() || !a.adOn(page)) return null;
+                    WebResourceResponse r = WebAdBlock.check(req, page, (char) 0);
+                    if (r != null) t.blocked.incrementAndGet();
+                    return r;
+                }
+            });
+            swSet = true;
+        } catch (Exception ignored) { }
+    }
 
     private class TabClient extends WebViewClient {
         final Tab t;
@@ -898,10 +985,13 @@ public class WebBrowserActivity extends AppCompatActivity {
                 t.page = u;
                 t.blocked.set(0);
                 t.viaDoh = false;
+                t.kinds.clear();
+                preScripts(t, u);
                 return WebDoh.on(WebBrowserActivity.this, reqHost) ? viaDoh(req) : null;
             }
             String page = t.page;
-            WebResourceResponse r = adOn(page) ? WebAdBlock.check(req, page) : null;
+            Character kind = t.kinds.remove(u);
+            WebResourceResponse r = adOn(page) ? WebAdBlock.check(req, page, kind == null ? (char) 0 : kind) : null;
             if (r != null) {
                 t.blocked.incrementAndGet();
                 return r;
@@ -996,7 +1086,7 @@ public class WebBrowserActivity extends AppCompatActivity {
         public void onPageStarted(WebView view, String u, Bitmap favicon) {
             if (u == null || u.equals("about:blank")) return;
             t.page = u;
-            if (!t.docStart) view.evaluateJavascript(PAGE_SCRIPTS, null);
+            if (!t.docStart) view.evaluateJavascript(pageScripts, null);
             if (t != active) {
                 if (!sameDocument(t.url, u)) { t.media = new LinkedHashMap<>(); t.shares = new ArrayList<>(); t.code = JavCode.find(u); }
                 t.url = u;
@@ -1014,12 +1104,12 @@ public class WebBrowserActivity extends AppCompatActivity {
 
         @Override
         public void onPageCommitVisible(WebView view, String u) {
-            if (!t.docStart) view.evaluateJavascript(PAGE_SCRIPTS, null);
+            if (!t.docStart) view.evaluateJavascript(pageScripts, null);
         }
 
         @Override
         public void onPageFinished(WebView view, String u) {
-            if (!t.docStart) view.evaluateJavascript(PAGE_SCRIPTS, null);
+            if (!t.docStart) view.evaluateJavascript(pageScripts, null);
             if (t == active) {
                 progress.setVisibility(View.GONE);
                 canGoBack = view.canGoBack();

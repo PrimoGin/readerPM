@@ -8,7 +8,7 @@ Tài liệu bàn giao cho phiên làm việc sau. Viết ngày 16/12/2026, cập
 
 ## 0. Tóm tắt nhanh (17/12/2026) – đọc trước
 
-- **Bản chính thức** (tag `latest`, app tự cập nhật từ đây): **4.6.4**, nhánh `main`. Chưa có gì mới lên `main`.
+- **Bản chính thức** (tag `latest`, app cập nhật từ đây): **4.6.6** (versionCode 48), phát hành ngày 17/12/2026 khi Sơn nói "build". `main` đã gộp toàn bộ nhánh `claude/project-thread-28civd`; chỉ còn bản arm64 (bỏ `armeabi-v7a`). Bản trước là 4.6.4 (4.6.5 không phát hành riêng). Chi tiết: mục 9.
 - **Toàn bộ việc mới nằm trên nhánh `claude/project-thread-28civd`**, chưa gộp vào `main`. Nhánh này chứa mọi thứ của nhánh `claude/project-thread-n7mggk` (4.6.5, mục 8) cộng thêm trình duyệt WebView (mục 13). **Muốn làm tiếp thì làm trên `claude/project-thread-28civd`**; nhánh `n7mggk` đã cũ hơn, không cần nữa.
 - **Bản thử** mới nhất: tag `test` (pre-release) trên repo public `PrimoGin/readerPM-Public-APK`, run `49988011233` ngày 17/12/2026, đủ mọi việc tới §13h, APK arm64 54 MB. Bản này **văng khi mở trình duyệt** (lỗi nút "i", đã sửa ở §13g).
 - **Bản thử mới (run `50018065499`, 17/12/2026, commit `2208c12`):** có sửa lỗi văng nút "i" (§13g) và đợt rà soát ổn định + giao diện (§13i). Đã lên tag `test`, Sơn chưa thử.
@@ -161,9 +161,11 @@ Phiên bản trên nhánh: **4.6.5, versionCode 47**. Các commit có `[skip ci]
 
 **Khi Sơn nói "build" để phát hành:** gộp nhánh vào `main` (build và phát hành lên hai repo), xem kết quả Actions. Mỗi lần phát hành sau phải tăng versionCode/versionName.
 
-## 9. Đang chờ Sơn quyết định (17/12/2026)
+## 9. Bản 4.6.6 và việc còn chờ (17/12/2026)
 
-**Kế hoạch 4.6.6 đã thống nhất:** gom mọi việc trên nhánh `claude/project-thread-28civd` vào một bản, gộp `main` và phát hành **một lần**, chỉ khi Sơn nói "build". Đã chốt cho 4.6.6:
+**Đã phát hành 4.6.6 (17/12/2026):** Sơn nói "build". Gộp nhánh `claude/project-thread-28civd` vào `main` (fast-forward), tăng lên 4.6.6/48, bỏ `armeabi-v7a` (`splits.abi.include` chỉ còn `arm64-v8a`, bước TDLib trong `build.yml` chỉ chép arm64). CI trên `main` đăng APK lên tag `latest` của hai repo, xoá APK cũ trước. Ghi chú phát hành lấy từ commit message (dòng bắt đầu bằng "-" thành gạch đầu dòng trong thẻ cập nhật, tối đa 6 dòng). Từ nay làm tiếp trên `main` hoặc nhánh mới tách từ `main`.
+
+**Kế hoạch 4.6.6 đã thống nhất (đã làm):** gom mọi việc trên nhánh `claude/project-thread-28civd` vào một bản, gộp `main` và phát hành **một lần**, chỉ khi Sơn nói "build". Đã chốt cho 4.6.6:
 - Tăng phiên bản lên **4.6.6** (versionCode 48 hoặc cao hơn) trong `app/build.gradle`.
 - **Bỏ `armeabi-v7a`** (sửa `splits.abi.include` trong `app/build.gradle` và bước đổi tên/đăng APK trong `build.yml` nếu có nhắc tới).
 - Giấy phép icon: Sơn nói không phải lo, giữ nguyên.

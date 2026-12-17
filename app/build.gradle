@@ -10,8 +10,8 @@ android {
         applicationId "com.sonhoang.pikpakreader"
         minSdk 26
         targetSdk 34
-        versionCode 47
-        versionName "4.6.5"
+        versionCode 48
+        versionName "4.6.6"
     }
 
     // VLC ships native code per CPU type: build one APK per type to keep size down
@@ -19,7 +19,7 @@ android {
         abi {
             enable true
             reset()
-            include 'arm64-v8a', 'armeabi-v7a'
+            include 'arm64-v8a'
             universalApk false
         }
     }

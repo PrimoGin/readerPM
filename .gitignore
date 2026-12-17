@@ -7,3 +7,4 @@ local.properties
 
 app/src/main/jniLibs/
 app/src/main/java/org/drinkless/
+app/libs/sherpa-onnx.jar

@@ -40,7 +40,7 @@ import okio.ByteString;
  * The audio comes from a {@link TeeAudioProcessor} in the player's audio sink: {@link #audioSink()}.
  */
 @OptIn(markerClass = UnstableApi.class)
-final class AiSubtitle {
+final class AiSubtitle implements SubEngine {
 
     /** Keep the spoken language ("Tự nhận ngôn ngữ"); any other code = translate to it. */
     static final String DETECT = "audio_default";
@@ -118,24 +118,24 @@ final class AiSubtitle {
     }
 
     /** The sink that copies the playing audio to the server; put it in the player's audio sink. */
-    TeeAudioProcessor.AudioBufferSink audioSink() { return sink; }
+    @Override public TeeAudioProcessor.AudioBufferSink audioSink() { return sink; }
 
     /** 16 kHz mono 16-bit sound that someone else decoded (VLC), with where it starts in the video. Any thread. */
-    void feed(short[] pcm, int n, long positionMs) { sendAudio(pcm, n, positionMs); }
+    @Override public void feed(short[] pcm, int n, long positionMs) { sendAudio(pcm, n, positionMs); }
 
     /** Main thread, every tick and on seeks. */
-    void setPosition(long ms) { posMs = ms; }
+    @Override public void setPosition(long ms) { posMs = ms; }
 
-    void pause() {
+    @Override public void pause() {
         if (started && !paused && open) { sendType("pause"); paused = true; }
     }
 
-    void resume() {
+    @Override public void resume() {
         if (paused && open) { sendType("resume"); paused = false; }
     }
 
     /** After a seek: drop what was shown and tell the server. */
-    void seeked(long ms) {
+    @Override public void seeked(long ms) {
         posMs = ms;
         if (started && open) sendType("seek");
         synchronized (this) { needBase = true; }
@@ -144,7 +144,7 @@ final class AiSubtitle {
         ui.show("");
     }
 
-    void close() {
+    @Override public void close() {
         if (closed) return;
         closed = true;
         main.removeCallbacksAndMessages(null);
@@ -419,6 +419,8 @@ final class AiSubtitle {
     }
 
     /** "Còn 80% hạn mức · làm mới 2026-12-20", or "" before the server told. */
+    @Override public String statusText() { return quotaText(); }
+
     String quotaText() {
         if (quotaLimit <= 0) return "";
         int left = Math.max(0, 100 - (int) Math.round(quotaUsage * 100.0 / quotaLimit));

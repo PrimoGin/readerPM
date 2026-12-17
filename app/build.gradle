@@ -74,6 +74,10 @@ dependencies {
     implementation 'androidx.media3:media3-exoplayer-dash:1.4.1'
     implementation 'androidx.media3:media3-ui:1.4.1'
     implementation 'org.videolan.android:libvlc-all:3.7.6'
+    // on-device speech-to-text for "Phụ đề AI trên máy": sherpa-onnx 2.0.3 (Apache-2.0). CI puts its classes in
+    // app/libs/sherpa-onnx.jar and its arm64 .so files in jniLibs (see build.yml); the model is downloaded in the app.
+    implementation fileTree(dir: 'libs', include: ['*.jar'])
+    implementation 'org.jetbrains.kotlin:kotlin-stdlib'
     implementation 'org.jsoup:jsoup:1.17.2'
     // in-app browser: the phone's WebView with Brave's ad blocker (adblock-rust, MPL-2.0); GeckoView removed
     implementation 'io.github.mlm-games:adblock:0.1.3'

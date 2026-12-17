@@ -26,7 +26,8 @@ public class SettingsActivity extends AppCompatActivity {
         bar.setBackgroundColor(getColor(R.color.bg));
         root.addView(bar, new LinearLayout.LayoutParams(-1, Ui.dp(this, 56)));
         setSupportActionBar(bar);
-        setTitle(page().equals("adblock") ? "Chặn quảng cáo" : page().equals("net") ? "Mạng và DNS" : "Cài đặt");
+        setTitle(page().equals("adblock") ? "Chặn quảng cáo" : page().equals("net") ? "Mạng và DNS"
+                : page().equals("autosub") ? "Phụ đề AI trên máy" : "Cài đặt");
         if (getSupportActionBar() != null) getSupportActionBar().setDisplayHomeAsUpEnabled(true);
         NestedScrollView sv = new NestedScrollView(this);
         box = new LinearLayout(this);
@@ -67,6 +68,7 @@ public class SettingsActivity extends AppCompatActivity {
         box.removeAllViews();
         if (page().equals("adblock")) { adblockPage(); return; }
         if (page().equals("net")) { netPage(); return; }
+        if (page().equals("autosub")) { autosubPage(); return; }
         Runnable re = this::build;
         updateCard();
 
@@ -78,6 +80,10 @@ public class SettingsActivity extends AppCompatActivity {
                 Prefs.BUFFER_NAMES[Prefs.bufferLevel(this)], null, false, () -> SettingsDialog.pickBuffer(this, re)));
         Ui.addRow(this, g, Ui.switchRow(this, R.drawable.ic_pip, "Hình trong hình",
                 "Bấm Home khi đang xem thì phim thu nhỏ vào góc", Prefs.pipOn(this), v -> Prefs.setPipOn(this, v)));
+        Ui.addRow(this, g, Ui.row(this, R.drawable.ic_subtitles, "Phụ đề AI trên máy",
+                (AsrModel.ready(this) ? "Mô hình đã tải" : AsrModel.downloading() ? "Đang tải mô hình" : "Chưa tải mô hình")
+                        + " · " + (Gemini.hasKey(this) ? "có khoá Gemini để dịch" : "chưa có khoá Gemini"),
+                null, false, () -> openPage("autosub")));
 
         section("Lưu trữ");
         g = group();
@@ -304,6 +310,107 @@ public class SettingsActivity extends AppCompatActivity {
                         WebDoh.clear(this);
                         recreate();
                     }));
+    }
+
+    // ---- on-device AI subtitles -------------------------------------------------------------
+
+    private AsrModel.Listener asrListen;
+    private long asrShown;
+
+    private void autosubPage() {
+        LinearLayout g;
+        if (asrListen == null) {
+            asrListen = (got, total, done, error) -> {
+                long now = System.currentTimeMillis();
+                if (!done && error == null && now - asrShown < 700) return;
+                asrShown = now;
+                if (done) Toasts.show(this, "Đã tải xong mô hình nhận giọng");
+                else if (error != null) Toasts.show(this, "Chưa tải được mô hình: " + error);
+                if (!isFinishing()) build();
+            };
+            AsrModel.listen(asrListen);
+        }
+
+        TextView about = Ui.text(this, "Máy tự nghe tiếng phim và viết phụ đề, không cần PikPak. Dịch sang tiếng Việt "
+                + "hoặc tiếng Anh bằng Gemini với khoá của anh. Trong trình phát: bấm nút AI, chọn mục Trên máy.", 13,
+                getColor(R.color.text2));
+        about.setPadding(Ui.dp(this, 28), Ui.dp(this, 12), Ui.dp(this, 24), 0);
+        box.addView(about);
+
+        section("Mô hình nhận giọng (SenseVoice)");
+        g = group();
+        boolean ready = AsrModel.ready(this), busy = AsrModel.downloading();
+        Ui.addRow(this, g, Ui.row(this, busy ? R.drawable.ic_close : R.drawable.ic_download,
+                busy ? "Dừng tải" : ready ? "Mô hình nhận giọng" : "Tải mô hình",
+                AsrModel.summary(this) + " · nghe tiếng Trung, Anh, Nhật, Hàn, Quảng Đông", null, false,
+                ready && !busy ? null : () -> {
+                    if (AsrModel.downloading()) AsrModel.cancel();
+                    else AsrModel.download(this);
+                    build();
+                }));
+        if (ready || AsrModel.onDisk(this) > 0)
+            Ui.addRow(this, g, Ui.row(this, R.drawable.ic_delete, "Xóa mô hình",
+                    "Trả lại " + App.humanSize(AsrModel.onDisk(this)) + " · cần thì tải lại", null, true, () ->
+                    new androidx.appcompat.app.AlertDialog.Builder(this)
+                            .setTitle("Xóa mô hình nhận giọng?")
+                            .setMessage("Phụ đề AI trên máy sẽ không chạy cho đến khi tải lại. Câu đã nghe của các phim vẫn giữ.")
+                            .setPositiveButton("Xóa", (d, w) -> {
+                                if (AsrModel.downloading()) AsrModel.cancel();
+                                AsrModel.delete(this);
+                                build();
+                            })
+                            .setNegativeButton("Thôi", null)
+                            .show()));
+
+        section("Dịch bằng Gemini");
+        g = group();
+        Ui.addRow(this, g, Ui.row(this, R.drawable.ic_key, "Khoá API Gemini",
+                Gemini.hasKey(this) ? "Đã lưu " + Gemini.keyHint(this)
+                        + (Gemini.model(this).isEmpty() ? "" : " · mô hình " + Gemini.model(this))
+                        : "Chưa có · lấy miễn phí ở aistudio.google.com/apikey", null, false, this::geminiKeyDialog));
+        if (Gemini.hasKey(this))
+            Ui.addRow(this, g, Ui.row(this, R.drawable.ic_check_circle_outline, "Thử khoá",
+                    "Hỏi Google xem khoá dùng được mô hình nào", null, false, () -> {
+                        Toasts.show(this, "Đang thử khoá…");
+                        App.bg(() -> Gemini.pickModel(this),
+                                m -> { Toasts.show(this, "Khoá dùng được · " + m); build(); },
+                                e -> Toasts.show(this, "Khoá chưa dùng được: " + App.errorText(e)));
+                    }));
+        Ui.addRow(this, g, Ui.row(this, R.drawable.ic_info, "Lượt gọi hôm nay", Gemini.usageText(this)
+                + ". Phim trên máy dịch mỗi lần 50 câu; phim xem qua mạng dịch theo từng đoạn vài giây nên tốn lượt hơn.",
+                null, false, null));
+    }
+
+    private void geminiKeyDialog() {
+        android.widget.EditText e = new android.widget.EditText(this);
+        e.setSingleLine(true);
+        e.setHint("AIza…");
+        e.setInputType(android.text.InputType.TYPE_CLASS_TEXT | android.text.InputType.TYPE_TEXT_VARIATION_PASSWORD);
+        android.widget.FrameLayout f = new android.widget.FrameLayout(this);
+        int pad = Math.round(20 * getResources().getDisplayMetrics().density);
+        f.setPadding(pad, pad / 2, pad, 0);
+        f.addView(e);
+        new androidx.appcompat.app.AlertDialog.Builder(this)
+                .setTitle("Khoá API Gemini")
+                .setMessage("Dán khoá tạo ở Google AI Studio. Khoá được mã hoá và chỉ lưu trên máy này. Để trống rồi Lưu để xoá khoá.")
+                .setView(f)
+                .setPositiveButton("Lưu", (d, w) -> {
+                    String k = e.getText().toString().trim();
+                    Gemini.setKey(this, k);
+                    build();
+                    if (k.isEmpty()) return;
+                    App.bg(() -> Gemini.pickModel(this),
+                            m -> { Toasts.show(this, "Đã lưu khoá · dùng " + m); build(); },
+                            err -> Toasts.show(this, "Đã lưu khoá nhưng chưa thử được: " + App.errorText(err)));
+                })
+                .setNegativeButton("Thôi", null)
+                .show();
+    }
+
+    @Override
+    protected void onDestroy() {
+        if (asrListen != null) AsrModel.unlisten(asrListen);
+        super.onDestroy();
     }
 
     private String page() {

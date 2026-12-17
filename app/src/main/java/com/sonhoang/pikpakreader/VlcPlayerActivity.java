@@ -132,7 +132,6 @@ public class VlcPlayerActivity extends AppCompatActivity {
         }
         findViewById(R.id.btnAudio).setOnClickListener(v -> chooseAudio());
         aiBtn = findViewById(R.id.btnAi);
-        aiBtn.setVisibility(isPikPakId(fileId) ? View.VISIBLE : View.GONE);
         aiBtn.setOnClickListener(v -> { aiMenu(v); scheduleHide(); });
         findViewById(R.id.btnRotate).setOnClickListener(v -> { flash(rotate.flip()); scheduleHide(); });
         findViewById(R.id.btnAspect).setOnClickListener(v -> {
@@ -409,7 +408,7 @@ public class VlcPlayerActivity extends AppCompatActivity {
         }
         aiPos = resumeAt;
         aiWatchPosted = false;
-        if (aiTarget != null && isPikPakId(fileId) && !aiNoSout) {
+        if (needsPipe() && !aiNoSout) {
             pipe = VlcAiPipe.open(this, () -> aiPos, resumeAt);
             if (pipe != null) {
                 // show the film and copy its sound for the AI subtitles; start exactly here so the count matches
@@ -641,10 +640,10 @@ public class VlcPlayerActivity extends AppCompatActivity {
         if (ai != null) ai.seeked(t);
     }
 
-    // ------------------------------------------------------------------ AI subtitles (PikPak Premium)
+    // ------------------------------------------------------------------ AI subtitles (PikPak Premium, or on the phone)
 
-    private AiSubtitle ai;
-    /** null = off; else {@link AiSubtitle#DETECT} or a language to translate to. */
+    private SubEngine ai;
+    /** null = off; else {@link AiSubtitle#DETECT} or a language for PikPak's, or an {@link AutoSub} target ("local:…"). */
     private String aiTarget;
     private TextView aiText, aiBtn;
     /** VLC's copy of the sound, while the AI subtitles are on. */
@@ -663,15 +662,32 @@ public class VlcPlayerActivity extends AppCompatActivity {
         return id != null && id.matches("[A-Za-z0-9_-]{12,64}");
     }
 
+    /** The phone's own subtitles couldn't read the file ahead: take VLC's copy of the sound instead. */
+    private boolean aiLive;
+
+    /** Whether the subtitles need VLC's copy of the sound (the phone's own read files here by themselves). */
+    private boolean needsPipe() {
+        if (aiTarget == null) return false;
+        if (AutoSub.isLocal(aiTarget)) return aiLive || !AutoSub.readsAhead(url);
+        return isPikPakId(fileId);
+    }
+
     private void aiMenu(View anchor) {
         PopMenu m = new PopMenu(this);
-        String q = ai != null ? ai.quotaText() : "";
-        m.header("Phụ đề AI của PikPak", q.isEmpty() ? "Nhận giọng khi xem · cần PikPak Premium" : q);
+        String q = ai != null ? ai.statusText() : "";
+        boolean pp = isPikPakId(fileId);
+        m.header("Phụ đề AI", q.isEmpty() ? (pp ? "Của PikPak (cần Premium) hoặc máy tự nghe" : "Máy tự nghe tiếng phim") : q);
         m.item(R.drawable.ic_close, 0, "Tắt", null, aiTarget == null, false, () -> setAi(null));
-        m.item(R.drawable.ic_subtitles, 0, "Tự nhận ngôn ngữ", "Giữ tiếng gốc của phim", AiSubtitle.DETECT.equals(aiTarget), false,
-                () -> setAi(AiSubtitle.DETECT));
-        m.item(R.drawable.ic_translate, 0, "Dịch sang tiếng Việt", null, "vi".equals(aiTarget), false, () -> setAi("vi"));
-        m.item(R.drawable.ic_translate, 0, "Dịch sang tiếng Anh", null, "en".equals(aiTarget), false, () -> setAi("en"));
+        if (pp) {
+            m.section("PikPak · cần Premium");
+            m.item(R.drawable.ic_subtitles, 0, "Tự nhận ngôn ngữ", "Giữ tiếng gốc của phim", AiSubtitle.DETECT.equals(aiTarget), false,
+                    () -> setAi(AiSubtitle.DETECT));
+            m.item(R.drawable.ic_translate, 0, "Dịch sang tiếng Việt", null, "vi".equals(aiTarget), false, () -> setAi("vi"));
+            m.item(R.drawable.ic_translate, 0, "Dịch sang tiếng Anh", null, "en".equals(aiTarget), false, () -> setAi("en"));
+        }
+        AutoSubUi.addItems(m, aiTarget, this::setAi);
+        m.divider();
+        m.item(R.drawable.ic_settings, 0, "Cài đặt phụ đề trên máy", null, false, false, () -> AutoSubUi.openSettings(this));
         m.item(R.drawable.ic_open_in_new, 0, "Xem tiếp bằng ExoPlayer", "Dùng khi VLC không lấy được tiếng phim", false, false,
                 this::openInExo);
         m.show(anchor, false, false);
@@ -682,15 +698,22 @@ public class VlcPlayerActivity extends AppCompatActivity {
         stopAi();
         boolean copying = pipe != null;
         aiTarget = target;
+        aiLive = false;
         if (target == null) {
             Toast.makeText(this, "Đã tắt Phụ đề AI", Toast.LENGTH_SHORT).show();
             if (copying) { release(); start(); }      // stop VLC's sound copy
             return;
         }
-        if (aiNoSout) { offerExo(); return; }
-        if (!copying) {
+        if (AutoSub.isLocal(target) && !AutoSubUi.canStart(this, target)) {
+            aiTarget = null;
+            if (copying) { release(); start(); }
+            return;
+        }
+        boolean want = needsPipe();
+        if (want && aiNoSout) { offerExo(); return; }
+        if (want != copying) {
             // VLC takes its sound copy only when it opens the film: reopen at the same place
-            Toast.makeText(this, "Đang bật Phụ đề AI…", Toast.LENGTH_SHORT).show();
+            if (want) Toast.makeText(this, "Đang bật Phụ đề AI…", Toast.LENGTH_SHORT).show();
             release();
             start();                                   // start() also opens the subtitle session
         } else {
@@ -699,7 +722,7 @@ public class VlcPlayerActivity extends AppCompatActivity {
     }
 
     private void stopAi() {
-        AiSubtitle a = ai;
+        SubEngine a = ai;
         ai = null;
         if (pipe != null) pipe.attach(null);
         if (a != null) a.close();
@@ -707,7 +730,9 @@ public class VlcPlayerActivity extends AppCompatActivity {
     }
 
     private void startAi() {
-        if (ai != null || aiTarget == null || mp == null || !isPikPakId(fileId)) return;
+        if (ai != null || aiTarget == null || mp == null) return;
+        if (AutoSub.isLocal(aiTarget)) { startAutoSub(); return; }
+        if (!isPikPakId(fileId)) return;
         final String id = fileId, target = aiTarget, playing = url;
         PikPakApi api = App.api(this);
         App.bg(() -> {
@@ -735,6 +760,32 @@ public class VlcPlayerActivity extends AppCompatActivity {
             Toast.makeText(this, reason != null && !reason.isEmpty() ? AiSubtitle.errorText(reason, e.getMessage())
                     : "Không bật được Phụ đề AI: " + App.errorText(e), Toast.LENGTH_LONG).show();
         });
+    }
+
+    /** The phone's own subtitles: hears the film ahead when it is a file here, else VLC's copy of the sound. */
+    private void startAutoSub() {
+        if (!AsrModel.ready(this)) { aiTarget = null; return; }
+        java.util.Map<String, String> hdr = new java.util.HashMap<>();
+        String ua = getIntent().getStringExtra("ua");
+        if (ua != null && !ua.isEmpty()) hdr.put("User-Agent", ua);
+        String ref = getIntent().getStringExtra("referer");
+        if (ref != null && !ref.isEmpty()) hdr.put("Referer", ref);
+        String ck = getIntent().getStringExtra("cookie");
+        if (ck != null && !ck.isEmpty()) hdr.put("Cookie", ck);
+        String key = fileId != null && !fileId.isEmpty() ? fileId : url;
+        AutoSub a = new AutoSub(this, aiView, aiTarget, url, hdr, key, movieKey, name, aiPos, !aiLive);
+        a.setOnLive(() -> {
+            // reading the file ahead failed: reopen VLC with its copy of the sound, same subtitles
+            if (ai != a || aiLive) return;
+            aiLive = true;
+            if (aiNoSout) { offerExo(); return; }
+            release();
+            start();
+        });
+        ai = a;
+        if (pipe != null) pipe.attach(a);
+        Toast.makeText(this, a.isAhead() ? "Đã bật phụ đề trên máy · đọc trước tiếng phim"
+                : "Đã bật phụ đề trên máy · câu hiện sau lời nói một chút", Toast.LENGTH_LONG).show();
     }
 
     private final AiSubtitle.View aiView = new AiSubtitle.View() {

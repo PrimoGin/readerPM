@@ -52,6 +52,57 @@ jobs:
             echo "::warning::Chưa có release ffmpeg: APK không kèm ffmpeg"
           fi
 
+      - name: sherpa-onnx (nhận giọng trên máy)
+        run: |
+          # Chỉ lấy lớp Java và 2 file .so arm64 trong AAR của sherpa-onnx; mô hình thì app tự tải khi bật.
+          V=2.0.3
+          SHA=4c766e2e74c9d33d595338c21fe3b305c73ba45d47e96a235675c33142a2ec50
+          curl -fsSL --retry 4 -o /tmp/sherpa.aar https://github.com/k2-fsa/sherpa-onnx/releases/download/v$V/sherpa-onnx-$V.aar
+          echo "$SHA  /tmp/sherpa.aar" | sha256sum -c -
+          mkdir -p /tmp/sherpa app/libs app/src/main/jniLibs/arm64-v8a app/src/main/assets/licenses/sherpa-onnx
+          unzip -q -o /tmp/sherpa.aar -d /tmp/sherpa
+          cp /tmp/sherpa/classes.jar app/libs/sherpa-onnx.jar
+          cp /tmp/sherpa/jni/arm64-v8a/libsherpa-onnx-jni.so /tmp/sherpa/jni/arm64-v8a/libonnxruntime.so app/src/main/jniLibs/arm64-v8a/
+          curl -fsSL --retry 4 -o app/src/main/assets/licenses/sherpa-onnx/LICENSE https://raw.githubusercontent.com/k2-fsa/sherpa-onnx/v$V/LICENSE || true
+          ls -la app/libs app/src/main/jniLibs/arm64-v8a
+
+      - name: Mô hình nhận giọng lên release asr-models (repo công khai)
+        if: (startsWith(github.ref, 'refs/heads/claude/') || github.ref == 'refs/heads/main') && env.PUBLIC_TOKEN != ''
+        env:
+          GH_TOKEN: ${{ secrets.PUBLIC_REPO_TOKEN }}
+        run: |
+          # App tải mô hình từ https://github.com/PrimoGin/readerPM-Public-APK/releases/download/asr-models/…
+          # Chỉ tải lên phần còn thiếu; lấy từ bản phát hành của k2-fsa và kiểm sha256 trước.
+          REPO=PrimoGin/readerPM-Public-APK
+          gh release view asr-models --repo $REPO >/dev/null 2>&1 || gh release create asr-models --repo $REPO \
+              --title "Mô hình nhận giọng cho Phụ đề AI trên máy" --latest=false \
+              --notes "SenseVoice int8 (2024-07-17, giấy phép FunASR) và Silero VAD (MIT), dùng qua sherpa-onnx. App tự tải khi anh bật Phụ đề AI trên máy."
+          HAVE=$(gh release view asr-models --repo $REPO --json assets -q '.assets[].name')
+          need() { ! echo "$HAVE" | grep -qx "$1"; }
+          mkdir -p /tmp/asr && cd /tmp/asr
+          if need silero_vad.onnx; then
+            curl -fsSL --retry 4 -o silero_vad.onnx https://github.com/k2-fsa/sherpa-onnx/releases/download/asr-models/silero_vad.onnx
+            echo "9e2449e1087496d8d4caba907f23e0bd3f78d91fa552479bb9c23ac09cbb1fd6  silero_vad.onnx" | sha256sum -c -
+            gh release upload asr-models silero_vad.onnx --repo $REPO
+          fi
+          if need sensevoice-tokens.txt || need sensevoice-int8-2024-07-17.onnx.gz; then
+            N=sherpa-onnx-sense-voice-zh-en-ja-ko-yue-int8-2024-07-17
+            curl -fsSL --retry 4 -o sv.tar.bz2 https://github.com/k2-fsa/sherpa-onnx/releases/download/asr-models/$N.tar.bz2
+            echo "7d1efa2138a65b0b488df37f8b89e3d91a60676e416f515b952358d83dfd347e  sv.tar.bz2" | sha256sum -c -
+            tar xjf sv.tar.bz2
+            echo "c71f0ce00bec95b07744e116345e33d8cbbe08cef896382cf907bf4b51a2cd51  $N/model.int8.onnx" | sha256sum -c -
+            echo "f449eb28dc567533d7fa59be34e2abca8784f771850c78a47fb731a31429a1dc  $N/tokens.txt" | sha256sum -c -
+            if need sensevoice-tokens.txt; then
+              cp $N/tokens.txt sensevoice-tokens.txt
+              gh release upload asr-models sensevoice-tokens.txt --repo $REPO
+            fi
+            if need sensevoice-int8-2024-07-17.onnx.gz; then
+              gzip -6 -n -c $N/model.int8.onnx > sensevoice-int8-2024-07-17.onnx.gz
+              gh release upload asr-models sensevoice-int8-2024-07-17.onnx.gz --repo $REPO
+            fi
+          fi
+          gh release view asr-models --repo $REPO --json assets -q '.assets[] | "\(.name) \(.size)"'
+
       - name: Build APK
         run: gradle assembleRelease --no-daemon --stacktrace
 

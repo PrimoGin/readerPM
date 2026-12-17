@@ -212,7 +212,6 @@ public class PlayerActivity extends AppCompatActivity {
         if (qUrls == null || qUrls.size() < 2 || qIdx < 0 || qIdx >= qUrls.size()) { qUrls = null; qIdx = -1; }
         String name = getIntent().getStringExtra("name");
         if (name != null) Toast.makeText(this, name, Toast.LENGTH_SHORT).show();
-        aiBtn.setVisibility(isPikPakId(fileId) ? View.VISIBLE : View.GONE);
         hideBars();
     }
 
@@ -466,14 +465,16 @@ public class PlayerActivity extends AppCompatActivity {
         if (resumeAt > 0) player.seekTo(resumeAt);
         player.setPlayWhenReady(true);
         player.prepare();
-        if (aiBtn != null) aiBtn.setVisibility(isPikPakId(fileId) ? View.VISIBLE : View.GONE);
         if (aiTarget != null) startAi();
     }
 
-    // ------------------------------------------------------------------ AI subtitles (PikPak Premium)
+    // ------------------------------------------------------------------ AI subtitles (PikPak Premium, or on the phone)
 
-    private AiSubtitle ai;
-    /** null = off; else {@link AiSubtitle#DETECT} or a language to translate to. Kept for the next file. */
+    private SubEngine ai;
+    /**
+     * null = off; else {@link AiSubtitle#DETECT} or a language for PikPak's, or an {@link AutoSub} target
+     * ("local:…") for the phone's own. Kept for the next file.
+     */
     private String aiTarget;
     private android.widget.TextView aiText, aiBtn;
     /** Last audio format the player reported, for a subtitle session started mid-playback. */
@@ -482,12 +483,12 @@ public class PlayerActivity extends AppCompatActivity {
             new androidx.media3.exoplayer.audio.TeeAudioProcessor.AudioBufferSink() {
                 @Override public void flush(int rate, int ch, int enc) {
                     aiFmt = new int[]{rate, ch, enc};
-                    AiSubtitle a = ai;
+                    SubEngine a = ai;
                     if (a != null) a.audioSink().flush(rate, ch, enc);
                 }
 
                 @Override public void handleBuffer(@NonNull java.nio.ByteBuffer b) {
-                    AiSubtitle a = ai;
+                    SubEngine a = ai;
                     if (a != null) a.audioSink().handleBuffer(b);
                 }
             };
@@ -515,13 +516,19 @@ public class PlayerActivity extends AppCompatActivity {
 
     private void aiMenu(View anchor) {
         PopMenu m = new PopMenu(this);
-        String q = ai != null ? ai.quotaText() : "";
-        m.header("Phụ đề AI của PikPak", q.isEmpty() ? "Nhận giọng khi xem · cần PikPak Premium" : q);
+        String q = ai != null ? ai.statusText() : "";
+        boolean pp = isPikPakId(fileId);
+        m.header("Phụ đề AI", q.isEmpty() ? (pp ? "Của PikPak (cần Premium) hoặc máy tự nghe" : "Máy tự nghe tiếng phim") : q);
         m.item(R.drawable.ic_close, 0, "Tắt", null, aiTarget == null, false, () -> setAi(null));
-        m.item(R.drawable.ic_subtitles, 0, "Tự nhận ngôn ngữ", "Giữ tiếng gốc của phim", AiSubtitle.DETECT.equals(aiTarget), false,
-                () -> setAi(AiSubtitle.DETECT));
-        m.item(R.drawable.ic_translate, 0, "Dịch sang tiếng Việt", null, "vi".equals(aiTarget), false, () -> setAi("vi"));
-        m.item(R.drawable.ic_translate, 0, "Dịch sang tiếng Anh", null, "en".equals(aiTarget), false, () -> setAi("en"));
+        if (pp) {
+            m.section("PikPak · cần Premium");
+            m.item(R.drawable.ic_subtitles, 0, "Tự nhận ngôn ngữ", "Giữ tiếng gốc của phim", AiSubtitle.DETECT.equals(aiTarget), false,
+                    () -> setAi(AiSubtitle.DETECT));
+            m.item(R.drawable.ic_translate, 0, "Dịch sang tiếng Việt", null, "vi".equals(aiTarget), false, () -> setAi("vi"));
+            m.item(R.drawable.ic_translate, 0, "Dịch sang tiếng Anh", null, "en".equals(aiTarget), false, () -> setAi("en"));
+        }
+        AutoSubUi.addItems(m, aiTarget, this::setAi);
+        m.item(R.drawable.ic_settings, 0, "Cài đặt phụ đề trên máy", null, false, false, () -> AutoSubUi.openSettings(this));
         m.show(anchor, false, false);
     }
 
@@ -530,18 +537,21 @@ public class PlayerActivity extends AppCompatActivity {
         stopAi();
         aiTarget = target;
         if (target == null) { Toast.makeText(this, "Đã tắt Phụ đề AI", Toast.LENGTH_SHORT).show(); return; }
+        if (AutoSub.isLocal(target) && !AutoSubUi.canStart(this, target)) { aiTarget = null; return; }
         startAi();
     }
 
     private void stopAi() {
-        AiSubtitle a = ai;
+        SubEngine a = ai;
         ai = null;
         if (a != null) a.close();
         if (aiText != null) aiText.setVisibility(View.GONE);
     }
 
     private void startAi() {
-        if (ai != null || aiTarget == null || player == null || !isPikPakId(fileId)) return;
+        if (ai != null || aiTarget == null || player == null) return;
+        if (AutoSub.isLocal(aiTarget)) { startAutoSub(); return; }
+        if (!isPikPakId(fileId)) return;
         final String id = fileId, target = aiTarget, playing = url;
         Toast.makeText(this, "Đang bật Phụ đề AI…", Toast.LENGTH_SHORT).show();
         PikPakApi api = App.api(this);
@@ -571,6 +581,26 @@ public class PlayerActivity extends AppCompatActivity {
             Toast.makeText(this, reason != null && !reason.isEmpty() ? AiSubtitle.errorText(reason, e.getMessage())
                     : "Không bật được Phụ đề AI: " + App.errorText(e), Toast.LENGTH_LONG).show();
         });
+    }
+
+    /** The phone's own subtitles: hears the film ahead when it is a file here, else the sound being played. */
+    private void startAutoSub() {
+        if (!AsrModel.ready(this)) { aiTarget = null; return; }
+        java.util.Map<String, String> hdr = new java.util.HashMap<>();
+        String ua = getIntent().getStringExtra("ua");
+        if (ua != null && !ua.isEmpty()) hdr.put("User-Agent", ua);
+        String ref = getIntent().getStringExtra("referer");
+        if (ref != null && !ref.isEmpty()) hdr.put("Referer", ref);
+        String ck = getIntent().getStringExtra("cookie");
+        if (ck != null && !ck.isEmpty()) hdr.put("Cookie", ck);
+        String key = fileId != null && !fileId.isEmpty() ? fileId : url;
+        AutoSub a = new AutoSub(this, aiView, aiTarget, url, hdr, key, movieKey,
+                getIntent().getStringExtra("name"), player.getCurrentPosition(), true);
+        int[] fm = aiFmt;
+        if (fm != null) a.audioSink().flush(fm[0], fm[1], fm[2]);
+        ai = a;
+        Toast.makeText(this, a.isAhead() ? "Đã bật phụ đề trên máy · đọc trước tiếng phim"
+                : "Đã bật phụ đề trên máy · câu hiện sau lời nói một chút", Toast.LENGTH_LONG).show();
     }
 
     private final AiSubtitle.View aiView = new AiSubtitle.View() {

@@ -12,7 +12,7 @@ import java.util.ArrayDeque;
  * VLC is given a stream-output chain that shows the film as usual and also writes the audio,
  * decoded to 16 kHz mono 16-bit, into a named pipe: {@link #soutOption()}.
  * One thread reads the pipe without ever blocking VLC (the bytes are kept here), another hands
- * them to {@link AiSubtitle} in 200 ms pieces, at most a few seconds ahead of the picture.
+ * them to the subtitle engine ({@link SubEngine}) in 200 ms pieces, at most a few seconds ahead of the picture.
  * The pipe has no timestamps: the position is counted from where VLC started or was sent to.
  */
 final class VlcAiPipe {
@@ -26,7 +26,7 @@ final class VlcAiPipe {
 
     private final File fifo;
     private final Clock clock;
-    private volatile AiSubtitle ai;
+    private volatile SubEngine ai;
     private volatile boolean closed;
     private volatile long bytesRead;
     /** The reader is still waiting for VLC to open the pipe. */
@@ -71,7 +71,7 @@ final class VlcAiPipe {
                 + ":std{access=file,mux=dummy,dst=" + fifo.getAbsolutePath() + "}\",select=\"audio\"}";
     }
 
-    void attach(AiSubtitle a) { ai = a; }
+    void attach(SubEngine a) { ai = a; }
 
     /** True once any sound came through: VLC can copy the audio on this phone. */
     boolean gotAudio() { return bytesRead > 0; }
@@ -181,7 +181,7 @@ final class VlcAiPipe {
         while (!closed) {
             short[] c = null;
             long t = 0;
-            AiSubtitle a = ai;
+            SubEngine a = ai;
             if (a != null) {
                 synchronized (this) {
                     Long head = times.peek();

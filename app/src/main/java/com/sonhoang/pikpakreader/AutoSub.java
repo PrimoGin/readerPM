@@ -1,0 +1,856 @@
+package com.sonhoang.pikpakreader;
+
+import android.content.Context;
+import android.net.Uri;
+import android.os.Handler;
+import android.os.Looper;
+
+import androidx.annotation.OptIn;
+import androidx.media3.common.C;
+import androidx.media3.common.util.UnstableApi;
+import androidx.media3.exoplayer.audio.TeeAudioProcessor;
+
+import com.k2fsa.sherpa.onnx.OfflineModelConfig;
+import com.k2fsa.sherpa.onnx.OfflineRecognizer;
+import com.k2fsa.sherpa.onnx.OfflineRecognizerConfig;
+import com.k2fsa.sherpa.onnx.OfflineRecognizerResult;
+import com.k2fsa.sherpa.onnx.OfflineSenseVoiceModelConfig;
+import com.k2fsa.sherpa.onnx.OfflineStream;
+import com.k2fsa.sherpa.onnx.SileroVadModelConfig;
+import com.k2fsa.sherpa.onnx.SpeechSegment;
+import com.k2fsa.sherpa.onnx.Vad;
+import com.k2fsa.sherpa.onnx.VadModelConfig;
+
+import org.json.JSONArray;
+import org.json.JSONObject;
+
+import java.io.File;
+import java.io.FileOutputStream;
+import java.nio.ByteBuffer;
+import java.nio.ByteOrder;
+import java.nio.charset.StandardCharsets;
+import java.security.MessageDigest;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Locale;
+import java.util.Map;
+import java.util.concurrent.LinkedBlockingQueue;
+import java.util.concurrent.TimeUnit;
+
+/**
+ * Subtitles made on the phone, without PikPak: the Silero voice detector cuts the film's sound into
+ * sentences, SenseVoice (sherpa-onnx, {@link AsrModel}) writes them down, and when asked Gemini
+ * ({@link Gemini}, the user's own key) translates them in batches.
+ *
+ * Two ways to get the sound:
+ * - ahead ({@link AudioAhead}): files on the phone and the app's local server are read again by themselves,
+ *   minutes ahead of the picture, so lines are ready (and translated in big batches) before they are needed;
+ *   a whole film read this way is saved as an .srt;
+ * - live: the sound the player is playing (ExoPlayer's tap, VLC's pipe), for streams from the internet,
+ *   where reading the file twice would cost data twice. Lines then come a moment after they are spoken.
+ *
+ * What was heard (and translated) is kept per film in Android/data/…/files/autosub, so watching again
+ * costs no work and no Gemini calls.
+ */
+@OptIn(markerClass = UnstableApi.class)
+final class AutoSub implements SubEngine {
+
+    /** Targets as kept by the players: the "local:" prefix tells them from PikPak's. */
+    static final String ORIGINAL = "local:orig", TO_VI = "local:vi", TO_EN = "local:en";
+
+    static boolean isLocal(String target) { return target != null && target.startsWith("local:"); }
+
+    private static final int RATE = 16000, CHUNK = RATE / 5;
+    /** How far ahead of the picture the ahead reader may go on the local server (files: no limit). */
+    private static final long SERVER_LEAD_MS = 10 * 60_000L;
+    private static final int BATCH = 50;
+
+    private final Context ctx;
+    private final AiSubtitle.View ui;
+    private final String lang;              // "" = keep the spoken language, else "vi" / "en"
+    private final String url, movieKey, title;
+    private final Map<String, String> headers;
+    private final File cacheFile;
+    private final Handler main = new Handler(Looper.getMainLooper());
+
+    /** Reading the file ahead of the picture (else: live from the player). */
+    private volatile boolean ahead;
+    private volatile boolean closed;
+    private volatile long posMs;
+    /** Called on the main thread when reading ahead failed and the sound must now come from the player. */
+    private Runnable onLive;
+
+    // ---- the whole film's sound, ahead
+    private AudioAhead reader;
+    private volatile long readerStart, readerAt;
+    private volatile boolean readerEnded;
+    private final long lead;
+
+    // ---- recognition (its own thread)
+    private static final class Chunk {
+        final short[] pcm; final int n; final long pos; final boolean eos;
+        Chunk(short[] pcm, int n, long pos, boolean eos) { this.pcm = pcm; this.n = n; this.pos = pos; this.eos = eos; }
+    }
+    private static final Chunk EOS = new Chunk(null, 0, 0, true);
+    private final LinkedBlockingQueue<Chunk> queue = new LinkedBlockingQueue<>(150);
+    private Thread asrThread, trThread;
+    private OfflineRecognizer rec;
+    private Vad vad;
+    private String loadError;
+    private long vadBase = -1, expectMs = -1;
+    private final float[] win = new float[512];
+    private int winLen;
+    /** Lines waiting for Gemini, in order (guarded by this). */
+    private volatile boolean trOn;
+    private volatile String trNote = "";
+
+    // ---- lines and the parts of the film already heard (guarded by this)
+    private static final class Line {
+        long start, end, shownAt = -1;
+        String text, spoken = "", vi, en;
+        long added;
+        String tr(String l) { return "vi".equals(l) ? vi : "en".equals(l) ? en : null; }
+        void setTr(String l, String t) { if ("vi".equals(l)) vi = t; else if ("en".equals(l)) en = t; }
+    }
+    private final List<Line> lines = new ArrayList<>();
+    private final List<long[]> done = new ArrayList<>();   // [start, end] ms, sorted, merged
+    private long[] curRange;
+    private boolean dirty, srtSaved;
+    private long savedAt;
+
+    // ---- ExoPlayer tap (playback thread)
+    private int inRate, inCh, enc = C.ENCODING_INVALID;
+    private boolean needBase = true;
+    private long baseMs, inFrames;
+    private double step, acc;
+    private long accSum;
+    private int accN;
+    private short[] tapChunk = new short[CHUNK];
+    private int tapLen;
+    private long tapPos;
+
+    /**
+     * @param target   {@link #ORIGINAL}, {@link #TO_VI} or {@link #TO_EN}
+     * @param url      what the player plays (read again when it is a file or the local server)
+     * @param key      what the film is known by (PikPak file id, else the address), for the saved lines
+     * @param movieKey the library movie, to put the finished .srt with its subtitles (may be null)
+     */
+    AutoSub(Context c, AiSubtitle.View ui, String target, String url, Map<String, String> headers,
+            String key, String movieKey, String title, long startMs, boolean allowAhead) {
+        this.ctx = c.getApplicationContext();
+        this.ui = ui;
+        this.lang = TO_VI.equals(target) ? "vi" : TO_EN.equals(target) ? "en" : "";
+        this.url = url;
+        this.headers = headers;
+        this.movieKey = movieKey;
+        this.title = title;
+        this.posMs = Math.max(0, startMs);
+        String u = url == null ? "" : url.toLowerCase(Locale.ROOT);
+        this.lead = u.startsWith("http") ? SERVER_LEAD_MS : Long.MAX_VALUE;
+        this.cacheFile = new File(AppDirs.keep(ctx, "autosub"), sha1(key == null || key.isEmpty() ? noQuery(url) : key) + ".json");
+        this.ahead = allowAhead && AudioAhead.suits(url);
+        load();
+        trOn = !lang.isEmpty() && Gemini.hasKey(ctx) && !Gemini.outToday(ctx);
+        if (!lang.isEmpty() && !Gemini.hasKey(ctx)) trNote = "chưa có khoá Gemini, hiện tiếng gốc";
+        else if (!lang.isEmpty() && Gemini.outToday(ctx)) trNote = "hết lượt Gemini hôm nay, hiện tiếng gốc";
+        asrThread = new Thread(this::asrLoop, "autosub-asr");
+        asrThread.start();
+        if (trOn) {
+            trThread = new Thread(this::trLoop, "autosub-translate");
+            trThread.start();
+        }
+        if (ahead) startReader(posMs);
+        main.post(tick);
+    }
+
+    /** What to do when reading ahead fails (VLC must reopen the film with its sound copy). */
+    void setOnLive(Runnable r) { onLive = r; }
+
+    boolean isAhead() { return ahead; }
+
+    /** Turns on reading the sound from the player only, for streams (the caller asked). */
+    static boolean readsAhead(String url) { return AudioAhead.suits(url); }
+
+    // ------------------------------------------------------------------ SubEngine
+
+    @Override public TeeAudioProcessor.AudioBufferSink audioSink() { return sink; }
+
+    @Override public void feed(short[] pcm, int n, long positionMs) {
+        if (closed || ahead) return;
+        if (isDone(positionMs)) return;
+        queue.offer(new Chunk(pcm.clone(), n, positionMs, false));
+    }
+
+    @Override public void setPosition(long ms) { posMs = ms; }
+
+    @Override public void pause() { }
+
+    @Override public void resume() { }
+
+    @Override public void seeked(long ms) {
+        posMs = ms;
+        synchronized (this) { needBase = true; }
+        if (!ahead || closed) return;
+        // the reader goes on if it is already reading the right part
+        boolean covered = isDone(ms) && readerAt >= ms;
+        boolean readingIt = ms >= readerStart && ms <= readerAt + 5000;
+        if (!covered && !readingIt) startReader(ms);
+    }
+
+    @Override public void close() {
+        if (closed) return;
+        closed = true;
+        main.removeCallbacksAndMessages(null);
+        if (reader != null) reader.stop();
+        queue.clear();
+        queue.offer(EOS);
+        if (asrThread != null) asrThread.interrupt();
+        if (trThread != null) trThread.interrupt();
+        new Thread(this::save, "autosub-save").start();
+        ui.show("");
+    }
+
+    @Override public String statusText() {
+        StringBuilder sb = new StringBuilder();
+        int n, tr = 0;
+        long heard = 0;
+        synchronized (this) {
+            n = lines.size();
+            for (Line l : lines) if (!lang.isEmpty() && l.tr(lang) != null) tr++;
+            for (long[] r : done) heard += r[1] - r[0];
+            if (curRange != null) heard += curRange[1] - curRange[0];
+        }
+        if (loadError != null) return "Lỗi: " + loadError;
+        sb.append(ahead ? "Đọc trước" : "Nghe khi phát").append(" · đã nghe ").append(clock(heard))
+                .append(" · ").append(n).append(" câu");
+        if (!lang.isEmpty()) {
+            sb.append(" · dịch ").append(tr).append("/").append(n);
+            if (!trNote.isEmpty()) sb.append(" (").append(trNote).append(")");
+            sb.append("\nGemini hôm nay: ").append(Gemini.usedToday(ctx)).append("/").append(Gemini.FREE_PER_DAY).append(" lần");
+        }
+        return sb.toString();
+    }
+
+    // ------------------------------------------------------------------ reading ahead
+
+    private synchronized void startReader(long fromMs) {
+        if (reader != null) reader.stop();
+        queue.clear();
+        readerStart = fromMs;
+        readerAt = fromMs;
+        readerEnded = false;
+        AudioAhead a = new AudioAhead(ctx, url, headers, fromMs, new AudioAhead.Out() {
+            @Override public long chunk(short[] pcm, int n, long pos) {
+                if (closed) return AudioAhead.STOP;
+                readerAt = pos;
+                long skip = doneEnd(pos);
+                if (skip > pos + 1000) return skip;
+                // don't run too far ahead on the local server
+                while (!closed && pos > posMs + lead) {
+                    try { Thread.sleep(300); } catch (InterruptedException e) { return AudioAhead.STOP; }
+                }
+                try {
+                    while (!closed && !queue.offer(new Chunk(pcm, n, pos, false), 300, TimeUnit.MILLISECONDS)) { }
+                } catch (InterruptedException e) {
+                    return AudioAhead.STOP;
+                }
+                return closed ? AudioAhead.STOP : AudioAhead.GO;
+            }
+
+            @Override public void done(boolean end, String error) {
+                if (closed) return;
+                if (error != null) {
+                    main.post(() -> goLive(error));
+                    return;
+                }
+                if (end) {
+                    readerEnded = true;
+                    queue.offer(EOS);
+                }
+            }
+        });
+        reader = a;
+        a.start();
+    }
+
+    /** Reading ahead failed: take the sound from the player from now on. */
+    private void goLive(String why) {
+        if (closed || !ahead) return;
+        ahead = false;
+        if (reader != null) reader.stop();
+        queue.clear();
+        ui.note("Không đọc trước được tiếng phim (" + why + "), chuyển sang nghe khi phát");
+        if (onLive != null) onLive.run();
+    }
+
+    // ------------------------------------------------------------------ recognition thread
+
+    private void asrLoop() {
+        long lastSave = System.currentTimeMillis();
+        try {
+            while (!closed) {
+                Chunk c = queue.poll(500, TimeUnit.MILLISECONDS);
+                if (c == null) continue;
+                if (c.eos) {
+                    if (closed) break;
+                    endOfSound();
+                    continue;
+                }
+                if (!ensureModel()) {
+                    queue.clear();
+                    continue;
+                }
+                take(c);
+                if (System.currentTimeMillis() - lastSave > 30_000) {
+                    lastSave = System.currentTimeMillis();
+                    save();
+                }
+            }
+        } catch (InterruptedException ignored) {
+        } finally {
+            try { if (vad != null) vad.release(); } catch (Throwable ignored) { }
+            try { if (rec != null) rec.release(); } catch (Throwable ignored) { }
+            vad = null;
+            rec = null;
+        }
+    }
+
+    private boolean ensureModel() {
+        if (rec != null) return true;
+        if (loadError != null) return false;
+        try {
+            if (!AsrModel.ready(ctx)) throw new IllegalStateException("chưa tải mô hình nhận giọng");
+            int threads = Math.max(2, Math.min(4, Runtime.getRuntime().availableProcessors() / 2));
+            OfflineSenseVoiceModelConfig sv = new OfflineSenseVoiceModelConfig();
+            sv.setModel(AsrModel.model(ctx).getAbsolutePath());
+            sv.setLanguage("auto");
+            sv.setUseInverseTextNormalization(true);
+            OfflineModelConfig mc = new OfflineModelConfig();
+            mc.setSenseVoice(sv);
+            mc.setTokens(AsrModel.tokens(ctx).getAbsolutePath());
+            mc.setNumThreads(threads);
+            mc.setDebug(false);
+            mc.setProvider("cpu");
+            OfflineRecognizerConfig rc = new OfflineRecognizerConfig();
+            rc.setModelConfig(mc);
+            rc.setDecodingMethod("greedy_search");
+            rec = new OfflineRecognizer(null, rc);
+
+            SileroVadModelConfig sc = new SileroVadModelConfig();
+            sc.setModel(AsrModel.vad(ctx).getAbsolutePath());
+            sc.setThreshold(0.5f);
+            sc.setMinSilenceDuration(0.3f);
+            sc.setMinSpeechDuration(0.25f);
+            sc.setWindowSize(512);
+            sc.setMaxSpeechDuration(8f);
+            VadModelConfig vc = new VadModelConfig();
+            vc.setSileroVadModelConfig(sc);
+            vc.setSampleRate(RATE);
+            vc.setNumThreads(1);
+            vc.setProvider("cpu");
+            vad = new Vad(null, vc);
+            return true;
+        } catch (Throwable e) {
+            loadError = e.getMessage() != null ? e.getMessage() : e.getClass().getSimpleName();
+            final String m = loadError;
+            main.post(() -> ui.note("Không mở được mô hình nhận giọng: " + m));
+            return false;
+        }
+    }
+
+    private void take(Chunk c) {
+        if (expectMs >= 0 && Math.abs(c.pos - expectMs) > 400) {
+            // a jump: finish what was heard before it and start counting again here
+            finishSegments(true);
+            endRange();
+        }
+        if (vadBase < 0) {
+            vadBase = c.pos;
+            winLen = 0;
+            synchronized (this) { curRange = new long[]{c.pos, c.pos}; }
+        }
+        for (int i = 0; i < c.n; i++) {
+            win[winLen++] = c.pcm[i] / 32768f;
+            if (winLen == win.length) {
+                vad.acceptWaveform(win.clone());
+                winLen = 0;
+                drain();
+            }
+        }
+        expectMs = c.pos + c.n * 1000L / RATE;
+        synchronized (this) { if (curRange != null) curRange[1] = expectMs; }
+    }
+
+    private void endOfSound() {
+        if (rec == null) return;
+        finishSegments(true);
+        endRange();
+        maybeSrt();
+        // reading started part-way into a file: go back and hear the part before, so the whole film gets done
+        if (ahead && readerEnded && !closed && lead == Long.MAX_VALUE) {
+            long hole = firstHole(reader == null ? 0 : reader.durationMs);
+            if (hole >= 0 && hole != lastHole) {
+                lastHole = hole;
+                startReader(hole);
+            }
+        }
+    }
+
+    private long lastHole = -1;
+
+    /** Start of the first part of the film not heard yet, or -1. */
+    private synchronized long firstHole(long duration) {
+        long at = 0;
+        for (long[] d : done) {
+            if (d[0] > at + 2000) return at;
+            at = Math.max(at, d[1]);
+        }
+        return duration > 0 && at < duration - 3000 ? at : -1;
+    }
+
+    /** Flushes the voice detector (at a jump or the end) and writes down what it still holds. */
+    private void finishSegments(boolean flush) {
+        if (vad == null) return;
+        if (flush) {
+            vad.flush();
+            drain();
+            vad.reset();
+        }
+        vadBase = -1;
+        expectMs = -1;
+        winLen = 0;
+    }
+
+    private synchronized void endRange() {
+        if (curRange != null && curRange[1] - curRange[0] > 1000) addDone(curRange);
+        curRange = null;
+        dirty = true;
+    }
+
+    private void drain() {
+        while (!vad.empty()) {
+            SpeechSegment s = vad.front();
+            vad.pop();
+            float[] smp = s.getSamples();
+            if (smp == null || smp.length < RATE / 4) continue;
+            long st = vadBase + s.getStart() * 1000L / RATE;
+            long en = st + smp.length * 1000L / RATE;
+            OfflineStream os = rec.createStream();
+            try {
+                os.acceptWaveform(smp, RATE);
+                rec.decode(os);
+                OfflineRecognizerResult r = rec.getResult(os);
+                addLines(r.getText(), r.getLang(), st, en);
+            } finally {
+                os.release();
+            }
+        }
+    }
+
+    private void addLines(String text, String spoken, long s, long e) {
+        if (text == null) return;
+        String t = text.trim();
+        boolean any = false;
+        for (int i = 0; i < t.length() && !any; i++) any = Character.isLetterOrDigit(t.charAt(i));
+        if (!any) return;
+        String sp = spoken == null ? "" : spoken.replaceAll("[<|>]", "");
+        List<String> parts = split(t);
+        int total = 0;
+        for (String p : parts) total += p.length();
+        long at = s, now = posMs;
+        synchronized (this) {
+            for (int i = 0; i < parts.size(); i++) {
+                String p = parts.get(i);
+                long len = (e - s) * p.length() / Math.max(1, total);
+                Line l = new Line();
+                l.start = at;
+                l.end = i == parts.size() - 1 ? e : at + len;
+                l.text = p;
+                l.spoken = sp;
+                l.added = System.currentTimeMillis();
+                l.shownAt = ahead ? -1 : now;
+                at = l.end;
+                insert(l);
+            }
+            dirty = true;
+            notifyAll();
+        }
+    }
+
+    /** Long lines are cut at punctuation, so a subtitle stays readable. */
+    private static List<String> split(String t) {
+        List<String> out = new ArrayList<>();
+        boolean cjk = false;
+        for (int i = 0; i < t.length() && !cjk; i++) cjk = Character.UnicodeScript.of(t.charAt(i)) == Character.UnicodeScript.HAN
+                || Character.UnicodeScript.of(t.charAt(i)) == Character.UnicodeScript.HIRAGANA
+                || Character.UnicodeScript.of(t.charAt(i)) == Character.UnicodeScript.KATAKANA
+                || Character.UnicodeScript.of(t.charAt(i)) == Character.UnicodeScript.HANGUL;
+        int max = cjk ? 24 : 46, min = cjk ? 8 : 16;
+        if (t.length() <= max) { out.add(t); return out; }
+        StringBuilder cur = new StringBuilder();
+        for (int i = 0; i < t.length(); i++) {
+            char ch = t.charAt(i);
+            cur.append(ch);
+            boolean punct = "。！？!?.,，、;；".indexOf(ch) >= 0;
+            boolean space = !cjk && ch == ' ' && cur.length() >= max;
+            if ((punct && cur.length() >= min) || space || (cjk && cur.length() >= max + 6)) {
+                out.add(cur.toString().trim());
+                cur.setLength(0);
+            }
+        }
+        if (cur.toString().trim().length() > 0) {
+            if (!out.isEmpty() && cur.toString().trim().length() < min / 2) {
+                String last = out.remove(out.size() - 1);
+                out.add((last + (cjk ? "" : " ") + cur.toString().trim()).trim());
+            } else out.add(cur.toString().trim());
+        }
+        return out;
+    }
+
+    // ------------------------------------------------------------------ lines and heard parts (synchronized)
+
+    private void insert(Line l) {
+        int i = lines.size();
+        while (i > 0 && lines.get(i - 1).start > l.start) i--;
+        // a line heard again over an old one (rare): keep the new one
+        if (i > 0 && overlap(lines.get(i - 1), l)) lines.remove(--i);
+        if (i < lines.size() && overlap(lines.get(i), l)) lines.remove(i);
+        lines.add(i, l);
+    }
+
+    private static boolean overlap(Line a, Line b) {
+        long o = Math.min(a.end, b.end) - Math.max(a.start, b.start);
+        return o > 0 && o > (Math.min(a.end - a.start, b.end - b.start)) / 2;
+    }
+
+    private void addDone(long[] r) {
+        long[] n = {r[0], r[1]};
+        List<long[]> out = new ArrayList<>();
+        for (long[] d : done) {
+            if (d[1] < n[0] - 500 || d[0] > n[1] + 500) out.add(d);
+            else { n[0] = Math.min(n[0], d[0]); n[1] = Math.max(n[1], d[1]); }
+        }
+        out.add(n);
+        out.sort((a, b) -> Long.compare(a[0], b[0]));
+        done.clear();
+        done.addAll(out);
+    }
+
+    /** True when the sound at {@code ms} was already heard (not counting the part being heard now). */
+    private synchronized boolean isDone(long ms) {
+        for (long[] d : done) if (d[0] <= ms && ms + 200 <= d[1]) return true;
+        return false;
+    }
+
+    /** End of the heard part that holds {@code ms}, or -1. */
+    private synchronized long doneEnd(long ms) {
+        for (long[] d : done) if (d[0] <= ms && ms < d[1]) return d[1];
+        return -1;
+    }
+
+    // ------------------------------------------------------------------ translating (its own thread)
+
+    private void trLoop() {
+        int fails = 0;
+        while (!closed && trOn) {
+            List<Line> batch = new ArrayList<>();
+            List<Gemini.Item> context = new ArrayList<>();
+            synchronized (this) {
+                pick(batch, context);
+                if (batch.isEmpty()) {
+                    try { wait(700); } catch (InterruptedException e) { return; }
+                    continue;
+                }
+            }
+            List<String> texts = new ArrayList<>();
+            for (Line l : batch) texts.add(l.text);
+            try {
+                String[] out = Gemini.translate(ctx, context, texts, lang);
+                synchronized (this) {
+                    for (int i = 0; i < batch.size(); i++) batch.get(i).setTr(lang, out[i]);
+                    dirty = true;
+                }
+                fails = 0;
+                trNote = "";
+                maybeSrt();
+            } catch (Gemini.Refused e) {
+                if (closed) return;
+                if (e.daily || e.badKey) {
+                    trOn = false;
+                    trNote = e.daily ? "hết lượt Gemini hôm nay, hiện tiếng gốc" : e.getMessage();
+                    final String m = e.getMessage();
+                    main.post(() -> ui.note(m + " · phụ đề hiện tiếng gốc"));
+                    return;
+                }
+                trNote = e.getMessage();
+                sleep(Math.max(5000, e.retryMs));
+            } catch (Exception e) {
+                if (closed) return;
+                fails++;
+                trNote = e.getMessage() != null ? e.getMessage() : "lỗi mạng";
+                if (fails == 3) {
+                    final String m = trNote;
+                    main.post(() -> ui.note("Chưa dịch được: " + m));
+                }
+                sleep(Math.min(60_000, 5000L * fails));
+            }
+        }
+    }
+
+    /** Chooses the next lines for Gemini; empty when it is better to wait. Holds the lock. */
+    private void pick(List<Line> batch, List<Gemini.Item> context) {
+        long p = posMs, now = System.currentTimeMillis();
+        int first = -1;
+        // lines from where the film is now come first; the rest after
+        for (int i = 0; i < lines.size(); i++) {
+            Line l = lines.get(i);
+            if (l.tr(lang) == null && l.end >= p - 3000) { first = i; break; }
+        }
+        if (first < 0) for (int i = 0; i < lines.size(); i++) if (lines.get(i).tr(lang) == null) { first = i; break; }
+        if (first < 0) return;
+        int waiting = 0;
+        for (int i = first; i < lines.size() && waiting < BATCH; i++) if (lines.get(i).tr(lang) == null) waiting++;
+        Line f = lines.get(first);
+        boolean go;
+        if (ahead) {
+            // read ahead: send full batches, or sooner when the picture gets close to the lines
+            boolean soundDone = readerEnded && queue.isEmpty();
+            go = waiting >= BATCH || f.start < p + 90_000 || soundDone;
+        } else {
+            // live: gather what was said in the last moment, then send at once
+            go = now - f.added >= 800;
+        }
+        if (!go) return;
+        for (int i = first; i < lines.size() && batch.size() < BATCH; i++) {
+            Line l = lines.get(i);
+            if (l.tr(lang) == null) batch.add(l);
+        }
+        for (int i = first - 1; i >= 0 && context.size() < 6; i--) {
+            Line l = lines.get(i);
+            if (l.tr(lang) != null && !l.tr(lang).isEmpty()) context.add(0, new Gemini.Item(l.text, l.tr(lang)));
+        }
+    }
+
+    private static void sleep(long ms) {
+        try { Thread.sleep(ms); } catch (InterruptedException ignored) { }
+    }
+
+    // ------------------------------------------------------------------ showing (main thread)
+
+    private final Runnable tick = new Runnable() {
+        @Override public void run() {
+            if (closed) return;
+            posMs = ui.position();
+            ui.show(textAt(posMs));
+            main.postDelayed(this, 150);
+        }
+    };
+
+    private synchronized String textAt(long p) {
+        for (int i = lines.size() - 1; i >= 0; i--) {
+            Line l = lines.get(i);
+            if (l.start > p + 150) continue;
+            long until = Math.max(l.end + 800, l.shownAt >= 0 ? l.shownAt + 2500 : 0);
+            if (i + 1 < lines.size()) until = Math.min(until, Math.max(l.end, lines.get(i + 1).start));
+            if (p > until) return "";
+            String tr = lang.isEmpty() ? null : l.tr(lang);
+            return tr != null && !tr.isEmpty() ? tr : l.text;
+        }
+        return "";
+    }
+
+    // ------------------------------------------------------------------ ExoPlayer tap
+
+    private final TeeAudioProcessor.AudioBufferSink sink = new TeeAudioProcessor.AudioBufferSink() {
+        @Override public void flush(int sampleRateHz, int channelCount, int encoding) {
+            synchronized (AutoSub.this) {
+                inRate = sampleRateHz;
+                inCh = Math.max(1, channelCount);
+                enc = encoding;
+                step = inRate > 0 ? (double) inRate / RATE : 1;
+                needBase = true;
+                acc = 0;
+                accSum = 0;
+                accN = 0;
+                tapLen = 0;
+            }
+        }
+
+        @Override public void handleBuffer(ByteBuffer buffer) {
+            if (closed || ahead || enc != C.ENCODING_PCM_16BIT || inRate <= 0) return;
+            List<Chunk> ready = null;
+            synchronized (AutoSub.this) {
+                if (needBase) {
+                    needBase = false;
+                    baseMs = posMs;
+                    inFrames = 0;
+                    tapLen = 0;
+                }
+                ByteBuffer b = buffer.duplicate().order(ByteOrder.nativeOrder());
+                int frames = b.remaining() / (2 * inCh);
+                for (int f = 0; f < frames; f++) {
+                    int sum = 0;
+                    for (int c = 0; c < inCh; c++) sum += b.getShort();
+                    accSum += sum / inCh;
+                    accN++;
+                    inFrames++;
+                    acc += 1;
+                    if (acc >= step) {
+                        acc -= step;
+                        if (tapLen == 0) tapPos = baseMs + inFrames * 1000L / inRate;
+                        int v = (int) (accSum / Math.max(1, accN));
+                        tapChunk[tapLen++] = (short) Math.max(Short.MIN_VALUE, Math.min(Short.MAX_VALUE, v));
+                        accSum = 0;
+                        accN = 0;
+                        if (tapLen == CHUNK) {
+                            if (ready == null) ready = new ArrayList<>();
+                            ready.add(new Chunk(tapChunk, CHUNK, tapPos, false));
+                            tapChunk = new short[CHUNK];
+                            tapLen = 0;
+                        }
+                    }
+                }
+            }
+            if (ready != null) for (Chunk c : ready) if (!isDone(c.pos)) queue.offer(c);
+        }
+    };
+
+    // ------------------------------------------------------------------ keeping and the .srt
+
+    private void load() {
+        try {
+            if (!cacheFile.isFile()) return;
+            byte[] data = java.nio.file.Files.readAllBytes(cacheFile.toPath());
+            JSONObject j = new JSONObject(new String(data, StandardCharsets.UTF_8));
+            JSONArray rs = j.optJSONArray("done");
+            JSONArray ls = j.optJSONArray("lines");
+            synchronized (this) {
+                for (int i = 0; rs != null && i < rs.length(); i++) {
+                    JSONArray r = rs.optJSONArray(i);
+                    if (r != null && r.length() == 2) addDone(new long[]{r.optLong(0), r.optLong(1)});
+                }
+                for (int i = 0; ls != null && i < ls.length(); i++) {
+                    JSONObject o = ls.optJSONObject(i);
+                    if (o == null) continue;
+                    Line l = new Line();
+                    l.start = o.optLong("s");
+                    l.end = o.optLong("e");
+                    l.text = o.optString("t", "");
+                    l.spoken = o.optString("l", "");
+                    if (o.has("vi")) l.vi = o.optString("vi");
+                    if (o.has("en")) l.en = o.optString("en");
+                    if (!l.text.isEmpty()) lines.add(l);
+                }
+                srtSaved = j.optBoolean("srt_" + (lang.isEmpty() ? "orig" : lang), false);
+            }
+        } catch (Exception ignored) {
+        }
+    }
+
+    private void save() {
+        JSONObject j = new JSONObject();
+        try {
+            synchronized (this) {
+                if (!dirty && cacheFile.isFile()) return;
+                JSONArray rs = new JSONArray();
+                for (long[] d : done) rs.put(new JSONArray().put(d[0]).put(d[1]));
+                if (curRange != null && curRange[1] - curRange[0] > 1000)
+                    rs.put(new JSONArray().put(curRange[0]).put(curRange[1]));
+                JSONArray ls = new JSONArray();
+                for (Line l : lines) {
+                    JSONObject o = new JSONObject().put("s", l.start).put("e", l.end).put("t", l.text).put("l", l.spoken);
+                    if (l.vi != null) o.put("vi", l.vi);
+                    if (l.en != null) o.put("en", l.en);
+                    ls.put(o);
+                }
+                j.put("v", 1).put("url", noQuery(url)).put("done", rs).put("lines", ls);
+                if (srtSaved) j.put("srt_" + (lang.isEmpty() ? "orig" : lang), true);
+                dirty = false;
+                savedAt = System.currentTimeMillis();
+            }
+            AppDirs.writeAtomic(cacheFile, j.toString().getBytes(StandardCharsets.UTF_8));
+        } catch (Exception ignored) {
+        }
+    }
+
+    /** The whole film was heard (and translated): save it as an .srt the player and the library can use. */
+    private void maybeSrt() {
+        String srt;
+        String name;
+        synchronized (this) {
+            if (srtSaved || !readerEnded || lines.isEmpty()) return;
+            // heard from the start to the end, in one or more parts with no big hole
+            long covered = 0, last = 0;
+            for (long[] d : done) { if (d[0] > last + 2000) return; covered = Math.max(covered, d[1]); last = d[1]; }
+            if (done.isEmpty() || done.get(0)[0] > 2000) return;
+            if (!lang.isEmpty()) for (Line l : lines) if (l.tr(lang) == null) return;
+            StringBuilder sb = new StringBuilder();
+            int k = 1;
+            for (Line l : lines) {
+                String t = lang.isEmpty() ? l.text : (l.tr(lang) == null || l.tr(lang).isEmpty() ? l.text : l.tr(lang));
+                sb.append(k++).append('\n').append(srtTime(l.start)).append(" --> ").append(srtTime(l.end)).append('\n')
+                        .append(t.replace("\n", " ")).append("\n\n");
+            }
+            srt = sb.toString();
+            srtSaved = true;
+            dirty = true;
+            String base = title == null || title.isEmpty() ? "phim" : title.replaceAll("\\.[A-Za-z0-9]{2,4}$", "");
+            name = base.replaceAll("[\\\\/:*?\"<>|]", "_") + ".ai." + (lang.isEmpty() ? "goc" : lang) + ".srt";
+        }
+        String where = writeSrt(name, srt.getBytes(StandardCharsets.UTF_8));
+        save();
+        if (where != null) main.post(() -> ui.note("Đã lưu phụ đề cả phim: " + where));
+    }
+
+    private String writeSrt(String name, byte[] data) {
+        try {
+            if (movieKey != null && !movieKey.isEmpty()) {
+                LocalSubs.save(ctx, movieKey, name, data);
+                return name + " (trong danh sách phụ đề của phim)";
+            }
+            File video = null;
+            if (url != null && url.startsWith("file:")) video = new File(Uri.parse(url).getPath());
+            else if (url != null && url.startsWith("/")) video = new File(url);
+            if (video != null && video.getParentFile() != null && video.getParentFile().canWrite()) {
+                File f = new File(video.getParentFile(), name);
+                try (FileOutputStream o = new FileOutputStream(f)) { o.write(data); }
+                return f.getAbsolutePath();
+            }
+            File f = new File(AppDirs.keep(ctx, "autosub"), name);
+            try (FileOutputStream o = new FileOutputStream(f)) { o.write(data); }
+            return f.getAbsolutePath();
+        } catch (Exception e) {
+            return null;
+        }
+    }
+
+    // ------------------------------------------------------------------ small helpers
+
+    private static String srtTime(long ms) {
+        ms = Math.max(0, ms);
+        return String.format(Locale.ROOT, "%02d:%02d:%02d,%03d", ms / 3_600_000, ms / 60_000 % 60, ms / 1000 % 60, ms % 1000);
+    }
+
+    private static String clock(long ms) {
+        long s = ms / 1000;
+        return s >= 3600 ? String.format(Locale.ROOT, "%d:%02d:%02d", s / 3600, s / 60 % 60, s % 60)
+                : String.format(Locale.ROOT, "%d:%02d", s / 60, s % 60);
+    }
+
+    private static String noQuery(String u) {
+        if (u == null) return "";
+        int q = u.indexOf('?');
+        return q < 0 ? u : u.substring(0, q);
+    }
+
+    private static String sha1(String s) {
+        try {
+            MessageDigest md = MessageDigest.getInstance("SHA-1");
+            StringBuilder sb = new StringBuilder();
+            for (byte b : md.digest(s.getBytes(StandardCharsets.UTF_8))) sb.append(String.format("%02x", b & 0xff));
+            return sb.toString();
+        } catch (Exception e) {
+            return Integer.toHexString(s.hashCode());
+        }
+    }
+}

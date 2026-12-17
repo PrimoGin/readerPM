@@ -482,3 +482,5 @@ Sơn chỉ ra màn Tải xuống còn icon emoji ô xanh và menu ⋮ màu xám.
 - Phụ đề tải về máy bỏ tiền tố "⬇" trong tên (đã có dòng "Đã tải về máy").
 - `Ui.lead` nhận chữ rỗng để chỉ hiện icon.
 Giữ nguyên các dấu ✓ ! ● trong chữ và thông báo nhỏ (là ký tự chữ, không thành ô màu).
+
+**Build thử 15a:** 17/12/2026 14:41 Sơn nói "Build": dựng bản test từ nhánh này, không gộp, `latest` giữ 4.6.6.

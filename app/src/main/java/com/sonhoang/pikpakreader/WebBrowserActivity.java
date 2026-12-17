@@ -1786,17 +1786,9 @@ public class WebBrowserActivity extends AppCompatActivity {
         String cookie = info != null ? info[1] : CookieManager.getInstance().getCookie(u);
         String ua = userAgent;
         String name = videoName(null, ".mp4");
-        HlsGrab.Net net = (url, from, len) -> {
-            java.net.HttpURLConnection c = (java.net.HttpURLConnection) new java.net.URL(url).openConnection();
-            c.setConnectTimeout(10000);
-            c.setReadTimeout(20000);
-            c.setInstanceFollowRedirects(true);
-            if (ua != null) c.setRequestProperty("User-Agent", ua);
-            if (referer != null && !referer.isEmpty()) c.setRequestProperty("Referer", referer);
-            if (cookie != null && !cookie.isEmpty()) c.setRequestProperty("Cookie", cookie);
-            if (from >= 0 && len > 0) c.setRequestProperty("Range", "bytes=" + from + "-" + (from + len - 1));
-            return c;
-        };
+        HlsGrab.Net net = hlsNet(referer, cookie, ua, 10000);
+        HlsGrab.Info known = hlsInfo.get(u);
+        double secs = known != null && !known.failed && !known.live ? known.seconds : 0;
         Toast.makeText(this, "Đang đọc các chất lượng…", Toast.LENGTH_SHORT).show();
         App.bg(() -> HlsGrab.variants(net, u), vs -> {
             if (vs.size() <= 1) {
@@ -1806,11 +1798,28 @@ public class WebBrowserActivity extends AppCompatActivity {
             }
             Ui.Sheet sh = new Ui.Sheet(this).header(name, "Chọn chất lượng để tải", null, 0);
             for (HlsGrab.Variant v : vs) {
-                sh.add(R.drawable.ic_download, v.label(), v.codecs, null, false,
+                long est = v.bandwidth > 0 && secs > 0 ? (long) (v.bandwidth / 8.0 * secs) : 0;
+                String sub = est > 0 ? "khoảng " + App.humanSize(est) + (v.codecs != null ? " · " + v.codecs : "") : v.codecs;
+                sh.add(R.drawable.ic_download, v.label(), sub, null, false,
                         () -> startHls(v.url, v.audioUrl, name, referer, cookie, ua));
             }
             sh.show();
         }, e -> Toast.makeText(this, "Không đọc được luồng: " + App.errorText(e), Toast.LENGTH_LONG).show());
+    }
+
+    /** Reads playlists with the page's agent, referer and cookie. */
+    private static HlsGrab.Net hlsNet(String referer, String cookie, String ua, int timeout) {
+        return (url, from, len) -> {
+            java.net.HttpURLConnection c = (java.net.HttpURLConnection) new java.net.URL(url).openConnection();
+            c.setConnectTimeout(timeout);
+            c.setReadTimeout(timeout * 2);
+            c.setInstanceFollowRedirects(true);
+            if (ua != null) c.setRequestProperty("User-Agent", ua);
+            if (referer != null && !referer.isEmpty()) c.setRequestProperty("Referer", referer);
+            if (cookie != null && !cookie.isEmpty()) c.setRequestProperty("Cookie", cookie);
+            if (from >= 0 && len > 0) c.setRequestProperty("Range", "bytes=" + from + "-" + (from + len - 1));
+            return c;
+        };
     }
 
     private void startHls(String playlist, String audio, String name, String referer, String cookie, String ua) {
@@ -1940,6 +1949,9 @@ public class WebBrowserActivity extends AppCompatActivity {
     }
 
     private final Map<String, Long> mediaSize = new java.util.concurrent.ConcurrentHashMap<>();
+    /** HLS playlists read ahead (qualities, length), so the list can tell the streams apart. */
+    private final Map<String, HlsGrab.Info> hlsInfo = new java.util.concurrent.ConcurrentHashMap<>();
+    private boolean hlsReading;
     private final java.util.Set<String> streams = java.util.Collections.synchronizedSet(new java.util.HashSet<>());
     private int shownMediaCount;
 
@@ -2024,14 +2036,63 @@ public class WebBrowserActivity extends AppCompatActivity {
     private void mediaSheet() {
         if (media.isEmpty() && ytPage()) { ytdlp(currentUrl); return; }
         if (media.isEmpty()) return;
+        // read every HLS playlist first (a second or two), so each row can say what it is
+        List<String[]> toRead = new ArrayList<>();
+        for (Map.Entry<String, String[]> e : media.entrySet()) {
+            String u = e.getKey();
+            if (!isDirect(u) && !u.toLowerCase(Locale.ROOT).contains(".mpd") && !hlsInfo.containsKey(u))
+                toRead.add(new String[]{u, e.getValue()[0], e.getValue()[1]});
+        }
+        if (!toRead.isEmpty()) {
+            if (hlsReading) return;
+            hlsReading = true;
+            Toast.makeText(this, "Đang đọc các video trên trang…", Toast.LENGTH_SHORT).show();
+            String ua = userAgent;
+            App.bg(() -> {
+                List<Thread> ts = new ArrayList<>();
+                for (String[] r : toRead) {
+                    Thread t = new Thread(() -> hlsInfo.put(r[0], HlsGrab.probe(hlsNet(r[1].isEmpty() ? null : r[1], r[2], ua, 6000), r[0])));
+                    t.start();
+                    ts.add(t);
+                }
+                for (Thread t : ts) t.join(15000);
+                for (String[] r : toRead) if (!hlsInfo.containsKey(r[0])) { HlsGrab.Info f = new HlsGrab.Info(); f.failed = true; hlsInfo.put(r[0], f); }
+                return true;
+            }, ok -> { hlsReading = false; if (!isFinishing()) mediaSheet(); },
+               e -> { hlsReading = false; for (String[] r : toRead) { HlsGrab.Info f = new HlsGrab.Info(); f.failed = true; hlsInfo.putIfAbsent(r[0], f); } });
+            return;
+        }
         List<String> list = sortedMedia();
+        // a quality of a master playlist that is also on the list is shown inside the master's row
+        java.util.Set<String> inMaster = new java.util.HashSet<>();
+        for (String u : list) {
+            HlsGrab.Info in = hlsInfo.get(u);
+            if (in != null && in.master) for (HlsGrab.Variant v : in.variants) { inMaster.add(v.url); if (v.audioUrl != null) inMaster.add(v.audioUrl); }
+        }
+        java.util.Set<String> seen = new java.util.HashSet<>();
+        List<String> shown = new ArrayList<>();
+        for (String u : list) {
+            if (inMaster.contains(u)) continue;
+            HlsGrab.Info in = hlsInfo.get(u);
+            if (in != null && !in.failed) {
+                // the same stream under another address (new token, other CDN) counts once
+                String key = in.master ? "m" + in.variants.size() + ":" + Math.round(in.seconds) + ":" + in.firstSeg
+                        : "p" + in.segs + ":" + Math.round(in.seconds) + ":" + in.firstSeg;
+                if (!seen.add(key)) continue;
+            }
+            shown.add(u);
+        }
+        list = shown;
         list.sort((a, b) -> {
             boolean da = isDirect(a), db = isDirect(b);
             if (da != db) return da ? -1 : 1;
+            if (!da) {   // longest stream first, short clips (ads, previews) last
+                return Double.compare(hlsSecs(b), hlsSecs(a));
+            }
             return Long.compare(mediaSize.getOrDefault(b, 0L), mediaSize.getOrDefault(a, 0L));
         });
         Ui.Sheet sh = new Ui.Sheet(this).header(currentTitle.isEmpty() ? "Video trên trang" : currentTitle,
-                media.size() + " video tìm thấy trên trang này", null, 0);
+                list.size() + " video tìm thấy trên trang này", null, 0);
         boolean anyStream = false;
         for (String u : list) {
             Uri x = Uri.parse(u);
@@ -2043,8 +2104,8 @@ public class WebBrowserActivity extends AppCompatActivity {
                 sh.add(R.drawable.ic_download, ext + (size != null ? " · " + App.humanSize(size) : ""),
                         x.getHost() + (last.isEmpty() ? "" : " · " + last), "Tải", false, () -> saveVideo(u));
             } else if (!u.toLowerCase(Locale.ROOT).contains(".mpd")) {
-                sh.add(R.drawable.ic_download, "HLS · tải từng mảnh rồi gộp",
-                        "Chọn chất lượng khi tải · " + x.getHost(), "Tải", false, () -> saveHls(u));
+                String[] t = hlsText(hlsInfo.get(u));
+                sh.add(R.drawable.ic_download, t[0], t[1] + " · " + x.getHost(), "Tải", false, () -> saveHls(u));
             } else {
                 anyStream = true;
                 sh.add(R.drawable.ic_play, "DASH · dạng luồng",
@@ -2061,6 +2122,43 @@ public class WebBrowserActivity extends AppCompatActivity {
                     "Trang phát video thành nhiều mảnh theo dạng DASH (.mpd). Thử Tải bằng yt-dlp", null, false, () -> { });
         }
         sh.show();
+    }
+
+    private double hlsSecs(String u) {
+        HlsGrab.Info in = hlsInfo.get(u);
+        return in == null || in.failed ? -1 : in.live ? Double.MAX_VALUE : in.seconds;
+    }
+
+    private static String clock(double secs) {
+        long s = Math.round(secs);
+        return s >= 3600 ? String.format(Locale.ROOT, "%d:%02d:%02d", s / 3600, s % 3600 / 60, s % 60)
+                : String.format(Locale.ROOT, "%d:%02d", s / 60, s % 60);
+    }
+
+    /** Title and second line of an HLS row: qualities, length, rough size, or that it is short or live. */
+    private static String[] hlsText(HlsGrab.Info in) {
+        if (in == null || in.failed) return new String[]{"HLS · chưa đọc được thông tin", "Vẫn bấm Tải được"};
+        StringBuilder q = new StringBuilder();
+        if (in.master) {
+            java.util.LinkedHashSet<String> names = new java.util.LinkedHashSet<>();
+            for (HlsGrab.Variant v : in.variants) names.add(v.height > 0 ? v.height + "p" : v.resolution != null ? v.resolution : "Tự động");
+            q.append(String.join(", ", names));
+        } else {
+            q.append("1 chất lượng");
+        }
+        if (in.live) return new String[]{"Trực tiếp · " + q, "Ghi lại khi bấm Tải, bấm tạm dừng để dừng và lưu"};
+        boolean small = in.seconds > 0 && in.seconds < 90;
+        String title = (small ? "Đoạn ngắn" : "Video") + (in.seconds > 0 ? " " + clock(in.seconds) : "") + " · " + q;
+        String sub;
+        if (small) sub = "Có thể là quảng cáo hoặc đoạn xem trước";
+        else if (in.master && in.variants.size() > 1) {
+            long best = in.size(in.variants.get(0));
+            sub = "Bấm Tải để chọn chất lượng" + (best > 0 ? " · bản cao nhất khoảng " + App.humanSize(best) : "");
+        } else {
+            long sz = in.master ? in.size(in.variants.get(0)) : 0;
+            sub = sz > 0 ? "Khoảng " + App.humanSize(sz) : in.segs + " mảnh";
+        }
+        return new String[]{title, sub};
     }
 
     private List<String> sortedMedia() {

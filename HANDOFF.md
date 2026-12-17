@@ -484,3 +484,12 @@ Sơn chỉ ra màn Tải xuống còn icon emoji ô xanh và menu ⋮ màu xám.
 Giữ nguyên các dấu ✓ ! ● trong chữ và thông báo nhỏ (là ký tự chữ, không thành ô màu).
 
 **Build thử 15a:** 17/12/2026 14:41 Sơn nói "Build": dựng bản test từ nhánh này, không gộp, `latest` giữ 4.6.6. Run `50078748914` thành công, tag `test` có `readerPM-arm64-v8a.apk` 80,6 MB (80.641.094 byte), đã mở APK thấy code mới.
+
+### 15b. Danh sách video tìm thấy nói rõ từng luồng HLS (17/12/2026, chưa build)
+
+Sơn thấy 3 dòng "HLS · tải từng mảnh rồi gộp" giống hệt nhau. Giờ khi mở danh sách, app đọc trước từng playlist .m3u8 (song song, tối đa khoảng 15 giây, không tải video) bằng `HlsGrab.probe` rồi mới hiện:
+- Dòng ghi độ dài và chất lượng, ví dụ "Video 24:10 · 1080p, 720p", dòng phụ "Bấm Tải để chọn chất lượng · bản cao nhất khoảng 900 MB" (ước theo BANDWIDTH × độ dài).
+- Playlist con thuộc một master cũng có trong danh sách thì gộp vào dòng master. Cùng một luồng dưới địa chỉ khác (token khác) chỉ hiện một lần (so số mảnh, độ dài, mảnh đầu).
+- Dưới 90 giây ghi "Đoạn ngắn … · Có thể là quảng cáo hoặc đoạn xem trước", xếp cuối. Luồng trực tiếp ghi "Trực tiếp". Đọc lỗi ghi "chưa đọc được thông tin", vẫn bấm Tải được.
+- Bảng chọn chất lượng khi Tải có thêm dung lượng ước tính của từng bản.
+File: `HlsGrab.java` (`variantsOf`, `mediaOf`, `Info`, `probe`), `WebBrowserActivity.java` (`mediaSheet`, `hlsText`, `hlsNet`, `saveHls`).

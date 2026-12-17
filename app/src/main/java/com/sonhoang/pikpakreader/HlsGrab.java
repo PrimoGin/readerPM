@@ -105,7 +105,10 @@ final class HlsGrab {
 
     /** The qualities of a master playlist, best first; empty when the URL is already a media playlist. */
     static List<Variant> variants(Net net, String url) throws IOException {
-        String body = text(net, url);
+        return variantsOf(text(net, url), url);
+    }
+
+    static List<Variant> variantsOf(String body, String url) {
         List<Variant> out = new ArrayList<>();
         if (!body.contains("#EXT-X-STREAM-INF")) return out;
         Map<String, String> audio = new HashMap<>();   // group -> uri (default one first)
@@ -147,9 +150,53 @@ final class HlsGrab {
     static Media media(Net net, String url) throws IOException {
         String body = text(net, url);
         if (body.contains("#EXT-X-STREAM-INF")) {   // a master playlist after all: take its best quality
-            List<Variant> v = variants(net, url);
+            List<Variant> v = variantsOf(body, url);
             if (!v.isEmpty()) return media(net, v.get(0).url);
         }
+        return mediaOf(body, url);
+    }
+
+    /** What the found-video list shows before a download: qualities, length, whether it is short or live. */
+    static final class Info {
+        boolean failed, master, live;
+        final List<Variant> variants = new ArrayList<>();
+        double seconds;
+        int segs;
+        String firstSeg = "";
+
+        /** Rough size of one quality from its bandwidth and the length (0 when unknown). */
+        long size(Variant v) { return v.bandwidth > 0 && seconds > 0 && !live ? (long) (v.bandwidth / 8.0 * seconds) : 0; }
+    }
+
+    /** Reads a playlist (and, for a master, its best quality) without downloading any video. */
+    static Info probe(Net net, String url) {
+        Info in = new Info();
+        try {
+            String body = text(net, url);
+            Media m;
+            if (body.contains("#EXT-X-STREAM-INF")) {
+                in.master = true;
+                in.variants.addAll(variantsOf(body, url));
+                if (in.variants.isEmpty()) { in.failed = true; return in; }
+                m = mediaOf(text(net, in.variants.get(0).url), in.variants.get(0).url);
+            } else {
+                m = mediaOf(body, url);
+            }
+            in.live = m.live;
+            in.seconds = m.seconds;
+            in.segs = m.segs.size();
+            if (!m.segs.isEmpty()) {
+                String f = m.segs.get(0).url;
+                int q = f.indexOf('?');
+                in.firstSeg = q < 0 ? f : f.substring(0, q);
+            }
+        } catch (Exception e) {
+            in.failed = true;
+        }
+        return in;
+    }
+
+    static Media mediaOf(String body, String url) {
         Media m = new Media();
         m.live = !body.contains("#EXT-X-ENDLIST") && !body.contains("#EXT-X-PLAYLIST-TYPE:VOD");
         long seq = 0;

@@ -520,3 +520,8 @@ Sơn: bấm "Mở thư mục tải về" thì máy hiện bảng "Mở bằng" (
 - File mới `DlFolder.java`: đọc thư mục tải về (thư mục chọn trong Cài đặt qua SAF; mặc định Download/PikPak qua MediaStore.Downloads, Android 10+ chỉ thấy file app tự lưu, file từ trước lần cài lại không thấy), mở (video phát bằng ExoPlayer trong app, `fileId` = `local:<uri>` để nhớ chỗ xem; file khác mở bằng app ngoài), gửi, xoá, ảnh nhỏ video (`loadThumbnail`).
 - `OfflineActivity`: sau các phim Tải tạm có tiêu đề "Đã tải về máy · <thư mục>" và danh sách file; bấm để mở, giữ để Phát/Mở bằng app khác/Gửi/Xoá (có Hoàn tác). Tóm tắt trên cùng đếm cả hai; trống cả hai thì hiện "Chưa có gì tải về". Một lượt tải về xong là danh sách tự cập nhật. Menu ⋮ "Đến file đã tải về máy".
 - `FolderPickActivity.openFolder`: mở tab Tải xuống và cuộn tới phần "Đã tải về máy" (dùng cho Thư viện, Cài đặt).
+
+### 15f. Link thường trong Telegram mở trong trình duyệt của app (17/12/2026, chưa build)
+Sơn: link (không phải PikPak) bấm trong tin Telegram nhảy ra trình duyệt ngoài; muốn mở trong tab Duyệt web.
+- `PikLinks.openInBrowser(a, url)`: link http/https (hoặc dạng `ten.mien/...` không có `https://`, tự thêm) mở `WebBrowserActivity` thành tab mới, cờ `REORDER_TO_FRONT`, extra `fromLink`. Link PikPak vẫn vào Thư viện; `tg:`, `mailto:`, `tel:` vẫn mở bằng app ngoài.
+- `WebBrowserActivity`: tab mở từ link ngoài được nhớ (`linkTab`); bấm Back ở trang đầu của tab đó thì quay lại màn Telegram (tab vẫn được lưu), thay vì hiện trang bắt đầu.

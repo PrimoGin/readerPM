@@ -140,6 +140,8 @@ public class WebBrowserActivity extends AppCompatActivity {
     private static final int MAX_LIVE = 6;
     private final List<Tab> tabs = new ArrayList<>();
     private Tab active;
+    /** The tab a link from another screen (a Telegram message) opened: Back on its first page returns there. */
+    private Tab linkTab;
     private LinearLayout tabStrip;
     private TextView tabCount;
 
@@ -233,13 +235,17 @@ public class WebBrowserActivity extends AppCompatActivity {
                 else if (findViewById(R.id.findBar).getVisibility() == View.VISIBLE) closeFind();
                 else if (customView != null) hideCustom();
                 else if (!isStartShown() && web != null && web.canGoBack()) web.goBack();
+                else if (!isStartShown() && active != null && active == linkTab) { linkTab = null; finish(); }
                 else if (!isStartShown()) showStart(true);
                 else finish();
             }
         });
 
         String start = getIntent().getStringExtra("url");
-        if (start != null && !start.isEmpty()) newTab(start, true);
+        if (start != null && !start.isEmpty()) {
+            Tab t = newTab(start, true);
+            if (getIntent().getBooleanExtra("fromLink", false)) linkTab = t;
+        }
         else if (active.start) showStart(true);
     }
 
@@ -247,7 +253,10 @@ public class WebBrowserActivity extends AppCompatActivity {
     protected void onNewIntent(Intent intent) {
         super.onNewIntent(intent);
         String u = intent.getStringExtra("url");
-        if (u != null && !u.isEmpty()) newTab(u, true);
+        if (u != null && !u.isEmpty()) {
+            Tab t = newTab(u, true);
+            linkTab = intent.getBooleanExtra("fromLink", false) ? t : null;
+        }
     }
 
     @Override

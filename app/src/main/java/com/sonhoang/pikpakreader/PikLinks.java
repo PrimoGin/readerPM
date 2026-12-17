@@ -38,7 +38,8 @@ final class PikLinks {
 
     /**
      * Message text with tappable links: web addresses written in the text and Telegram's hidden text links.
-     * A PikPak share opens in the library; any other link opens with the phone's apps, as before.
+     * A PikPak share opens in the library; any other web link opens in the app's own browser (tab Duyệt web);
+     * other kinds (tg:, mailto:, tel:) go to the phone's apps, as before.
      */
     static CharSequence linkify(String text, TdApi.FormattedText fmt) {
         if (text == null) return null;
@@ -73,12 +74,33 @@ final class PikLinks {
         return null;
     }
 
+    /** Opens a web link in the app's own browser as a new tab. False when it isn't a web link. */
+    static boolean openInBrowser(Activity a, String url) {
+        if (a == null || url == null) return false;
+        String u = url.trim();
+        String low = u.toLowerCase(java.util.Locale.ROOT);
+        if (!low.startsWith("http://") && !low.startsWith("https://")) {
+            if (low.contains(":") && !low.matches("^[a-z0-9.-]+:\\d+.*")) return false;   // tg:, mailto:, tel: …
+            if (!low.matches("^[a-z0-9-]+(\\.[a-z0-9-]+)+([/:?#].*)?$")) return false;
+            u = "https://" + u;
+        }
+        try {
+            a.startActivity(new Intent(a, Prefs.browserClass(a)).putExtra("url", u).putExtra("fromLink", true)
+                    .addFlags(Intent.FLAG_ACTIVITY_REORDER_TO_FRONT));
+            return true;
+        } catch (Exception e) {
+            return false;
+        }
+    }
+
     private static final class Link extends URLSpan {
         Link(String url) { super(url); }
 
         @Override
         public void onClick(View w) {
-            if (open(activity(w.getContext()), getURL())) return;
+            Activity a0 = activity(w.getContext());
+            if (open(a0, getURL())) return;
+            if (openInBrowser(a0, getURL())) return;
             try { super.onClick(w); } catch (Exception e) {
                 Activity a = activity(w.getContext());
                 if (a != null) Ui.snack(a, "Không có app nào mở được link này");

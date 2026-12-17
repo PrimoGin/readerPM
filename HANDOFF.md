@@ -525,8 +525,3 @@ Sơn: bấm "Mở thư mục tải về" thì máy hiện bảng "Mở bằng" (
 Sơn: link (không phải PikPak) bấm trong tin Telegram nhảy ra trình duyệt ngoài; muốn mở trong tab Duyệt web.
 - `PikLinks.openInBrowser(a, url)`: link http/https (hoặc dạng `ten.mien/...` không có `https://`, tự thêm) mở `WebBrowserActivity` thành tab mới, cờ `REORDER_TO_FRONT`, extra `fromLink`. Link PikPak vẫn vào Thư viện; `tg:`, `mailto:`, `tel:` vẫn mở bằng app ngoài.
 - `WebBrowserActivity`: tab mở từ link ngoài được nhớ (`linkTab`); bấm Back ở trang đầu của tab đó thì quay lại màn Telegram (tab vẫn được lưu), thay vì hiện trang bắt đầu.
-
-### 15g. Khung chat Telegram: tiêu đề và ô nhắn tin tự ẩn khi đọc tin cũ (17/12/2026, chưa build)
-Sơn chọn "cách 2": màn chat không có thanh 5 tab; khi đọc tin cũ thì ẩn tên chat + hàng Chat/Video/Ảnh/File và ô nhắn tin để thấy nhiều tin hơn.
-- `TgChatActivity`: tiêu đề (`header` = toolbar + `PillTabs`) và phần dưới (`footer` = thanh trả lời + ô nhắn tin) nổi trên danh sách (FrameLayout, TOP/BOTTOM); `padUnderBars()` chừa chỗ trên/dưới cho danh sách tin và lưới.
-- `barsOnScroll`: danh sách đảo ngược nên vuốt xem tin cũ là dy < 0 → ẩn (trượt lên/xuống); vuốt ngược về tin mới (dy > 6dp) hoặc tới tin mới nhất thì hiện. Đang gõ, có chữ trong ô hoặc đang trả lời thì không ẩn. Đổi tab hoặc bấm trả lời thì hiện lại.

@@ -66,9 +66,6 @@ public class TgChatActivity extends BaseActivity implements Tg.MessageListener, 
     private TdApi.Chat chat;
     private int tab = T_CHAT;
     private PillTabs pills;
-    /** Top (title + tabs) and bottom (reply + message box) float over the lists and slide away while reading older messages. */
-    private LinearLayout header, footer;
-    private boolean barsHidden;
 
     private final List<Tg.Media> items = new ArrayList<>();
     private Adapter adapter;
@@ -114,12 +111,8 @@ public class TgChatActivity extends BaseActivity implements Tg.MessageListener, 
         LinearLayout root = new LinearLayout(this);
         root.setOrientation(LinearLayout.VERTICAL);
         root.setBackgroundColor(getColor(R.color.bg));
-        header = new LinearLayout(this);
-        header.setOrientation(LinearLayout.VERTICAL);
-        header.setBackgroundColor(getColor(R.color.bg));
-        header.setClickable(true);
         MaterialToolbar bar = new MaterialToolbar(this);
-        header.addView(bar, new LinearLayout.LayoutParams(-1, Ui.dp(this, 60)));
+        root.addView(bar, new LinearLayout.LayoutParams(-1, Ui.dp(this, 60)));
         setSupportActionBar(bar);
         if (getSupportActionBar() != null) {
             getSupportActionBar().setDisplayHomeAsUpEnabled(true);
@@ -132,7 +125,7 @@ public class TgChatActivity extends BaseActivity implements Tg.MessageListener, 
         pills = new PillTabs(this, new String[]{"Chat", "Video", "Ảnh", "File"}, getColor(R.color.accent));
         LinearLayout.LayoutParams gl = new LinearLayout.LayoutParams(-1, -2);
         gl.setMargins(Ui.dp(this, 12), Ui.dp(this, 2), Ui.dp(this, 12), Ui.dp(this, 6));
-        header.addView(pills, gl);
+        root.addView(pills, gl);
         pills.setOnPick(i -> { tab = i; showTab(); });
 
         FrameLayout frame = new FrameLayout(this);
@@ -147,7 +140,6 @@ public class TgChatActivity extends BaseActivity implements Tg.MessageListener, 
         chatList.addOnScrollListener(new RecyclerView.OnScrollListener() {
             @Override public void onScrolled(@NonNull RecyclerView r, int dx, int dy) {
                 if (chatLayout.findLastVisibleItemPosition() > msgs.size() - 8) loadOlder();
-                barsOnScroll(r, dy);
             }
         });
         frame.addView(chatList, new FrameLayout.LayoutParams(-1, -1));
@@ -173,15 +165,7 @@ public class TgChatActivity extends BaseActivity implements Tg.MessageListener, 
         frame.addView(progress, new FrameLayout.LayoutParams(Ui.dp(this, 36), Ui.dp(this, 36), Gravity.CENTER));
         root.addView(frame, new LinearLayout.LayoutParams(-1, 0, 1));
 
-        footer = new LinearLayout(this);
-        footer.setOrientation(LinearLayout.VERTICAL);
-        footer.setBackgroundColor(getColor(R.color.bg));
-        footer.setClickable(true);
-        buildInput(footer);
-        frame.addView(header, new FrameLayout.LayoutParams(-1, -2, Gravity.TOP));
-        frame.addView(footer, new FrameLayout.LayoutParams(-1, -2, Gravity.BOTTOM));
-        header.addOnLayoutChangeListener((v, l, t, r, b, ol, ot, or, ob) -> padUnderBars());
-        footer.addOnLayoutChangeListener((v, l, t, r, b, ol, ot, or, ob) -> padUnderBars());
+        buildInput(root);
         setContentView(root);
 
         Tg.send(new TdApi.OpenChat(chatId), null, null);
@@ -241,7 +225,6 @@ public class TgChatActivity extends BaseActivity implements Tg.MessageListener, 
 
     private void showTab() {
         boolean conv = tab == T_CHAT;
-        showBars(true);
         chatList.setVisibility(conv ? View.VISIBLE : View.GONE);
         grid.setVisibility(conv ? View.GONE : View.VISIBLE);
         boolean canWrite = Tg.isSaved(chat) || !Tg.isChannel(chat);
@@ -481,35 +464,6 @@ public class TgChatActivity extends BaseActivity implements Tg.MessageListener, 
         root.addView(ib, new LinearLayout.LayoutParams(-1, -2));
     }
 
-    /** Lists run under the floating title and message box, with room so the first and last rows can clear them. */
-    private void padUnderBars() {
-        int top = header.getHeight(), bottom = footer.getVisibility() == View.VISIBLE ? footer.getHeight() : 0;
-        int ct = top + Ui.dp(this, 4), cb = bottom + Ui.dp(this, 6);
-        if (chatList.getPaddingTop() != ct || chatList.getPaddingBottom() != cb) chatList.setPadding(0, ct, 0, cb);
-        if (grid.getPaddingTop() != top) grid.setPadding(grid.getPaddingLeft(), top, grid.getPaddingRight(), grid.getPaddingBottom());
-    }
-
-    /**
-     * Reading older messages (finger down; the list is upside down, so dy < 0) slides the title and the message
-     * box away; a swipe back toward the newest brings them back, and at the newest message they always show.
-     * They stay while typing or replying.
-     */
-    private void barsOnScroll(RecyclerView r, int dy) {
-        boolean atNewest = !r.canScrollVertically(1);
-        boolean busy = input != null && (input.hasFocus() || input.getText().length() > 0) || replyTo != 0;
-        if (atNewest || busy || dy > Ui.dp(this, 6)) showBars(true);
-        else if (dy < -Ui.dp(this, 4)) showBars(false);
-    }
-
-    private void showBars(boolean show) {
-        if (barsHidden == !show) return;
-        barsHidden = !show;
-        header.animate().translationY(show ? 0 : -header.getHeight()).setDuration(show ? 320 : 240)
-                .setInterpolator(show ? Fx.spring() : Fx.inOut()).start();
-        footer.animate().translationY(show ? 0 : footer.getHeight()).setDuration(show ? 320 : 240)
-                .setInterpolator(show ? Fx.spring() : Fx.inOut()).start();
-    }
-
     private void setReply(long id) {
         replyTo = id;
         TdApi.Message m = byId.get(id);
@@ -520,7 +474,6 @@ public class TgChatActivity extends BaseActivity implements Tg.MessageListener, 
         }
         replyText.setText((m.isOutgoing ? "Bạn" : sender(m)) + ": " + oneLine(m));
         replyBar.setVisibility(View.VISIBLE);
-        showBars(true);
         input.requestFocus();
         ((android.view.inputmethod.InputMethodManager) getSystemService(INPUT_METHOD_SERVICE)).showSoftInput(input, 0);
     }

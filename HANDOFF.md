@@ -462,7 +462,7 @@ Sơn nhờ rà soát cả app ("Rà soát lại xem cần làm gì và thêm gì
 
 **Đã soát:** `javac` với `android-all` + lớp androidx giả lập + jar của youtubedl-android: các file mới (`MultiGet`, `Mux`, `HlsGrab`, `Ytdl`, `Ffmpeg`, `FfmpegInfo`) không lỗi; các file sửa chỉ còn lỗi do thiếu lớp androidx giả lập. Chưa build, chưa thử trên máy.
 
-**Build thử:** 17/12/2026 13:26 Sơn nói "build": nhánh này dựng bản test (tag `test` trên repo công khai), không gộp vào `main`, tag `latest` giữ 4.6.6.
+**Build thử:** 17/12/2026 13:26 Sơn nói "build": nhánh này dựng bản test (tag `test` trên repo công khai), không gộp vào `main`, tag `latest` giữ 4.6.6. Run `50063741639` thành công (khoảng 3 phút), tag `test` có `readerPM-arm64-v8a.apk` **80,6 MB** (80.639.126 byte). Đã mở APK kiểm tra: có đủ 8 file .so của ffmpeg, giấy phép ở `assets/licenses/ffmpeg/`, và yt-dlp 2026.12.12 trong tài nguyên raw. Chờ Sơn cài thử.
 
 Bản ffmpeg dựng ra đã soát: `libffmpeg.so` là chương trình PIE arm64, chỉ cần thư viện của chính nó và của Android (`build.sh` của MDM tự kiểm), mọi phân đoạn căn 16 KB. Chưa chạy thử trên máy.
 

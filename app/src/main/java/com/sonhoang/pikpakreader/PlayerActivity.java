@@ -308,12 +308,12 @@ public class PlayerActivity extends AppCompatActivity {
     private class QueuePlayer extends androidx.media3.common.ForwardingPlayer {
         QueuePlayer(Player p) { super(p); }
 
-        private boolean hasNext() { return qUrls != null && qIdx + 1 < qUrls.size(); }
-        private boolean hasPrev() { return qUrls != null && qIdx > 0; }
+        private boolean qHasNext() { return qUrls != null && qIdx + 1 < qUrls.size(); }
+        private boolean qHasPrev() { return qUrls != null && qIdx > 0; }
 
         @Override public boolean isCommandAvailable(int c) {
-            if (c == COMMAND_SEEK_TO_NEXT || c == COMMAND_SEEK_TO_NEXT_MEDIA_ITEM) return hasNext();
-            if (c == COMMAND_SEEK_TO_PREVIOUS_MEDIA_ITEM) return hasPrev();
+            if (c == COMMAND_SEEK_TO_NEXT || c == COMMAND_SEEK_TO_NEXT_MEDIA_ITEM) return qHasNext();
+            if (c == COMMAND_SEEK_TO_PREVIOUS_MEDIA_ITEM) return qHasPrev();
             if (c == COMMAND_SEEK_TO_PREVIOUS) return true;
             return super.isCommandAvailable(c);
         }
@@ -322,19 +322,19 @@ public class PlayerActivity extends AppCompatActivity {
             Commands.Builder b = super.getAvailableCommands().buildUpon()
                     .removeAll(COMMAND_SEEK_TO_NEXT, COMMAND_SEEK_TO_NEXT_MEDIA_ITEM, COMMAND_SEEK_TO_PREVIOUS_MEDIA_ITEM)
                     .add(COMMAND_SEEK_TO_PREVIOUS);
-            if (hasNext()) b.addAll(COMMAND_SEEK_TO_NEXT, COMMAND_SEEK_TO_NEXT_MEDIA_ITEM);
-            if (hasPrev()) b.add(COMMAND_SEEK_TO_PREVIOUS_MEDIA_ITEM);
+            if (qHasNext()) b.addAll(COMMAND_SEEK_TO_NEXT, COMMAND_SEEK_TO_NEXT_MEDIA_ITEM);
+            if (qHasPrev()) b.add(COMMAND_SEEK_TO_PREVIOUS_MEDIA_ITEM);
             return b.build();
         }
 
-        @Override public boolean hasNextMediaItem() { return hasNext(); }
-        @Override public boolean hasPreviousMediaItem() { return hasPrev(); }
-        @Override public void seekToNext() { if (hasNext()) playQueue(qIdx + 1); }
+        @Override public boolean hasNextMediaItem() { return qHasNext(); }
+        @Override public boolean hasPreviousMediaItem() { return qHasPrev(); }
+        @Override public void seekToNext() { if (qHasNext()) playQueue(qIdx + 1); }
         @Override public void seekToNextMediaItem() { seekToNext(); }
-        @Override public void seekToPreviousMediaItem() { if (hasPrev()) playQueue(qIdx - 1); }
+        @Override public void seekToPreviousMediaItem() { if (qHasPrev()) playQueue(qIdx - 1); }
         @Override public void seekToPrevious() {
             // like a music player: past the first 3 seconds, go back to the start of this file
-            if (!hasPrev() || getCurrentPosition() > 3000) seekTo(0);
+            if (!qHasPrev() || getCurrentPosition() > 3000) seekTo(0);
             else playQueue(qIdx - 1);
         }
     }

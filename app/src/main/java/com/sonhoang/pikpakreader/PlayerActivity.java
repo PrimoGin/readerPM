@@ -138,6 +138,25 @@ public class PlayerActivity extends AppCompatActivity {
             }
         });
         tools.addView(sleep, toolLp(mp));
+        // PikPak's AI subtitles (Premium): speech to text, optionally translated, while the video plays
+        aiBtn = toolText("", mp);
+        Ui.lead(aiBtn, R.drawable.ic_subtitles, 0xFFFFFFFF, 16, "AI");
+        aiBtn.setContentDescription("Phụ đề AI");
+        aiBtn.setOnClickListener(this::aiMenu);
+        tools.addView(aiBtn, toolLp(mp));
+        aiText = new android.widget.TextView(this);
+        aiText.setTextColor(0xFFFFFFFF);
+        aiText.setTextSize(18);
+        aiText.setGravity(android.view.Gravity.CENTER);
+        aiText.setShadowLayer(4f, 0f, 1f, 0xFF000000);
+        aiText.setBackgroundColor(0x66000000);
+        aiText.setPadding(mp, mp / 2, mp, mp / 2);
+        aiText.setMaxLines(3);
+        aiText.setVisibility(View.GONE);
+        android.widget.FrameLayout.LayoutParams al = new android.widget.FrameLayout.LayoutParams(-2, -2,
+                android.view.Gravity.BOTTOM | android.view.Gravity.CENTER_HORIZONTAL);
+        al.setMargins(mp * 3, 0, mp * 3, mp * 9);
+        root.addView(aiText, al);
         android.widget.ImageView lock = new android.widget.ImageView(this);
         lock.setImageResource(R.drawable.ic_lock);
         lock.setImageTintList(android.content.res.ColorStateList.valueOf(0xFFFFFFFF));
@@ -192,6 +211,7 @@ public class PlayerActivity extends AppCompatActivity {
         if (qUrls == null || qUrls.size() < 2 || qIdx < 0 || qIdx >= qUrls.size()) { qUrls = null; qIdx = -1; }
         String name = getIntent().getStringExtra("name");
         if (name != null) Toast.makeText(this, name, Toast.LENGTH_SHORT).show();
+        aiBtn.setVisibility(isPikPakId(fileId) ? View.VISIBLE : View.GONE);
         hideBars();
     }
 
@@ -370,7 +390,7 @@ public class PlayerActivity extends AppCompatActivity {
         if (fileId != null && !url.startsWith("file:") && !getIntent().getBooleanExtra("noCache", false))
             source = MediaCache.factory(this, http);
         if (source == null) source = new androidx.media3.datasource.DefaultDataSource.Factory(this, http);
-        player = new ExoPlayer.Builder(this)
+        player = new ExoPlayer.Builder(this, aiRenderers())
                 .setMediaSourceFactory(new DefaultMediaSourceFactory(this).setDataSourceFactory(source))
                 .setLoadControl(loadControl())
                 .setSeekBackIncrementMs(10_000)
@@ -382,6 +402,12 @@ public class PlayerActivity extends AppCompatActivity {
             public void onIsPlayingChanged(boolean playing) {
                 int[] s = videoSize();
                 Pip.update(PlayerActivity.this, playing, s[0], s[1]);
+                if (ai != null) { if (playing) ai.resume(); else ai.pause(); }
+            }
+
+            @Override
+            public void onPositionDiscontinuity(@NonNull Player.PositionInfo oldPos, @NonNull Player.PositionInfo newPos, int reason) {
+                if (ai != null && reason == Player.DISCONTINUITY_REASON_SEEK) ai.seeked(newPos.positionMs);
             }
 
             @Override
@@ -439,7 +465,125 @@ public class PlayerActivity extends AppCompatActivity {
         if (resumeAt > 0) player.seekTo(resumeAt);
         player.setPlayWhenReady(true);
         player.prepare();
+        if (aiBtn != null) aiBtn.setVisibility(isPikPakId(fileId) ? View.VISIBLE : View.GONE);
+        if (aiTarget != null) startAi();
     }
+
+    // ------------------------------------------------------------------ AI subtitles (PikPak Premium)
+
+    private AiSubtitle ai;
+    /** null = off; else {@link AiSubtitle#DETECT} or a language to translate to. Kept for the next file. */
+    private String aiTarget;
+    private android.widget.TextView aiText, aiBtn;
+    /** Last audio format the player reported, for a subtitle session started mid-playback. */
+    private volatile int[] aiFmt;
+    private final androidx.media3.exoplayer.audio.TeeAudioProcessor.AudioBufferSink aiTee =
+            new androidx.media3.exoplayer.audio.TeeAudioProcessor.AudioBufferSink() {
+                @Override public void flush(int rate, int ch, int enc) {
+                    aiFmt = new int[]{rate, ch, enc};
+                    AiSubtitle a = ai;
+                    if (a != null) a.audioSink().flush(rate, ch, enc);
+                }
+
+                @Override public void handleBuffer(@NonNull java.nio.ByteBuffer b) {
+                    AiSubtitle a = ai;
+                    if (a != null) a.audioSink().handleBuffer(b);
+                }
+            };
+
+    /** Default renderers, with a tap on the audio for the AI subtitles (passes the sound through unchanged). */
+    private androidx.media3.exoplayer.RenderersFactory aiRenderers() {
+        return new androidx.media3.exoplayer.DefaultRenderersFactory(this) {
+            @Override
+            protected androidx.media3.exoplayer.audio.AudioSink buildAudioSink(@NonNull android.content.Context c,
+                    boolean enableFloatOutput, boolean enableAudioTrackPlaybackParams) {
+                return new androidx.media3.exoplayer.audio.DefaultAudioSink.Builder(c)
+                        .setEnableFloatOutput(enableFloatOutput)
+                        .setEnableAudioTrackPlaybackParams(enableAudioTrackPlaybackParams)
+                        .setAudioProcessors(new androidx.media3.common.audio.AudioProcessor[]{
+                                new androidx.media3.exoplayer.audio.TeeAudioProcessor(aiTee)})
+                        .build();
+            }
+        };
+    }
+
+    /** PikPak file ids are plain letters and digits; local, NAS, Telegram and web ids aren't. */
+    private static boolean isPikPakId(String id) {
+        return id != null && id.matches("[A-Za-z0-9_-]{12,64}");
+    }
+
+    private void aiMenu(View anchor) {
+        PopMenu m = new PopMenu(this);
+        String q = ai != null ? ai.quotaText() : "";
+        m.header("Phụ đề AI của PikPak", q.isEmpty() ? "Nhận giọng khi xem · cần PikPak Premium" : q);
+        m.item(R.drawable.ic_close, 0, "Tắt", null, aiTarget == null, false, () -> setAi(null));
+        m.item(R.drawable.ic_subtitles, 0, "Tự nhận ngôn ngữ", "Giữ tiếng gốc của phim", AiSubtitle.DETECT.equals(aiTarget), false,
+                () -> setAi(AiSubtitle.DETECT));
+        m.item(R.drawable.ic_translate, 0, "Dịch sang tiếng Việt", null, "vi".equals(aiTarget), false, () -> setAi("vi"));
+        m.item(R.drawable.ic_translate, 0, "Dịch sang tiếng Anh", null, "en".equals(aiTarget), false, () -> setAi("en"));
+        m.show(anchor, false, false);
+    }
+
+    private void setAi(String target) {
+        if (java.util.Objects.equals(target, aiTarget) && (target == null || ai != null)) return;
+        stopAi();
+        aiTarget = target;
+        if (target == null) { Toast.makeText(this, "Đã tắt Phụ đề AI", Toast.LENGTH_SHORT).show(); return; }
+        startAi();
+    }
+
+    private void stopAi() {
+        AiSubtitle a = ai;
+        ai = null;
+        if (a != null) a.close();
+        if (aiText != null) aiText.setVisibility(View.GONE);
+    }
+
+    private void startAi() {
+        if (ai != null || aiTarget == null || player == null || !isPikPakId(fileId)) return;
+        final String id = fileId, target = aiTarget, playing = url;
+        Toast.makeText(this, "Đang bật Phụ đề AI…", Toast.LENGTH_SHORT).show();
+        PikPakApi api = App.api(this);
+        App.bg(() -> {
+            PikPakApi.PFile f = api.getFile(id);
+            if (f.hash == null || f.hash.isEmpty()) throw new java.io.IOException("PikPak không cho mã nội dung của phim này");
+            return new Object[]{f.hash, api.aiSubtitleNode(f.hash), api.accessToken()};
+        }, r -> {
+            if (isFinishing() || player == null || ai != null || !target.equals(aiTarget) || !id.equals(fileId)) return;
+            String gcid = (String) r[0];
+            String media = null;
+            try { media = Uri.parse(playing).getQueryParameter("g"); } catch (Exception ignored) { }
+            AiSubtitle a = new AiSubtitle(api, aiView, id, gcid,
+                    media != null && media.matches("[0-9A-Fa-f]{40}") ? media.toUpperCase(Locale.ROOT) : gcid, target);
+            int[] fm = aiFmt;
+            if (fm != null) a.audioSink().flush(fm[0], fm[1], fm[2]);
+            a.setPosition(player.getCurrentPosition());
+            if (!player.isPlaying()) a.pause();
+            ai = a;
+            a.connect((org.json.JSONObject) r[1], (String) r[2]);
+            String q = a.quotaText();
+            Toast.makeText(this, "Đã bật Phụ đề AI" + (q.isEmpty() ? "" : "\n" + q), Toast.LENGTH_LONG).show();
+        }, e -> {
+            if (!target.equals(aiTarget)) return;
+            aiTarget = null;
+            String reason = e instanceof PikPakApi.ApiException ? ((PikPakApi.ApiException) e).reason : "";
+            Toast.makeText(this, reason != null && !reason.isEmpty() ? AiSubtitle.errorText(reason, e.getMessage())
+                    : "Không bật được Phụ đề AI: " + App.errorText(e), Toast.LENGTH_LONG).show();
+        });
+    }
+
+    private final AiSubtitle.View aiView = new AiSubtitle.View() {
+        @Override public void show(String text) {
+            if (aiText == null) return;
+            boolean on = text != null && !text.isEmpty();
+            if (on) aiText.setText(text);
+            aiText.setVisibility(on ? View.VISIBLE : View.GONE);
+        }
+
+        @Override public void note(String msg) { Toast.makeText(PlayerActivity.this, msg, Toast.LENGTH_LONG).show(); }
+
+        @Override public long position() { return player != null ? player.getCurrentPosition() : 0; }
+    };
 
     /** Bigger read-ahead so short signal drops don't stop playback. */
     private androidx.media3.exoplayer.LoadControl loadControl() {
@@ -460,6 +604,7 @@ public class PlayerActivity extends AppCompatActivity {
     }
 
     private void release() {
+        stopAi();
         if (player != null) {
             resumeAt = player.getCurrentPosition();
             if (fileId != null) Prefs.saveResume(this, fileId, movieKey, resumeAt, player.getDuration());

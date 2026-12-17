@@ -89,6 +89,8 @@ public class PikPakApi {
         /** True when the app itself just created this copy (so it may delete it afterwards). */
         public boolean tempCopy;
         public String webContentLink, octetLink, mediaLink;
+        /** PikPak's content id (GCID, upper case); "" if not reported. Used by AI subtitles. */
+        public String hash = "";
         /** Path on a NAS ("nas:" ids); null for PikPak files. */
         public String nasPath;
 
@@ -677,6 +679,29 @@ public class PikPakApi {
         return new long[]{q.optLong("limit", 0), q.optLong("usage", 0)};
     }
 
+    // ------------------------------------------------------------------ AI subtitles
+
+    /**
+     * PikPak's "AI Subtitle" (Premium): where to stream the audio of a video, with the languages and the
+     * user's quota. Same call as the official app (GET /subsrelay/v1/node). Answer fields: url (websocket),
+     * source_language, supported_languages [{code, name}], quota {usage, limit, exceeded, next_reset_time}.
+     */
+    public JSONObject aiSubtitleNode(String gcid) throws IOException {
+        Map<String, String> q = new LinkedHashMap<>();
+        q.put("gcid", gcid);
+        q.put("accept_protocol", "default_v1.0");
+        JSONObject j = drive("GET", "/subsrelay/v1/node", q);
+        JSONObject d = j.optJSONObject("data");
+        return d != null && d.has("url") ? d : j;
+    }
+
+    /** A current access token (refreshed first if it ran out), for the AI subtitle websocket. */
+    public String accessToken() throws IOException {
+        ensureAccessToken();
+        String t = store.get("access_token");
+        return t == null ? "" : t;
+    }
+
     /** Authenticated drive call with automatic token refresh and captcha renewal (one retry each). */
     private JSONObject drive(String method, String path, Map<String, String> query) throws IOException {
         return drive(method, path, query, null);
@@ -831,6 +856,7 @@ public class PikPakApi {
         p.thumbnail = f.optString("thumbnail_link", "");
         p.size = parseLong(f.optString("size", "0"));
         p.parentId = f.optString("parent_id", "");
+        p.hash = f.optString("hash", "").toUpperCase(java.util.Locale.ROOT).trim();
         p.webContentLink = f.optString("web_content_link", "");
         JSONObject links = f.optJSONObject("links");
         if (links != null) {

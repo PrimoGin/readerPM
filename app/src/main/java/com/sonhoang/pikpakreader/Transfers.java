@@ -104,13 +104,13 @@ public final class Transfers {
             String info = (size > 0 ? App.humanSize(done) + " / " + App.humanSize(size) : App.humanSize(done))
                     + (speed > 0 ? " · " + App.humanSize(speed) + "/s" + eta(size - done, speed) : "")
                     + " · xem offline khi đủ 100%";
-            rows.addView(row(a, "☁", name + " · Tải tạm", done, size, info, a.getColor(R.color.green),
-                    null, null, "✕", () -> MediaCache.cancel(id)));
+            rows.addView(row(a, R.drawable.ic_cloud, name + " · Tải tạm", done, size, info, a.getColor(R.color.green),
+                    0, null, R.drawable.ic_close, () -> MediaCache.cancel(id)));
         }
 
         for (DownloadService.Job j : DownloadService.ALL) {
             String info;
-            String act1 = null;
+            int act1 = 0;
             Runnable r1 = null;
             int color = a.getColor(R.color.accent);
             switch (j.state) {
@@ -118,16 +118,16 @@ public final class Transfers {
                 case 1:
                     if (j.paused) {
                         info = "Đã tạm dừng · " + App.humanSize(j.done) + (j.size > 0 ? " / " + App.humanSize(j.size) : "");
-                        act1 = "▶";
+                        act1 = R.drawable.ic_play;
                         r1 = () -> DownloadService.resume(j);
                     } else if (j.state == 0 && j.tries == 0) {
                         info = "Đang chờ";
-                        act1 = "⏸";
+                        act1 = R.drawable.ic_pause;
                         r1 = () -> DownloadService.pause(j);
                     } else {
                         info = DownloadService.jobText(j)
                                 + (j.state == 1 && j.speed > 0 ? eta(j.size - j.done, j.speed) : "");
-                        act1 = "⏸";
+                        act1 = R.drawable.ic_pause;
                         r1 = () -> DownloadService.pause(j);
                     }
                     break;
@@ -136,9 +136,11 @@ public final class Transfers {
                 default: info = "Đã huỷ"; color = a.getColor(R.color.text2); finished = true;
             }
             boolean live = j.state <= 1;
-            rows.addView(row(a, live ? "⬇" : j.state == 2 ? "✓" : "•", j.name(), j.done,
+            int icon = live ? R.drawable.ic_download : j.state == 2 ? R.drawable.ic_check_circle
+                    : j.state == 3 ? R.drawable.ic_info : R.drawable.ic_close;
+            rows.addView(row(a, icon, j.name(), j.done,
                     j.state == 2 ? Math.max(1, j.done) : j.size, info, color, act1, r1,
-                    live ? "✕" : null, live ? () -> DownloadService.cancel(j) : null));
+                    live ? R.drawable.ic_close : 0, live ? () -> DownloadService.cancel(j) : null));
         }
 
         if (rows.getChildCount() == 0) {
@@ -166,14 +168,16 @@ public final class Transfers {
         return " · còn " + (s / 3600) + " giờ " + (s % 3600 / 60) + " phút";
     }
 
-    private static View row(Activity a, String icon, String name, long done, long size, String info, int color,
-                            String act1, Runnable r1, String act2, Runnable r2) {
+    private static View row(Activity a, int icon, String name, long done, long size, String info, int color,
+                            int act1, Runnable r1, int act2, Runnable r2) {
         LinearLayout row = new LinearLayout(a);
         row.setGravity(Gravity.CENTER_VERTICAL);
         row.setPadding(Ui.dp(a, 18), Ui.dp(a, 10), Ui.dp(a, 8), Ui.dp(a, 10));
-        TextView ic = Ui.text(a, icon, 18, color);
-        ic.setGravity(Gravity.CENTER);
-        row.addView(ic, new LinearLayout.LayoutParams(Ui.dp(a, 28), -2));
+        // outline icons in the colour of the state (emoji are drawn as coloured boxes on some phones)
+        android.widget.ImageView ic = new android.widget.ImageView(a);
+        ic.setImageResource(icon);
+        ic.setImageTintList(android.content.res.ColorStateList.valueOf(color));
+        row.addView(ic, new LinearLayout.LayoutParams(Ui.dp(a, 24), Ui.dp(a, 24)));
 
         LinearLayout mid = new LinearLayout(a);
         mid.setOrientation(LinearLayout.VERTICAL);
@@ -184,7 +188,7 @@ public final class Transfers {
         mid.addView(n);
         ProgressBar pb = new ProgressBar(a, null, android.R.attr.progressBarStyleHorizontal);
         pb.setMax(1000);
-        pb.setIndeterminate(size <= 0 && done == 0 && act2 != null);
+        pb.setIndeterminate(size <= 0 && done == 0 && act2 != 0);
         pb.setProgress(size > 0 ? (int) Math.min(1000, done * 1000 / size) : 0);
         pb.setProgressTintList(android.content.res.ColorStateList.valueOf(color));
         LinearLayout.LayoutParams pl = new LinearLayout.LayoutParams(-1, Ui.dp(a, 6));
@@ -195,14 +199,19 @@ public final class Transfers {
         mid.addView(in);
         row.addView(mid, new LinearLayout.LayoutParams(0, -2, 1));
 
-        if (act1 != null) row.addView(button(a, act1, r1));
-        if (act2 != null) row.addView(button(a, act2, r2));
+        if (act1 != 0) row.addView(button(a, act1, r1));
+        if (act2 != 0) row.addView(button(a, act2, r2));
         return row;
     }
 
-    private static TextView button(Activity a, String label, Runnable r) {
-        TextView b = Ui.text(a, label, 17, a.getColor(R.color.text2));
-        b.setGravity(Gravity.CENTER);
+    private static View button(Activity a, int icon, Runnable r) {
+        android.widget.ImageView b = new android.widget.ImageView(a);
+        b.setImageResource(icon);
+        b.setImageTintList(android.content.res.ColorStateList.valueOf(a.getColor(R.color.text2)));
+        b.setScaleType(android.widget.ImageView.ScaleType.CENTER_INSIDE);
+        int pad = Ui.dp(a, 11);
+        b.setPadding(pad, pad, pad, pad);
+        b.setContentDescription(icon == R.drawable.ic_play ? "Tiếp tục" : icon == R.drawable.ic_pause ? "Tạm dừng" : "Huỷ");
         android.util.TypedValue tv = new android.util.TypedValue();
         a.getTheme().resolveAttribute(android.R.attr.selectableItemBackgroundBorderless, tv, true);
         b.setBackgroundResource(tv.resourceId);

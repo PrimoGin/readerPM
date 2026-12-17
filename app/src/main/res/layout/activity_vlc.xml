@@ -80,7 +80,10 @@
                 android:gravity="center"
                 android:paddingStart="8dp"
                 android:paddingEnd="8dp"
-                android:text="🔗 Link"
+                android:drawableStart="@drawable/ic_link"
+                android:drawablePadding="6dp"
+                android:drawableTint="@color/text"
+                android:text="Link"
                 android:textColor="@color/text"
                 android:textSize="14sp"
                 android:visibility="gone" />
@@ -134,7 +137,10 @@
                 android:gravity="center"
                 android:paddingStart="10dp"
                 android:paddingEnd="6dp"
-                android:text="⏾"
+                android:drawableStart="@drawable/ic_timer"
+                android:drawablePadding="2dp"
+                android:drawableTint="@color/text"
+                android:text=""
                 android:textColor="@color/text"
                 android:textSize="15sp"
                 android:textStyle="bold" />

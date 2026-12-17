@@ -833,7 +833,7 @@ public class TgChatActivity extends BaseActivity implements Tg.MessageListener, 
             h.text.setText(text);
             h.text.setTypeface(null, x == null ? Typeface.ITALIC : Typeface.NORMAL);
             String state = !out ? "" : m.sendingState instanceof TdApi.MessageSendingStatePending ? "  ◷"
-                    : m.sendingState instanceof TdApi.MessageSendingStateFailed ? "  ⚠" : "  ✓";
+                    : m.sendingState instanceof TdApi.MessageSendingStateFailed ? "  !" : "  ✓";
             h.meta.setText(when(m.date) + state);
             h.bubble.setOnLongClickListener(v -> { messageSheet(m); return true; });
             h.text.setOnLongClickListener(v -> { messageSheet(m); return true; });

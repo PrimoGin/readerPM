@@ -131,7 +131,7 @@ public class OfflineActivity extends AppCompatActivity {
     private void updateTransfersChip() {
         int n = Transfers.activeCount();
         transfersChip.setVisibility(n > 0 ? View.VISIBLE : View.GONE);
-        transfersChip.setText("⬇  Đang tải · " + n + "  ›");
+        Ui.lead(transfersChip, R.drawable.ic_download, getColor(R.color.accent), 16, "Đang tải · " + n + "  ›");
     }
 
     /** Long press: save as a normal file in the download folder, or delete. */
@@ -183,31 +183,37 @@ public class OfflineActivity extends AppCompatActivity {
 
     @Override
     public boolean onCreateOptionsMenu(Menu menu) {
-        menu.add(0, 4, 0, "Tải về & tiến độ");
-        menu.add(0, 5, 0, "Dung lượng");
-        menu.add(0, 3, 0, "Mở thư mục tải về");
-        menu.add(0, 1, 0, "Xoá tất cả video trên máy");
-        menu.add(0, 2, 1, "Cài đặt");
+        // the glass menu (PopMenu) like the library screen, not Android's plain grey overflow list
+        menu.add(0, 30, 0, "Thêm tuỳ chọn").setIcon(R.drawable.ic_more_vert).setShowAsAction(MenuItem.SHOW_AS_ACTION_ALWAYS);
         return true;
     }
 
     @Override
     public boolean onOptionsItemSelected(MenuItem item) {
-        if (item.getItemId() == 1) {
-            Ui.slideConfirm(this, "Xoá tất cả video trên máy?", items.size() + " video tạm sẽ bị xoá khỏi máy.",
-                    "Trượt để xoá tất cả", () -> {
-                        MediaCache.clearAll(this);
-                        Prefs.clearOffline(this);
-                        Ui.snack(this, "Đã xoá tất cả video tạm");
-                        reload();
-                    });
-            return true;
-        }
-        if (item.getItemId() == 2) { SettingsDialog.show(this, this::reload); return true; }
-        if (item.getItemId() == 3) { FolderPickActivity.openFolder(this); return true; }
-        if (item.getItemId() == 4) { Transfers.show(this); return true; }
-        if (item.getItemId() == 5) { StorageDialog.show(this); return true; }
+        if (item.getItemId() == 30) { moreMenu(); return true; }
         return super.onOptionsItemSelected(item);
+    }
+
+    private void moreMenu() {
+        int active = Transfers.activeCount();
+        PopMenu m = new PopMenu(this);
+        m.item(R.drawable.ic_download, active > 0 ? "Đang tải (" + active + ")" : "Tải về & tiến độ", () -> Transfers.show(this));
+        m.item(R.drawable.ic_pie, "Dung lượng", () -> StorageDialog.show(this));
+        m.item(R.drawable.ic_folder, "Mở thư mục tải về", () -> FolderPickActivity.openFolder(this));
+        m.divider();
+        m.item(R.drawable.ic_settings, "Cài đặt", () -> SettingsDialog.show(this, this::reload));
+        m.divider();
+        m.item(R.drawable.ic_delete, 0, "Xoá tất cả video trên máy", null, false, true, () ->
+                Ui.slideConfirm(this, "Xoá tất cả video trên máy?", items.size() + " video tạm sẽ bị xoá khỏi máy.",
+                        "Trượt để xoá tất cả", () -> {
+                            MediaCache.clearAll(this);
+                            Prefs.clearOffline(this);
+                            Ui.snack(this, "Đã xoá tất cả video tạm");
+                            reload();
+                        }));
+        View anchor = findViewById(30);
+        if (anchor == null) anchor = getWindow().getDecorView();
+        m.show(anchor, false, true);
     }
 
     class Adapter extends RecyclerView.Adapter<VH> {

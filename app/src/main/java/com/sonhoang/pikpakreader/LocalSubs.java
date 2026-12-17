@@ -38,7 +38,7 @@ public final class LocalSubs {
             if (!f.isFile() || f.length() == 0) continue;
             PikPakApi.PFile p = new PikPakApi.PFile();
             p.id = PREFIX + f.getAbsolutePath();
-            p.name = "⬇ " + f.getName();
+            p.name = f.getName();
             p.size = f.length();
             p.kind = "drive#file";
             p.webContentLink = Uri.fromFile(f).toString();

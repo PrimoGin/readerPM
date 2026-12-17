@@ -66,7 +66,18 @@ public class RingView extends View {
             c.drawText(Math.round(progress * 100) + "%", w / 2, h / 2 - (label.descent() + label.ascent()) / 2, label);
             return;
         }
-        c.drawText(text, w / 2, h / 2 - (label.descent() + label.ascent()) / 2, label);
+        if ("▶".equals(text)) {
+            // drawn as a shape: Huawei turns the ▶ character into a coloured emoji box
+            float t = Math.min(w, h) * 0.2f, cx = w / 2 + t * 0.15f, cy = h / 2;
+            android.graphics.Path tri = new android.graphics.Path();
+            tri.moveTo(cx - t * 0.8f, cy - t);
+            tri.lineTo(cx + t, cy);
+            tri.lineTo(cx - t * 0.8f, cy + t);
+            tri.close();
+            c.drawPath(tri, label);
+        } else {
+            c.drawText(text, w / 2, h / 2 - (label.descent() + label.ascent()) / 2, label);
+        }
         if (progress >= 1) {
             float rr = 7 * d;
             Paint ringBg = new Paint(Paint.ANTI_ALIAS_FLAG);

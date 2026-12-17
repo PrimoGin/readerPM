@@ -30,6 +30,11 @@
         <item name="actionBarStyle">@style/PikPakActionBar</item>
         <item name="alertDialogTheme">@style/PikPakDialog</item>
         <item name="materialAlertDialogTheme">@style/PikPakDialog</item>
+        <item name="popupMenuStyle">@style/PikPakPopup</item>
+        <item name="actionOverflowMenuStyle">@style/PikPakPopup.Overflow</item>
+        <item name="listPopupWindowStyle">@style/PikPakPopup.List</item>
+        <item name="textAppearanceLargePopupMenu">@style/PikPakPopupText</item>
+        <item name="textAppearanceSmallPopupMenu">@style/PikPakPopupText</item>
     </style>
 
     <style name="PikPakDialog" parent="ThemeOverlay.Material3.Dialog.Alert">
@@ -40,6 +45,26 @@
         <item name="android:textColorPrimary">@color/text</item>
         <item name="android:textColorSecondary">@color/text2</item>
         <item name="android:textColorAlertDialogListItem">@color/text</item>
+    </style>
+
+    <!-- Android's own popup menus: surface colour of the set, rounded, thin outline (not Material's grey) -->
+    <style name="PikPakPopup" parent="Widget.Material3.PopupMenu">
+        <item name="android:popupBackground">@drawable/bg_popup</item>
+        <item name="android:popupElevation">8dp</item>
+    </style>
+
+    <style name="PikPakPopup.Overflow" parent="Widget.Material3.PopupMenu.Overflow">
+        <item name="android:popupBackground">@drawable/bg_popup</item>
+        <item name="android:popupElevation">8dp</item>
+    </style>
+
+    <style name="PikPakPopup.List" parent="Widget.Material3.PopupMenu.ListPopupWindow">
+        <item name="android:popupBackground">@drawable/bg_popup</item>
+        <item name="android:popupElevation">8dp</item>
+    </style>
+
+    <style name="PikPakPopupText" parent="TextAppearance.Material3.BodyLarge">
+        <item name="android:textColor">@color/text</item>
     </style>
 
     <style name="PikPakActionBar" parent="Widget.Material3.ActionBar.Solid">
@@ -75,6 +100,11 @@
         <item name="colorOnSurface">@color/text</item>
         <item name="alertDialogTheme">@style/PikPakDialog</item>
         <item name="materialAlertDialogTheme">@style/PikPakDialog</item>
+        <item name="popupMenuStyle">@style/PikPakPopup</item>
+        <item name="actionOverflowMenuStyle">@style/PikPakPopup.Overflow</item>
+        <item name="listPopupWindowStyle">@style/PikPakPopup.List</item>
+        <item name="textAppearanceLargePopupMenu">@style/PikPakPopupText</item>
+        <item name="textAppearanceSmallPopupMenu">@style/PikPakPopupText</item>
         <item name="colorSecondary">@color/accent</item>
     </style>
 

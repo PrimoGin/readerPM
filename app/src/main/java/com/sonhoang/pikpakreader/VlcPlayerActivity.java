@@ -188,10 +188,10 @@ public class VlcPlayerActivity extends AppCompatActivity {
             int m = SLEEP_MIN[sleepIndex];
             if (m > 0) {
                 handler.postDelayed(sleepStop, m * 60_000L);
-                sleepBtn.setText("⏾ " + m + "'");
+                sleepBtn.setText(m + "'");
                 hint("Tự dừng sau " + m + " phút");
             } else {
-                sleepBtn.setText("⏾");
+                sleepBtn.setText("");
                 hint("Tắt hẹn giờ");
             }
             scheduleHide();
@@ -210,7 +210,7 @@ public class VlcPlayerActivity extends AppCompatActivity {
     private final Runnable sleepStop = () -> {
         if (mp != null && mp.isPlaying()) mp.pause();
         sleepIndex = 0;
-        ((TextView) findViewById(R.id.btnSleep)).setText("⏾");
+        ((TextView) findViewById(R.id.btnSleep)).setText("");
         hint("Đã tạm dừng theo hẹn giờ");
     };
 

@@ -422,7 +422,7 @@ public final class PlayerGestures extends FrameLayout {
             r.set(x, top + bh * (1 - level), x + bw, top + bh);
             c.drawRoundRect(r, bw / 2, bw / 2, fill);
             text.setTextSize(13 * d);
-            c.drawText((showLeft ? "☀ " : "🔊 ") + Math.round(level * 100) + "%", showLeft ? x + 40 * d : x - 34 * d, top - 10 * d, text);
+            c.drawText(Math.round(level * 100) + "%", showLeft ? x + 40 * d : x - 34 * d, top - 10 * d, text);
             text.setTextSize(22 * d);
         }
     }

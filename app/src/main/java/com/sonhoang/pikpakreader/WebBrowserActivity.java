@@ -1582,10 +1582,10 @@ public class WebBrowserActivity extends AppCompatActivity {
             speedDial.addView(tile, lp);
         }
         ((TextView) findViewById(R.id.startHint)).setText(Prefs.bookmarks(this).isEmpty()
-                ? "Gõ địa chỉ hoặc từ khoá vào thanh trên cùng. Bấm 🔖 để ghim trang vào đây."
-                : "Bấm 🔖 trên thanh địa chỉ để ghim thêm trang. Nhấn giữ một ô để bỏ ghim.");
+                ? "Gõ địa chỉ hoặc từ khoá vào thanh trên cùng. Bấm nút ghim trên thanh địa chỉ để ghim trang vào đây."
+                : "Bấm nút ghim trên thanh địa chỉ để ghim thêm trang. Nhấn giữ một ô để bỏ ghim.");
         TextView info = findViewById(R.id.adInfo);
-        info.setText("🛡 Chặn quảng cáo (lõi Brave): " + (Prefs.webAdblockOn(this) ? WebAdBlock.status() : "đang tắt")
+        Ui.lead(info, R.drawable.ic_shield, info.getCurrentTextColor(), 14, "Chặn quảng cáo (lõi Brave): " + (Prefs.webAdblockOn(this) ? WebAdBlock.status() : "đang tắt")
                 + "\nLõi trình duyệt: WebView của máy (bản thử) · " + webviewVersion(this));
     }
 
@@ -2201,11 +2201,11 @@ public class WebBrowserActivity extends AppCompatActivity {
             ImageLoader.load(cover, m.cover, ImageLoader.FULL, 900);
             TextView t = new TextView(this);
             StringBuilder sb = new StringBuilder(m.displayTitle());
-            if (!m.releaseDate.isEmpty()) sb.append("\n\n📅 ").append(m.releaseDate);
-            if (m.runtimeMin > 0) sb.append("   ⏱ ").append(m.runtimeMin).append(" phút");
-            if (!m.maker.isEmpty()) sb.append("\n🏢 ").append(m.maker);
-            if (!m.actorNames().isEmpty()) sb.append("\n👤 ").append(m.actorNames());
-            if (!m.displayTags().isEmpty()) sb.append("\n🏷 ").append(String.join(", ", m.displayTags()));
+            if (!m.releaseDate.isEmpty()) sb.append("\n\nPhát hành: ").append(m.releaseDate);
+            if (m.runtimeMin > 0) sb.append(m.releaseDate.isEmpty() ? "\n\n" : " · ").append(m.runtimeMin).append(" phút");
+            if (!m.maker.isEmpty()) sb.append("\nHãng: ").append(m.maker);
+            if (!m.actorNames().isEmpty()) sb.append("\nDiễn viên: ").append(m.actorNames());
+            if (!m.displayTags().isEmpty()) sb.append("\nThể loại: ").append(String.join(", ", m.displayTags()));
             t.setText(sb.toString());
             t.setTextColor(getColor(R.color.text));
             t.setTextSize(14);

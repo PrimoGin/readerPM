@@ -496,9 +496,9 @@ public final class Tg {
         Media x = media(m);
         if (x == null) return other(m.content);
         switch (x.kind) {
-            case Media.VIDEO: return "🎬 " + (x.size() > 0 ? App.humanSize(x.size()) + " · " : "") + x.title();
-            case Media.PHOTO: return "🖼 " + (x.caption.isEmpty() ? "Ảnh" : x.title());
-            case Media.FILE: return "📄 " + x.title();
+            case Media.VIDEO: return "Video · " + (x.size() > 0 ? App.humanSize(x.size()) + " · " : "") + x.title();
+            case Media.PHOTO: return x.caption.isEmpty() ? "Ảnh" : "Ảnh · " + x.title();
+            case Media.FILE: return "File · " + x.title();
             default: return x.caption.replace('\n', ' ');
         }
     }

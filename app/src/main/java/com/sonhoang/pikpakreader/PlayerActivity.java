@@ -55,8 +55,8 @@ public class PlayerActivity extends AppCompatActivity {
         if (getIntent().getBooleanExtra("web", false)) {
             // "Link" for videos coming from the browser: copy the stream or open it in another player
             android.widget.TextView link = new android.widget.TextView(this);
-            link.setText("🔗 Link");
             link.setTextColor(0xFFFFFFFF);
+            Ui.lead(link, R.drawable.ic_link, 0xFFFFFFFF, 16, "Link");
             link.setTextSize(14);
             link.setBackgroundResource(R.drawable.bg_badge_dark);
             int p = Math.round(10 * getResources().getDisplayMetrics().density);
@@ -98,7 +98,8 @@ public class PlayerActivity extends AppCompatActivity {
         View speed = gestures.speedButton();
         speed.setPadding(mp, 0, mp, 0);
         tools.addView(speed, toolLp(mp));
-        android.widget.TextView fit = toolText("⤢", mp);
+        android.widget.TextView fit = toolText("", mp);
+        Ui.lead(fit, R.drawable.ic_aspect, 0xFFFFFFFF, 18, "");
         fit.setContentDescription("Khung hình");
         fit.setOnClickListener(v -> {
             int[] modes = {androidx.media3.ui.AspectRatioFrameLayout.RESIZE_MODE_FIT,
@@ -110,7 +111,8 @@ public class PlayerActivity extends AppCompatActivity {
             gestures.flash(names[fitMode]);
         });
         tools.addView(fit, toolLp(mp));
-        android.widget.TextView sleep = toolText("⏾", mp);
+        android.widget.TextView sleep = toolText("", mp);
+        Ui.lead(sleep, R.drawable.ic_timer, 0xFFFFFFFF, 18, "");
         sleep.setContentDescription("Hẹn giờ tắt");
         sleep.setOnClickListener(v -> {
             int[] mins = {0, 15, 30, 45, 60, 90};
@@ -118,10 +120,10 @@ public class PlayerActivity extends AppCompatActivity {
             handler.removeCallbacks(sleepStop);
             if (mins[sleepIdx] > 0) {
                 handler.postDelayed(sleepStop, mins[sleepIdx] * 60_000L);
-                sleep.setText("⏾ " + mins[sleepIdx] + "'");
+                Ui.lead(sleep, R.drawable.ic_timer, 0xFFFFFFFF, 16, mins[sleepIdx] + "'");
                 gestures.flash("Tự dừng sau " + mins[sleepIdx] + " phút");
             } else {
-                sleep.setText("⏾");
+                Ui.lead(sleep, R.drawable.ic_timer, 0xFFFFFFFF, 18, "");
                 gestures.flash("Tắt hẹn giờ");
             }
         });
@@ -228,7 +230,7 @@ public class PlayerActivity extends AppCompatActivity {
         tick[0] = () -> {
             if (card.getParent() == null) return;
             if (left[0] <= 0) { card.setVisibility(View.GONE); playNext(id, name, ids, names); return; }
-            card.setText("▶  Bản tiếp theo sau " + left[0] + " giây\n" + name + "\nChạm để phát ngay · vuốt đi để bỏ");
+            Ui.lead(card, R.drawable.ic_play_fill, 0xFFFFFFFF, 16, "Bản tiếp theo sau " + left[0] + " giây\n" + name + "\nChạm để phát ngay · vuốt đi để bỏ");
             left[0]--;
             handler.postDelayed(tick[0], 1000);
         };

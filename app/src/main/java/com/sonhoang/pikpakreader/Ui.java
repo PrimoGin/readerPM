@@ -90,6 +90,8 @@ public final class Ui {
             case "🛡": return R.drawable.ic_shield;
             case "🏠": return R.drawable.ic_home;
             case "↻": return R.drawable.ic_refresh;
+            case "➕": return R.drawable.ic_add;
+            case "🚫": return R.drawable.ic_block;
             default: return 0;
         }
     }
@@ -205,7 +207,7 @@ public final class Ui {
         d.setTint(color);
         int s = dp(t.getContext(), sizeDp);
         d.setBounds(0, 0, s, s);
-        android.text.SpannableString sp = new android.text.SpannableString("\u00A0  " + text);
+        android.text.SpannableString sp = new android.text.SpannableString(text == null || text.isEmpty() ? "\u00A0" : "\u00A0  " + text);
         int align = android.os.Build.VERSION.SDK_INT >= 29
                 ? android.text.style.DynamicDrawableSpan.ALIGN_CENTER : android.text.style.DynamicDrawableSpan.ALIGN_BOTTOM;
         sp.setSpan(new android.text.style.ImageSpan(d, align), 0, 1, android.text.Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);

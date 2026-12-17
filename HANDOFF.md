@@ -467,3 +467,18 @@ Sơn nhờ rà soát cả app ("Rà soát lại xem cần làm gì và thêm gì
 Bản ffmpeg dựng ra đã soát: `libffmpeg.so` là chương trình PIE arm64, chỉ cần thư viện của chính nó và của Android (`build.sh` của MDM tự kiểm), mọi phân đoạn căn 16 KB. Chưa chạy thử trên máy.
 
 **File:** mới `MultiGet.java`, `HlsGrab.java`, `Mux.java`, `Ytdl.java`, `Ffmpeg.java`, `FfmpegInfo.java`; `.github/workflows/build.yml` (bước ffmpeg); sửa `DownloadService.java` (viết lại phần chạy: nhiều luồng, HLS, ghép, tạm dừng, chờ mạng, nhiều file cùng lúc, thông báo), `WebBrowserActivity.java`, `Transfers.java`, `Prefs.java`, `SettingsDialog.java`, `SettingsActivity.java`, `app/build.gradle`.
+
+### 15a. Đồng bộ icon và menu (17/12/2026, chưa build)
+
+Sơn chỉ ra màn Tải xuống còn icon emoji ô xanh và menu ⋮ màu xám. Đã sửa và rà cả app (commit có `[skip ci]`):
+- **Màn Tải về & tiến độ (`Transfers.java`):** icon trạng thái là icon nét mảnh tô theo màu trạng thái (đang tải, xong, lỗi, đã huỷ, tải tạm); nút tiếp tục, tạm dừng, huỷ là icon, có mô tả cho trình đọc màn hình.
+- **Nút "Đang tải · n" ở màn Tải xuống:** icon tải về qua `Ui.lead`.
+- **Menu ⋮ ở màn Tải xuống:** dùng menu kính `PopMenu` giống thư viện (có icon, mục xoá màu đỏ, "Đang tải (n)" khi có việc chạy).
+- **Menu Android còn lại (Telegram, phụ đề…):** `themes.xml` thêm `popupMenuStyle`, `actionOverflowMenuStyle`, `listPopupWindowStyle` (nền `bg_popup.xml` theo bộ màu, bo 16dp, viền mảnh) và màu chữ theo bộ màu. Kiểu cha `Widget.Material3.PopupMenu*` của material 1.12.0, chưa thử dựng ở máy này.
+- **Trình phát ExoPlayer:** nút Link, khung hình, hẹn giờ tắt và thẻ "Bản tiếp theo" dùng icon (`ic_link`, `ic_aspect`, `ic_timer`, `ic_play_fill`). **VLC:** nút Link và hẹn giờ dùng `drawableStart` trong `activity_vlc.xml`.
+- **Telegram:** ô "▶" của video vẽ bằng hình tam giác trong `RingView`; dòng xem trước chat ghi "Video · / Ảnh · / File ·" thay emoji; trạng thái gửi lỗi là "!".
+- **Torrent:** icon hàng là icon nét mảnh.
+- **Trình duyệt:** menu nhấn giữ có icon cho "Mở trong thẻ mới" và "Ẩn phần tử này" (`Ui.iconFor` thêm ➕ và 🚫); dòng chặn quảng cáo ở trang đầu có icon khiên; gợi ý "Bấm nút ghim"; thông tin phim ghi "Phát hành / Hãng / Diễn viên / Thể loại" thay emoji.
+- Phụ đề tải về máy bỏ tiền tố "⬇" trong tên (đã có dòng "Đã tải về máy").
+- `Ui.lead` nhận chữ rỗng để chỉ hiện icon.
+Giữ nguyên các dấu ✓ ! ● trong chữ và thông báo nhỏ (là ký tự chữ, không thành ô màu).

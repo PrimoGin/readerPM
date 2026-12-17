@@ -256,14 +256,15 @@ public class TorrentActivity extends BaseActivity {
         box.addView(t);
     }
 
-    private View item(String icon, String name, float progress, String info, int color,
+    private View item(int icon, String name, float progress, String info, int color,
                       String action, Runnable act, Runnable longPress) {
         LinearLayout row = new LinearLayout(this);
         row.setGravity(Gravity.CENTER_VERTICAL);
         row.setPadding(Ui.dp(this, 14), Ui.dp(this, 10), Ui.dp(this, 10), Ui.dp(this, 10));
-        TextView ic = Ui.text(this, icon, 17, color);
-        ic.setGravity(Gravity.CENTER);
-        row.addView(ic, new LinearLayout.LayoutParams(Ui.dp(this, 26), -2));
+        android.widget.ImageView ic = new android.widget.ImageView(this);
+        ic.setImageResource(icon);
+        ic.setImageTintList(android.content.res.ColorStateList.valueOf(color));
+        row.addView(ic, new LinearLayout.LayoutParams(Ui.dp(this, 24), Ui.dp(this, 24)));
         LinearLayout mid = new LinearLayout(this);
         mid.setOrientation(LinearLayout.VERTICAL);
         mid.setPadding(Ui.dp(this, 8), 0, Ui.dp(this, 8), 0);
@@ -336,7 +337,7 @@ public class TorrentActivity extends BaseActivity {
                     : Math.round(t.progress * 100) + "% · " + App.humanSize(t.dlspeed) + "/s" + eta(t.eta)
                     + (t.seq ? "" : " · chưa tải tuần tự");
             boolean playable = done || t.progress >= 0.02;
-            Ui.addRow(this, g, item(done ? "✓" : "↓", t.name, (float) t.progress, info,
+            Ui.addRow(this, g, item(done ? R.drawable.ic_check_circle : R.drawable.ic_download, t.name, (float) t.progress, info,
                     getColor(done ? R.color.green : R.color.accent), playable ? "Xem" : null,
                     () -> watchNas(q, t), () -> nasMenu(q, t)));
         }
@@ -387,7 +388,7 @@ public class TorrentActivity extends BaseActivity {
             String info = t.done() ? "Xong · " + App.humanSize(t.size) + " · trong thư mục My Pack"
                     : t.failed() ? "Lỗi: " + (t.message.isEmpty() ? "PikPak không tải được" : t.message)
                     : t.progress + "% · PikPak đang tải";
-            Ui.addRow(this, g, item(t.done() ? "✓" : t.failed() ? "!" : "☁", t.name, t.progress / 100f, info,
+            Ui.addRow(this, g, item(t.done() ? R.drawable.ic_check_circle : t.failed() ? R.drawable.ic_info : R.drawable.ic_cloud, t.name, t.progress / 100f, info,
                     getColor(t.done() ? R.color.green : t.failed() ? R.color.red : R.color.blue),
                     t.done() && !t.fileId.isEmpty() ? "Mở" : null, () -> openCloud(t), () -> cloudMenu(t)));
         }
@@ -425,7 +426,7 @@ public class TorrentActivity extends BaseActivity {
         phoneBox.addView(g);
         for (TorrentStream.Job j : TorrentStream.JOBS) {
             boolean ready = j.ready() && !j.failed;
-            Ui.addRow(this, g, item(j.failed ? "!" : "↓", j.ready() ? j.fileName() : j.name, j.progress(), j.info(),
+            Ui.addRow(this, g, item(j.failed ? R.drawable.ic_info : R.drawable.ic_download, j.ready() ? j.fileName() : j.name, j.progress(), j.info(),
                     getColor(j.failed ? R.color.red : R.color.accent), ready ? "Xem" : j.failed ? "Bỏ" : null,
                     () -> {
                         if (j.failed) { TorrentStream.stop(j); renderPhone(); return; }

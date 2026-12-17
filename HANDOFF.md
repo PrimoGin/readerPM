@@ -512,3 +512,5 @@ Trước đây chữ trong tin Telegram dùng `setAutoLinkMask(WEB_URLS)`: bấm
 - `TgChatActivity`: bỏ autoLink, dùng `PikLinks.linkify` + `LinkMovementMethod` khi tin có link.
 - `WebBrowserActivity.openShare` gọi `PikLinks.open` (một chỗ dùng chung).
 - App chưa vẽ nút bấm dưới tin (inline keyboard) và khung xem trước link, nên chưa có gì để sửa ở đó.
+
+**Build thử 15d:** 17/12/2026 16:08 Sơn nói "Build": dựng bản test từ nhánh này, không gộp, `latest` giữ 4.6.6.

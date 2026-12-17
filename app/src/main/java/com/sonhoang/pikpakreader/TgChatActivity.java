@@ -738,7 +738,6 @@ public class TgChatActivity extends BaseActivity implements Tg.MessageListener, 
             h.bubble.addView(h.fileRow, new LinearLayout.LayoutParams(Ui.dp(a, 250), -2));
             h.text = Ui.text(a, "", 15, getColor(R.color.text));
             h.text.setLineSpacing(0, 1.15f);
-            h.text.setAutoLinkMask(android.text.util.Linkify.WEB_URLS);
             h.bubble.addView(h.text, new LinearLayout.LayoutParams(-2, -2));
             h.meta = Ui.text(a, "", 10, getColor(R.color.bubble_meta));
             LinearLayout.LayoutParams ml = new LinearLayout.LayoutParams(-2, -2);
@@ -830,7 +829,9 @@ public class TgChatActivity extends BaseActivity implements Tg.MessageListener, 
             }
             String text = x == null ? Tg.other(m.content) : x.caption;
             h.text.setVisibility(text == null || text.trim().isEmpty() ? View.GONE : View.VISIBLE);
-            h.text.setText(text);
+            CharSequence shown = x == null ? text : PikLinks.linkify(text, x.fmt);   // PikPak links open in the library
+            h.text.setText(shown);
+            h.text.setMovementMethod(PikLinks.hasLinks(shown) ? android.text.method.LinkMovementMethod.getInstance() : null);
             h.text.setTypeface(null, x == null ? Typeface.ITALIC : Typeface.NORMAL);
             String state = !out ? "" : m.sendingState instanceof TdApi.MessageSendingStatePending ? "  ◷"
                     : m.sendingState instanceof TdApi.MessageSendingStateFailed ? "  !" : "  ✓";

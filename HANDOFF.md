@@ -504,3 +504,11 @@ Sơn thử bản 15b: dòng đầu hiện độ dài, 2 dòng sau vẫn không c
 - Gộp dòng: so địa chỉ bỏ phần `?…` (token), nên bản chất lượng của danh sách chính đã đọc được không hiện thành dòng riêng; các dòng hỏng trùng địa chỉ (khác token) chỉ hiện một.
 
 **Build thử 15c:** 17/12/2026 15:38 Sơn nói "Build": dựng bản test từ nhánh này, không gộp, `latest` giữ 4.6.6. Run `50091049217` thành công, tag `test` có `readerPM-arm64-v8a.apk` 80,6 MB (80.645.822 byte), đã mở APK thấy code mới.
+
+### 15d. Link PikPak trong Telegram mở vào Thư viện (17/12/2026, chưa build)
+Trước đây chữ trong tin Telegram dùng `setAutoLinkMask(WEB_URLS)`: bấm link nào cũng mở bằng app ngoài, nên link PikPak nhảy sang app PikPak; link ẩn của Telegram (chữ gắn link) thì không bấm được.
+- File mới `PikLinks.java`: `open(Activity, url)` nhận link `mypikpak.com/s/…` → lưu vào "Link chia sẻ đã lưu" và mở `MainActivity` với `share` (giống trình duyệt; chưa đăng nhập thì báo). `linkify(text, fmt)` gắn link cho địa chỉ trong chữ và link ẩn (`TextEntityTypeTextUrl`); link khác vẫn mở bằng app ngoài như cũ.
+- `Tg.Media.fmt` giữ `FormattedText` (chữ + link) của tin và chú thích ảnh/video/file.
+- `TgChatActivity`: bỏ autoLink, dùng `PikLinks.linkify` + `LinkMovementMethod` khi tin có link.
+- `WebBrowserActivity.openShare` gọi `PikLinks.open` (một chỗ dùng chung).
+- App chưa vẽ nút bấm dưới tin (inline keyboard) và khung xem trước link, nên chưa có gì để sửa ở đó.

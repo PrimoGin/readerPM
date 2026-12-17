@@ -2278,12 +2278,7 @@ public class WebBrowserActivity extends AppCompatActivity {
     }
 
     private void openShare(PikPakApi.Share sh) {
-        Prefs.addShareLink(this, sh.id, sh.passCode, null);
-        if (!App.api(this).isLoggedIn()) {
-            Toast.makeText(this, "Đã lưu link. Đăng nhập PikPak (tab Thư viện) để mở.", Toast.LENGTH_LONG).show();
-            return;
-        }
-        startActivity(new Intent(this, MainActivity.class).putExtra("share", sh));
+        PikLinks.open(this, sh);
     }
 
     private void bannerClick() {

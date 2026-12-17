@@ -374,6 +374,7 @@ public final class Tg {
         public long chatId, messageId;
         public int date;
         public String name = "", caption = "", mime = "";
+        public TdApi.FormattedText fmt;   // caption with its links (hidden text links included)
         public int duration;
         public TdApi.File file;
         public TdApi.File thumb;
@@ -432,7 +433,7 @@ public final class Tg {
             x.duration = v.video.duration;
             x.thumb = v.video.thumbnail == null ? null : v.video.thumbnail.file;
             x.mini = v.video.minithumbnail;
-            x.caption = v.caption == null ? "" : v.caption.text;
+            x.caption = v.caption == null ? "" : v.caption.text; x.fmt = v.caption;
         } else if (c instanceof TdApi.MessageDocument) {
             TdApi.MessageDocument d = (TdApi.MessageDocument) c;
             x.file = d.document.document;
@@ -441,7 +442,7 @@ public final class Tg {
             x.kind = looksVideo(x.name, x.mime) ? Media.VIDEO : Media.FILE;
             x.thumb = d.document.thumbnail == null ? null : d.document.thumbnail.file;
             x.mini = d.document.minithumbnail;
-            x.caption = d.caption == null ? "" : d.caption.text;
+            x.caption = d.caption == null ? "" : d.caption.text; x.fmt = d.caption;
         } else if (c instanceof TdApi.MessageAnimation) {
             TdApi.MessageAnimation an = (TdApi.MessageAnimation) c;
             x.kind = Media.VIDEO;
@@ -451,7 +452,7 @@ public final class Tg {
             x.duration = an.animation.duration;
             x.thumb = an.animation.thumbnail == null ? null : an.animation.thumbnail.file;
             x.mini = an.animation.minithumbnail;
-            x.caption = an.caption == null ? "" : an.caption.text;
+            x.caption = an.caption == null ? "" : an.caption.text; x.fmt = an.caption;
         } else if (c instanceof TdApi.MessageAudio) {
             TdApi.MessageAudio au = (TdApi.MessageAudio) c;
             x.kind = Media.FILE;
@@ -460,7 +461,7 @@ public final class Tg {
                     ? (au.audio.performer + " - " + au.audio.title + ".mp3") : au.audio.fileName;
             x.mime = au.audio.mimeType == null ? "" : au.audio.mimeType;
             x.duration = au.audio.duration;
-            x.caption = au.caption == null ? "" : au.caption.text;
+            x.caption = au.caption == null ? "" : au.caption.text; x.fmt = au.caption;
         } else if (c instanceof TdApi.MessagePhoto) {
             TdApi.MessagePhoto p = (TdApi.MessagePhoto) c;
             x.kind = Media.PHOTO;
@@ -473,10 +474,10 @@ public final class Tg {
             }
             if (big != null) x.file = big.photo;
             x.thumb = small != null ? small.photo : big != null ? big.photo : null;
-            x.caption = p.caption == null ? "" : p.caption.text;
+            x.caption = p.caption == null ? "" : p.caption.text; x.fmt = p.caption;
         } else if (c instanceof TdApi.MessageText) {
             x.kind = Media.TEXT;
-            x.caption = ((TdApi.MessageText) c).text.text;
+            x.caption = ((TdApi.MessageText) c).text.text; x.fmt = ((TdApi.MessageText) c).text;
         } else {
             x.kind = Media.TEXT;
             x.caption = "";

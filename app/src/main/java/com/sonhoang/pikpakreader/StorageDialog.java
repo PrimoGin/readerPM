@@ -148,7 +148,7 @@ public final class StorageDialog {
             long media = MediaCache.totalBytes(a);
             long img = SettingsDialog.size(new java.io.File(base, "img"));
             long other = SettingsDialog.size(new java.io.File(base, "meta")) + SettingsDialog.size(new java.io.File(base, "subs"));
-            long web = SettingsDialog.size(a.getCacheDir()) + SettingsDialog.size(new java.io.File(a.getFilesDir(), "mozilla"));
+            long web = SettingsDialog.size(a.getCacheDir()) + SettingsDialog.size(SettingsDialog.webDataDir(a));
             base.mkdirs();
             return new long[]{media, img, other, web, base.getUsableSpace()};
         }, s -> {

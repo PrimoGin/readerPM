@@ -122,31 +122,21 @@ public class SettingsActivity extends AppCompatActivity {
         Ui.addRow(this, g, Ui.switchRow(this, R.drawable.ic_block, "Chặn cửa sổ bật lên và chuyển hướng lạ",
                 null, Prefs.adblockOn(this), v -> Prefs.setAdblockOn(this, v)));
         Ui.addRow(this, g, Ui.switchRow(this, R.drawable.ic_shield, "DNS AdGuard",
-                "Firefox: hỏi tên miền qua dns.adguard-dns.com (chặn tên miền quảng cáo)\n"
-                        + "WebView: thêm danh sách tên miền của DNS AdGuard vào bộ chặn",
+                "Thêm danh sách tên miền quảng cáo của DNS AdGuard vào bộ chặn",
                 Prefs.adguardDns(this), v -> {
                     Prefs.setAdguardDns(this, v);
-                    Gecko.applyDns(this);
-                    if (Prefs.webviewEngine(this)) WebAdBlockUi.rebuild(this, null);
+                    WebAdBlockUi.rebuild(this, null);
                 }));
-        String[] engines = {"Firefox (GeckoView) · có uBlock Origin",
-                "WebView của máy (bản thử) · chặn quảng cáo lõi Brave"};
-        Ui.addRow(this, g, Ui.row(this, R.drawable.ic_globe, "Lõi trình duyệt",
-                engines[Prefs.webviewEngine(this) ? 1 : 0] + "\nWebView của máy: " + WebBrowserActivity.webviewVersion(this),
-                null, false, () -> choose("Lõi trình duyệt", engines, Prefs.webviewEngine(this) ? 1 : 0, i -> {
-                    Prefs.setWebviewEngine(this, i == 1);
-                    if (i == 1) WebAdBlock.init(this);
-                    recreate();
-                })));
-        if (Prefs.webviewEngine(this))
-            Ui.addRow(this, g, Ui.row(this, R.drawable.ic_shield, "Bộ lọc quảng cáo (WebView)",
-                    WebAdBlock.summary(this) + " · bấm để cập nhật ngay", null, false, () -> {
-                        Toasts.show(this, "Đang tải bộ lọc…");
-                        App.bg(() -> WebAdBlock.update(getApplicationContext()),
-                                n -> Toasts.show(this, "Đã cập nhật " + n + " danh sách lọc"),
-                                e -> Toasts.show(this, "Cập nhật chưa được: " + App.errorText(e)));
-                    }));
-        if (Prefs.webviewEngine(this)) {
+        Ui.addRow(this, g, Ui.row(this, R.drawable.ic_globe, "WebView của máy",
+                WebBrowserActivity.webviewVersion(this), null, false, null));
+        Ui.addRow(this, g, Ui.row(this, R.drawable.ic_shield, "Bộ lọc quảng cáo",
+                WebAdBlock.summary(this) + " · bấm để cập nhật ngay", null, false, () -> {
+                    Toasts.show(this, "Đang tải bộ lọc…");
+                    App.bg(() -> WebAdBlock.update(getApplicationContext()),
+                            n -> Toasts.show(this, "Đã cập nhật " + n + " danh sách lọc"),
+                            e -> Toasts.show(this, "Cập nhật chưa được: " + App.errorText(e)));
+                }));
+        {
             Ui.addRow(this, g, Ui.row(this, R.drawable.ic_shield, "Chọn danh sách lọc",
                     WebAdBlock.pickedNames(this), null, false, () -> WebAdBlockUi.listsSheet(this, this::recreate)));
             int custom = WebAdBlock.customList(this).size();

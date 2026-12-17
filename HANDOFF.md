@@ -275,3 +275,17 @@ Sơn thử (DNS tắt): Iceraven và lõi Gecko vào được các trang bị ch
 Chỉ sửa mã, commit `[skip ci]`, chưa build. Soát bằng `javac`: không lỗi.
 
 Build: 17/12/2026 Sơn nói "Build trên tag test", run 49982851796 (commit 42fcbf1) thành công, tag `test` trên readerPM-Public-APK đã cập nhật (arm64 148,48 MB). `latest` vẫn 4.6.4, chưa gộp vào main.
+
+### 13f. Bỏ hẳn GeckoView (17/12/2026)
+Sơn thử bản tách gói (§13e): qua được nhà mạng ngay lần đầu với cách mặc định. Anh chọn "Bỏ Gecko luôn" vì WebView đã dùng các bộ lọc của uBlock.
+- Gỡ thư viện `org.mozilla.geckoview:geckoview` (build.gradle) và kho Maven của Mozilla (settings.gradle).
+- Xoá `Gecko.java` (runtime, uBlock Origin, tiện ích, DoH AdGuard của Firefox), `BrowserActivity.java`, `WebPrompts.java`, `res/layout/activity_browser.xml`, tiện ích phụ `assets/ppreader/` (WebBrowserActivity đã có bản script trang riêng), và khai báo `.BrowserActivity` trong manifest.
+- `Prefs.browserClass` luôn trả về `WebBrowserActivity`; bỏ pref `browser_engine`. Cài đặt > Duyệt web bỏ mục "Lõi trình duyệt", thay bằng dòng chỉ xem "WebView của máy" (phiên bản). Menu trình duyệt bỏ mục "Lõi trình duyệt" và bảng chuyển về Firefox. Các mục bộ lọc, DNS, tách gói giờ luôn hiện.
+- Công tắc "DNS AdGuard" giờ chỉ thêm danh sách tên miền của AdGuard vào bộ chặn WebView (không còn DoH của Firefox).
+- Bộ nhớ đệm (Cài đặt > Bộ nhớ đệm): xoá cache dùng `WebView.clearCache`, xoá toàn bộ dùng `CookieManager`, `WebStorage`, `WebViewDatabase`; dung lượng đo ở thư mục `app_webview` thay cho `files/mozilla`.
+- `App.onCreate` xoá hồ sơ Gecko cũ `files/mozilla` (cache, cookie, uBlock Origin) ở luồng nền, một lần.
+- Giới thiệu: thay GeckoView bằng adblock-rust (MPL 2.0) trong danh sách thư viện.
+- Ước tính APK arm64 giảm từ ~148,5 MB xuống khoảng 56–58 MB (GeckoView chiếm ~92 MB theo đo bản 4.6.5).
+- Chưa kiểm được: chỉ soát bằng `javac` với stub (không lỗi mới), chưa build Gradle; đăng nhập các trang trong Firefox cũ không chuyển sang WebView, anh cần đăng nhập lại.
+
+Chỉ sửa mã, commit `[skip ci]`, chưa build.

@@ -38,12 +38,12 @@ public final class SettingsDialog {
         final java.io.File meta = new java.io.File(AppDirs.base(a), "meta");
         final java.io.File subs = new java.io.File(AppDirs.base(a), "subs");
         final java.io.File webCache = a.getCacheDir();
-        final java.io.File webData = new java.io.File(a.getFilesDir(), "mozilla");
+        final java.io.File webData = webDataDir(a);
         App.bg(() -> new long[]{MediaCache.totalBytes(a), size(img), size(meta), size(subs),
                 size(webCache), size(webCache) + size(webData)}, s -> {
             String[] names = {"Video tạm (Ngoại tuyến)", "Ảnh bìa và ảnh thu nhỏ", "Metadata phim",
                     "Phụ đề đã tải", "Cache duyệt web (giữ đăng nhập các trang)",
-                    "Toàn bộ dữ liệu duyệt web (cache, cookie, đăng nhập; tiện ích giữ nguyên)"};
+                    "Toàn bộ dữ liệu duyệt web (cache, cookie, đăng nhập)"};
             long total = s[0] + s[1] + s[2] + s[3];
             int pad = Math.round(20 * a.getResources().getDisplayMetrics().density);
             android.widget.LinearLayout box = new android.widget.LinearLayout(a);
@@ -106,18 +106,34 @@ public final class SettingsDialog {
             case 2: MetaFetcher.clearCache(a); break;
             case 3: wipe(subs); break;
             case 4:
-                Gecko.runtime(a).getStorageController().clearData(
-                        org.mozilla.geckoview.StorageController.ClearFlags.ALL_CACHES);
+                clearWebCache(a);
                 wipe(a.getCacheDir());
                 break;
             default:
-                Gecko.runtime(a).getStorageController().clearData(
-                        org.mozilla.geckoview.StorageController.ClearFlags.COOKIES
-                                | org.mozilla.geckoview.StorageController.ClearFlags.DOM_STORAGES
-                                | org.mozilla.geckoview.StorageController.ClearFlags.ALL_CACHES
-                                | org.mozilla.geckoview.StorageController.ClearFlags.AUTH_SESSIONS);
+                clearWebCache(a);
+                android.webkit.CookieManager.getInstance().removeAllCookies(null);
+                android.webkit.CookieManager.getInstance().flush();
+                android.webkit.WebStorage.getInstance().deleteAllData();
+                try {
+                    android.webkit.WebViewDatabase.getInstance(a).clearHttpAuthUsernamePassword();
+                    android.webkit.WebViewDatabase.getInstance(a).clearFormData();
+                } catch (Throwable ignored) { }
                 wipe(new java.io.File(a.getCacheDir(), "WebView"));
         }
+    }
+
+    /** The WebView's own data folder (cookies, site storage, its disk cache index). */
+    static java.io.File webDataDir(android.content.Context c) {
+        return new java.io.File(c.getApplicationInfo().dataDir, "app_webview");
+    }
+
+    /** Clears the WebView's HTTP cache (shared by every WebView in the app); must run on the UI thread. */
+    private static void clearWebCache(Activity a) {
+        try {
+            android.webkit.WebView w = new android.webkit.WebView(a);
+            w.clearCache(true);
+            w.destroy();
+        } catch (Throwable ignored) { }
     }
 
     /** Opens the settings screen ({@code changed} is kept for callers; screens refresh in onResume). */

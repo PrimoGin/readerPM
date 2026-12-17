@@ -38,7 +38,7 @@ import java.util.Map;
 import java.util.Set;
 
 /**
- * Ad / tracker blocking for the test WebView browser (WebBrowserActivity), on Brave's adblock-rust engine
+ * Ad / tracker blocking for the WebView browser (WebBrowserActivity), on Brave's adblock-rust engine
  * (library io.github.mlm-games:adblock, MPL-2.0). Reads the same filter lists as uBlock Origin.
  *
  * Four layers:
@@ -157,7 +157,7 @@ public final class WebAdBlock {
     }
 
     public static void setListOn(Context c, List_ l, boolean on) {
-        if (DNS_LIST.equals(l.id)) { Prefs.setAdguardDns(c, on); Gecko.applyDns(c); return; }
+        if (DNS_LIST.equals(l.id)) { Prefs.setAdguardDns(c, on); return; }
         sp(c).edit().putBoolean("on_" + l.id, on).apply();
     }
 

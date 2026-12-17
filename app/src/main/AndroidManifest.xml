@@ -183,13 +183,7 @@
             android:name=".DownloadService"
             android:exported="false"
             android:foregroundServiceType="dataSync" />
-        <activity
-            android:name=".BrowserActivity"
-            android:label="Duyệt web"
-            android:configChanges="orientation|screenSize|smallestScreenSize|screenLayout|keyboardHidden"
-            android:theme="@style/Theme.PikPakReader.NoBar"
-            android:windowSoftInputMode="adjustResize" />
-        <!-- test: the same browser on the phone's own WebView with Brave's ad blocker -->
+        <!-- the in-app browser: the phone's own WebView with Brave's ad blocker -->
         <activity
             android:name=".WebBrowserActivity"
             android:label="Duyệt web"

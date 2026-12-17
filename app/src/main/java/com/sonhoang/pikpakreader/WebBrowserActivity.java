@@ -63,10 +63,9 @@ import java.util.Map;
 import java.util.concurrent.atomic.AtomicInteger;
 
 /**
- * TEST: the in-app browser on the phone's own WebView instead of GeckoView, with Brave's ad blocker
- * (WebAdBlock) in place of uBlock Origin. Chosen in Settings > Duyệt web > Lõi trình duyệt, so both engines
- * can be compared in one APK. Same tabs, history, pins, start page, PikPak link catch, video button and
- * long-press menu as BrowserActivity; Firefox extensions are not available here.
+ * The in-app browser, on the phone's own WebView with Brave's ad blocker (WebAdBlock). It replaced the
+ * GeckoView browser (removed after 4.6.5 tests): tabs, history, pins, start page, PikPak link catch,
+ * video button and long-press menu carried over; Firefox extensions are gone.
  */
 public class WebBrowserActivity extends AppCompatActivity {
 
@@ -925,7 +924,7 @@ public class WebBrowserActivity extends AppCompatActivity {
                     t.dohFailed = u;
                     Toast.makeText(WebBrowserActivity.this, "Vẫn không vào được " + WebDoh.site(h)
                             + " qua " + WebDoh.name(WebBrowserActivity.this)
-                            + ": nhà mạng chặn theo cách khác, thử Firefox (GeckoView)", Toast.LENGTH_LONG).show();
+                            + ": nhà mạng chặn theo cách khác, thử bật Tách gói trong bảng Chặn quảng cáo", Toast.LENGTH_LONG).show();
                 }
                 return;
             }
@@ -1929,8 +1928,6 @@ public class WebBrowserActivity extends AppCompatActivity {
                             n -> Toast.makeText(this, "Đã cập nhật " + n + " danh sách lọc", Toast.LENGTH_SHORT).show(),
                             e -> Toast.makeText(this, App.errorText(e), Toast.LENGTH_LONG).show());
                 });
-        sh.add(R.drawable.ic_info, "Lõi trình duyệt: WebView (bản thử)", "WebView " + webviewVersion(this),
-                null, false, this::engineSheet);
         sh.show();
     }
 
@@ -1952,19 +1949,6 @@ public class WebBrowserActivity extends AppCompatActivity {
 
     private void reloadPage() {
         if (!isStartShown() && web != null) web.reload();
-    }
-
-    private void engineSheet() {
-        new Ui.Sheet(this).header("Lõi trình duyệt", "Đang dùng: WebView của máy (bản thử)\nWebView " + webviewVersion(this)
-                        + "\nTrình duyệt Firefox (GeckoView) vẫn còn trong app, chọn lại được ở Cài đặt", null, 0)
-                .add(R.drawable.ic_globe, "Chuyển về Firefox (GeckoView)", "Có uBlock Origin và tiện ích Firefox", null, false, () -> {
-                    saveTabs();
-                    Prefs.setWebviewEngine(this, false);
-                    startActivity(new Intent(this, BrowserActivity.class));
-                    overridePendingTransition(0, 0);
-                    finish();
-                })
-                .show();
     }
 
     // ------------------------------------------------------------------ menu
@@ -2022,9 +2006,7 @@ public class WebBrowserActivity extends AppCompatActivity {
                 new Ui.Sheet.Item(R.drawable.ic_bookmarks_tile, "Đã ghim", true, this::pinnedSheet),
                 new Ui.Sheet.Item(R.drawable.ic_download, "Tải xuống", true, () -> Transfers.show(this)),
                 new Ui.Sheet.Item(R.drawable.ic_play, "Trình phát", true, this::playWithChooser));
-        sh.group().add(R.drawable.ic_info, "Lõi trình duyệt: WebView (bản thử)", "WebView " + webviewVersion(this),
-                null, false, this::engineSheet);
-        sh.add(R.drawable.ic_settings, "Cài đặt", () -> SettingsDialog.show(this, null));
+        sh.group().add(R.drawable.ic_settings, "Cài đặt", () -> SettingsDialog.show(this, null));
         sh.show();
     }
 

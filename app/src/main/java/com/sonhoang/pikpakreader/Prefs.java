@@ -325,20 +325,13 @@ public final class Prefs {
     public static boolean adblockOn(Context c) { return sp(c).getBoolean("adblock", true); }
     public static void setAdblockOn(Context c, boolean v) { sp(c).edit().putBoolean("adblock", v).apply(); }
 
-    // ---- browser engine (test): Firefox (GeckoView, default) or the phone's own WebView with Brave's ad blocker
-    public static boolean webviewEngine(Context c) { return "webview".equals(sp(c).getString("browser_engine", "gecko")); }
-    public static void setWebviewEngine(Context c, boolean v) {
-        sp(c).edit().putString("browser_engine", v ? "webview" : "gecko").apply();
-    }
-    /** The browser screen to open for the chosen engine. */
-    public static Class<?> browserClass(Context c) {
-        return webviewEngine(c) ? WebBrowserActivity.class : BrowserActivity.class;
-    }
+    /** The in-app browser screen (the phone's own WebView with Brave's ad blocker; GeckoView was removed). */
+    public static Class<?> browserClass(Context c) { return WebBrowserActivity.class; }
     /** Ad blocking in the WebView browser (Brave's engine). */
     public static boolean webAdblockOn(Context c) { return sp(c).getBoolean("web_adblock", true); }
     public static void setWebAdblockOn(Context c, boolean v) { sp(c).edit().putBoolean("web_adblock", v).apply(); }
 
-    /** AdGuard DNS: Firefox resolves names over DNS-over-HTTPS at AdGuard; WebView loads AdGuard's DNS list. */
+    /** AdGuard DNS: the WebView ad blocker also loads AdGuard's DNS list (ad and tracker domains). */
     public static boolean adguardDns(Context c) { return sp(c).getBoolean("adguard_dns", false); }
     public static void setAdguardDns(Context c, boolean v) { sp(c).edit().putBoolean("adguard_dns", v).apply(); }
 

@@ -26,7 +26,7 @@ import java.util.regex.Pattern;
 /**
  * Ad / tracker / pop-up blocking for the in-app browser.
  * Layer 1: host lists (StevenBlack hosts + AdGuard DNS filter, ~100k domains, refreshed weekly).
- * Layer 2: pop-ups and redirects (handled in BrowserActivity).
+ * Layer 2: pop-ups and redirects (handled in WebBrowserActivity).
  * Layer 3: page clean-up script (hides ad boxes, removes full-screen click-trap overlays).
  */
 public final class AdBlock {

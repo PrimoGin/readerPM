@@ -28,6 +28,16 @@ public class App extends Application {
         try { DoneWorker.schedule(this); } catch (Exception ignored) { }
         api(this);
         AppDirs.migrate(this);
+        dropGeckoProfile();
+    }
+
+    /** GeckoView was removed: delete its old profile (cache, cookies, uBlock Origin), often tens of MB. */
+    private void dropGeckoProfile() {
+        final java.io.File old = new java.io.File(getFilesDir(), "mozilla");
+        if (!old.exists()) return;
+        new Thread(() -> {
+            try { SettingsDialog.wipe(old); old.delete(); } catch (Throwable ignored) { }
+        }, "drop-gecko").start();
     }
 
     public static synchronized PikPakApi api(Context ctx) {

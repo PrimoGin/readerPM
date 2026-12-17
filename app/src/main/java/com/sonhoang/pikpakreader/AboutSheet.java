@@ -24,7 +24,7 @@ public final class AboutSheet {
 
     /** A library the app ships: name, licence, project page. */
     private static final String[][] LIBS = {
-            {"GeckoView (Mozilla)", "MPL 2.0", "https://mozilla.github.io/geckoview/"},
+            {"adblock-rust (Brave), bản Android của mlm-games", "MPL 2.0", "https://github.com/mlm-games/adblock-android"},
             {"libVLC (VideoLAN)", "LGPL 2.1+", "https://code.videolan.org/videolan/vlc-android"},
             {"AndroidX Media3 ExoPlayer", "Apache 2.0", "https://github.com/androidx/media"},
             {"TDLib (Telegram)", "Boost 1.0", "https://github.com/tdlib/td"},
@@ -88,7 +88,7 @@ public final class AboutSheet {
         blocks.setPadding(Ui.dp(a, 22), 0, Ui.dp(a, 22), 0);
         blocks.addView(block(a, "Build bởi", "PrimoGin,\ngithub.com/PrimoGin/readerPM-Public-APK",
                 () -> open(a, "https://github.com/PrimoGin/readerPM-Public-APK")));
-        blocks.addView(block(a, "Dựa trên", "GeckoView, libVLC, Media3 ExoPlayer,\nTDLib, smbj, OkHttp, libtorrent4j",
+        blocks.addView(block(a, "Dựa trên", "WebView, adblock-rust, libVLC, Media3 ExoPlayer,\nTDLib, smbj, OkHttp, libtorrent4j",
                 () -> licences(a)));
         blocks.addView(block(a, "Giấy phép", "Giấy phép các thư viện mã nguồn mở", () -> licences(a)));
         blocks.addView(rule(a));

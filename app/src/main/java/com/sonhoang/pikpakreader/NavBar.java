@@ -35,7 +35,7 @@ public final class NavBar {
         if (nav == null) return;
         // the bar floats over the screen so its glass shows the content scrolling under it; the
         // web page (a video-like surface) cannot be seen through, so there it keeps its own strip
-        if (!(a instanceof BrowserActivity) && !(a instanceof WebBrowserActivity)) Glass.floatUnder(a, v);
+        if (!(a instanceof WebBrowserActivity)) Glass.floatUnder(a, v);
         else v.setBackgroundColor(a.getColor(R.color.bg));
         nav.setTabs(new int[]{R.id.nav_library, R.id.nav_telegram, R.id.nav_web, R.id.nav_offline, R.id.nav_settings},
                 new int[]{R.drawable.ic_library, R.drawable.ic_send, R.drawable.ic_globe, R.drawable.ic_download, R.drawable.ic_settings},

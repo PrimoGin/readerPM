@@ -90,7 +90,7 @@ public class TgChatActivity extends BaseActivity implements Tg.MessageListener, 
     private int topic;
     private boolean topicGeneral;
 
-    private TextView emptyText;
+    private EmptyBox emptyText;
     private ProgressBar progress;
     private int lastPlayedFile;
 
@@ -159,9 +159,7 @@ public class TgChatActivity extends BaseActivity implements Tg.MessageListener, 
             }
         });
         frame.addView(grid, new FrameLayout.LayoutParams(-1, -1));
-        emptyText = Ui.text(this, "", 14, getColor(R.color.text2));
-        emptyText.setGravity(Gravity.CENTER);
-        emptyText.setPadding(Ui.dp(this, 30), 0, Ui.dp(this, 30), 0);
+        emptyText = new EmptyBox(this, R.drawable.ic_send);
         frame.addView(emptyText, new FrameLayout.LayoutParams(-1, -2, Gravity.CENTER));
         progress = new ProgressBar(this);
         frame.addView(progress, new FrameLayout.LayoutParams(Ui.dp(this, 36), Ui.dp(this, 36), Gravity.CENTER));
@@ -272,7 +270,7 @@ public class TgChatActivity extends BaseActivity implements Tg.MessageListener, 
         }, e -> {
             chatLoading = false;
             progress.setVisibility(View.GONE);
-            if (msgs.isEmpty()) { emptyText.setText(App.errorText(e)); emptyText.setVisibility(View.VISIBLE); }
+            if (msgs.isEmpty()) { emptyText.error(App.errorText(e)); emptyText.setVisibility(View.VISIBLE); }
         });
     }
 
@@ -396,7 +394,7 @@ public class TgChatActivity extends BaseActivity implements Tg.MessageListener, 
         rb.setPadding(Ui.dp(this, 14), Ui.dp(this, 8), Ui.dp(this, 8), Ui.dp(this, 8));
         ImageView ri = new ImageView(this);
         ri.setImageResource(R.drawable.ic_reply);
-        ri.setImageTintList(android.content.res.ColorStateList.valueOf(0xFF2AABEE));
+        ri.setImageTintList(android.content.res.ColorStateList.valueOf(getColor(R.color.accent)));
         rb.addView(ri, new LinearLayout.LayoutParams(Ui.dp(this, 22), Ui.dp(this, 22)));
         replyText = Ui.text(this, "", 13, getColor(R.color.text2));
         replyText.setSingleLine(true);
@@ -438,11 +436,11 @@ public class TgChatActivity extends BaseActivity implements Tg.MessageListener, 
         ib.addView(input, new LinearLayout.LayoutParams(0, -2, 1));
         ImageView send = new ImageView(this);
         send.setImageResource(R.drawable.ic_send);
-        send.setImageTintList(android.content.res.ColorStateList.valueOf(0xFFFFFFFF));
+        send.setImageTintList(android.content.res.ColorStateList.valueOf(getColor(R.color.on_accent)));
         send.setPadding(Ui.dp(this, 10), Ui.dp(this, 10), Ui.dp(this, 8), Ui.dp(this, 10));
         GradientDrawable sb = new GradientDrawable();
         sb.setShape(GradientDrawable.OVAL);
-        sb.setColor(0xFF2AABEE);
+        sb.setColor(getColor(R.color.accent));
         send.setBackground(sb);
         send.setContentDescription("Gửi");
         LinearLayout.LayoutParams sl = new LinearLayout.LayoutParams(Ui.dp(this, 40), Ui.dp(this, 40));
@@ -682,7 +680,7 @@ public class TgChatActivity extends BaseActivity implements Tg.MessageListener, 
             h.bubble = new LinearLayout(a);
             h.bubble.setOrientation(LinearLayout.VERTICAL);
             h.bubble.setPadding(Ui.dp(a, 10), Ui.dp(a, 7), Ui.dp(a, 10), Ui.dp(a, 6));
-            h.name = Ui.text(a, "", 12, 0xFF2AABEE);
+            h.name = Ui.text(a, "", 12, a.getColor(R.color.accent));
             h.name.setTypeface(null, Typeface.BOLD);
             h.bubble.addView(h.name, new LinearLayout.LayoutParams(-2, -2));
             h.quote = Ui.text(a, "", 12, getColor(R.color.text2));
@@ -741,7 +739,6 @@ public class TgChatActivity extends BaseActivity implements Tg.MessageListener, 
             h.text = Ui.text(a, "", 15, getColor(R.color.text));
             h.text.setLineSpacing(0, 1.15f);
             h.text.setAutoLinkMask(android.text.util.Linkify.WEB_URLS);
-            h.text.setLinkTextColor(0xFF7DC4FF);
             h.bubble.addView(h.text, new LinearLayout.LayoutParams(-2, -2));
             h.meta = Ui.text(a, "", 10, getColor(R.color.bubble_meta));
             LinearLayout.LayoutParams ml = new LinearLayout.LayoutParams(-2, -2);
@@ -790,6 +787,8 @@ public class TgChatActivity extends BaseActivity implements Tg.MessageListener, 
             int onAccent = getColor(R.color.on_accent);
             int ink = out ? onAccent : getColor(R.color.text), ink2 = out ? (onAccent & 0x00FFFFFF) | 0xCC000000 : getColor(R.color.bubble_meta);
             h.text.setTextColor(ink);
+            // links: underlined on-accent in sent bubbles, accent in received ones (readable in light mode too)
+            h.text.setLinkTextColor(out ? onAccent : getColor(R.color.accent));
             h.fileName.setTextColor(ink);
             h.fileSub.setTextColor(ink2);
             h.meta.setTextColor(ink2);
@@ -948,14 +947,15 @@ public class TgChatActivity extends BaseActivity implements Tg.MessageListener, 
             adapter.notifyItemRangeInserted(before, items.size() - before);
             if (before == 0) Fx.revealList(grid);
             if (items.isEmpty() && ended) {
-                emptyText.setText(tab == T_VIDEO ? "Chat này chưa có video" : tab == T_PHOTO ? "Chưa có ảnh" : "Chưa có file");
+                emptyText.show(tab == T_VIDEO ? R.drawable.ic_play_circle : tab == T_PHOTO ? R.drawable.ic_image : R.drawable.ic_paperclip,
+                        tab == T_VIDEO ? "Chat này chưa có video" : tab == T_PHOTO ? "Chưa có ảnh" : "Chưa có file", null);
                 emptyText.setVisibility(View.VISIBLE);
             }
         }, e -> {
             if (gen != generation) return;
             loading = false;
             progress.setVisibility(View.GONE);
-            if (items.isEmpty()) { emptyText.setText(App.errorText(e)); emptyText.setVisibility(View.VISIBLE); }
+            if (items.isEmpty()) { emptyText.error(App.errorText(e)); emptyText.setVisibility(View.VISIBLE); }
             else Ui.snack(this, App.errorText(e));
         });
     }

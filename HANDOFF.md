@@ -10,7 +10,8 @@ Tài liệu bàn giao cho phiên làm việc sau. Viết ngày 16/12/2026, cập
 
 - **Bản chính thức** (tag `latest`, app tự cập nhật từ đây): **4.6.4**, nhánh `main`. Chưa có gì mới lên `main`.
 - **Toàn bộ việc mới nằm trên nhánh `claude/project-thread-28civd`**, chưa gộp vào `main`. Nhánh này chứa mọi thứ của nhánh `claude/project-thread-n7mggk` (4.6.5, mục 8) cộng thêm trình duyệt WebView (mục 13). **Muốn làm tiếp thì làm trên `claude/project-thread-28civd`**; nhánh `n7mggk` đã cũ hơn, không cần nữa.
-- **Bản thử** mới nhất: tag `test` (pre-release) trên repo public `PrimoGin/readerPM-Public-APK`, run `49988011233` ngày 17/12/2026, đủ mọi việc tới §13h, APK arm64 54 MB. Sơn chưa thử.
+- **Bản thử** mới nhất: tag `test` (pre-release) trên repo public `PrimoGin/readerPM-Public-APK`, run `49988011233` ngày 17/12/2026, đủ mọi việc tới §13h, APK arm64 54 MB. Bản này **văng khi mở trình duyệt** (lỗi nút "i", đã sửa ở §13g).
+- **Sau bản thử đó, trên nhánh đã có thêm (chưa build):** sửa lỗi văng nút "i" (§13g) và đợt rà soát ổn định + giao diện (§13i: 8 mục ổn định, 5 mục giao diện). Chờ Sơn nói "build" để ra bản thử mới.
 - **Trình duyệt giờ chỉ còn WebView** (Gecko đã bỏ, §13f), có chặn quảng cáo kiểu uBlock (adblock-rust của Brave + bộ lọc của uBO, §13, §13a, §13h), DNS riêng (§13c, §13d), tách gói qua chặn SNI của nhà mạng (§13e).
 - **Kế hoạch đã thống nhất với Sơn:** gom hết vào bản **4.6.6** rồi gộp `main` và phát hành **một lần**, chỉ khi Sơn nói "build". Việc cần làm lúc đó và việc còn chờ Sơn chọn: mục 9.
 - **Cách làm tiếp ở chat Claude thường:** mục 14.
@@ -170,6 +171,7 @@ Phiên bản trên nhánh: **4.6.5, versionCode 47**. Các commit có `[skip ci]
 - Dọn tên nội bộ cũ (`Theme.PikPakReader`, giao diện JS "PikPakReader", `rootProject.name`). Package id thì **không đổi**.
 - Xoá các nhánh cũ `gecko-162`, `probe` (và `n7mggk` sau khi gộp).
 - Kết quả Sơn thử bản `test` mới nhất (§13h): chặn quảng cáo có sạch hơn không, trang nào bị vỡ.
+- Build bản thử mới có sửa lỗi văng nút "i" (§13g) và đợt rà soát §13i. Chỉ build khi Sơn nói "build". Khi thử cần xem: thanh dưới trình duyệt có giật không, dòng "Cho chạy nền" mở được hộp xin phép trên 卓易通 không, màu Telegram ở cả 3 bộ màu sáng/tối.
 
 **Việc của Sơn:** bật xác thực 2 lớp GitHub trước **29/01/2027**.
 
@@ -346,9 +348,34 @@ Sơn hỏi vì sao tiện ích uBO trên Gecko chặn tốt hơn bộ lọc trê
 
 **Kết quả:** run `49988011233` (commit `6512fc0`) **thành công**. Tag `test` trên `readerPM-Public-APK` đã cập nhật: `readerPM-arm64-v8a.apk` 54,0 MB (trước khi bỏ Gecko là 148,5 MB), `readerPM-armeabi-v7a.apk` 49,5 MB. `latest` vẫn 4.6.4, chưa gộp `main`. Chưa thử trên máy.
 
+### 13i. Rà soát ổn định và giao diện (17/12/2026)
+
+Sơn nhờ rà soát cả app ("Rà soát lại xem cần làm gì và thêm gì cho ổn định và đẹp"), rồi chọn làm hết ("Em làm tất cho anh đi, rồi sửa luôn phần lỗi vừa rồi"). Chỉ sửa mã, commit `[skip ci]`, **chưa build, chưa thử trên máy**.
+
+**Ổn định (S1–S8):**
+1. **Làm mới phiên PikPak hai lần cùng lúc.** `PikPakApi.ensureAccessToken` thành `synchronized`; khi máy chủ báo token hết hạn (401 hoặc mã 16/4121/4122), `refreshAfterReject(usedToken)` chỉ làm mới nếu token vẫn là cái vừa bị từ chối (luồng khác đã làm mới thì dùng luôn). Trước đây hai luồng cùng làm mới, refresh token cũ bị vô hiệu, có lúc văng ra màn đăng nhập.
+2. **Văng khi kết quả về sau lúc rời màn hình; hết bộ nhớ thì vòng xoay mãi.** `App.bg` có thêm bản nhận `Executor`; bắt `OutOfMemoryError` (báo "Máy thiếu bộ nhớ, thử lại sau") và mọi `Throwable`; mỗi lần trả kết quả bọc trong `deliver()` bỏ qua `BadTokenException` và `IllegalStateException` của màn hình đã đóng. `BaseActivity.alive()`; `handleError`/`noOriginal` không hiện hộp thoại khi màn hình đã đóng.
+3. **Tìm kiếm khựng lần đầu.** `App.onCreate` đọc trước `MovieIndex` ở luồng nền; `SearchActivity` lấy số phim bằng `App.bg`.
+4. **File lưu hỏng khi app bị tắt giữa chừng.** `AppDirs.writeAtomic()` (ghi `.tmp`, fsync, `ATOMIC_MOVE`, dự phòng `renameTo`) và `AppDirs.replace()`. Dùng cho chỉ mục phim (`MovieIndex.save`, dựng JSON ngoài khoá), file thông tin phim và bộ nhớ tag của `MetaFetcher`, các file của bộ chặn quảng cáo (`engine.bin` chỉ thay khi `serializeTo` thành công).
+5. **Proxy tách gói giữ kết nối chết mãi.** `WebFrag`: sau CONNECT đặt `soTimeout` 60 giây và keep-alive cho cả hai đầu; hai chiều dùng chung mốc hoạt động cuối, im quá 5 phút thì đóng.
+6. **DNS không nhớ kết quả.** `WebDoh` có bộ nhớ 300 tên, sống 5 phút; máy chủ chính trả rỗng hoặc lỗi thì hỏi máy chủ dự phòng; xoá bộ nhớ khi đổi DNS.
+7. **Dựng bộ lọc tốn bộ nhớ và chiếm luồng chung.** `WebAdBlock.EXEC` (một luồng riêng, ưu tiên thấp) cho cập nhật/dựng lại; tải từng danh sách thẳng vào file (`fetchTo`, kiểm tra đầu file không phải HTML, đủ 200 byte) rồi đọc theo dòng; giải phóng chuỗi quy tắc ngay sau khi nạp vào bộ chặn.
+8. **Gợi ý cho chạy nền.** Cài đặt > Thông báo có dòng "Cho chạy nền": kiểm tra `isIgnoringBatteryOptimizations`, bấm thì mở hộp xin phép (`ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS`, thêm quyền `REQUEST_IGNORE_BATTERY_OPTIMIZATIONS` trong manifest), không được thì mở trang pin hoặc trang thông tin app. Máy Huawei/Honor có thêm dòng hướng dẫn "Pin > Khởi chạy ứng dụng > readerPM > Quản lý thủ công, bật Chạy nền". **Chưa biết 卓易通 trên HarmonyOS có mở được hộp này không.**
+
+**Giao diện (U1–U5):**
+1. **Màu Telegram theo bộ màu.** Bỏ xanh cố định `0xFF2AABEE` ở `TelegramActivity`/`TgChatActivity` (nút, ảnh đại diện "Tin nhắn đã lưu", số chưa đọc, nút gửi, tên người gửi, ô mã OTP) sang `R.color.accent`, chữ trên nền màu dùng `on_accent`. Đỏ báo lỗi `0xFFFF6B6B` (khó đọc ở chế độ sáng) đổi sang `R.color.danger` ở Telegram, `OtpView`, `Transfers`, dòng nguy hiểm trong `Ui.row`, "Xoá NAS", "Đóng tất cả thẻ". Link trong tin nhắn: tin gửi dùng `on_accent`, tin nhận dùng `accent` (trước là xanh nhạt cố định). Còn giữ: icon Telegram trong menu nguồn (màu thương hiệu), `Island` (nền tối cố định).
+2. **Emoji thành biểu tượng.** `BrowseAdapter.icon()` trả drawable (thư mục, video, nhạc, ảnh, phụ đề, sách/PDF, nén, APK, khác), `item_file.xml` đổi ô icon thành `ImageView` tô màu `accent`. Link PikPak dùng `ic_link`/`ic_globe`. Menu ở `MainActivity` dùng `add(icon, …)` thay "✏ 🔗 🗑 ○ ✓ ↗ ⬇". Kính lúp ở màn tìm kiếm không ra kết quả thành `ic_search`.
+3. **Màn trống thống nhất.** `Ui.empty(Activity, int icon, …)` (icon là drawable, `view_empty.xml` đổi sang `ImageView`); thêm `Ui.emptyView(...)` tạo khối trống cho màn dựng bằng mã; lớp mới `EmptyBox` thay `TextView emptyText` ở `TelegramActivity`, `TgChatActivity`, `TgTopicsActivity`, `TgFilesActivity` (`setText` giữ nguyên cách gọi, lỗi dùng `error()`, tab media dùng `show(icon, …)`). Torrent: "Chưa có torrent nào", "Chưa có nhiệm vụ nào" dùng `Ui.emptyView`.
+4. **Tách Cài đặt > Duyệt web.** Trang chính còn: Tìm bằng DuckDuckGo, Chặn cửa sổ bật lên, WebView của máy, và hai dòng mở trang con. `SettingsActivity` nhận extra `page`: `"adblock"` (Chặn quảng cáo: Bộ lọc, Chọn danh sách, Danh sách bằng link, Quy tắc riêng; mục Thêm: DNS AdGuard) và `"net"` (Mạng và DNS: Tách gói, Cách tách gói; DNS: DNS cho WebView, Dùng DNS này cho mọi trang; Vượt chặn: Tự vượt chặn, Xóa danh sách đi vòng). Trang con ẩn thanh tab dưới.
+5. **Kính thật cho thanh dưới trình duyệt.** Cài đặt mới "Trang web chạy dưới thanh dưới" (Giao diện, mặc định bật; pref `glass_web`, `Glass.webFloat()` = bật và "Làm mờ trực tiếp" bật). Khi bật: `NavBar.attach` dùng `Glass.floatUnder` cho trình duyệt như các màn khác; trang chạy dưới thanh, `GlassView` chép trang để làm mờ (với trình duyệt chép tối đa mỗi 120 ms, chép thêm một lần khi dừng; không chép khi thanh đã trượt ra ngoài màn hình); cuộn xuống thì thanh trượt đi, cuộn lên thì hiện lại, đổi trang/đổi tab thì hiện lại. Trang ngắn không cuộn được thì khung trang chừa chỗ cho thanh (`fitShort`) để không che nút cuối trang. Nút video nổi và viên báo nâng lên trên thanh, nút "i" không kéo xuống dưới thanh được. **Rủi ro:** trên máy yếu có thể giật khi cuộn (tắt cài đặt này), phần tử cố định ở đáy trang bị che cho tới khi cuộn xuống.
+
+**File:** `App`, `BaseActivity`, `PikPakApi`, `SearchActivity`, `MovieIndex`, `AppDirs`, `MetaFetcher`, `WebAdBlock`, `WebAdBlockUi`, `WebFrag`, `WebDoh`, `SettingsActivity`, `Glass`, `GlassView`, `NavBar`, `WebBrowserActivity`, `Ui`, `EmptyBox` (mới), `BrowseAdapter`, `MainActivity`, `OfflineActivity`, `TelegramActivity`, `TgChatActivity`, `TgTopicsActivity`, `TgFilesActivity`, `TorrentActivity`, `Transfers`, `OtpView`, `NasEditActivity`, `AndroidManifest.xml`, `item_file.xml`, `view_empty.xml`.
+
+**Đã soát:** `javac` với lớp giả lập: số lỗi ở mọi file y như trước khi sửa (chỉ lỗi thiếu thư viện giả lập: jsoup, recyclerview, material, TDLib…), các file chỉ dùng Android thuần không lỗi. **Chưa build, chưa thử trên máy.**
+
 ### 13z. Trình duyệt WebView hiện có gì (tổng hợp)
 
-**Cài đặt > Duyệt web:** WebView của máy (chỉ xem phiên bản) · Bộ lọc quảng cáo (số danh sách, lần cập nhật, bấm để cập nhật) · Chọn danh sách lọc · Danh sách lọc bằng link · Quy tắc riêng · DNS AdGuard (thêm danh sách tên miền của AdGuard vào bộ chặn) · Tách gói để qua chặn tên trang (mặc định bật) · Cách tách gói · DNS cho WebView (9 lựa chọn, NextDNS có ô ID) · Dùng DNS này cho mọi trang (thử, mặc định tắt) · Tự vượt chặn của nhà mạng (mặc định bật) · Xóa danh sách trang đi vòng.
+**Cài đặt > Duyệt web** (từ §13i chia thành trang chính và hai trang con): trang chính có Tìm bằng DuckDuckGo · Chặn cửa sổ bật lên · WebView của máy (chỉ xem phiên bản) · **Chặn quảng cáo** (trang con: Bộ lọc quảng cáo, Chọn danh sách lọc, Danh sách lọc bằng link, Quy tắc riêng, DNS AdGuard) · **Mạng và DNS** (trang con: Tách gói để qua chặn tên trang (mặc định bật), Cách tách gói, DNS cho WebView (9 lựa chọn, NextDNS có ô ID), Dùng DNS này cho mọi trang (thử, mặc định tắt), Tự vượt chặn của nhà mạng (mặc định bật), Xóa danh sách trang đi vòng). Cài đặt > Giao diện có "Trang web chạy dưới thanh dưới".
 
 **Trong trình duyệt:** nút khiên/menu > Chặn quảng cáo (bật/tắt chung, tắt riêng trang, đi qua DNS trên tên miền này, tách gói và cách tách để so nhanh, bỏ phần tử đã ẩn trên trang); menu > Chọn phần tử để ẩn; nhấn giữ link/ảnh > Ẩn phần tử này; nút "i" thông tin phim (kéo được); nút video nổi; viên báo link PikPak.
 

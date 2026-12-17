@@ -94,11 +94,11 @@ public class OfflineActivity extends AppCompatActivity {
         }
         list.getAdapter().notifyDataSetChanged();
         if (items.isEmpty()) {
-            Ui.empty(this, "☁", "Xem phim khi không có sóng",
+            Ui.empty(this, R.drawable.ic_cloud, "Xem phim khi không có sóng",
                     "Mở một phim trong Thư viện, bấm Tải tạm ở bản muốn xem. Phim tải xong nằm ở đây, xem không cần mạng, xem xong xoá được.",
                     "Mở thư viện", () -> NavBar.go(this, R.id.nav_library));
         } else {
-            Ui.empty(this, null, null, null, null, null);
+            Ui.empty(this, 0, null, null, null, null);
         }
         summary.setVisibility(items.isEmpty() ? View.GONE : View.VISIBLE);
         summary.setText(items.isEmpty() ? "" : items.size() + " video · " + App.humanSize(total) + " trên máy");

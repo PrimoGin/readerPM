@@ -325,7 +325,7 @@ public class TorrentActivity extends BaseActivity {
             return;
         }
         if (nasList.isEmpty()) {
-            Ui.addRow(this, g, Ui.row(this, R.drawable.ic_info, "Chưa có torrent nào", "Dán magnet ở trên rồi bấm Thêm torrent", null, false, null));
+            g.addView(Ui.emptyView(this, R.drawable.ic_download, "Chưa có torrent nào", "Dán magnet ở trên rồi bấm Thêm torrent", null, null));
             return;
         }
         int shown = 0;
@@ -380,7 +380,7 @@ public class TorrentActivity extends BaseActivity {
             return;
         }
         if (cloudList.isEmpty()) {
-            Ui.addRow(this, g, Ui.row(this, R.drawable.ic_info, "Chưa có nhiệm vụ nào", null, null, false, null));
+            g.addView(Ui.emptyView(this, R.drawable.ic_cloud, "Chưa có nhiệm vụ nào", "Torrent gửi lên PikPak sẽ hiện ở đây", null, null));
             return;
         }
         for (PikPakApi.OfflineTask t : cloudList) {

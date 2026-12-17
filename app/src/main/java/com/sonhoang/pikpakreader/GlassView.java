@@ -43,6 +43,10 @@ public class GlassView extends FrameLayout {
     private int lastHash;
     private boolean blurred;
     private final ViewTreeObserver.OnPreDrawListener pre = () -> { capture(); return true; };
+    private final Rect seen = new Rect();
+    private long lastCapture;
+    private boolean lateCapture;
+    private final Runnable late = () -> { lateCapture = false; capture(); };
 
     public GlassView(Context c) {
         super(c);
@@ -92,6 +96,8 @@ public class GlassView extends FrameLayout {
     @Override
     protected void onDetachedFromWindow() {
         super.onDetachedFromWindow();
+        removeCallbacks(late);
+        lateCapture = false;
         if (hooked) {
             View s = sourceView();
             if (s != null) s.getViewTreeObserver().removeOnPreDrawListener(pre);
@@ -101,8 +107,18 @@ public class GlassView extends FrameLayout {
 
     private void capture() {
         if (capturing > 0 || getWidth() == 0 || getHeight() == 0 || !isShown()) return;
+        if (!getGlobalVisibleRect(seen)) return;   // slid away (bar hidden while scrolling)
         View s = sourceView();
         if (s == null || s.getWidth() == 0) return;
+        // a web page redraws every frame while it scrolls and copying it is costly: copy it at most
+        // about 8 times a second, and once more after it settles
+        long gap = getContext() instanceof WebBrowserActivity ? 120 : 0;
+        long now = android.os.SystemClock.uptimeMillis();
+        if (gap > 0 && now - lastCapture < gap) {
+            if (!lateCapture) { lateCapture = true; postDelayed(late, gap - (now - lastCapture)); }
+            return;
+        }
+        lastCapture = now;
         int w = Math.max(1, getWidth() / SCALE), h = Math.max(1, getHeight() / SCALE);
         if (bmp == null || bmp.getWidth() != w || bmp.getHeight() != h) {
             bmp = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888);

@@ -118,7 +118,7 @@ public final class Transfers {
                     }
                     break;
                 case 2: info = "Đã lưu · " + DownloadService.folderName(a); color = a.getColor(R.color.green); finished = true; break;
-                case 3: info = "Lỗi: " + j.error; color = 0xFFFF6B6B; finished = true; break;
+                case 3: info = "Lỗi: " + j.error; color = a.getColor(R.color.danger); finished = true; break;
                 default: info = "Đã huỷ"; color = a.getColor(R.color.text2); finished = true;
             }
             boolean live = j.state <= 1;

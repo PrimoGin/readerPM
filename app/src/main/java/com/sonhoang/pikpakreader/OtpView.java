@@ -139,11 +139,11 @@ public class OtpView extends FrameLayout {
                 t.animate().translationY(0).alpha(1f).setDuration(400).setInterpolator(Fx.spring()).start();
             }
             t.setText(ch.isEmpty() && cur && blinkOn ? "│" : ch);
-            t.setTextColor(st == 1 ? 0xFF2EBD6B : st == 2 ? 0xFFFF6B6B : ch.isEmpty() ? accent : getContext().getColor(R.color.text));
+            t.setTextColor(st == 1 ? 0xFF2EBD6B : st == 2 ? getContext().getColor(R.color.danger) : ch.isEmpty() ? accent : getContext().getColor(R.color.text));
             GradientDrawable g = new GradientDrawable();
             g.setCornerRadius(14 * d);
             g.setColor(st == 1 ? 0x242EBD6B : getContext().getColor(R.color.surface));
-            int stroke = st == 1 ? 0xFF2EBD6B : st == 2 ? 0xFFFF6B6B : cur ? accent : getContext().getColor(R.color.stroke);
+            int stroke = st == 1 ? 0xFF2EBD6B : st == 2 ? getContext().getColor(R.color.danger) : cur ? accent : getContext().getColor(R.color.stroke);
             g.setStroke((int) ((cur || st != 0 ? 2f : 1.5f) * d), stroke);
             t.setBackground(g);
         }

@@ -279,8 +279,10 @@ public class SearchActivity extends AppCompatActivity implements BrowseAdapter.L
         }, found -> {
             if (my != seq) return;
             emptyBox.removeAllViews();
-            TextView mag = Ui.text(this, "🔍", 30, getColor(R.color.text));
-            mag.setGravity(Gravity.CENTER);
+            android.widget.ImageView mag = new android.widget.ImageView(this);
+            mag.setImageResource(R.drawable.ic_search);
+            mag.setImageTintList(android.content.res.ColorStateList.valueOf(getColor(R.color.accent)));
+            mag.setPadding(Ui.dp(this, 22), Ui.dp(this, 22), Ui.dp(this, 22), Ui.dp(this, 22));
             GradientDrawable mb = new GradientDrawable();
             mb.setShape(GradientDrawable.OVAL);
             mb.setColor(getColor(R.color.surface));

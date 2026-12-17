@@ -136,7 +136,7 @@ public final class Ui {
         row.setGravity(Gravity.CENTER_VERTICAL);
         row.setMinimumHeight(dp(a, 52));
         row.setPadding(dp(a, 16), dp(a, 10), dp(a, 14), dp(a, 10));
-        int color = danger ? 0xFFFF6B6B : a.getColor(R.color.text);
+        int color = danger ? a.getColor(R.color.danger) : a.getColor(R.color.text);
         if (icon != 0) {
             ImageView iv = new ImageView(a);
             iv.setImageResource(icon);
@@ -591,11 +591,31 @@ public final class Ui {
      * Fill the screen's empty-state block (layout view_empty, id emptyBox) and show it;
      * pass title null to hide it.
      */
-    public static void empty(Activity a, String icon, String title, String body, String button, Runnable action) {
+    public static void empty(Activity a, int icon, String title, String body, String button, Runnable action) {
         View box = a.findViewById(R.id.emptyBox);
         if (box == null) return;
         if (title == null) { box.setVisibility(View.GONE); return; }
-        ((TextView) box.findViewById(R.id.emptyIcon)).setText(icon);
+        fillEmpty(box, icon, title, body, button, action);
+        box.setVisibility(View.VISIBLE);
+    }
+
+    /**
+     * The same empty state as {@link #empty}, as a view of its own for screens that have no
+     * emptyBox in their layout (Telegram, topics, search, torrent): one look for every "nothing here".
+     */
+    public static View emptyView(Activity a, int icon, String title, String body, String button, Runnable action) {
+        View box = a.getLayoutInflater().inflate(R.layout.view_empty, null, false);
+        box.setId(View.NO_ID);
+        box.setPadding(box.getPaddingLeft(), dp(a, 28), box.getPaddingRight(), dp(a, 28));
+        fillEmpty(box, icon, title, body, button, action);
+        box.setVisibility(View.VISIBLE);
+        return box;
+    }
+
+    private static void fillEmpty(View box, int icon, String title, String body, String button, Runnable action) {
+        android.widget.ImageView iv = box.findViewById(R.id.emptyIcon);
+        if (icon != 0) iv.setImageResource(icon);
+        iv.setVisibility(icon == 0 ? View.GONE : View.VISIBLE);
         ((TextView) box.findViewById(R.id.emptyTitle)).setText(title);
         TextView b = box.findViewById(R.id.emptyBody);
         b.setText(body == null ? "" : body);
@@ -606,7 +626,6 @@ public final class Ui {
             btn.setText(button);
             btn.setOnClickListener(v -> action.run());
         }
-        box.setVisibility(View.VISIBLE);
     }
 
     // ------------------------------------------------------------------ skeleton pulse

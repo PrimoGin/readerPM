@@ -84,6 +84,8 @@ public class WebBrowserActivity extends AppCompatActivity {
     private TextView banner, playBtn;
     /** Small round "i" button for the movie info of the page's code; can be dragged, keeps its place. */
     private ImageView infoDot;
+    /** The page runs under the bottom bar, which shows it through its glass (Glass.webFloat). */
+    private boolean glassBar;
     /** The element picker's bar is on the page: keep the app's floating buttons off it. */
     private boolean picking;
     private View startPage, bar, navBox;
@@ -162,6 +164,15 @@ public class WebBrowserActivity extends AppCompatActivity {
         speedDial = findViewById(R.id.speedDial);
         bar = findViewById(R.id.bar);
         navBox = findViewById(R.id.navBox);
+        glassBar = Glass.webFloat(this);
+        if (glassBar) {
+            // the page reaches under the bar: keep the floating buttons above it
+            for (View v : new View[]{banner, playBtn}) {
+                ViewGroup.MarginLayoutParams m = (ViewGroup.MarginLayoutParams) v.getLayoutParams();
+                m.bottomMargin += Glass.barHeight(this);
+                v.setLayoutParams(m);
+            }
+        }
 
         WebAdBlock.init(this);
         pageScripts = WebAdBlock.pageJs(this) + HELPER_JS;
@@ -321,6 +332,10 @@ public class WebBrowserActivity extends AppCompatActivity {
     @SuppressLint({"SetJavaScriptEnabled", "JavascriptInterface"})
     private WebView openView(Tab t) {
         WebView w = new WebView(this);
+        // glass bar: slide it away while reading down the page, bring it back on the way up
+        w.setOnScrollChangeListener((v, x, y, ox, oy) -> {
+            if (glassBar && v == web && !fullScreen) Glass.scrolled(v, navBox, y - oy);
+        });
         WebSettings s = w.getSettings();
         if (baseUa == null) baseUa = s.getUserAgentString();
         s.setJavaScriptEnabled(true);
@@ -602,6 +617,8 @@ public class WebBrowserActivity extends AppCompatActivity {
         web = t.w;
         host.addView(web);
         web.onResume();
+        showBar();
+        web.postDelayed(() -> fitShort(web), 300);
         userAgent = web.getSettings().getUserAgentString();
 
         currentUrl = t.url;
@@ -888,7 +905,7 @@ public class WebBrowserActivity extends AppCompatActivity {
         android.widget.ScrollView sv = new android.widget.ScrollView(this);
         sv.addView(grid);
         root.addView(sv, new LinearLayout.LayoutParams(-1, 0, 1));
-        TextView closeAll = Ui.text(this, "Đóng tất cả thẻ", 15, 0xFFFF6B6B);
+        TextView closeAll = Ui.text(this, "Đóng tất cả thẻ", 15, getColor(R.color.danger));
         closeAll.setGravity(Gravity.CENTER);
         closeAll.setPadding(0, dp(14), 0, dp(18));
         closeAll.setOnClickListener(v -> Ui.slideConfirm(this, "Đóng tất cả " + tabs.size() + " thẻ?", null,
@@ -1095,6 +1112,8 @@ public class WebBrowserActivity extends AppCompatActivity {
             }
             progress.setVisibility(View.VISIBLE);
             startPage.setVisibility(View.GONE);
+            showBar();
+            fitShort(null);
             currentUrl = u;
             resetPage();
             if (!url.hasFocus()) url.setText(u);
@@ -1112,6 +1131,7 @@ public class WebBrowserActivity extends AppCompatActivity {
             if (!t.docStart) view.evaluateJavascript(pageScripts, null);
             if (t == active) {
                 progress.setVisibility(View.GONE);
+                view.postDelayed(() -> fitShort(view), 600);
                 canGoBack = view.canGoBack();
                 canGoForward = view.canGoForward();
             } else {
@@ -1420,7 +1440,7 @@ public class WebBrowserActivity extends AppCompatActivity {
                         }
                         if (drag) {
                             v.setX(Math.max(0, Math.min(parent.getWidth() - v.getWidth(), e.getRawX() + ox)));
-                            v.setY(Math.max(0, Math.min(parent.getHeight() - v.getHeight(), e.getRawY() + oy)));
+                            v.setY(Math.max(0, Math.min(dotRoom(parent) - v.getHeight(), e.getRawY() + oy)));
                         }
                         return true;
                     case android.view.MotionEvent.ACTION_UP:
@@ -1433,7 +1453,7 @@ public class WebBrowserActivity extends AppCompatActivity {
                         }
                         // stick to the nearer side, keep the height; remembered for every page
                         int m = dp(DOT_MARGIN);
-                        float room = parent.getHeight() - dp(DOT) - 2f * m;
+                        float room = dotRoom(parent) - dp(DOT) - 2f * m;
                         float fy = room <= 0 ? 1f : (v.getY() - m) / room;
                         Prefs.setInfoDot(WebBrowserActivity.this,
                                 v.getX() + v.getWidth() / 2f > parent.getWidth() / 2f,
@@ -1454,10 +1474,32 @@ public class WebBrowserActivity extends AppCompatActivity {
     private static final int DOT = 40, DOT_MARGIN = 12;
 
     /** Puts the info button where it was left (bottom-right corner at first). */
+    /** Height the info button may use: the page area, less the glass bar that floats over its bottom. */
+    private int dotRoom(View parent) { return parent.getHeight() - (glassBar ? Glass.barHeight(this) : 0); }
+
+    /** Brings the glass bar back (new page, other tab). */
+    private void showBar() {
+        if (!glassBar || navBox == null) return;
+        navBox.setTag(R.id.nav_autohide, false);
+        navBox.animate().translationY(0).setDuration(300).setInterpolator(Fx.spring()).start();
+    }
+
+    /**
+     * A page too short to scroll would keep its bottom under the bar for good (its last button,
+     * a cookie notice): such a page stops above the bar instead; the next page starts under it again.
+     */
+    private void fitShort(WebView v) {
+        if (!glassBar || host == null) return;
+        boolean stuck = v != null && v == web && !v.canScrollVertically(1) && !v.canScrollVertically(-1);
+        ViewGroup.MarginLayoutParams lp = (ViewGroup.MarginLayoutParams) host.getLayoutParams();
+        int want = stuck ? Glass.barHeight(this) : 0;
+        if (lp.bottomMargin != want) { lp.bottomMargin = want; host.setLayoutParams(lp); }
+    }
+
     private void placeInfoDot(boolean animate) {
         View parent = (View) infoDot.getParent();
-        int w = parent.getWidth(), h = parent.getHeight();
-        if (w == 0 || h == 0) return;
+        int w = parent.getWidth(), h = dotRoom(parent);
+        if (w == 0 || h <= 0) return;
         int s = dp(DOT), m = dp(DOT_MARGIN);
         float x = Prefs.infoDotEnd(this) ? w - s - m : m;
         float y = m + Math.max(0, h - s - 2 * m) * Prefs.infoDotY(this);

@@ -343,7 +343,7 @@ public class BrowseAdapter extends RecyclerView.Adapter<RecyclerView.ViewHolder>
             h.name.setText(e.linkTitle);
             h.info.setText(e.type == Library.LINKS ? e.sharePass
                     : "mypikpak.com/s/" + e.shareId + (e.sharePass == null || e.sharePass.isEmpty() ? "" : "  ·  có mật khẩu"));
-            h.icon.setText(e.type == Library.LINKS ? "🔗" : "🌐");
+            h.icon.setImageResource(e.type == Library.LINKS ? R.drawable.ic_link : R.drawable.ic_globe);
             h.thumb.setVisibility(View.GONE);
             h.icon.setVisibility(View.VISIBLE);
             ImageLoader.load(h.thumb, null, ImageLoader.FULL, 0);
@@ -353,7 +353,7 @@ public class BrowseAdapter extends RecyclerView.Adapter<RecyclerView.ViewHolder>
         h.name.setText(f.name);
         h.info.setText(f.isFolder() ? "Thư mục" : App.humanSize(f.size));
         if (h.icon == null) return;   // folder tile
-        h.icon.setText(icon(f));
+        h.icon.setImageResource(icon(f));
         h.thumb.setVisibility(View.GONE);
         h.icon.setVisibility(View.VISIBLE);
         if (!f.isFolder() && f.thumbnail != null && !f.thumbnail.isEmpty()) {
@@ -449,17 +449,17 @@ public class BrowseAdapter extends RecyclerView.Adapter<RecyclerView.ViewHolder>
         Fx.privacy(h.poster, veil);
     }
 
-    static String icon(PikPakApi.PFile f) {
-        if (f.isFolder()) return "📁";
-        if (f.isVideo()) return "🎬";
-        if (f.isAudio()) return "🎵";
-        if (f.isImage()) return "🖼️";
-        if (f.isSubtitle()) return "💬";
-        if (f.isText()) return "📄";
-        if (f.ext().matches("zip|rar|7z|tar|gz")) return "📦";
-        if (f.ext().equals("apk")) return "🤖";
-        if (f.ext().equals("pdf")) return "📕";
-        return "📎";
+    /** File-type icon (Uicons, tinted with the colour set's accent) in place of emoji. */
+    static int icon(PikPakApi.PFile f) {
+        if (f.isFolder()) return R.drawable.ic_folder;
+        if (f.isVideo()) return R.drawable.ic_play_circle;
+        if (f.isAudio()) return R.drawable.ic_audio;
+        if (f.isImage()) return R.drawable.ic_image;
+        if (f.isSubtitle()) return R.drawable.ic_subtitles;
+        if (f.isText() || f.ext().equals("pdf")) return R.drawable.ic_book;
+        if (f.ext().matches("zip|rar|7z|tar|gz")) return R.drawable.ic_download;
+        if (f.ext().equals("apk")) return R.drawable.ic_phone;
+        return R.drawable.ic_paperclip;
     }
 
     static class Simple extends RecyclerView.ViewHolder {
@@ -467,7 +467,8 @@ public class BrowseAdapter extends RecyclerView.Adapter<RecyclerView.ViewHolder>
     }
 
     static class RowVH extends RecyclerView.ViewHolder {
-        final TextView icon, name, info;
+        final ImageView icon;
+        final TextView name, info;
         final ImageView thumb;
         RowVH(View v) {
             super(v);

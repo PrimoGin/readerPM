@@ -31,7 +31,7 @@ public class TgTopicsActivity extends BaseActivity {
     private final List<TdApi.ForumTopic> topics = new ArrayList<>();
     private LinearLayout list;
     private ProgressBar progress;
-    private TextView emptyText;
+    private EmptyBox emptyText;
     private int generation;
 
     @Override
@@ -60,10 +60,7 @@ public class TgTopicsActivity extends BaseActivity {
         list.setPadding(0, Ui.dp(this, 6), 0, Ui.dp(this, 24));
         sv.addView(list, new FrameLayout.LayoutParams(-1, -2));
         frame.addView(sv, new FrameLayout.LayoutParams(-1, -1));
-        emptyText = Ui.text(this, "", 14, getColor(R.color.text2));
-        emptyText.setGravity(Gravity.CENTER);
-        emptyText.setPadding(Ui.dp(this, 30), 0, Ui.dp(this, 30), 0);
-        emptyText.setVisibility(View.GONE);
+        emptyText = new EmptyBox(this, R.drawable.ic_send);
         frame.addView(emptyText, new FrameLayout.LayoutParams(-1, -2, Gravity.CENTER));
         progress = new ProgressBar(this);
         frame.addView(progress, new FrameLayout.LayoutParams(Ui.dp(this, 36), Ui.dp(this, 36), Gravity.CENTER));
@@ -112,7 +109,7 @@ public class TgTopicsActivity extends BaseActivity {
         }, e -> {
             if (gen != generation) return;
             progress.setVisibility(View.GONE);
-            if (topics.isEmpty()) { emptyText.setText(App.errorText(e)); emptyText.setVisibility(View.VISIBLE); }
+            if (topics.isEmpty()) { emptyText.error(App.errorText(e)); emptyText.setVisibility(View.VISIBLE); }
         });
     }
 

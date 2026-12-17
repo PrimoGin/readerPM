@@ -139,7 +139,7 @@ public class NasEditActivity extends AppCompatActivity {
         bl.setMargins(Ui.dp(this, 14), Ui.dp(this, 18), Ui.dp(this, 14), 0);
         box.addView(save, bl);
         if (editing) {
-            TextView del = Ui.text(this, "Xoá NAS này khỏi app", 15, 0xFFFF6B6B);
+            TextView del = Ui.text(this, "Xoá NAS này khỏi app", 15, getColor(R.color.danger));
             del.setGravity(Gravity.CENTER);
             del.setPadding(0, Ui.dp(this, 18), 0, Ui.dp(this, 8));
             del.setOnClickListener(v -> Ui.slideConfirm(this, "Xoá " + nas.name + "?",

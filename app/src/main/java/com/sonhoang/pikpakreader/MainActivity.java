@@ -259,7 +259,7 @@ public class MainActivity extends BaseActivity implements BrowseAdapter.Listener
         renderCrumbs();
         updateNav();
         updateResumeBar();
-        Ui.empty(this, null, null, null, null, null);
+        Ui.empty(this, 0, null, null, null, null);
         indexBar.setVisibility(View.GONE);
 
         if (savedMode) {
@@ -271,7 +271,7 @@ public class MainActivity extends BaseActivity implements BrowseAdapter.Listener
             }
             swipe.setRefreshing(false);
             adapter.submit(entries, false);
-            if (entries.isEmpty()) Ui.empty(this, "🔖", "Danh sách của bạn đang trống",
+            if (entries.isEmpty()) Ui.empty(this, R.drawable.ic_bookmark_border, "Danh sách của bạn đang trống",
                     "Mở một phim và bấm nút Danh sách để lưu lại xem sau.", "Về thư viện", this::finish);
             return;
         }
@@ -288,7 +288,7 @@ public class MainActivity extends BaseActivity implements BrowseAdapter.Listener
             }
             swipe.setRefreshing(false);
             adapter.submit(entries, false);
-            if (entries.isEmpty()) Ui.empty(this, "🔗", "Chưa có link chia sẻ nào",
+            if (entries.isEmpty()) Ui.empty(this, R.drawable.ic_link, "Chưa có link chia sẻ nào",
                     "Dán link PikPak người khác gửi, dán nhiều link một lúc cũng được. App nhớ link để lần sau mở lại.",
                     "Mở link chia sẻ", this::openShareDialog);
             return;
@@ -324,7 +324,7 @@ public class MainActivity extends BaseActivity implements BrowseAdapter.Listener
             swipe.setRefreshing(false);
             if (adapter.isSkeleton()) adapter.submit(new ArrayList<>(), false);
             if (nas != null) {
-                Ui.empty(this, "🖧", "Chưa vào được " + nas.name, App.errorText(e), "Thử lại", this::load);
+                Ui.empty(this, R.drawable.ic_desktop, "Chưa vào được " + nas.name, App.errorText(e), "Thử lại", this::load);
                 return;
             }
             handleError(e, this::load);
@@ -381,11 +381,11 @@ public class MainActivity extends BaseActivity implements BrowseAdapter.Listener
         adapter.submit(top, entries, true);
         if (scrollTop) list.scrollToPosition(0);
         if (files.isEmpty() && top.isEmpty()) {
-            Ui.empty(this, "📂", "Thư mục này trống",
+            Ui.empty(this, R.drawable.ic_folder, "Thư mục này trống",
                     share == null ? "Thêm file vào PikPak, hoặc mở link chia sẻ của người khác." : "Link chia sẻ này không có file nào.",
                     share == null && ids.size() == 1 ? "Mở link chia sẻ" : null, this::openShareDialog);
         } else {
-            Ui.empty(this, null, null, null, null, null);
+            Ui.empty(this, 0, null, null, null, null);
         }
         // letters on the right edge for long folders
         List<String> letters = adapter.letters();
@@ -584,7 +584,7 @@ public class MainActivity extends BaseActivity implements BrowseAdapter.Listener
 
     @Override
     protected void showError(String msg) {
-        if (adapter.getItemCount() == 0) Ui.empty(this, "⚠", "Chưa tải được", msg, "Thử lại", this::load);
+        if (adapter.getItemCount() == 0) Ui.empty(this, R.drawable.ic_info, "Chưa tải được", msg, "Thử lại", this::load);
         else toast(msg);
     }
 
@@ -788,7 +788,8 @@ public class MainActivity extends BaseActivity implements BrowseAdapter.Listener
                 .add(R.drawable.ic_play_fill, "Phát ngay", () -> playNow(e))
                 .add(R.drawable.ic_play_circle, "Phát bằng trình phát khác…", () -> PlayerLauncher.choosePlayer(this, p ->
                         PlayerLauncher.play(this, e, e.videos.get(0), p, null)))
-                .add(watched ? "○  Bỏ đánh dấu đã xem" : "✓  Đánh dấu đã xem", () -> {
+                .add(watched ? R.drawable.ic_check_circle_outline : R.drawable.ic_check_circle,
+                        watched ? "Bỏ đánh dấu đã xem" : "Đánh dấu đã xem", () -> {
                     Prefs.setWatched(this, e.key, !watched);
                     adapter.refreshMarks();
                     Ui.undoable(this, watched ? "Đã bỏ đánh dấu đã xem" : "Đã đánh dấu đã xem", () -> {
@@ -898,11 +899,12 @@ public class MainActivity extends BaseActivity implements BrowseAdapter.Listener
     }
 
     private void linkMenu(Library.Entry e) {
-        String[] labels = {"✏  Đổi tên", "🔗  Sao chép link", "🗑  Xoá khỏi danh sách"};
+        String[] labels = {"Đổi tên", "Sao chép link", "Xoá khỏi danh sách"};
+        int[] icons = {R.drawable.ic_edit, R.drawable.ic_link, R.drawable.ic_delete};
         Ui.Sheet sheet = new Ui.Sheet(this).header(e.linkTitle, "mypikpak.com/s/" + e.shareId, null, 0);
         for (int i = 0; i < labels.length; i++) {
             final int w = i;
-            sheet.add(labels[i], () -> linkAction(e, w));
+            sheet.add(icons[i], labels[i], null, null, i == 2, () -> linkAction(e, w));
         }
         sheet.show();
     }
@@ -943,9 +945,9 @@ public class MainActivity extends BaseActivity implements BrowseAdapter.Listener
     private void fileMenu(PikPakApi.PFile f) {
         new Ui.Sheet(this)
                 .header(f.name, App.humanSize(f.size), f.thumbnail, ImageLoader.FULL)
-                .add("↗  Mở bằng app khác", () -> resolve(f, this::openWithOtherApp))
-                .add("⬇  Tải về máy", () -> resolve(f, this::download))
-                .add("🔗  Sao chép link tải", () -> resolve(f, this::copyLink))
+                .add(R.drawable.ic_open_in_new, "Mở bằng app khác", () -> resolve(f, this::openWithOtherApp))
+                .add(R.drawable.ic_download, "Tải về máy", () -> resolve(f, this::download))
+                .add(R.drawable.ic_link, "Sao chép link tải", () -> resolve(f, this::copyLink))
                 .show();
     }
 

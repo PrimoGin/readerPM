@@ -50,7 +50,7 @@ public class TelegramActivity extends BaseActivity implements Tg.Listener {
     private int filter;
     private String query = "";
     private ChatAdapter adapter;
-    private TextView emptyText;
+    private EmptyBox emptyText;
     private View skeleton;
     private MorphButton loginButton;
     private TextInputLayout loginField;
@@ -132,7 +132,7 @@ public class TelegramActivity extends BaseActivity implements Tg.Listener {
         letter.setText(n.isEmpty() ? "T" : n.substring(0, n.offsetByCodePoints(0, 1)).toUpperCase(Locale.ROOT));
         GradientDrawable bg = new GradientDrawable();
         bg.setShape(GradientDrawable.OVAL);
-        bg.setColor(0xFF2AABEE);
+        bg.setColor(getColor(R.color.accent));
         letter.setBackground(bg);
         if (me != null && me.profilePhoto != null) Tg.image(iv, me.profilePhoto.small, me.profilePhoto.minithumbnail, 160);
     }
@@ -242,11 +242,11 @@ public class TelegramActivity extends BaseActivity implements Tg.Listener {
         ImageView logo = new ImageView(this);
         logo.setImageResource(step.equals("code") ? R.drawable.ic_phone : step.equals("password") ? R.drawable.ic_lock
                 : step.equals("keys") ? R.drawable.ic_key : R.drawable.ic_send);
-        logo.setImageTintList(android.content.res.ColorStateList.valueOf(0xFFFFFFFF));
+        logo.setImageTintList(android.content.res.ColorStateList.valueOf(getColor(R.color.on_accent)));
         logo.setPadding(Ui.dp(this, 15), Ui.dp(this, 15), Ui.dp(this, 15), Ui.dp(this, 15));
         GradientDrawable lb = new GradientDrawable();
         lb.setCornerRadius(Ui.dp(this, 18));
-        lb.setColor(0xFF2AABEE);
+        lb.setColor(getColor(R.color.accent));
         logo.setBackground(lb);
         box.addView(logo, new LinearLayout.LayoutParams(Ui.dp(this, 58), Ui.dp(this, 58)));
 
@@ -289,7 +289,7 @@ public class TelegramActivity extends BaseActivity implements Tg.Listener {
             st.setPadding(Ui.dp(this, 6), 0, Ui.dp(this, 6), Ui.dp(this, 18));
             box.addView(st);
         }
-        TextView error = Ui.text(this, "", 13, 0xFFFF6B6B);
+        TextView error = Ui.text(this, "", 13, getColor(R.color.danger));
         error.setTag("error");
         error.setGravity(Gravity.CENTER);
         error.setVisibility(View.GONE);
@@ -333,7 +333,7 @@ public class TelegramActivity extends BaseActivity implements Tg.Listener {
                 break;
             }
             case "code": {
-                otp = new OtpView(this, codeLength(((TdApi.AuthorizationStateWaitCode) s).codeInfo), 0xFF2AABEE);
+                otp = new OtpView(this, codeLength(((TdApi.AuthorizationStateWaitCode) s).codeInfo), getColor(R.color.accent));
                 box.addView(otp, new LinearLayout.LayoutParams(-1, Ui.dp(this, 64)));
                 box.addView(error);
                 otp.setOnFull(code -> {
@@ -386,7 +386,7 @@ public class TelegramActivity extends BaseActivity implements Tg.Listener {
     }
 
     private MorphButton button(LinearLayout box, String label) {
-        MorphButton b = new MorphButton(this, label, 0xFF2AABEE);
+        MorphButton b = new MorphButton(this, label, getColor(R.color.accent));
         LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(-1, Ui.dp(this, 50));
         lp.setMargins(0, Ui.dp(this, 6), 0, Ui.dp(this, 8));
         box.addView(b, lp);
@@ -394,7 +394,7 @@ public class TelegramActivity extends BaseActivity implements Tg.Listener {
     }
 
     private void link(LinearLayout box, String label, Runnable r) {
-        TextView l = Ui.text(this, label, 14, 0xFF2AABEE);
+        TextView l = Ui.text(this, label, 14, getColor(R.color.accent));
         l.setGravity(Gravity.CENTER);
         l.setPadding(Ui.dp(this, 12), Ui.dp(this, 12), Ui.dp(this, 12), Ui.dp(this, 12));
         l.setOnClickListener(v -> r.run());
@@ -467,9 +467,7 @@ public class TelegramActivity extends BaseActivity implements Tg.Listener {
         BackToTop.attach(rv);
         skeleton = skeletonRows();
         frame.addView(skeleton, new FrameLayout.LayoutParams(-1, -2));
-        emptyText = Ui.text(this, "", 14, getColor(R.color.text2));
-        emptyText.setGravity(Gravity.CENTER);
-        emptyText.setVisibility(View.GONE);
+        emptyText = new EmptyBox(this, R.drawable.ic_search);
         frame.addView(emptyText, new FrameLayout.LayoutParams(-1, -2, Gravity.CENTER));
         col.addView(frame, new LinearLayout.LayoutParams(-1, 0, 1));
         return col;
@@ -484,7 +482,7 @@ public class TelegramActivity extends BaseActivity implements Tg.Listener {
         c.setBackground(g);
         ImageView iv = new ImageView(this);
         iv.setImageResource(icon);
-        iv.setImageTintList(android.content.res.ColorStateList.valueOf(0xFF2AABEE));
+        iv.setImageTintList(android.content.res.ColorStateList.valueOf(getColor(R.color.accent)));
         LinearLayout.LayoutParams il = new LinearLayout.LayoutParams(Ui.dp(this, 18), Ui.dp(this, 18));
         il.setMarginEnd(Ui.dp(this, 8));
         c.addView(iv, il);
@@ -589,7 +587,7 @@ public class TelegramActivity extends BaseActivity implements Tg.Listener {
         letter.setText(t.isEmpty() ? "?" : t.substring(0, t.offsetByCodePoints(0, 1)).toUpperCase(Locale.ROOT));
         GradientDrawable bg = new GradientDrawable();
         bg.setShape(GradientDrawable.OVAL);
-        bg.setColor(Tg.isSaved(ch) ? 0xFF2AABEE : AVATAR_COLORS[(int) Math.abs(ch.id % AVATAR_COLORS.length)]);
+        bg.setColor(Tg.isSaved(ch) ? v.getContext().getColor(R.color.accent) : AVATAR_COLORS[(int) Math.abs(ch.id % AVATAR_COLORS.length)]);
         letter.setBackground(bg);
         if (ch.photo != null && !Tg.isSaved(ch)) Tg.image(iv, ch.photo.small, ch.photo.minithumbnail, 160);
         else { iv.setTag(R.id.image_url_tag, null); iv.setImageDrawable(null); }
@@ -644,12 +642,12 @@ public class TelegramActivity extends BaseActivity implements Tg.Listener {
             right.setPadding(Ui.dp(a, 8), 0, 0, 0);
             h.time = Ui.text(a, "", 11, getColor(R.color.text2));
             right.addView(h.time);
-            h.badge = Ui.text(a, "", 11, 0xFFFFFFFF);
+            h.badge = Ui.text(a, "", 11, a.getColor(R.color.on_accent));
             h.badge.setGravity(Gravity.CENTER);
             h.badge.setMinWidth(Ui.dp(a, 20));
             h.badge.setPadding(Ui.dp(a, 6), Ui.dp(a, 1), Ui.dp(a, 6), Ui.dp(a, 1));
             GradientDrawable bb = new GradientDrawable();
-            bb.setColor(0xFF2AABEE);
+            bb.setColor(a.getColor(R.color.accent));
             bb.setCornerRadius(Ui.dp(a, 10));
             h.badge.setBackground(bb);
             LinearLayout.LayoutParams bl = new LinearLayout.LayoutParams(-2, -2);

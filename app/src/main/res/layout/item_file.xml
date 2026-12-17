@@ -19,12 +19,13 @@
         android:layout_width="56dp"
         android:layout_height="42dp">
 
-        <TextView
+        <ImageView
             android:id="@+id/icon"
             android:layout_width="match_parent"
             android:layout_height="match_parent"
-            android:gravity="center"
-            android:textSize="24sp" />
+            android:padding="9dp"
+            android:scaleType="fitCenter"
+            android:tint="@color/accent" />
 
         <ImageView
             android:id="@+id/thumb"

@@ -26,7 +26,7 @@ public class SettingsActivity extends AppCompatActivity {
         bar.setBackgroundColor(getColor(R.color.bg));
         root.addView(bar, new LinearLayout.LayoutParams(-1, Ui.dp(this, 56)));
         setSupportActionBar(bar);
-        setTitle("Cài đặt");
+        setTitle(page().equals("adblock") ? "Chặn quảng cáo" : page().equals("net") ? "Mạng và DNS" : "Cài đặt");
         if (getSupportActionBar() != null) getSupportActionBar().setDisplayHomeAsUpEnabled(true);
         NestedScrollView sv = new NestedScrollView(this);
         box = new LinearLayout(this);
@@ -42,7 +42,7 @@ public class SettingsActivity extends AppCompatActivity {
     protected void onResume() {
         super.onResume();
         build();
-        NavBar.attach(this, R.id.nav_settings, true);
+        NavBar.attach(this, R.id.nav_settings, page().isEmpty());
     }
 
     @Override
@@ -65,6 +65,8 @@ public class SettingsActivity extends AppCompatActivity {
 
     private void build() {
         box.removeAllViews();
+        if (page().equals("adblock")) { adblockPage(); return; }
+        if (page().equals("net")) { netPage(); return; }
         Runnable re = this::build;
         updateCard();
         autoCard();
@@ -121,77 +123,17 @@ public class SettingsActivity extends AppCompatActivity {
                 "Tắt: tìm bằng Google (mặc định)", Prefs.searchDdg(this), v -> Prefs.setSearchDdg(this, v)));
         Ui.addRow(this, g, Ui.switchRow(this, R.drawable.ic_block, "Chặn cửa sổ bật lên và chuyển hướng lạ",
                 null, Prefs.adblockOn(this), v -> Prefs.setAdblockOn(this, v)));
-        Ui.addRow(this, g, Ui.switchRow(this, R.drawable.ic_shield, "DNS AdGuard",
-                "Thêm danh sách tên miền quảng cáo của DNS AdGuard vào bộ chặn",
-                Prefs.adguardDns(this), v -> {
-                    Prefs.setAdguardDns(this, v);
-                    WebAdBlockUi.rebuild(this, null);
-                }));
         Ui.addRow(this, g, Ui.row(this, R.drawable.ic_globe, "WebView của máy",
                 WebBrowserActivity.webviewVersion(this), null, false, null));
-        Ui.addRow(this, g, Ui.row(this, R.drawable.ic_shield, "Bộ lọc quảng cáo",
-                WebAdBlock.summary(this) + " · bấm để cập nhật ngay", null, false, () -> {
-                    Toasts.show(this, "Đang tải bộ lọc…");
-                    App.bg(WebAdBlock.EXEC, () -> WebAdBlock.update(getApplicationContext()),
-                            n -> Toasts.show(this, "Đã cập nhật " + n + " danh sách lọc"),
-                            e -> Toasts.show(this, "Cập nhật chưa được: " + App.errorText(e)));
-                }));
+        Ui.addRow(this, g, Ui.row(this, R.drawable.ic_shield, "Chặn quảng cáo",
+                WebAdBlock.summary(this) + (Prefs.adguardDns(this) ? " · DNS AdGuard" : ""), null, false,
+                () -> openPage("adblock")));
         {
-            Ui.addRow(this, g, Ui.row(this, R.drawable.ic_shield, "Chọn danh sách lọc",
-                    WebAdBlock.pickedNames(this), null, false, () -> WebAdBlockUi.listsSheet(this, this::recreate)));
-            int custom = WebAdBlock.customList(this).size();
-            Ui.addRow(this, g, Ui.row(this, R.drawable.ic_link, "Danh sách lọc bằng link",
-                    custom == 0 ? "Chưa có" : custom + " link", null, false,
-                    () -> WebAdBlockUi.customDialog(this, this::recreate)));
-            Ui.addRow(this, g, Ui.row(this, R.drawable.ic_edit, "Quy tắc riêng",
-                    "Quy tắc kiểu uBlock và các phần tử đã ẩn trên trang", null, false,
-                    () -> WebAdBlockUi.rulesDialog(this, this::recreate)));
-            if (WebFrag.supported()) {
-                Ui.addRow(this, g, Ui.switchRow(this, R.drawable.ic_globe, "Tách gói để qua chặn tên trang",
-                        "Nhà mạng chặn theo tên trang (lỗi connection reset): WebView đi qua proxy nhỏ trên máy, gói đầu được tách nhỏ",
-                        Prefs.webFrag(this), v -> {
-                            Prefs.setWebFrag(this, v);
-                            WebFrag.apply(this, null);
-                        }));
-                String[] modes = WebFrag.MODE_NAMES;
-                int curMode = java.util.Arrays.asList(WebFrag.MODES).indexOf(Prefs.webFragMode(this));
-                Ui.addRow(this, g, Ui.row(this, R.drawable.ic_edit, "Cách tách gói", WebFrag.modeName(this), null, false,
-                        () -> choose("Cách tách gói", modes, Math.max(0, curMode), i -> {
-                            Prefs.setWebFragMode(this, WebFrag.MODES[i]);
-                            recreate();
-                        })));
-            }
             WebDoh.Provider dns = WebDoh.provider(this);
-            String[] names = new String[WebDoh.DNS.length];
-            int cur = 0;
-            for (int i = 0; i < names.length; i++) {
-                names[i] = WebDoh.DNS[i].name + " · " + WebDoh.DNS[i].note;
-                if (WebDoh.DNS[i] == dns) cur = i;
-            }
-            final int curDns = cur;
-            String nextId = Prefs.nextDnsId(this).trim();
-            Ui.addRow(this, g, Ui.row(this, R.drawable.ic_globe, "DNS cho WebView",
-                    dns.name + " · " + dns.note + (dns.id.equals("nextdns") ? (nextId.isEmpty() ? " · chưa có ID" : " · ID " + nextId) : ""),
-                    null, false, () -> choose("DNS cho WebView", names, curDns, i -> {
-                        WebDoh.Provider p = WebDoh.DNS[i];
-                        Prefs.setWebDns(this, p.id);
-                        WebDoh.reset();
-                        if (p.id.equals("nextdns")) nextDnsDialog(); else recreate();
-                    })));
-            Ui.addRow(this, g, Ui.switchRow(this, R.drawable.ic_globe, "Dùng DNS này cho mọi trang (thử)",
-                    "Tắt: chỉ trang bị nhà mạng chặn mới đi qua DNS này. Bật: mọi trang, trừ đăng nhập và gửi biểu mẫu",
-                    Prefs.webDnsAll(this), v -> Prefs.setWebDnsAll(this, v)));
-            int doh = WebDoh.count(this);
-            Ui.addRow(this, g, Ui.switchRow(this, R.drawable.ic_globe, "Tự vượt chặn của nhà mạng",
-                    "Trang bị nhà mạng chặn (lỗi connection refused) được tải lại qua DNS ở trên"
-                            + (doh > 0 ? "\nĐang đi vòng: " + doh + " trang" : ""),
-                    Prefs.webDohOn(this), v -> Prefs.setWebDohOn(this, v)));
-            if (doh > 0)
-                Ui.addRow(this, g, Ui.row(this, R.drawable.ic_refresh, "Xóa danh sách trang đi vòng",
-                        "Các trang sẽ tải thẳng lại, bị chặn thì tự thêm lại", null, false, () -> {
-                            WebDoh.clear(this);
-                            recreate();
-                        }));
+            Ui.addRow(this, g, Ui.row(this, R.drawable.ic_dns, "Mạng và DNS",
+                    "DNS: " + dns.name + (WebFrag.supported() && Prefs.webFrag(this) ? " · tách gói đang bật" : "")
+                            + (Prefs.webDohOn(this) ? " · tự vượt chặn" : ""),
+                    null, false, () -> openPage("net")));
         }
 
         section("Thông báo");
@@ -201,6 +143,14 @@ public class SettingsActivity extends AppCompatActivity {
                     Prefs.setDoneNotify(this, v);
                     DoneWorker.schedule(this);
                 }));
+        boolean free = batteryFree();
+        boolean huawei = "HUAWEI".equalsIgnoreCase(android.os.Build.MANUFACTURER)
+                || "HONOR".equalsIgnoreCase(android.os.Build.MANUFACTURER);
+        Ui.addRow(this, g, Ui.row(this, R.drawable.ic_speed, "Cho chạy nền",
+                (free ? "Đã cho phép: tải về và báo tin không bị máy dừng giữa chừng"
+                        : "Máy đang tiết kiệm pin cho app nên tải về, báo tin có thể dừng khi tắt màn hình. Bấm để cho phép")
+                        + (huawei ? "\nMáy Huawei: vào Pin > Khởi chạy ứng dụng > readerPM, chọn Quản lý thủ công và bật Chạy nền" : ""),
+                null, false, free ? null : this::askBatteryFree));
 
         section("Giao diện");
         g = group();
@@ -215,6 +165,9 @@ public class SettingsActivity extends AppCompatActivity {
         Ui.addRow(this, g, Ui.switchRow(this, R.drawable.ic_speed, "Làm mờ trực tiếp",
                 "Tắt nếu máy bị giật: kính thành mờ đục, không thấy nội dung phía sau", Glass.enabled(this),
                 v -> { Glass.setEnabled(this, v); recreate(); }));
+        Ui.addRow(this, g, Ui.switchRow(this, R.drawable.ic_globe, "Trang web chạy dưới thanh dưới",
+                "Thanh dưới của trình duyệt thành kính mờ, thấy trang phía sau, tự ẩn khi cuộn xuống. Tắt nếu trang bị che hoặc máy giật",
+                Glass.webGlass(this), v -> Glass.setWebGlass(this, v)));
 
         section("Riêng tư");
         g = group();
@@ -246,6 +199,126 @@ public class SettingsActivity extends AppCompatActivity {
                 "Phiên bản, người build, mã nguồn mở", null, false, () -> AboutSheet.show(this)));
         Ui.addRow(this, g, Ui.row(this, R.drawable.ic_bug, "Log lỗi gần nhất", null, null, false,
                 () -> SettingsDialog.lastCrash(this)));
+    }
+
+    /** "Duyệt web > Chặn quảng cáo": lists, rules, AdGuard DNS. */
+    private void adblockPage() {
+        section("Bộ lọc");
+        LinearLayout g = group();
+        Ui.addRow(this, g, Ui.row(this, R.drawable.ic_shield, "Bộ lọc quảng cáo",
+                WebAdBlock.summary(this) + " · bấm để cập nhật ngay", null, false, () -> {
+                    Toasts.show(this, "Đang tải bộ lọc…");
+                    App.bg(WebAdBlock.EXEC, () -> WebAdBlock.update(getApplicationContext()),
+                            n -> Toasts.show(this, "Đã cập nhật " + n + " danh sách lọc"),
+                            e -> Toasts.show(this, "Cập nhật chưa được: " + App.errorText(e)));
+                }));
+        Ui.addRow(this, g, Ui.row(this, R.drawable.ic_shield, "Chọn danh sách lọc",
+                WebAdBlock.pickedNames(this), null, false, () -> WebAdBlockUi.listsSheet(this, this::recreate)));
+        int custom = WebAdBlock.customList(this).size();
+        Ui.addRow(this, g, Ui.row(this, R.drawable.ic_link, "Danh sách lọc bằng link",
+                custom == 0 ? "Chưa có" : custom + " link", null, false,
+                () -> WebAdBlockUi.customDialog(this, this::recreate)));
+        Ui.addRow(this, g, Ui.row(this, R.drawable.ic_edit, "Quy tắc riêng",
+                "Quy tắc kiểu uBlock và các phần tử đã ẩn trên trang", null, false,
+                () -> WebAdBlockUi.rulesDialog(this, this::recreate)));
+
+        section("Thêm");
+        g = group();
+        Ui.addRow(this, g, Ui.switchRow(this, R.drawable.ic_shield, "DNS AdGuard",
+                "Thêm danh sách tên miền quảng cáo của DNS AdGuard vào bộ chặn",
+                Prefs.adguardDns(this), v -> {
+                    Prefs.setAdguardDns(this, v);
+                    WebAdBlockUi.rebuild(this, null);
+                }));
+    }
+
+    /** "Duyệt web > Mạng và DNS": packet splitting, DNS for WebView, ISP-block workaround. */
+    private void netPage() {
+        LinearLayout g;
+        if (WebFrag.supported()) {
+            section("Tách gói");
+            g = group();
+            Ui.addRow(this, g, Ui.switchRow(this, R.drawable.ic_globe, "Tách gói để qua chặn tên trang",
+                    "Nhà mạng chặn theo tên trang (lỗi connection reset): WebView đi qua proxy nhỏ trên máy, gói đầu được tách nhỏ",
+                    Prefs.webFrag(this), v -> {
+                        Prefs.setWebFrag(this, v);
+                        WebFrag.apply(this, null);
+                    }));
+            String[] modes = WebFrag.MODE_NAMES;
+            int curMode = java.util.Arrays.asList(WebFrag.MODES).indexOf(Prefs.webFragMode(this));
+            Ui.addRow(this, g, Ui.row(this, R.drawable.ic_edit, "Cách tách gói", WebFrag.modeName(this), null, false,
+                    () -> choose("Cách tách gói", modes, Math.max(0, curMode), i -> {
+                        Prefs.setWebFragMode(this, WebFrag.MODES[i]);
+                        recreate();
+                    })));
+        }
+
+        section("DNS");
+        g = group();
+        WebDoh.Provider dns = WebDoh.provider(this);
+        String[] names = new String[WebDoh.DNS.length];
+        int cur = 0;
+        for (int i = 0; i < names.length; i++) {
+            names[i] = WebDoh.DNS[i].name + " · " + WebDoh.DNS[i].note;
+            if (WebDoh.DNS[i] == dns) cur = i;
+        }
+        final int curDns = cur;
+        String nextId = Prefs.nextDnsId(this).trim();
+        Ui.addRow(this, g, Ui.row(this, R.drawable.ic_dns, "DNS cho WebView",
+                dns.name + " · " + dns.note + (dns.id.equals("nextdns") ? (nextId.isEmpty() ? " · chưa có ID" : " · ID " + nextId) : ""),
+                null, false, () -> choose("DNS cho WebView", names, curDns, i -> {
+                    WebDoh.Provider p = WebDoh.DNS[i];
+                    Prefs.setWebDns(this, p.id);
+                    WebDoh.reset();
+                    if (p.id.equals("nextdns")) nextDnsDialog(); else recreate();
+                })));
+        Ui.addRow(this, g, Ui.switchRow(this, R.drawable.ic_globe, "Dùng DNS này cho mọi trang (thử)",
+                "Tắt: chỉ trang bị nhà mạng chặn mới đi qua DNS này. Bật: mọi trang, trừ đăng nhập và gửi biểu mẫu",
+                Prefs.webDnsAll(this), v -> Prefs.setWebDnsAll(this, v)));
+
+        section("Vượt chặn");
+        g = group();
+        int doh = WebDoh.count(this);
+        Ui.addRow(this, g, Ui.switchRow(this, R.drawable.ic_globe, "Tự vượt chặn của nhà mạng",
+                "Trang bị nhà mạng chặn (lỗi connection refused) được tải lại qua DNS ở trên"
+                        + (doh > 0 ? "\nĐang đi vòng: " + doh + " trang" : ""),
+                Prefs.webDohOn(this), v -> Prefs.setWebDohOn(this, v)));
+        if (doh > 0)
+            Ui.addRow(this, g, Ui.row(this, R.drawable.ic_refresh, "Xóa danh sách trang đi vòng",
+                    "Các trang sẽ tải thẳng lại, bị chặn thì tự thêm lại", null, false, () -> {
+                        WebDoh.clear(this);
+                        recreate();
+                    }));
+    }
+
+    private String page() {
+        String p = getIntent().getStringExtra("page");
+        return p == null ? "" : p;
+    }
+
+    private void openPage(String page) {
+        startActivity(new android.content.Intent(this, SettingsActivity.class).putExtra("page", page));
+    }
+
+    /** Background running: Android/HarmonyOS may stop downloads and checks when the app is idle. */
+    private boolean batteryFree() {
+        android.os.PowerManager pm = (android.os.PowerManager) getSystemService(POWER_SERVICE);
+        return pm != null && pm.isIgnoringBatteryOptimizations(getPackageName());
+    }
+
+    private void askBatteryFree() {
+        String pkg = "package:" + getPackageName();
+        android.content.Intent[] tries = {
+                new android.content.Intent(android.provider.Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS,
+                        android.net.Uri.parse(pkg)),
+                new android.content.Intent(android.provider.Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS),
+                new android.content.Intent(android.provider.Settings.ACTION_APPLICATION_DETAILS_SETTINGS,
+                        android.net.Uri.parse(pkg)),
+        };
+        for (android.content.Intent i : tries) {
+            try { startActivity(i); return; } catch (Exception ignored) { }
+        }
+        Toasts.show(this, "Máy không mở được trang này. Vào Cài đặt máy > Pin > Khởi chạy ứng dụng");
     }
 
     // ---- colour set and app icon -------------------------------------------------------------

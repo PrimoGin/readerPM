@@ -59,7 +59,7 @@ public class TgFilesActivity extends BaseActivity implements Tg.Listener {
     private String query = "";
     private final List<Tg.Media> items = new ArrayList<>();
     private Adapter adapter;
-    private TextView emptyText;
+    private EmptyBox emptyText;
     private LinearLayout skeleton;
     private String nextOffset = "";
     private boolean loading, ended;
@@ -131,9 +131,7 @@ public class TgFilesActivity extends BaseActivity implements Tg.Listener {
         BackToTop.attach(list);
         skeleton = skeletonRows();
         frame.addView(skeleton, new FrameLayout.LayoutParams(-1, -2));
-        emptyText = Ui.text(this, "", 14, getColor(R.color.text2));
-        emptyText.setGravity(Gravity.CENTER);
-        emptyText.setPadding(Ui.dp(this, 30), 0, Ui.dp(this, 30), 0);
+        emptyText = new EmptyBox(this, R.drawable.ic_paperclip);
         frame.addView(emptyText, new FrameLayout.LayoutParams(-1, -2, Gravity.CENTER));
         root.addView(frame, new LinearLayout.LayoutParams(-1, 0, 1));
         setContentView(root);
@@ -291,7 +289,7 @@ public class TgFilesActivity extends BaseActivity implements Tg.Listener {
             if (gen != generation) return;
             loading = false;
             skeleton.setVisibility(View.GONE);
-            if (items.isEmpty()) { emptyText.setText(App.errorText(e)); emptyText.setVisibility(View.VISIBLE); }
+            if (items.isEmpty()) { emptyText.error(App.errorText(e)); emptyText.setVisibility(View.VISIBLE); }
         });
     }
 

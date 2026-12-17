@@ -34,6 +34,17 @@ public final class Glass {
 
     public static void setEnabled(Context c, boolean v) { sp(c).edit().putBoolean("glass_live", v).apply(); }
 
+    /**
+     * The web page runs under the browser's bottom bar and shows through its glass (WebView pages
+     * can be copied, Gecko pages could not). The bar slides away while scrolling down.
+     */
+    public static boolean webGlass(Context c) { return sp(c).getBoolean("glass_web", true); }
+
+    public static void setWebGlass(Context c, boolean v) { sp(c).edit().putBoolean("glass_web", v).apply(); }
+
+    /** True when the browser's bottom bar floats over the page as glass. */
+    public static boolean webFloat(Context c) { return webGlass(c) && enabled(c); }
+
     public static int theme(Context c) { return sp(c).getInt("theme", THEME_DARK); }
 
     public static void setTheme(Context c, int t) {

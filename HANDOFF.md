@@ -544,3 +544,5 @@ Sơn chọn cách 2.
 - Bỏ `screenOrientation="sensorLandscape"` của `PlayerActivity` và `VlcPlayerActivity`.
 - File mới `PlayerRotate.java`: lúc mở giữ nguyên chiều máy đang cầm (`LOCKED`); biết kích thước hình (đã tính xoay lưu trong file) thì video dọc → `SENSOR_PORTRAIT`, video ngang → `SENSOR_LANDSCAPE`. Nút xoay đổi tay cho video đang xem. Nhạc không có hình nên giữ chiều đang cầm.
 - ExoPlayer: `onVideoSizeChanged` (tính `unappliedRotationDegrees`, `pixelWidthHeightRatio`); nút xoay ở hàng công cụ trên trái. VLC: `Event.Vout`/`Playing` → `checkShape` (tính `VideoTrack.orientation`); nút `btnRotate` trong `activity_vlc.xml`. Icon mới `ic_rotate.xml`.
+
+**Build thử 15e–15i:** 17/12/2026 18:00 Sơn nói "Build": dựng bản test từ nhánh này (tab Tải xuống có file đã tải, link Telegram mở trong app, thanh tab trong chat Telegram, Thư mục trên máy, xoay trình phát), không gộp, `latest` giữ 4.6.6.

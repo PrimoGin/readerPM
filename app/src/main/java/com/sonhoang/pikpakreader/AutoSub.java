@@ -257,7 +257,8 @@ final class AutoSub implements SubEngine {
                 long skip = doneEnd(pos);
                 if (skip > pos + 1000) return skip;
                 // don't run too far ahead on the local server
-                while (!closed && pos > posMs + lead) {
+                // (files: no limit; posMs + Long.MAX_VALUE would overflow and stop the reader for good)
+                while (!closed && lead != Long.MAX_VALUE && pos - posMs > lead) {
                     try { Thread.sleep(300); } catch (InterruptedException e) { return AudioAhead.STOP; }
                 }
                 try {

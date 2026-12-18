@@ -63,14 +63,15 @@ final class LocalMt {
 
     /**
      * Translates {@code lines} into {@code target} ("vi" or "en"). {@code spoken} holds each line's language as the
-     * speech model heard it ("zh", "en", …; may be empty). {@code context} is not sent: the small model does better
-     * on the lines alone. Blocks; runs on the caller's thread.
+     * speech model heard it ("zh", "en", …; may be empty). {@code context} holds the lines just before (original and
+     * translation): the last few go with the first try as Tencent's "background information", so the same people
+     * keep the same words for "I" and "you" from line to line. Blocks; runs on the caller's thread.
      *
      * Asks the way Tencent's Hy-MT3 guide says: in Chinese (with Chinese language names) when the line is Chinese,
      * in English otherwise; several lines at once with the guide's "keep the delimiters" prompt. A translated line
      * that still has Chinese/Japanese/Korean script, or is the source line copied back, is translated again on its
-     * own with the surest words (no random sampling); when it is still wrong it is left empty, so the subtitle
-     * shows the spoken line and it is not tried again.
+     * own with the surest words (no random sampling, no background); when it is still wrong it is left empty, so
+     * the subtitle shows the spoken line and it is not tried again.
      */
     static String[] translate(Context c, List<Gemini.Item> context, List<String> lines, List<String> spoken,
                               String target, BooleanSupplier stop) throws IOException {
@@ -88,23 +89,31 @@ final class LocalMt {
                     if (isChinese(lines.get(i), i < spoken.size() ? spoken.get(i) : "") == (pass == 0)) idx.add(i);
                 if (idx.isEmpty()) continue;
                 boolean zh = pass == 0;
+                String bg = background(context, zh);
                 if (idx.size() > 1) {
                     StringBuilder src = new StringBuilder();
                     for (int i : idx) src.append(src.length() == 0 ? "" : "\n" + SEP + "\n").append(oneLine(lines.get(i)));
-                    String r = run(h, prompt(src.toString(), target, zh, true), 64 + src.length() * 2, 0.7f);
+                    String r = run(h, prompt(src.toString(), target, zh, true, bg), 64 + src.length() * 2, 0.7f);
                     checkStop(stop);
                     if (r != null) {
                         String[] rows = r.split(java.util.regex.Pattern.quote(SEP), -1);
                         if (rows.length == idx.size())
                             for (int k = 0; k < rows.length; k++) out[idx.get(k)] = clean(rows[k].replace('\n', ' '));
                     }
+                } else if (!bg.isEmpty()) {
+                    // one line, with the lines before it
+                    int i = idx.get(0);
+                    String src = oneLine(lines.get(i));
+                    String r = run(h, prompt(src, target, zh, false, bg), 32 + src.length() * 3, 0f);
+                    checkStop(stop);
+                    if (r != null) out[i] = clean(r.replace('\n', ' '));
                 }
                 for (int i : idx) {
                     String src = oneLine(lines.get(i));
                     if (out[i] != null && !bad(src, out[i])) continue;
                     checkStop(stop);
                     // on its own, with the surest words
-                    String r = run(h, prompt(src, target, zh, false), 32 + src.length() * 3, 0f);
+                    String r = run(h, prompt(src, target, zh, false, ""), 32 + src.length() * 3, 0f);
                     checkStop(stop);
                     if (r == null) throw new IOException("Hy-MT3 không dịch được câu này");
                     String t = clean(r.replace('\n', ' '));
@@ -125,20 +134,54 @@ final class LocalMt {
         if (stopped || stop.getAsBoolean()) throw new IOException("Đã dừng");
     }
 
-    /** The prompts from Tencent's Hy-MT3 guide: default, and "keep the delimiters" for several lines. */
-    private static String prompt(String src, String target, boolean zh, boolean several) {
+    /** How many lines before go with a call as background. */
+    private static final int BACKGROUND = 3;
+
+    /**
+     * The last few lines before, each original and translation, for Tencent's "background information" prompt;
+     * "" when there are none. Only the source text and the translation the user already saw: nothing else.
+     */
+    private static String background(List<Gemini.Item> context, boolean zh) {
+        if (context == null || context.isEmpty()) return "";
+        StringBuilder b = new StringBuilder(zh ? "前面的台词（原文 → 译文）：" : "The lines just before (original → translation):");
+        int from = Math.max(0, context.size() - BACKGROUND);
+        int n = 0;
+        for (int i = from; i < context.size(); i++) {
+            Gemini.Item it = context.get(i);
+            if (it.done == null || it.done.isEmpty()) continue;
+            b.append('\n').append(oneLine(it.text)).append(" → ").append(oneLine(it.done));
+            n++;
+        }
+        return n == 0 ? "" : b.toString();
+    }
+
+    /**
+     * The prompts from Tencent's Hy-MT3 guide: default, "keep the delimiters" for several lines, and with
+     * {@code bg} the guide's "background information" form (joined with the delimiters rule for several lines).
+     */
+    private static String prompt(String src, String target, boolean zh, boolean several, String bg) {
         boolean en = "en".equals(target);
+        boolean withBg = bg != null && !bg.isEmpty();
         if (zh) {
             String lang = en ? "英语" : "越南语";
+            String keep = "\n你必须在译文中保留等量的分隔符，绝对不可遗漏、转义或翻译该符号，并注意分隔符的位置。";
+            if (withBg)
+                return "【背景信息】\n" + bg + "\n\n请结合背景信息将以下文本" + (several ? "准确" : "") + "翻译为" + lang + "。"
+                        + (several ? keep : "注意只需要输出翻译后的结果，不要额外解释。") + "\n\n【待翻译文本】\n" + src;
             return several
-                    ? "请将以下文本准确翻译为" + lang + "。\n你必须在译文中保留等量的分隔符，绝对不可遗漏、转义或翻译该符号，并注意分隔符的位置。\n\n" + src
+                    ? "请将以下文本准确翻译为" + lang + "。" + keep + "\n\n" + src
                     : "将以下文本翻译为" + lang + "，注意只需要输出翻译后的结果，不要额外解释：\n\n" + src;
         }
         String lang = en ? "English" : "Vietnamese";
+        String keep = "\nYou must retain the exact same number of delimiters in the translation. Strictly do not omit, "
+                + "escape, or translate these symbols, and pay close attention to their placement.";
+        if (withBg)
+            return "[Background Information]\n" + bg + "\n\nPlease " + (several ? "accurately " : "") + "translate the "
+                    + "following text into " + lang + ", taking the provided background information into consideration."
+                    + (several ? keep : " Only output the translated result without any additional explanation.")
+                    + "\n\n[Source Text]\n" + src;
         return several
-                ? "Please accurately translate the following text into " + lang + ".\nYou must retain the exact same "
-                    + "number of delimiters in the translation. Strictly do not omit, escape, or translate these "
-                    + "symbols, and pay close attention to their placement.\n\n" + src
+                ? "Please accurately translate the following text into " + lang + "." + keep + "\n\n" + src
                 : "Translate the following text into " + lang + ". Note that you should only output the translated "
                     + "result without any additional explanation:\n\n" + src;
     }

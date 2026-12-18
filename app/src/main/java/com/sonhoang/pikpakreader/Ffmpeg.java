@@ -152,6 +152,28 @@ final class Ffmpeg {
         }
     }
 
+    /**
+     * What ffmpeg says about a file (its "Input #0 … Stream #0:…" lines), without writing anything: ffmpeg
+     * ends with "no output" there, which is expected. Gives up after {@code timeoutMs}.
+     */
+    static String probe(Context c, String input, long timeoutMs) throws Exception {
+        Process p = start(c, Arrays.asList("-hide_banner", "-nostdin", "-i", input));
+        StringBuilder out = new StringBuilder();
+        Thread err = new Thread(() -> {
+            try (BufferedReader r = new BufferedReader(new InputStreamReader(p.getErrorStream(), StandardCharsets.UTF_8))) {
+                String line;
+                while ((line = r.readLine()) != null) {
+                    synchronized (out) { if (out.length() < 200_000) out.append(line).append('\n'); }
+                }
+            } catch (Exception ignored) { }
+        }, "ffmpeg-probe");
+        err.start();
+        try (InputStream in = p.getInputStream()) { while (in.read() >= 0) { /* drain */ } }
+        if (!p.waitFor(timeoutMs, java.util.concurrent.TimeUnit.MILLISECONDS)) p.destroyForcibly();
+        err.join(2000);
+        synchronized (out) { return out.toString(); }
+    }
+
     private static long num(String s) {
         try { return Long.parseLong(s.trim()); } catch (Exception e) { return 0; }
     }

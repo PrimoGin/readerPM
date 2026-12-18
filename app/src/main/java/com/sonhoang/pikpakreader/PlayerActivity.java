@@ -527,7 +527,7 @@ public class PlayerActivity extends AppCompatActivity {
             m.item(R.drawable.ic_translate, 0, "Dịch sang tiếng Việt", null, "vi".equals(aiTarget), false, () -> setAi("vi"));
             m.item(R.drawable.ic_translate, 0, "Dịch sang tiếng Anh", null, "en".equals(aiTarget), false, () -> setAi("en"));
         }
-        AutoSubUi.addItems(m, aiTarget, this::setAi);
+        AutoSubUi.addItems(m, aiTarget, this::setAi, this::restartAi);
         m.item(R.drawable.ic_settings, 0, "Cài đặt phụ đề trên máy", null, false, false, () -> AutoSubUi.openSettings(this));
         m.show(anchor, false, false);
     }
@@ -544,6 +544,7 @@ public class PlayerActivity extends AppCompatActivity {
     private void stopAi() {
         SubEngine a = ai;
         ai = null;
+        aiSubLoading = null;
         if (a != null) a.close();
         if (aiText != null) aiText.setVisibility(View.GONE);
     }
@@ -583,8 +584,47 @@ public class PlayerActivity extends AppCompatActivity {
         });
     }
 
+    /** Restarts the subtitles that are on (another translator was picked, or another subtitle to translate). */
+    private void restartAi() {
+        String t = aiTarget;
+        if (t == null) return;
+        stopAi();
+        aiSubLoading = null;
+        aiTarget = t;
+        startAi();
+    }
+
+    /** The subtitle being found and read for {@link AutoSub#SUB_VI}/{@link AutoSub#SUB_EN}, while it loads. */
+    private Object aiSubLoading;
+
+    /** Translating the film's own subtitles: pick one, read its lines, then translate them as the film plays. */
+    private void startSubTranslate() {
+        if (aiSubLoading != null) return;
+        final String target = aiTarget;
+        final Object token = new Object();
+        aiSubLoading = token;
+        final String key = fileId != null && !fileId.isEmpty() ? fileId : url;
+        ArrayList<String> names = getIntent().getStringArrayListExtra("subNames");
+        AutoSubUi.startFromSubs(this, url, subUrls, names, key, movieKey,
+                () -> !isFinishing() && aiSubLoading == token && ai == null && target.equals(aiTarget),
+                (src, cues) -> {
+                    aiSubLoading = null;
+                    AutoSub a = new AutoSub(this, aiView, target, cues, url, key + "#" + src.id, movieKey,
+                            getIntent().getStringExtra("name"), player.getCurrentPosition());
+                    ai = a;
+                    Toast.makeText(this, "Đang dịch phụ đề \"" + src.name + "\" (" + cues.size()
+                            + " câu). Phụ đề gốc của trình phát vẫn hiện nếu đang bật", Toast.LENGTH_LONG).show();
+                },
+                () -> {
+                    if (aiSubLoading != token) return;
+                    aiSubLoading = null;
+                    if (target.equals(aiTarget) && ai == null) aiTarget = null;
+                });
+    }
+
     /** The phone's own subtitles: hears the film ahead when it is a file here, else the sound being played. */
     private void startAutoSub() {
+        if (AutoSub.fromSubs(aiTarget)) { startSubTranslate(); return; }
         if (!AutoSub.pack(aiTarget).ready(this)) { aiTarget = null; return; }
         java.util.Map<String, String> hdr = new java.util.HashMap<>();
         String ua = getIntent().getStringExtra("ua");

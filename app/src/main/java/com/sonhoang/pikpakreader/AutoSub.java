@@ -58,28 +58,45 @@ final class AutoSub implements SubEngine {
 
     /** Targets as kept by the players: the "local:" prefix tells them from PikPak's. */
     static final String ORIGINAL = "local:orig", TO_VI = "local:vi", TO_EN = "local:en", VIET = "local:viet";
+    /** Translating the film's own subtitles (a subtitle file, or one inside the video file): nothing is heard. */
+    static final String SUB_VI = "local:subvi", SUB_EN = "local:suben";
 
     static boolean isLocal(String target) { return target != null && target.startsWith("local:"); }
 
     /** The speech model a target needs: the Vietnamese Zipformer for Vietnamese films, else SenseVoice. */
     static ModelPack pack(String target) { return VIET.equals(target) ? ModelPack.VIET : ModelPack.SENSEVOICE; }
 
-    static boolean translates(String target) { return TO_VI.equals(target) || TO_EN.equals(target); }
+    static boolean translates(String target) {
+        return TO_VI.equals(target) || TO_EN.equals(target) || fromSubs(target);
+    }
+
+    /** True for the targets that translate the film's own subtitles instead of hearing it. */
+    static boolean fromSubs(String target) { return SUB_VI.equals(target) || SUB_EN.equals(target); }
 
     private static final int RATE = 16000, CHUNK = RATE / 5;
     /** How far ahead of the picture the ahead reader may go on the local server (files: no limit). */
     private static final long SERVER_LEAD_MS = 10 * 60_000L;
     /** Lines per translation call: Gemini takes 50 at once; the phone's own model works best on a few. */
     private static final int BATCH = 50, LOCAL_BATCH = 8;
+    /** Hy-MT3 translates at most this far ahead of the picture, so the phone does not work (and warm up) for lines
+     *  that may never be watched. Gemini has no such limit: it takes 50 lines in one call. */
+    private static final long LOCAL_AHEAD_MS = 10 * 60_000L;
+    /** Hy-MT3 is behind the picture this long without a break: the rest goes to Gemini, when there is a key. */
+    private static final long LAG_SWITCH_MS = 30_000L;
 
     private final Context ctx;
     private final AiSubtitle.View ui;
     private final String lang;              // "" = keep the spoken language, else "vi" / "en"
     /** Vietnamese film: the Vietnamese Zipformer hears it, no translation. */
     private final boolean viet;
-    /** Translating with Hy-MT3 on the phone instead of Gemini. */
-    private final boolean localTr;
-    private final int batchSize;
+    /** Translating with Hy-MT3 on the phone instead of Gemini (until it falls behind the picture: see {@link #checkLag}). */
+    private volatile boolean localTr;
+    private volatile int batchSize;
+    /** Translating the film's own subtitle lines: no sound is heard. */
+    private final boolean cues;
+    /** Since when Hy-MT3 has been behind the picture without a break (0: it isn't). */
+    private long lagSince;
+    private long lastLagCheck;
     private final String url, movieKey, title;
     private final Map<String, String> headers;
     private final AudioAhead.Link link;
@@ -159,10 +176,31 @@ final class AutoSub implements SubEngine {
      */
     AutoSub(Context c, AiSubtitle.View ui, String target, String url, AudioAhead.Link link, Map<String, String> headers,
             String key, String movieKey, String title, long startMs, boolean allowAhead) {
+        this(c, ui, target, url, link, headers, key, movieKey, title, startMs, allowAhead, null);
+    }
+
+    /**
+     * Translates the film's own subtitle lines ({@code subs}: from a subtitle file, or taken out of the video file):
+     * nothing is heard, the lines are all there from the start, so they go in full batches.
+     *
+     * @param target {@link #SUB_VI} or {@link #SUB_EN}
+     * @param url    the video (only to put the finished .srt beside a file on the phone)
+     * @param key    the film and which of its subtitles, for the saved translations
+     */
+    AutoSub(Context c, AiSubtitle.View ui, String target, List<SubFile.Cue> subs, String url, String key,
+            String movieKey, String title, long startMs) {
+        this(c, ui, target, url, null, null, key, movieKey, title, startMs, false, subs);
+    }
+
+    private AutoSub(Context c, AiSubtitle.View ui, String target, String url, AudioAhead.Link link,
+                    Map<String, String> headers, String key, String movieKey, String title, long startMs,
+                    boolean allowAhead, List<SubFile.Cue> subs) {
         this.ctx = c.getApplicationContext();
+        this.cues = subs != null;
         this.link = link;
         this.ui = ui;
-        this.lang = TO_VI.equals(target) ? "vi" : TO_EN.equals(target) ? "en" : "";
+        this.lang = TO_VI.equals(target) || SUB_VI.equals(target) ? "vi"
+                : TO_EN.equals(target) || SUB_EN.equals(target) ? "en" : "";
         this.viet = VIET.equals(target);
         this.localTr = !lang.isEmpty() && LocalMt.chosen(c);
         this.batchSize = localTr ? LOCAL_BATCH : BATCH;
@@ -175,9 +213,11 @@ final class AutoSub implements SubEngine {
         this.lead = link != null || u.startsWith("http") ? SERVER_LEAD_MS : Long.MAX_VALUE;
         String k = key == null || key.isEmpty() ? noQuery(url) : key;
         // what each speech model heard is kept apart (SenseVoice keeps the old name, so its saved lines stay)
-        this.cacheFile = new File(AppDirs.keep(ctx, "autosub"), sha1(viet ? "vi-zipformer:" + k : k) + ".json");
-        this.ahead = allowAhead && (link != null || AudioAhead.suits(url));
+        this.cacheFile = new File(AppDirs.keep(ctx, "autosub"),
+                sha1(cues ? "subs:" + k : viet ? "vi-zipformer:" + k : k) + ".json");
+        this.ahead = cues || allowAhead && (link != null || AudioAhead.suits(url));
         load();
+        if (cues) takeCues(subs);
         if (localTr) {
             trOn = ModelPack.HYMT.ready(ctx);
             if (!trOn) trNote = "chưa tải Hy-MT3, hiện tiếng gốc";
@@ -186,14 +226,45 @@ final class AutoSub implements SubEngine {
             if (!lang.isEmpty() && !Gemini.hasKey(ctx)) trNote = "chưa có khoá Gemini, hiện tiếng gốc";
             else if (!lang.isEmpty() && Gemini.outToday(ctx)) trNote = "hết lượt Gemini hôm nay, hiện tiếng gốc";
         }
-        asrThread = new Thread(this::asrLoop, "autosub-asr");
-        asrThread.start();
+        if (!cues) {
+            asrThread = new Thread(this::asrLoop, "autosub-asr");
+            asrThread.start();
+        }
         if (trOn) {
             trThread = new Thread(this::trLoop, "autosub-translate");
             trThread.start();
         }
-        if (ahead) startReader(posMs);
+        if (ahead && !cues) startReader(posMs);
         main.post(tick);
+    }
+
+    /**
+     * The film's own subtitle lines become this film's lines. Translations kept from last time stay when the
+     * lines are the same (same times and text); the whole film counts as heard.
+     */
+    private synchronized void takeCues(List<SubFile.Cue> subs) {
+        java.util.HashMap<String, Line> kept = new java.util.HashMap<>();
+        for (Line l : lines) kept.put(l.start + "|" + l.text, l);
+        lines.clear();
+        done.clear();
+        long last = 0;
+        for (SubFile.Cue q : subs) {
+            String t = q.text.trim();
+            if (t.isEmpty()) continue;
+            Line old = kept.get(q.start + "|" + t);
+            Line l = old != null ? old : new Line();
+            l.start = q.start;
+            l.end = Math.max(q.end, q.start + 300);
+            l.text = t;
+            l.added = 0;
+            l.shownAt = -1;
+            lines.add(l);
+            last = Math.max(last, l.end);
+        }
+        lines.sort((a, b) -> Long.compare(a.start, b.start));
+        done.add(new long[]{0, last});
+        readerEnded = true;
+        dirty = true;
     }
 
     /** What to do when reading ahead fails (VLC must reopen the film with its sound copy). */
@@ -222,8 +293,8 @@ final class AutoSub implements SubEngine {
 
     @Override public void seeked(long ms) {
         posMs = ms;
-        synchronized (this) { needBase = true; }
-        if (!ahead || closed) return;
+        synchronized (this) { needBase = true; lagSince = 0; }
+        if (!ahead || closed || cues) return;
         // the reader goes on if it is already reading the right part
         boolean covered = isDone(ms) && readerAt >= ms;
         boolean readingIt = ms >= readerStart && ms <= readerAt + 5000;
@@ -255,12 +326,14 @@ final class AutoSub implements SubEngine {
             if (curRange != null) heard += curRange[1] - curRange[0];
         }
         if (loadError != null) return "Lỗi: " + loadError;
-        sb.append(viet ? "Tiếng Việt · " : "").append(ahead ? "Đọc trước" : "Nghe khi phát").append(" · đã nghe ").append(clock(heard))
-                .append(" · ").append(n).append(" câu");
+        if (cues) sb.append("Dịch phụ đề có sẵn · ").append(n).append(" câu");
+        else sb.append(viet ? "Tiếng Việt · " : "").append(ahead ? "Đọc trước" : "Nghe khi phát").append(" · đã nghe ")
+                .append(clock(heard)).append(" · ").append(n).append(" câu");
         if (!lang.isEmpty()) {
             sb.append(" · dịch ").append(tr).append("/").append(n);
             if (!trNote.isEmpty()) sb.append(" (").append(trNote).append(")");
-            if (localTr) sb.append("\nDịch trên máy bằng Hy-MT3 · ").append(LocalMt.speedText());
+            if (localTr) sb.append("\nDịch trên máy bằng Hy-MT3 · ").append(LocalMt.speedText())
+                    .append(" · dịch trước tối đa ").append(LOCAL_AHEAD_MS / 60_000).append(" phút");
             else sb.append("\nGemini hôm nay: ").append(Gemini.usedToday(ctx)).append("/").append(Gemini.perDayTotal(ctx)).append(" lần · ").append(Gemini.model(ctx));
         }
         return sb.toString();
@@ -626,7 +699,8 @@ final class AutoSub implements SubEngine {
             List<String> texts = new ArrayList<>(), spoken = new ArrayList<>();
             for (Line l : batch) { texts.add(l.text); spoken.add(l.spoken); }
             try {
-                String[] out = localTr ? LocalMt.translate(ctx, context, texts, spoken, lang, () -> closed)
+                boolean local = localTr;
+                String[] out = local ? LocalMt.translate(ctx, context, texts, spoken, lang, () -> closed || !localTr)
                         : Gemini.translate(ctx, context, texts, lang);
                 synchronized (this) {
                     for (int i = 0; i < batch.size(); i++) batch.get(i).setTr(lang, out[i]);
@@ -655,6 +729,10 @@ final class AutoSub implements SubEngine {
                 sleep(Math.max(5000, e.retryMs));
             } catch (Exception e) {
                 if (closed) return;
+                if (!localTr && e instanceof java.io.IOException && "Đã dừng".equals(e.getMessage())) {
+                    fails = 0;              // moved to Gemini in the middle of a Hy-MT3 call: go on with Gemini
+                    continue;
+                }
                 fails++;
                 trNote = e.getMessage() != null ? e.getMessage() : "lỗi mạng";
                 if (fails == 3) {
@@ -666,25 +744,37 @@ final class AutoSub implements SubEngine {
         }
     }
 
-    /** Chooses the next lines for Gemini; empty when it is better to wait. Holds the lock. */
+    /** Chooses the next lines to translate; empty when it is better to wait. Holds the lock. */
     private void pick(List<Line> batch, List<Gemini.Item> context) {
         long p = posMs, now = System.currentTimeMillis();
+        // Hy-MT3 stops 10 minutes ahead of the picture (the rest waits until the film gets there)
+        long limit = localTr ? p + LOCAL_AHEAD_MS : Long.MAX_VALUE;
         int first = -1;
         // lines from where the film is now come first; the rest after
         for (int i = 0; i < lines.size(); i++) {
             Line l = lines.get(i);
+            if (l.start > limit) break;
             if (l.tr(lang) == null && l.end >= p - 3000) { first = i; break; }
         }
-        if (first < 0) for (int i = 0; i < lines.size(); i++) if (lines.get(i).tr(lang) == null) { first = i; break; }
+        if (first < 0) for (int i = 0; i < lines.size(); i++) {
+            Line l = lines.get(i);
+            if (l.start > limit) break;
+            if (l.tr(lang) == null) { first = i; break; }
+        }
         if (first < 0) return;
         int waiting = 0;
-        for (int i = first; i < lines.size() && waiting < batchSize; i++) if (lines.get(i).tr(lang) == null) waiting++;
+        boolean capped = false;
+        for (int i = first; i < lines.size() && waiting < batchSize; i++) {
+            Line l = lines.get(i);
+            if (l.start > limit) { capped = true; break; }
+            if (l.tr(lang) == null) waiting++;
+        }
         Line f = lines.get(first);
         boolean go;
         if (ahead) {
             // read ahead: send full batches, or sooner when the picture gets close to the lines
             boolean soundDone = readerEnded && queue.isEmpty();
-            go = waiting >= batchSize || f.start < p + 90_000 || soundDone;
+            go = waiting >= batchSize || f.start < p + 90_000 || soundDone || capped;
         } else {
             // live: gather what was said in the last moment, then send at once
             go = now - f.added >= 800;
@@ -692,12 +782,45 @@ final class AutoSub implements SubEngine {
         if (!go) return;
         for (int i = first; i < lines.size() && batch.size() < batchSize; i++) {
             Line l = lines.get(i);
+            if (l.start > limit) break;
             if (l.tr(lang) == null) batch.add(l);
         }
         for (int i = first - 1; i >= 0 && context.size() < 6; i--) {
             Line l = lines.get(i);
             if (l.tr(lang) != null && !l.tr(lang).isEmpty()) context.add(0, new Gemini.Item(l.text, l.tr(lang)));
         }
+    }
+
+    /**
+     * Hy-MT3 is slower than the film: a line the picture has already passed is still not translated, again and
+     * again for {@link #LAG_SWITCH_MS}. Then the rest of the film goes to Gemini, when there is a key with calls
+     * left today; the user is told once. Main thread, about once a second.
+     */
+    private void checkLag(long p) {
+        long now = System.currentTimeMillis();
+        if (!localTr || !trOn || now - lastLagCheck < 1000) return;
+        lastLagCheck = now;
+        boolean behind = false;
+        synchronized (this) {
+            for (int i = lines.size() - 1; i >= 0; i--) {
+                Line l = lines.get(i);
+                if (l.end > p - 1000) continue;
+                if (l.end < p - 20_000) break;
+                // the model had time for it (a live line is heard a moment after it is said)
+                if (l.tr(lang) == null && now - l.added > 8000) { behind = true; break; }
+            }
+            if (!behind) { lagSince = 0; return; }
+            if (lagSince == 0) { lagSince = now; return; }
+            if (now - lagSince < LAG_SWITCH_MS) return;
+            lagSince = 0;
+        }
+        if (!Gemini.hasKey(ctx) || Gemini.outToday(ctx)) return;
+        localTr = false;
+        batchSize = BATCH;
+        LocalMt.stop();
+        trNote = "";
+        ui.note("Hy-MT3 dịch chậm hơn phim, phần còn lại chuyển sang Gemini");
+        synchronized (this) { notifyAll(); }
     }
 
     private static void sleep(long ms) {
@@ -711,6 +834,7 @@ final class AutoSub implements SubEngine {
             if (closed) return;
             posMs = ui.position();
             ui.show(textAt(posMs));
+            checkLag(posMs);
             main.postDelayed(this, 150);
         }
     };
@@ -869,7 +993,8 @@ final class AutoSub implements SubEngine {
             srtSaved = true;
             dirty = true;
             String base = title == null || title.isEmpty() ? "phim" : title.replaceAll("\\.[A-Za-z0-9]{2,4}$", "");
-            name = base.replaceAll("[\\\\/:*?\"<>|]", "_") + ".ai." + (viet ? "vi" : lang.isEmpty() ? "goc" : lang) + ".srt";
+            name = base.replaceAll("[\\\\/:*?\"<>|]", "_") + (cues ? ".dich." : ".ai.")
+                    + (viet ? "vi" : lang.isEmpty() ? "goc" : lang) + ".srt";
         }
         String where = writeSrt(name, srt.getBytes(StandardCharsets.UTF_8));
         save();

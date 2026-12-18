@@ -10,10 +10,19 @@ final class AutoSubUi {
 
     private AutoSubUi() { }
 
-    /** Adds the on-device choices under their own heading. */
-    static void addItems(PopMenu m, String current, Set set) {
+    /** Adds the on-device choices under their own heading (no way to restart: the translator item only switches). */
+    static void addItems(PopMenu m, String current, Set set) { addItems(m, current, set, null); }
+
+    /**
+     * Adds the on-device choices under their own heading, then which translator to use.
+     *
+     * @param restart called after the translator was switched while a translating target is on, so it starts
+     *                again with the new one (may be null)
+     */
+    static void addItems(PopMenu m, String current, Set set, Runnable restart) {
         m.section("Trên máy · không cần PikPak");
-        String tr = LocalMt.chosen(m.context()) ? "Máy nghe, máy dịch (Hy-MT3)" : "Máy nghe, Gemini dịch";
+        boolean local = LocalMt.chosen(m.context());
+        String tr = local ? "Máy nghe, máy dịch (Hy-MT3)" : "Máy nghe, Gemini dịch";
         m.item(R.drawable.ic_subtitles, 0, "Phim tiếng Việt", "Máy nghe tiếng Việt, ra phụ đề Việt", AutoSub.VIET.equals(current), false,
                 () -> set.on(AutoSub.VIET));
         m.item(R.drawable.ic_subtitles, 0, "Phụ đề tiếng gốc", "Máy tự nghe tiếng phim (Trung, Anh, Nhật, Hàn)", AutoSub.ORIGINAL.equals(current), false,
@@ -22,6 +31,54 @@ final class AutoSubUi {
                 () -> set.on(AutoSub.TO_VI));
         m.item(R.drawable.ic_translate, 0, "Dịch sang tiếng Anh", tr, AutoSub.TO_EN.equals(current), false,
                 () -> set.on(AutoSub.TO_EN));
+        String own = (local ? "Hy-MT3" : "Gemini") + " dịch phụ đề có sẵn của phim (file phụ đề, hoặc trong file phim trên máy)";
+        m.item(R.drawable.ic_translate, 0, "Dịch phụ đề có sẵn sang tiếng Việt", own, AutoSub.SUB_VI.equals(current), false,
+                () -> set.on(AutoSub.SUB_VI));
+        m.item(R.drawable.ic_translate, 0, "Dịch phụ đề có sẵn sang tiếng Anh", own, AutoSub.SUB_EN.equals(current), false,
+                () -> set.on(AutoSub.SUB_EN));
+        if (AutoSub.fromSubs(current) && restart != null)
+            m.item(R.drawable.ic_subtitles, 0, "Chọn phụ đề khác để dịch", null, false, false, () -> {
+                PICKED.clear();
+                restart.run();
+            });
+
+        m.section("Bộ dịch");
+        android.content.Context c = m.context();
+        m.item(R.drawable.ic_translate, 0, "Gemini", Gemini.hasKey(c) ? "Khoá AI Studio của anh · dịch 50 câu mỗi lần"
+                : "Chưa có khoá Gemini", !local, false, () -> choose(c, false, current, restart));
+        m.item(R.drawable.ic_translate, 0, "Hy-MT3 trên máy", ModelPack.HYMT.ready(c) ? "Không cần mạng · chậm hơn Gemini"
+                : "Chưa tải (" + ModelPack.HYMT.downloadSize + ")", local, false, () -> choose(c, true, current, restart));
+    }
+
+    /** Switches the translator; a translating target that is on starts again with it. */
+    private static void choose(android.content.Context c, boolean local, String current, Runnable restart) {
+        Activity a = c instanceof Activity ? (Activity) c : null;
+        if (local == LocalMt.chosen(c)) return;
+        if (local && !ModelPack.HYMT.ready(c)) {
+            if (a != null) askDownload(a, ModelPack.HYMT, "Cần tải Hy-MT3",
+                    "Dịch trên máy cần tải Hy-MT3 một lần " + ModelPack.HYMT.downloadSize
+                            + " (nên dùng Wi-Fi). Tải xong thì chọn lại Hy-MT3 ở đây.");
+            return;
+        }
+        if (!local && !Gemini.hasKey(c)) {
+            if (a != null) noKey(a);
+            return;
+        }
+        LocalMt.setChosen(c, local);
+        String msg = local ? "Đã chọn dịch trên máy bằng Hy-MT3" : "Đã chọn dịch bằng Gemini";
+        if (a != null) Toasts.show(a, msg);
+        else android.widget.Toast.makeText(c, msg, android.widget.Toast.LENGTH_SHORT).show();
+        if (restart != null && AutoSub.translates(current)) restart.run();
+    }
+
+    private static void noKey(Activity a) {
+        new androidx.appcompat.app.AlertDialog.Builder(a)
+                .setTitle("Chưa có khoá Gemini")
+                .setMessage("Để dịch cần khoá API Gemini của anh (lấy miễn phí ở Google AI Studio), "
+                        + "hoặc chọn dịch trên máy bằng Hy-MT3.")
+                .setPositiveButton("Mở Cài đặt", (d, w) -> openSettings(a))
+                .setNegativeButton("Thôi", null)
+                .show();
     }
 
     /**
@@ -30,7 +87,7 @@ final class AutoSubUi {
      */
     static boolean canStart(Activity a, String target) {
         ModelPack asr = AutoSub.pack(target);
-        if (!asr.ready(a)) {
+        if (!AutoSub.fromSubs(target) && !asr.ready(a)) {
             askDownload(a, asr, "Cần tải mô hình nhận giọng",
                     "Phụ đề trên máy cần mô hình " + asr.title + " (" + asr.use + "), tải một lần " + asr.downloadSize
                             + ". Không dùng nữa thì xoá trong Cài đặt › Phụ đề.");
@@ -41,17 +98,11 @@ final class AutoSubUi {
                 if (!ModelPack.HYMT.ready(a)) {
                     askDownload(a, ModelPack.HYMT, "Cần tải bộ dịch trên máy",
                             "Anh chọn dịch trên máy bằng Hy-MT3, cần tải một lần " + ModelPack.HYMT.downloadSize
-                                    + " (nên dùng Wi-Fi). Hoặc đổi sang dịch bằng Gemini trong Cài đặt › Phụ đề.");
+                                    + " (nên dùng Wi-Fi). Hoặc chọn Gemini ở mục Bộ dịch trong menu này.");
                     return false;
                 }
             } else if (!Gemini.hasKey(a)) {
-                new androidx.appcompat.app.AlertDialog.Builder(a)
-                        .setTitle("Chưa có khoá Gemini")
-                        .setMessage("Để dịch cần khoá API Gemini của anh (lấy miễn phí ở Google AI Studio), "
-                                + "hoặc chọn dịch trên máy bằng Hy-MT3 trong Cài đặt › Phụ đề.")
-                        .setPositiveButton("Mở Cài đặt", (d, w) -> openSettings(a))
-                        .setNegativeButton("Thôi", null)
-                        .show();
+                noKey(a);
                 return false;
             }
         }
@@ -73,6 +124,75 @@ final class AutoSubUi {
     static void openSettings(Activity a) {
         a.startActivity(new Intent(a, SettingsActivity.class).putExtra("page", "sub_local"));
     }
+
+    interface Ready { void on(SubFile.Source source, java.util.List<SubFile.Cue> cues); }
+
+    /**
+     * Translating the film's own subtitles: finds them, asks which one when there are several (the choice is kept
+     * per film while the app runs), reads its lines and hands them to {@code ready}. {@code still} is asked before each step, so
+     * nothing happens after the user turned it off or left. {@code failed} runs when there is nothing to start.
+     */
+    static void startFromSubs(Activity a, String videoUrl, java.util.List<String> subUrls, java.util.List<String> subNames,
+                              String key, String movieKey, java.util.function.BooleanSupplier still, Ready ready,
+                              Runnable failed) {
+        if (SubFile.canLookInside(videoUrl) && Ffmpeg.available(a))
+            Toasts.show(a, "Đang tìm phụ đề của phim…");
+        App.bg(() -> SubFile.sources(a, videoUrl, subUrls, subNames, movieKey), list -> {
+            if (!still.getAsBoolean()) return;
+            if (list.isEmpty()) {
+                new androidx.appcompat.app.AlertDialog.Builder(a)
+                        .setTitle("Phim chưa có phụ đề để dịch")
+                        .setMessage(SubFile.canLookInside(videoUrl)
+                                ? "Không thấy file phụ đề nào, và trong file phim không có phụ đề dạng chữ (phụ đề dạng hình như PGS thì chưa đọc được)."
+                                : "Không thấy file phụ đề nào mở cùng phim. Phụ đề nằm trong file phim chỉ lấy được khi phim ở trên máy "
+                                    + "(phim trên mạng phải tải cả phim mới lấy được). Có thể tìm phụ đề trong mục Phụ đề của phim, "
+                                    + "hoặc dùng \"Dịch sang tiếng Việt\" để máy nghe tiếng phim.")
+                        .setPositiveButton("Đóng", null)
+                        .show();
+                failed.run();
+                return;
+            }
+            String kept = PICKED.get(key);
+            for (SubFile.Source s : list) if (s.id.equals(kept)) { loadSubs(a, s, videoUrl, still, ready, failed); return; }
+            if (list.size() == 1) { loadSubs(a, list.get(0), videoUrl, still, ready, failed); return; }
+            String[] names = new String[list.size()];
+            for (int i = 0; i < names.length; i++) names[i] = list.get(i).name + "\n" + list.get(i).detail;
+            new androidx.appcompat.app.AlertDialog.Builder(a)
+                    .setTitle("Dịch phụ đề nào?")
+                    .setItems(names, (d, w) -> {
+                        SubFile.Source s = list.get(w);
+                        PICKED.put(key, s.id);
+                        loadSubs(a, s, videoUrl, still, ready, failed);
+                    })
+                    .setOnCancelListener(d -> failed.run())
+                    .show();
+        }, e -> {
+            if (!still.getAsBoolean()) return;
+            Toasts.show(a, "Không tìm được phụ đề: " + App.errorText(e));
+            failed.run();
+        });
+    }
+
+    private static void loadSubs(Activity a, SubFile.Source s, String videoUrl, java.util.function.BooleanSupplier still,
+                                 Ready ready, Runnable failed) {
+        if (s.url == null) Toasts.show(a, "Đang lấy phụ đề trong file phim…");
+        App.bg(() -> SubFile.load(a, s, videoUrl), cues -> {
+            if (!still.getAsBoolean()) return;
+            if (cues.isEmpty()) {
+                Toasts.show(a, "Phụ đề " + s.name + " không có câu nào đọc được");
+                failed.run();
+                return;
+            }
+            ready.on(s, cues);
+        }, e -> {
+            if (!still.getAsBoolean()) return;
+            Toasts.show(a, "Không đọc được phụ đề " + s.name + ": " + App.errorText(e));
+            failed.run();
+        });
+    }
+
+    /** Which subtitle was picked per film while the app runs, so a restart (another translator) doesn't ask again. */
+    private static final java.util.Map<String, String> PICKED = new java.util.concurrent.ConcurrentHashMap<>();
 
     /**
      * Where the phone's own subtitles read a PikPak film's sound ahead of the picture: PikPak's smallest

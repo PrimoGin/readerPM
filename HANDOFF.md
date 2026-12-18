@@ -586,7 +586,7 @@ Sơn chọn: (a) mô hình nghe tiếng Việt Zipformer, (b) bộ dịch chạy
 - Kiểm tra: javac như 15j — số lỗi từng file y như trước (chỉ lỗi thiếu thư viện). Chưa chạy trên máy, chưa thử Hy-MT3 thật (sandbox không vào được huggingface.co).
 - Ngày 18/12 lúc 15:03 Sơn chốt giữ thư mục mô hình trong thư mục riêng của app (không chuyển sang Download/readerPM). Mặc định khác em tự chọn khi Sơn ngủ: Hy-MT3 bản Q4_K_M; 8 câu mỗi lần; bộ dịch mặc định vẫn Gemini; Zipformer chỉ ra phụ đề tiếng Việt (không dịch).
 
-### 15l. Sửa Hy-MT3 dịch lẫn Anh/Việt/Trung (18/12/2026, chưa build)
+### 15l. Sửa Hy-MT3 dịch lẫn Anh/Việt/Trung (18/12/2026, dựng cùng 15m lúc 16:36)
 Sơn báo: chọn dịch trên máy, "Dịch sang tiếng Việt" mà phụ đề lúc tiếng Anh, lúc Việt, lúc Trung. Nguyên nhân: gửi 8 câu nối "\n" với lời nhắc mặc định thì mô hình có lúc chép nguyên vài câu (số dòng vẫn khớp nên app nhận); câu gốc tiếng Trung mà hỏi bằng tiếng Anh; câu dịch hỏng được lưu theo phim; câu chưa kịp dịch hiện tiếng gốc. Sơn chọn (15:25) giữ hiện tiếng gốc cho câu chưa kịp dịch.
 - `LocalMt.translate(…, spoken, target, stop)`: hỏi theo bảng mẫu trong README Hy-MT3 (github.com/Tencent-Hunyuan/Hy-MT3): câu tiếng Trung (SenseVoice báo zh/yue, hoặc có chữ Hán không có kana) hỏi bằng tiếng Trung với tên 越南语/英语, còn lại hỏi bằng tiếng Anh; gửi nhiều câu dùng mẫu "Delimiters", ngăn cách bằng `|||`, tách theo `|||`.
 - Kiểm từng câu (`LocalMt.bad`): rỗng, còn chữ Hán/kana/Hangul, hoặc chép y câu gốc (≥ 3 từ) → dịch lại riêng câu đó với temp 0 (chọn chữ chắc nhất, vẫn phạt lặp 1,05). Vẫn hỏng thì để rỗng: phụ đề hiện tiếng gốc và không dịch lại.
@@ -596,7 +596,7 @@ Sơn báo: chọn dịch trên máy, "Dịch sang tiếng Việt" mà phụ đ�
 - javac: số lỗi từng file y như trước. Chưa chạy thật.
 - Sơn (15:51) bảo để yên các mô hình đã đưa lên GitHub của anh, không tra giấy phép thêm, không xoá gì; chỉ cần ghi nguồn trong mục Giới thiệu. `AboutSheet`: khối mới "Mô hình AI" mở trang "Nguồn các mô hình AI" (SenseVoice, VietASR Zipformer của ĐH Giao thông Thượng Hải + Tencent AI Lab, bài arXiv 2505.21527, đăng ở Hugging Face zzasdf/viet_iter3_pseudo_label; Hy-MT3 của Tencent; Silero VAD); thêm sherpa-onnx và llama.cpp vào danh sách giấy phép. Sơn sẽ thử tiếp rồi sửa gộp một lần, chưa build.
 
-### 15m. Năm cải tiến phụ đề (18/12/2026; Sơn chọn "Làm cả 5" lúc 15:55, chưa build)
+### 15m. Năm cải tiến phụ đề (18/12/2026; Sơn chọn "Làm cả 5" lúc 15:55, nói "Build" lúc 16:36: dựng 15l + 15m + ghi nguồn lên tag test)
 1. **Xưng hô nhất quán (Hy-MT3):** `LocalMt.translate` gửi kèm tối đa 3 câu trước (gốc → bản dịch đã hiện) theo mẫu "Structured Data 2 / thông tin nền" trong README Hy-MT3 (`[Background Information]… [Source Text]`, tiếng Trung `【背景信息】…【待翻译文本】`), ghép thêm luật giữ dấu `|||` khi gửi nhiều câu. Một câu đơn có câu trước thì cũng hỏi kèm nền (temp 0). Câu hỏng vẫn dịch lại riêng, không kèm nền.
 2. **Tự chuyển sang Gemini khi Hy-MT3 chậm:** `AutoSub.checkLag` (mỗi giây trên luồng chính): có câu chưa dịch mà hình đã qua (kết thúc trong 1–20 s trước chỗ đang xem, đã chờ dịch > 8 s) liên tục 30 s, và có khoá Gemini còn lượt hôm nay → phần còn lại dịch bằng Gemini (50 câu/lần), báo một lần "Hy-MT3 dịch chậm hơn phim…". Chỉ trong lần xem đó; lựa chọn bộ dịch trong Cài đặt không đổi. Không có khoá thì cứ chạy Hy-MT3. Lưu ý: nếu mất mạng thì Gemini cũng không dịch được.
 3. **Hy-MT3 dịch trước tối đa 10 phút:** `pick()` bỏ qua câu bắt đầu sau chỗ đang xem quá 10 phút (Gemini không giới hạn). Nghe tiếng phim vẫn như cũ.

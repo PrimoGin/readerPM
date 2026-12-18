@@ -37,6 +37,23 @@ public final class AboutSheet {
             {"AndroidX, Material Components", "Apache 2.0", "https://github.com/material-components/material-components-android"},
             {"Uicons (icon)", "Flaticon, ghi nguồn", "https://www.flaticon.com/uicons"},
             {"Lucian UX/UI Prompt (giao diện)", "MIT", "https://lucianlabs.dev/uxui-prompt/"},
+            {"sherpa-onnx (k2-fsa, Next-gen Kaldi)", "Apache 2.0", "https://github.com/k2-fsa/sherpa-onnx"},
+            {"llama.cpp (ggml-org)", "MIT", "https://github.com/ggml-org/llama.cpp"},
+    };
+
+    /**
+     * The speech and translation models the app can download (from readerPM-Public-APK), with who made them.
+     * Sơn asked (18/12/2026) for their sources to be named here.
+     */
+    private static final String[][] MODELS = {
+            {"SenseVoice Small (Alibaba, FunAudioLLM)", "Nghe tiếng Trung, Anh, Nhật, Hàn, Quảng Đông · bản int8 của sherpa-onnx",
+                    "https://github.com/FunAudioLLM/SenseVoice"},
+            {"VietASR Zipformer (ĐH Giao thông Thượng Hải, Tencent AI Lab)",
+                    "Nghe tiếng Việt, học khoảng 70.000 giờ · đăng ở Hugging Face zzasdf/viet_iter3_pseudo_label, bản int8 của sherpa-onnx",
+                    "https://arxiv.org/abs/2505.21527"},
+            {"Hy-MT3 1.8B (Tencent Hunyuan)", "Dịch trên máy · Apache 2.0 · bản GGUF Q4_K_M, chạy bằng llama.cpp",
+                    "https://github.com/Tencent-Hunyuan/Hy-MT3"},
+            {"Silero VAD (Silero)", "Tìm đoạn có tiếng nói · MIT", "https://github.com/snakers4/silero-vad"},
     };
 
     public static void show(Activity a) {
@@ -90,6 +107,8 @@ public final class AboutSheet {
                 () -> open(a, "https://github.com/PrimoGin/readerPM-Public-APK")));
         blocks.addView(block(a, "Dựa trên", "WebView, adblock-rust, libVLC, Media3 ExoPlayer,\nTDLib, smbj, OkHttp, libtorrent4j",
                 () -> licences(a)));
+        blocks.addView(block(a, "Mô hình AI", "SenseVoice, VietASR Zipformer, Hy-MT3, Silero VAD\nchạy bằng sherpa-onnx và llama.cpp",
+                () -> models(a)));
         blocks.addView(block(a, "Giấy phép", "Giấy phép các thư viện mã nguồn mở", () -> licences(a)));
         blocks.addView(rule(a));
         TextView foot = Ui.text(a, "Icon: Uicons by Flaticon. Thành phần giao diện: Lucian UX/UI.", 13,
@@ -134,6 +153,13 @@ public final class AboutSheet {
     private static void licences(Activity a) {
         Ui.Sheet s = new Ui.Sheet(a).title("Giấy phép mã nguồn mở");
         for (String[] l : LIBS) s.add(R.drawable.ic_link, l[0], l[1], null, false, () -> open(a, l[2]));
+        s.show();
+    }
+
+    /** Each downloadable model with who made it; tapping one opens its source. */
+    private static void models(Activity a) {
+        Ui.Sheet s = new Ui.Sheet(a).title("Nguồn các mô hình AI");
+        for (String[] m : MODELS) s.add(R.drawable.ic_link, m[0], m[1], null, false, () -> open(a, m[2]));
         s.show();
     }
 

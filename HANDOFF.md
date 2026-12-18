@@ -594,3 +594,4 @@ Sơn báo: chọn dịch trên máy, "Dịch sang tiếng Việt" mà phụ đ�
 - `AutoSub` khi đọc file lưu: bỏ câu dịch vi/en không rỗng mà hỏng (để dịch lại); câu rỗng giữ nguyên.
 - Nhãn menu "Máy nghe, Gemini dịch" trong ảnh Sơn là lúc còn chọn Gemini; code đã đổi nhãn theo bộ dịch đang chọn.
 - javac: số lỗi từng file y như trước. Chưa chạy thật.
+- Sơn (15:51) bảo để yên các mô hình đã đưa lên GitHub của anh, không tra giấy phép thêm, không xoá gì; chỉ cần ghi nguồn trong mục Giới thiệu. `AboutSheet`: khối mới "Mô hình AI" mở trang "Nguồn các mô hình AI" (SenseVoice, VietASR Zipformer của ĐH Giao thông Thượng Hải + Tencent AI Lab, bài arXiv 2505.21527, đăng ở Hugging Face zzasdf/viet_iter3_pseudo_label; Hy-MT3 của Tencent; Silero VAD); thêm sherpa-onnx và llama.cpp vào danh sách giấy phép. Sơn sẽ thử tiếp rồi sửa gộp một lần, chưa build.

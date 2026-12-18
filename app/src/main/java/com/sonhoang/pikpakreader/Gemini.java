@@ -37,13 +37,15 @@ final class Gemini {
 
     /**
      * The free-tier models to use, in order, with their limits (calls a minute, calls a day) as AI Studio shows
-     * them for Sơn's key on 18/12/2026. Matched by name against Google's own model list, so the exact ids come
-     * from Google. When one model's calls for the day run out, the next one is used.
+     * them for Sơn's key on 18/12/2026 (about 1,100 calls a day together). Matched by name against Google's own
+     * model list, so the exact ids come from Google. When one model's calls for the day run out, the next one is
+     * used. Models with no free calls (3.1 Pro, 2 Flash, 2 Flash Lite, 4 Neon, 4 Carbon) are left out on purpose.
      */
     private static final Object[][] PLAN = {
             {"3 5 flash lite", 15, 500},
             {"3 1 flash lite", 15, 500},
             {"3 8 flash", 5, 20},
+            {"3 6 flash", 5, 20},
             {"3 flash", 5, 20},
             {"4 hydrogen", 5, 20},
             {"2 5 flash lite", 10, 20},

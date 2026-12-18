@@ -668,7 +668,7 @@ public class VlcPlayerActivity extends AppCompatActivity {
     /** Whether the subtitles need VLC's copy of the sound (the phone's own read files here by themselves). */
     private boolean needsPipe() {
         if (aiTarget == null) return false;
-        if (AutoSub.isLocal(aiTarget)) return aiLive || !AutoSub.readsAhead(url);
+        if (AutoSub.isLocal(aiTarget)) return aiLive || !(AutoSub.readsAhead(url) || isPikPakId(fileId));
         return isPikPakId(fileId);
     }
 
@@ -773,7 +773,10 @@ public class VlcPlayerActivity extends AppCompatActivity {
         String ck = getIntent().getStringExtra("cookie");
         if (ck != null && !ck.isEmpty()) hdr.put("Cookie", ck);
         String key = fileId != null && !fileId.isEmpty() ? fileId : url;
-        AutoSub a = new AutoSub(this, aiView, aiTarget, url, hdr, key, movieKey, name, aiPos, !aiLive);
+        // a PikPak film: read the sound ahead from PikPak's smallest copy, so lines go to Gemini 50 at a time
+        AudioAhead.Link link = isPikPakId(fileId) ? AutoSubUi.pikpakSound(this, fileId,
+                (PikPakApi.Share) getIntent().getSerializableExtra("share")) : null;
+        AutoSub a = new AutoSub(this, aiView, aiTarget, url, link, hdr, key, movieKey, name, aiPos, !aiLive);
         a.setOnLive(() -> {
             // reading the file ahead failed: reopen VLC with its copy of the sound, same subtitles
             if (ai != a || aiLive) return;

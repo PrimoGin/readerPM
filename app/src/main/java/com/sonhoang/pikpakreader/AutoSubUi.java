@@ -56,4 +56,23 @@ final class AutoSubUi {
     static void openSettings(Activity a) {
         a.startActivity(new Intent(a, SettingsActivity.class).putExtra("page", "autosub"));
     }
+
+    /**
+     * Where the phone's own subtitles read a PikPak film's sound ahead of the picture: PikPak's smallest
+     * ready-made copy (the sound is the same, far fewer bytes), else the original. Asks PikPak again for a
+     * fresh link when the last one stopped working. Runs on the reader's own thread.
+     */
+    static AudioAhead.Link pikpakSound(android.content.Context c, String fileId, PikPakApi.Share share) {
+        final android.content.Context app = c.getApplicationContext();
+        final String[] last = {null};
+        return fresh -> {
+            if (!fresh && last[0] != null) return last[0];
+            PikPakApi api = App.api(app);
+            PikPakApi.PFile f = share == null ? api.getFile(fileId) : api.shareFile(share, fileId);
+            String u = f.smallLink != null && !f.smallLink.isEmpty() ? f.smallLink : f.originalLink();
+            if (u == null || u.isEmpty()) throw new java.io.IOException("PikPak chưa cấp link cho phim này");
+            last[0] = u;
+            return u;
+        };
+    }
 }

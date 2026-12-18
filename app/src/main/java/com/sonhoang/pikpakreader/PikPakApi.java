@@ -89,6 +89,9 @@ public class PikPakApi {
         /** True when the app itself just created this copy (so it may delete it afterwards). */
         public boolean tempCopy;
         public String webContentLink, octetLink, mediaLink;
+        /** PikPak's smallest ready-made copy (lowest height, not a playlist), for reading the sound ahead; null if none. */
+        public String smallLink;
+        public int smallHeight;
         /** PikPak's content id (GCID, upper case); "" if not reported. Used by AI subtitles. */
         public String hash = "";
         /** Path on a NAS ("nas:" ids); null for PikPak files. */
@@ -877,11 +880,16 @@ public class PikPakApi {
                     continue;
                 }
                 JSONObject v = m.optJSONObject("video");
+                int mh = v == null ? 0 : v.optInt("height", 0);
+                if (mh > 0 && !u.toLowerCase(java.util.Locale.ROOT).contains(".m3u8") && (p.smallLink == null || mh < p.smallHeight)) {
+                    p.smallLink = u;
+                    p.smallHeight = mh;
+                }
                 if (v != null && (m.optBoolean("is_origin", false) || p.height == 0)) {
                     p.height = v.optInt("height", p.height);
                     p.durationSec = v.optLong("duration", p.durationSec);
                 }
-                if (m.optBoolean("is_origin", false) || m.optBoolean("is_default", false)) { p.mediaLink = u; break; }
+                if (p.mediaLink == null && (m.optBoolean("is_origin", false) || m.optBoolean("is_default", false))) p.mediaLink = u;
                 if (fallback == null) fallback = u;
             }
             if (p.mediaLink == null) p.mediaLink = fallback;

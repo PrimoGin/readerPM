@@ -70,6 +70,7 @@ final class AutoSub implements SubEngine {
     private final String lang;              // "" = keep the spoken language, else "vi" / "en"
     private final String url, movieKey, title;
     private final Map<String, String> headers;
+    private final AudioAhead.Link link;
     private final File cacheFile;
     private final Handler main = new Handler(Looper.getMainLooper());
 
@@ -137,7 +138,17 @@ final class AutoSub implements SubEngine {
      */
     AutoSub(Context c, AiSubtitle.View ui, String target, String url, Map<String, String> headers,
             String key, String movieKey, String title, long startMs, boolean allowAhead) {
+        this(c, ui, target, url, null, headers, key, movieKey, title, startMs, allowAhead);
+    }
+
+    /**
+     * @param link where to read the sound ahead when it is not {@code url} itself (a PikPak film: its smallest
+     *             copy, asked for again when the link runs out); null to read {@code url} when that suits
+     */
+    AutoSub(Context c, AiSubtitle.View ui, String target, String url, AudioAhead.Link link, Map<String, String> headers,
+            String key, String movieKey, String title, long startMs, boolean allowAhead) {
         this.ctx = c.getApplicationContext();
+        this.link = link;
         this.ui = ui;
         this.lang = TO_VI.equals(target) ? "vi" : TO_EN.equals(target) ? "en" : "";
         this.url = url;
@@ -146,9 +157,9 @@ final class AutoSub implements SubEngine {
         this.title = title;
         this.posMs = Math.max(0, startMs);
         String u = url == null ? "" : url.toLowerCase(Locale.ROOT);
-        this.lead = u.startsWith("http") ? SERVER_LEAD_MS : Long.MAX_VALUE;
+        this.lead = link != null || u.startsWith("http") ? SERVER_LEAD_MS : Long.MAX_VALUE;
         this.cacheFile = new File(AppDirs.keep(ctx, "autosub"), sha1(key == null || key.isEmpty() ? noQuery(url) : key) + ".json");
-        this.ahead = allowAhead && AudioAhead.suits(url);
+        this.ahead = allowAhead && (link != null || AudioAhead.suits(url));
         load();
         trOn = !lang.isEmpty() && Gemini.hasKey(ctx) && !Gemini.outToday(ctx);
         if (!lang.isEmpty() && !Gemini.hasKey(ctx)) trNote = "chưa có khoá Gemini, hiện tiếng gốc";
@@ -239,7 +250,7 @@ final class AutoSub implements SubEngine {
         readerStart = fromMs;
         readerAt = fromMs;
         readerEnded = false;
-        AudioAhead a = new AudioAhead(ctx, url, headers, fromMs, new AudioAhead.Out() {
+        AudioAhead.Out out = new AudioAhead.Out() {
             @Override public long chunk(short[] pcm, int n, long pos) {
                 if (closed) return AudioAhead.STOP;
                 readerAt = pos;
@@ -268,7 +279,9 @@ final class AutoSub implements SubEngine {
                     queue.offer(EOS);
                 }
             }
-        });
+        };
+        AudioAhead a = link != null ? new AudioAhead(ctx, link, headers, fromMs, out)
+                : new AudioAhead(ctx, url, headers, fromMs, out);
         reader = a;
         a.start();
     }

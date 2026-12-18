@@ -594,7 +594,10 @@ public class PlayerActivity extends AppCompatActivity {
         String ck = getIntent().getStringExtra("cookie");
         if (ck != null && !ck.isEmpty()) hdr.put("Cookie", ck);
         String key = fileId != null && !fileId.isEmpty() ? fileId : url;
-        AutoSub a = new AutoSub(this, aiView, aiTarget, url, hdr, key, movieKey,
+        // a PikPak film: read the sound ahead from PikPak's smallest copy, so lines go to Gemini 50 at a time
+        AudioAhead.Link link = isPikPakId(fileId) ? AutoSubUi.pikpakSound(this, fileId,
+                (PikPakApi.Share) getIntent().getSerializableExtra("share")) : null;
+        AutoSub a = new AutoSub(this, aiView, aiTarget, url, link, hdr, key, movieKey,
                 getIntent().getStringExtra("name"), player.getCurrentPosition(), true);
         int[] fm = aiFmt;
         if (fm != null) a.audioSink().flush(fm[0], fm[1], fm[2]);

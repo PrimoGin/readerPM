@@ -16,7 +16,9 @@ import java.util.Map;
  * Android's MediaExtractor + MediaCodec decode the first audio track from {@code startMs}, mixed down to
  * 16 kHz mono 16-bit and handed out in 200 ms pieces with their place in the film.
  * Used for files on the phone and the app's own local server (NAS, Telegram, torrents), where reading the
- * file a second time costs no mobile data. Throws away nothing on its own: {@link Out#chunk} decides.
+ * file a second time costs no mobile data, and for PikPak films through a {@link Link} (PikPak's smallest
+ * copy, asked for again when the link runs out). A web link that stops early is opened again from where it
+ * stopped. Throws away nothing on its own: {@link Out#chunk} decides.
  */
 final class AudioAhead {
 
@@ -27,11 +29,19 @@ final class AudioAhead {
         void done(boolean end, String error);
     }
 
+    /** Where to read from, asked again ({@code fresh}) when the last address stopped working. */
+    interface Link {
+        String get(boolean fresh) throws Exception;
+    }
+
     static final long GO = -1, STOP = -2;
+    /** Tries in a row without new sound before giving up on a web link. */
+    private static final int TRIES = 4;
     private static final int RATE = 16000, CHUNK = RATE / 5;
 
     private final Context ctx;
     private final String url;
+    private final Link link;
     private final Map<String, String> headers;
     private final long startMs;
     private final Out out;
@@ -41,8 +51,17 @@ final class AudioAhead {
     volatile long durationMs;
 
     AudioAhead(Context c, String url, Map<String, String> headers, long startMs, Out out) {
+        this(c, url, null, headers, startMs, out);
+    }
+
+    AudioAhead(Context c, Link link, Map<String, String> headers, long startMs, Out out) {
+        this(c, null, link, headers, startMs, out);
+    }
+
+    private AudioAhead(Context c, String url, Link link, Map<String, String> headers, long startMs, Out out) {
         this.ctx = c.getApplicationContext();
         this.url = url;
+        this.link = link;
         this.headers = headers;
         this.startMs = Math.max(0, startMs);
         this.out = out;
@@ -74,13 +93,69 @@ final class AudioAhead {
     }
 
     private void run() {
+        long from = startMs;
+        int tries = 0;
+        boolean fresh = false;
+        String err = null;
+        boolean end = false;
+        while (!stop) {
+            String u;
+            try {
+                u = link != null ? link.get(fresh) : url;
+                if (u == null || u.isEmpty()) throw new IllegalStateException("Chưa có link phim");
+            } catch (Exception e) {
+                err = msg(e);
+                if (stop || ++tries >= TRIES) break;
+                if (!nap(3000)) break;
+                fresh = true;
+                continue;
+            }
+            long before = lastMs;
+            err = null;
+            try {
+                end = readFrom(u, from);
+            } catch (InterruptedException e) {
+                break;
+            } catch (Exception e) {
+                err = msg(e);
+            }
+            if (stop) break;
+            boolean web = link != null || u.toLowerCase(java.util.Locale.ROOT).startsWith("http");
+            // a web link that ended early or broke (expired, dropped): open it again where it stopped
+            boolean early = end && durationMs > 0 && lastMs >= 0 && lastMs < durationMs - 15_000;
+            if (!web || !(err != null || early)) break;
+            if (lastMs > before + 1000) tries = 0;
+            if (++tries >= TRIES) {
+                if (err == null) err = "link phim ngắt giữa chừng";
+                end = false;
+                break;
+            }
+            if (!nap(2000)) break;
+            if (lastMs >= 0) from = lastMs;
+            fresh = true;
+            end = false;
+        }
+        if (!stop) out.done(end && err == null, err);
+    }
+
+    /** The last place handed out, -1 before any. */
+    private volatile long lastMs = -1;
+
+    private static String msg(Exception e) {
+        return e.getMessage() != null ? e.getMessage() : e.getClass().getSimpleName();
+    }
+
+    private boolean nap(long ms) {
+        try { Thread.sleep(ms); return !stop; } catch (InterruptedException e) { return false; }
+    }
+
+    /** One go at reading from {@code fromMs}; true when the film's end was reached. */
+    private boolean readFrom(String u, long fromMs) throws Exception {
         MediaExtractor ex = new MediaExtractor();
         MediaCodec dec = null;
-        boolean end = false;
-        String err = null;
         try {
-            if (url.startsWith("/")) ex.setDataSource(url);
-            else ex.setDataSource(ctx, Uri.parse(url), headers);
+            if (u.startsWith("/")) ex.setDataSource(u);
+            else ex.setDataSource(ctx, Uri.parse(u), headers);
             int track = -1;
             MediaFormat fmt = null;
             for (int i = 0; i < ex.getTrackCount(); i++) {
@@ -99,17 +174,17 @@ final class AudioAhead {
                 throw new IllegalStateException("Máy không giải mã được tiếng " + mime.substring(6).toUpperCase(java.util.Locale.ROOT));
             }
             dec.start();
-            if (startMs > 0) ex.seekTo(startMs * 1000, MediaExtractor.SEEK_TO_PREVIOUS_SYNC);
-            end = pump(ex, dec);
-        } catch (InterruptedException e) {
-            // stopped
-        } catch (Exception e) {
-            if (!stop) err = e.getMessage() != null ? e.getMessage() : e.getClass().getSimpleName();
+            if (fromMs > 0) ex.seekTo(fromMs * 1000, MediaExtractor.SEEK_TO_PREVIOUS_SYNC);
+            chunkLen = 0;
+            nextOutMs = -1;
+            accN = 0;
+            accSum = 0;
+            acc = 0;
+            return pump(ex, dec);
         } finally {
             try { if (dec != null) { dec.stop(); dec.release(); } } catch (Exception ignored) { }
             try { ex.release(); } catch (Exception ignored) { }
         }
-        if (!stop) out.done(end, err);
     }
 
     // mixing down (box average, like the ExoPlayer tap)
@@ -202,6 +277,7 @@ final class AudioAhead {
                 accN = 0;
                 if (chunkLen == CHUNK) {
                     long r = out.chunk(chunk.clone(), CHUNK, chunkPos);
+                    lastMs = r >= 0 ? r : chunkPos;
                     chunkLen = 0;
                     if (r != GO) return r;
                 }

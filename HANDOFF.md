@@ -54,7 +54,7 @@ CI (bước "Mô hình nhận giọng lên release asr-models" và "Bộ dịch 
 
 **Việc còn mở**
 1. Chờ Sơn thử bản `cc8ccca` (Parakeet Ultra, và phần nghe sửa ở 15n). Cách thử: Cài đặt → Phụ đề → Phụ đề AI trên máy → tải Parakeet Ultra → mở phim tiếng Anh; dòng trạng thái hiện "Nghe tiếng Anh bằng Parakeet".
-2. Mục "Nghe lại bằng Parakeet" (15p): Sơn nói "Build" lúc 00:18 ngày 19/12, đang dựng lên tag test (kết quả ở cuối 15p).
+2. Chờ Sơn thử mục "Nghe lại bằng Parakeet" (15p), đã dựng: commit 6692302, run 50347872024.
 3. **Để sau:** lọc nhạc nền trước khi nghe (GTCRN của sherpa-onnx, dưới 1 MB), chỉ làm nếu vẫn nghe kém. Không thêm Dolphin (Zipformer nghe tiếng Việt tốt hơn), không cần Zipformer Nhật/Hàn.
 4. Gộp nhánh vào `main` và phát hành bản mới: **chỉ khi Sơn nói rõ** (cách làm ở mục 14).
 5. Dọn tên nội bộ cũ (`Theme.PikPakReader`, giao diện JS "PikPakReader", `rootProject.name`): Sơn chưa chọn, để nguyên. Package id không bao giờ đổi.
@@ -693,3 +693,4 @@ Sơn báo: chọn dịch trên máy, "Dịch sang tiếng Việt" mà phụ đ�
 - **Nhãn trong danh sách phụ đề:** `AutoSub.subLabel(name)`: ExoPlayer `setLabel(...)` và tên track trong hộp chọn của VLC (`pickTrack`) hiện "Phụ đề AI · SenseVoice · tiếng Việt", "Phụ đề AI · Parakeet · tiếng Việt", "Phụ đề AI · Zipformer · tiếng Việt", "Dịch phụ đề có sẵn · …". Tên khác giữ nguyên. Chuyển qua lại giữa hai bản là chọn trong danh sách phụ đề của trình phát (file mới chỉ hiện sau khi mở lại phim).
 - **Giới hạn đã biết:** file Zipformer cũ (trước 15p cũng tên `.ai.vi.srt`) sẽ hiện nhãn SenseVoice. Parakeet chỉ nghe tiếng Anh và tiếng châu Âu; phim tiếng Nhật/Hàn/Trung bật mục này sẽ nghe sai (ghi chú trong menu nói "Cho phim tiếng Anh, châu Âu").
 - Kiểm tra: javac như 15j, 1598 lỗi như mốc (toàn lỗi thiếu stub sẵn có), không file nào thêm lỗi. Chưa chạy trên máy.
+- **Đã dựng (19/12/2026 00:21):** commit 6692302, run 50347872024 thành công. Tag test: `readerPM-arm64-v8a.apk` 93.084.896 byte, chứng chỉ SHA-256 c7506ac4…a676 (trùng bản latest), dex có code mới (`pk_films`, `parakeet:`). Không gộp vào main; latest vẫn 4.6.6.

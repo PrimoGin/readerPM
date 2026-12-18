@@ -641,6 +641,19 @@ public class PlayerActivity extends AppCompatActivity {
                 getIntent().getStringExtra("name"), player.getCurrentPosition(), true);
         int[] fm = aiFmt;
         if (fm != null) a.audioSink().flush(fm[0], fm[1], fm[2]);
+        // a film with two sound tracks (dubbed and original): read ahead the one being played
+        String alang = "";
+        int aidx = -1, k = 0;
+        for (androidx.media3.common.Tracks.Group g : player.getCurrentTracks().getGroups()) {
+            if (g.getType() != C.TRACK_TYPE_AUDIO) continue;
+            if (g.isSelected()) {
+                aidx = k;
+                for (int i = 0; i < g.length; i++)
+                    if (g.isTrackSelected(i) && g.getTrackFormat(i).language != null) alang = g.getTrackFormat(i).language;
+            }
+            k++;
+        }
+        a.preferAudio(alang, aidx);
         ai = a;
         Toast.makeText(this, a.isAhead() ? "Đã bật phụ đề trên máy · đọc trước tiếng phim"
                 : "Đã bật phụ đề trên máy · câu hiện sau lời nói một chút", Toast.LENGTH_LONG).show();

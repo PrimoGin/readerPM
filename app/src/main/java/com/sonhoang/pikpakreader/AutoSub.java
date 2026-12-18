@@ -130,6 +130,11 @@ final class AutoSub implements SubEngine {
     private long vadBase = -1, expectMs = -1;
     private final float[] win = new float[512];
     private int winLen;
+    /** The last 40 s fed to the voice detector, so a line can be cut with a little sound before and after it. */
+    private final float[] ring = new float[RATE * 40];
+    private long fed;
+    /** Sound kept before and after what the detector calls speech: first and last sounds of a line aren't lost. */
+    private static final int PAD = RATE / 5;
     /** Lines waiting for Gemini, in order (guarded by this). */
     private volatile boolean trOn;
     private volatile String trNote = "";
@@ -149,7 +154,7 @@ final class AutoSub implements SubEngine {
     private long savedAt;
 
     // ---- ExoPlayer tap (playback thread)
-    private int inRate, inCh, enc = C.ENCODING_INVALID;
+    private int inRate, inCh, enc = C.ENCODING_INVALID, mid = -1;
     private boolean needBase = true;
     private long baseMs, inFrames;
     private double step, acc;
@@ -234,7 +239,8 @@ final class AutoSub implements SubEngine {
             trThread = new Thread(this::trLoop, "autosub-translate");
             trThread.start();
         }
-        if (ahead && !cues) startReader(posMs);
+        // started a moment later, so the player can say first which audio track it plays (preferAudio)
+        if (ahead && !cues) main.post(() -> { if (!closed && ahead && reader == null) startReader(posMs); });
         main.post(tick);
     }
 
@@ -265,6 +271,18 @@ final class AutoSub implements SubEngine {
         done.add(new long[]{0, last});
         readerEnded = true;
         dirty = true;
+    }
+
+    private volatile String audioLang = "";
+    private volatile int audioIndex = -1;
+
+    /**
+     * The audio track the player plays (its language, and its place among the film's audio tracks, -1 unknown),
+     * so reading ahead hears the same one and not just the first. Call right after making this.
+     */
+    void preferAudio(String language, int index) {
+        audioLang = language == null ? "" : language;
+        audioIndex = index;
     }
 
     /** What to do when reading ahead fails (VLC must reopen the film with its sound copy). */
@@ -327,7 +345,8 @@ final class AutoSub implements SubEngine {
         }
         if (loadError != null) return "Lỗi: " + loadError;
         if (cues) sb.append("Dịch phụ đề có sẵn · ").append(n).append(" câu");
-        else sb.append(viet ? "Tiếng Việt · " : "").append(ahead ? "Đọc trước" : "Nghe khi phát").append(" · đã nghe ")
+        else sb.append(viet ? "Tiếng Việt · " : "auto".equals(heardLang) ? "" : "Nghe " + langName(heardLang) + " · ")
+                .append(ahead ? "Đọc trước" : "Nghe khi phát").append(" · đã nghe ")
                 .append(clock(heard)).append(" · ").append(n).append(" câu");
         if (!lang.isEmpty()) {
             sb.append(" · dịch ").append(tr).append("/").append(n);
@@ -380,6 +399,7 @@ final class AutoSub implements SubEngine {
         };
         AudioAhead a = link != null ? new AudioAhead(ctx, link, headers, fromMs, out)
                 : new AudioAhead(ctx, url, headers, fromMs, out);
+        a.prefer(audioLang, audioIndex);
         reader = a;
         a.start();
     }
@@ -432,38 +452,16 @@ final class AutoSub implements SubEngine {
         try {
             ModelPack m = viet ? ModelPack.VIET : ModelPack.SENSEVOICE;
             if (!m.ready(ctx)) throw new IllegalStateException("chưa tải mô hình nhận giọng " + m.title);
-            int threads = Math.max(2, Math.min(4, Runtime.getRuntime().availableProcessors() / 2));
-            OfflineModelConfig mc = new OfflineModelConfig();
-            if (viet) {
-                OfflineTransducerModelConfig tc = new OfflineTransducerModelConfig();
-                tc.setEncoder(m.file(ctx, "encoder.int8.onnx").getAbsolutePath());
-                tc.setDecoder(m.file(ctx, "decoder.onnx").getAbsolutePath());
-                tc.setJoiner(m.file(ctx, "joiner.int8.onnx").getAbsolutePath());
-                mc.setTransducer(tc);
-                mc.setModelType("transducer");
-            } else {
-                OfflineSenseVoiceModelConfig sv = new OfflineSenseVoiceModelConfig();
-                sv.setModel(m.file(ctx, "model.int8.onnx").getAbsolutePath());
-                sv.setLanguage("auto");
-                sv.setUseInverseTextNormalization(true);
-                mc.setSenseVoice(sv);
-            }
-            mc.setTokens(m.file(ctx, "tokens.txt").getAbsolutePath());
-            mc.setNumThreads(threads);
-            mc.setDebug(false);
-            mc.setProvider("cpu");
-            OfflineRecognizerConfig rc = new OfflineRecognizerConfig();
-            rc.setModelConfig(mc);
-            rc.setDecodingMethod("greedy_search");
-            rec = new OfflineRecognizer(null, rc);
+            rec = makeRec(m, heardLang);
 
             SileroVadModelConfig sc = new SileroVadModelConfig();
             sc.setModel(m.file(ctx, "silero_vad.onnx").getAbsolutePath());
-            sc.setThreshold(0.5f);
-            sc.setMinSilenceDuration(0.3f);
-            sc.setMinSpeechDuration(0.25f);
+            // films: talk over music is quieter to the detector, and a short "Yes." or a long sentence is still a line
+            sc.setThreshold(0.4f);
+            sc.setMinSilenceDuration(0.5f);
+            sc.setMinSpeechDuration(0.2f);
             sc.setWindowSize(512);
-            sc.setMaxSpeechDuration(8f);
+            sc.setMaxSpeechDuration(15f);
             VadModelConfig vc = new VadModelConfig();
             vc.setSileroVadModelConfig(sc);
             vc.setSampleRate(RATE);
@@ -479,6 +477,86 @@ final class AutoSub implements SubEngine {
         }
     }
 
+    /** The speech model; SenseVoice listens for {@code language} ("auto": guesses each line). */
+    private OfflineRecognizer makeRec(ModelPack m, String language) {
+        int threads = Math.max(2, Math.min(4, Runtime.getRuntime().availableProcessors() / 2));
+        OfflineModelConfig mc = new OfflineModelConfig();
+        if (viet) {
+            OfflineTransducerModelConfig tc = new OfflineTransducerModelConfig();
+            tc.setEncoder(m.file(ctx, "encoder.int8.onnx").getAbsolutePath());
+            tc.setDecoder(m.file(ctx, "decoder.onnx").getAbsolutePath());
+            tc.setJoiner(m.file(ctx, "joiner.int8.onnx").getAbsolutePath());
+            mc.setTransducer(tc);
+            mc.setModelType("transducer");
+        } else {
+            OfflineSenseVoiceModelConfig sv = new OfflineSenseVoiceModelConfig();
+            sv.setModel(m.file(ctx, "model.int8.onnx").getAbsolutePath());
+            sv.setLanguage(language);
+            sv.setUseInverseTextNormalization(true);
+            mc.setSenseVoice(sv);
+        }
+        mc.setTokens(m.file(ctx, "tokens.txt").getAbsolutePath());
+        mc.setNumThreads(threads);
+        mc.setDebug(false);
+        mc.setProvider("cpu");
+        OfflineRecognizerConfig rc = new OfflineRecognizerConfig();
+        rc.setModelConfig(mc);
+        rc.setDecodingMethod("greedy_search");
+        return new OfflineRecognizer(null, rc);
+    }
+
+    // ------------------------------------------------------------------ the film's language
+
+    /** Languages SenseVoice can be held to. */
+    private static final java.util.Set<String> SV_LANGS = new java.util.HashSet<>(
+            java.util.Arrays.asList("zh", "en", "ja", "ko", "yue"));
+    /** SenseVoice's language for this film: "auto" until the first lines agree, then kept (and saved). */
+    private volatile String heardLang = "auto";
+    private final java.util.HashMap<String, Integer> langVotes = new java.util.HashMap<>();
+    private int langVoteN;
+    /** Lines it takes to settle the language, and the share one language needs. */
+    private static final int LANG_VOTES = 12, LANG_GIVE_UP = 40;
+
+    /**
+     * Guessing the language line by line, short lines are often taken for another (English heard as Japanese:
+     * nonsense). Once the first longer lines mostly agree, SenseVoice is held to that language for the film.
+     */
+    private void voteLang(String spoken, int samples, String text) {
+        if (viet || !"auto".equals(heardLang) || langVoteN >= LANG_GIVE_UP) return;
+        if (samples < RATE || text == null || text.trim().length() < 2) return;
+        String l = spoken == null ? "" : spoken.replaceAll("[<|>]", "").trim();
+        if (!SV_LANGS.contains(l)) return;
+        langVotes.merge(l, 1, Integer::sum);
+        langVoteN++;
+        if (langVoteN < LANG_VOTES) return;
+        String top = null;
+        int best = 0;
+        for (java.util.Map.Entry<String, Integer> e : langVotes.entrySet())
+            if (e.getValue() > best) { best = e.getValue(); top = e.getKey(); }
+        if (top == null || best * 4 < langVoteN * 3) return;    // under 3 in 4: keep guessing (or give up at 40)
+        try {
+            OfflineRecognizer held = makeRec(ModelPack.SENSEVOICE, top);
+            OfflineRecognizer old = rec;
+            rec = held;
+            heardLang = top;
+            synchronized (this) { dirty = true; }
+            try { if (old != null) old.release(); } catch (Throwable ignored) { }
+        } catch (Throwable ignored) {
+            langVoteN = LANG_GIVE_UP;   // couldn't open it again: keep guessing
+        }
+    }
+
+    private static String langName(String l) {
+        switch (l) {
+            case "zh": return "tiếng Trung";
+            case "en": return "tiếng Anh";
+            case "ja": return "tiếng Nhật";
+            case "ko": return "tiếng Hàn";
+            case "yue": return "tiếng Quảng Đông";
+            default: return l;
+        }
+    }
+
     private void take(Chunk c) {
         if (expectMs >= 0 && Math.abs(c.pos - expectMs) > 400) {
             // a jump: finish what was heard before it and start counting again here
@@ -488,11 +566,13 @@ final class AutoSub implements SubEngine {
         if (vadBase < 0) {
             vadBase = c.pos;
             winLen = 0;
+            fed = 0;
             synchronized (this) { curRange = new long[]{c.pos, c.pos}; }
         }
         for (int i = 0; i < c.n; i++) {
             win[winLen++] = c.pcm[i] / 32768f;
             if (winLen == win.length) {
+                for (float v : win) ring[(int) (fed++ % ring.length)] = v;
                 vad.acceptWaveform(win.clone());
                 winLen = 0;
                 drain();
@@ -540,6 +620,7 @@ final class AutoSub implements SubEngine {
         vadBase = -1;
         expectMs = -1;
         winLen = 0;
+        fed = 0;
     }
 
     private synchronized void endRange() {
@@ -553,20 +634,33 @@ final class AutoSub implements SubEngine {
             SpeechSegment s = vad.front();
             vad.pop();
             float[] smp = s.getSamples();
-            if (smp == null || smp.length < RATE / 4) continue;
+            if (smp == null || smp.length < RATE / 5) continue;
             long st = vadBase + s.getStart() * 1000L / RATE;
             long en = st + smp.length * 1000L / RATE;
+            float[] heard = padded(s.getStart(), smp);
             OfflineStream os = rec.createStream();
             try {
-                os.acceptWaveform(smp, RATE);
+                os.acceptWaveform(heard, RATE);
                 rec.decode(os);
                 OfflineRecognizerResult r = rec.getResult(os);
                 if (viet) addLines(vietCase(r.getText()), "vi", st, en);
-                else addLines(r.getText(), r.getLang(), st, en);
+                else {
+                    addLines(r.getText(), r.getLang(), st, en);
+                    voteLang(r.getLang(), smp.length, r.getText());
+                }
             } finally {
                 os.release();
             }
         }
+    }
+
+    /** The line with up to {@link #PAD} of the sound around it, when that sound is still in {@link #ring}. */
+    private float[] padded(long start, float[] smp) {
+        long from = Math.max(0, start - PAD), to = Math.min(fed, start + smp.length + PAD);
+        if (from < fed - ring.length || to - from <= smp.length || to - from > ring.length) return smp;
+        float[] out = new float[(int) (to - from)];
+        for (int i = 0; i < out.length; i++) out[i] = ring[(int) ((from + i) % ring.length)];
+        return out;
     }
 
     private void addLines(String text, String spoken, long s, long e) {
@@ -859,6 +953,7 @@ final class AutoSub implements SubEngine {
             synchronized (AutoSub.this) {
                 inRate = sampleRateHz;
                 inCh = Math.max(1, channelCount);
+                mid = AudioAhead.centre(inCh, 0);
                 enc = encoding;
                 step = inRate > 0 ? (double) inRate / RATE : 1;
                 needBase = true;
@@ -882,9 +977,16 @@ final class AutoSub implements SubEngine {
                 ByteBuffer b = buffer.duplicate().order(ByteOrder.nativeOrder());
                 int frames = b.remaining() / (2 * inCh);
                 for (int f = 0; f < frames; f++) {
-                    int sum = 0;
-                    for (int c = 0; c < inCh; c++) sum += b.getShort();
-                    accSum += sum / inCh;
+                    int sum = 0, l = 0, r = 0, m = 0;
+                    for (int c = 0; c < inCh; c++) {
+                        short v = b.getShort();
+                        if (c == 0) l = v;
+                        else if (c == 1) r = v;
+                        if (c == mid) m = v;
+                        sum += v;
+                    }
+                    // 5.1: mostly the centre channel, where the talking is (see AudioAhead.mono)
+                    accSum += Math.round(AudioAhead.mono(inCh, mid, l, r, m, (double) sum / inCh));
                     accN++;
                     inFrames++;
                     acc += 1;
@@ -937,6 +1039,8 @@ final class AutoSub implements SubEngine {
                     if (!l.text.isEmpty()) lines.add(l);
                 }
                 srtSaved = j.optBoolean("srt_" + (lang.isEmpty() ? "orig" : lang), false);
+                String hl = j.optString("heard_lang", "");
+                if (!viet && SV_LANGS.contains(hl)) heardLang = hl;
             }
         } catch (Exception ignored) {
         }
@@ -963,6 +1067,7 @@ final class AutoSub implements SubEngine {
                 }
                 j.put("v", 1).put("url", noQuery(url)).put("done", rs).put("lines", ls);
                 if (srtSaved) j.put("srt_" + (lang.isEmpty() ? "orig" : lang), true);
+                if (!"auto".equals(heardLang)) j.put("heard_lang", heardLang);
                 dirty = false;
                 savedAt = System.currentTimeMillis();
             }

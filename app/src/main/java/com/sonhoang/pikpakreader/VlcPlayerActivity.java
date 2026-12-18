@@ -606,6 +606,22 @@ public class VlcPlayerActivity extends AppCompatActivity {
         pickTrack("Phụ đề", tracks, mp.getSpuTrack(), id -> mp.setSpuTrack(id));
     }
 
+    /** Place of the playing sound track among the film's sound tracks ("off" not counted), -1 unknown. */
+    private int vlcAudioIndex() {
+        if (mp == null) return -1;
+        try {
+            MediaPlayer.TrackDescription[] tracks = mp.getAudioTracks();
+            int cur = mp.getAudioTrack(), k = 0;
+            if (tracks == null || cur < 0) return -1;
+            for (MediaPlayer.TrackDescription t : tracks) {
+                if (t.id == -1) continue;
+                if (t.id == cur) return k;
+                k++;
+            }
+        } catch (Throwable ignored) { }
+        return -1;
+    }
+
     private void chooseAudio() {
         if (mp == null) return;
         MediaPlayer.TrackDescription[] tracks = mp.getAudioTracks();
@@ -818,6 +834,8 @@ public class VlcPlayerActivity extends AppCompatActivity {
         AudioAhead.Link link = isPikPakId(fileId) ? AutoSubUi.pikpakSound(this, fileId,
                 (PikPakApi.Share) getIntent().getSerializableExtra("share")) : null;
         AutoSub a = new AutoSub(this, aiView, aiTarget, url, link, hdr, key, movieKey, name, aiPos, !aiLive);
+        // a film with two sound tracks (dubbed and original): read ahead the one being played
+        a.preferAudio("", vlcAudioIndex());
         a.setOnLive(() -> {
             // reading the file ahead failed: reopen VLC with its copy of the sound, same subtitles
             if (ai != a || aiLive) return;

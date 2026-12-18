@@ -13,8 +13,9 @@ import java.util.Map;
 
 /**
  * Reads a film's sound by itself, ahead of the picture, for the phone's own subtitles ({@link AutoSub}):
- * Android's MediaExtractor + MediaCodec decode the first audio track from {@code startMs}, mixed down to
- * 16 kHz mono 16-bit and handed out in 200 ms pieces with their place in the film.
+ * Android's MediaExtractor + MediaCodec decode the audio track being played (by its language, else its place
+ * among the audio tracks, else the first) from {@code startMs}, mixed down to 16 kHz mono 16-bit (5.1 sound:
+ * mostly the centre channel, where films keep the talking) and handed out in 200 ms pieces with their place in the film.
  * Used for files on the phone and the app's own local server (NAS, Telegram, torrents), where reading the
  * file a second time costs no mobile data, and for PikPak films through a {@link Link} (PikPak's smallest
  * copy, asked for again when the link runs out). A web link that stops early is opened again from where it
@@ -47,6 +48,9 @@ final class AudioAhead {
     private final Out out;
     private volatile boolean stop;
     private Thread thread;
+    /** The audio track the player plays: its language (any form, "" unknown) and place among audio tracks (-1). */
+    private String wantLang = "";
+    private int wantIndex = -1;
     /** Film length in ms, once known (0 before). */
     volatile long durationMs;
 
@@ -79,6 +83,42 @@ final class AudioAhead {
         } catch (Exception e) {
             return false;
         }
+    }
+
+    /** Hear the track the player plays, not just the first: call before {@link #start}. */
+    void prefer(String lang, int index) {
+        wantLang = lang == null ? "" : lang;
+        wantIndex = link != null ? -1 : index;   // a PikPak copy has its own tracks: only the language counts
+    }
+
+    /** ISO 639-2 form of a language tag ("en", "eng", "en-US" all give "eng"), "" when unknown. */
+    static String iso3(String l) {
+        if (l == null || l.isEmpty() || l.equalsIgnoreCase("und")) return "";
+        try {
+            return java.util.Locale.forLanguageTag(l.replace('_', '-')).getISO3Language();
+        } catch (Exception e) {
+            return l.toLowerCase(java.util.Locale.ROOT);
+        }
+    }
+
+    /**
+     * Where the centre channel (the talking, in a film's 5.1 or 7.1) is in a frame, or -1: from the channel
+     * mask when known, else Android's usual order (front left, front right, centre, ...).
+     */
+    static int centre(int ch, int mask) {
+        final int fc = 0x10;   // AudioFormat.CHANNEL_OUT_FRONT_CENTER
+        if (mask > 0) return (mask & fc) != 0 ? Integer.bitCount(mask & (fc - 1)) : -1;
+        return ch == 3 || ch >= 5 ? 2 : -1;
+    }
+
+    /**
+     * One frame down to mono. Surround sound: the centre channel with a little of the front pair (music and
+     * effects sit in the others, and drown the voices when all are averaged); else left and right averaged.
+     */
+    static double mono(int ch, int centre, double left, double right, double mid, double sum) {
+        if (centre >= 0 && ch >= 3) return 0.7 * mid + 0.15 * (left + right);
+        if (ch >= 2) return (left + right) / 2;
+        return sum;
     }
 
     void start() {
@@ -156,17 +196,14 @@ final class AudioAhead {
         try {
             if (u.startsWith("/")) ex.setDataSource(u);
             else ex.setDataSource(ctx, Uri.parse(u), headers);
-            int track = -1;
-            MediaFormat fmt = null;
-            for (int i = 0; i < ex.getTrackCount(); i++) {
-                MediaFormat f = ex.getTrackFormat(i);
-                String m = f.getString(MediaFormat.KEY_MIME);
-                if (m != null && m.startsWith("audio/")) { track = i; fmt = f; break; }
-            }
+            int track = pick(ex);
             if (track < 0) throw new IllegalStateException("Phim không có tiếng đọc được");
+            MediaFormat fmt = ex.getTrackFormat(track);
             if (fmt.containsKey(MediaFormat.KEY_DURATION)) durationMs = fmt.getLong(MediaFormat.KEY_DURATION) / 1000;
             ex.selectTrack(track);
             String mime = fmt.getString(MediaFormat.KEY_MIME);
+            // keep 5.1 as 6 channels (newer Android mixes it down to 2 itself), so the centre can be taken
+            if (android.os.Build.VERSION.SDK_INT >= 31) fmt.setInteger(MediaFormat.KEY_MAX_OUTPUT_CHANNEL_COUNT, 8);
             try {
                 dec = MediaCodec.createDecoderByType(mime);
                 dec.configure(fmt, null, null, 0);
@@ -187,8 +224,28 @@ final class AudioAhead {
         }
     }
 
+    /** The audio track to read: the player's language when one track has it, else its place, else the first. */
+    private int pick(MediaExtractor ex) {
+        java.util.List<Integer> audio = new java.util.ArrayList<>();
+        java.util.List<Integer> sameLang = new java.util.ArrayList<>();
+        String want = iso3(wantLang);
+        for (int i = 0; i < ex.getTrackCount(); i++) {
+            MediaFormat f = ex.getTrackFormat(i);
+            String m = f.getString(MediaFormat.KEY_MIME);
+            if (m == null || !m.startsWith("audio/")) continue;
+            audio.add(i);
+            String l = f.containsKey(MediaFormat.KEY_LANGUAGE) ? iso3(f.getString(MediaFormat.KEY_LANGUAGE)) : "";
+            if (!want.isEmpty() && want.equals(l)) sameLang.add(i);
+        }
+        if (audio.isEmpty()) return -1;
+        if (sameLang.size() == 1) return sameLang.get(0);
+        if (wantIndex >= 0 && wantIndex < audio.size() && (sameLang.isEmpty() || sameLang.contains(audio.get(wantIndex))))
+            return audio.get(wantIndex);
+        return sameLang.isEmpty() ? audio.get(0) : sameLang.get(0);
+    }
+
     // mixing down (box average, like the ExoPlayer tap)
-    private int inRate = 44100, inCh = 2, enc = AudioFormat.ENCODING_PCM_16BIT;
+    private int inRate = 44100, inCh = 2, enc = AudioFormat.ENCODING_PCM_16BIT, mid = -1;
     private double step = 44100.0 / RATE, acc;
     private double accSum;
     private int accN;
@@ -247,6 +304,8 @@ final class AudioAhead {
         if (f.containsKey(MediaFormat.KEY_SAMPLE_RATE)) inRate = f.getInteger(MediaFormat.KEY_SAMPLE_RATE);
         if (f.containsKey(MediaFormat.KEY_CHANNEL_COUNT)) inCh = Math.max(1, f.getInteger(MediaFormat.KEY_CHANNEL_COUNT));
         enc = f.containsKey(MediaFormat.KEY_PCM_ENCODING) ? f.getInteger(MediaFormat.KEY_PCM_ENCODING) : AudioFormat.ENCODING_PCM_16BIT;
+        int mask = f.containsKey(MediaFormat.KEY_CHANNEL_MASK) ? f.getInteger(MediaFormat.KEY_CHANNEL_MASK) : 0;
+        mid = centre(inCh, mask);
         step = inRate > 0 ? (double) inRate / RATE : 1;
     }
 
@@ -263,9 +322,15 @@ final class AudioAhead {
         }
         long t0 = ptsMs;
         for (int f = 0; f < frames; f++) {
-            double sum = 0;
-            for (int c = 0; c < inCh; c++) sum += fl ? b.getFloat() * 32767.0 : b.getShort();
-            accSum += sum / inCh;
+            double sum = 0, lf = 0, rf = 0, mc = 0;
+            for (int c = 0; c < inCh; c++) {
+                double s = fl ? b.getFloat() * 32767.0 : b.getShort();
+                if (c == 0) lf = s;
+                else if (c == 1) rf = s;
+                if (c == mid) mc = s;
+                sum += s;
+            }
+            accSum += mono(inCh, mid, lf, rf, mc, sum / inCh);
             accN++;
             acc += 1;
             if (acc >= step) {

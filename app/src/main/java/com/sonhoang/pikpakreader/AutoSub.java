@@ -623,10 +623,10 @@ final class AutoSub implements SubEngine {
                     continue;
                 }
             }
-            List<String> texts = new ArrayList<>();
-            for (Line l : batch) texts.add(l.text);
+            List<String> texts = new ArrayList<>(), spoken = new ArrayList<>();
+            for (Line l : batch) { texts.add(l.text); spoken.add(l.spoken); }
             try {
-                String[] out = localTr ? LocalMt.translate(ctx, context, texts, lang, () -> closed)
+                String[] out = localTr ? LocalMt.translate(ctx, context, texts, spoken, lang, () -> closed)
                         : Gemini.translate(ctx, context, texts, lang);
                 synchronized (this) {
                     for (int i = 0; i < batch.size(); i++) batch.get(i).setTr(lang, out[i]);
@@ -806,8 +806,10 @@ final class AutoSub implements SubEngine {
                     l.end = o.optLong("e");
                     l.text = o.optString("t", "");
                     l.spoken = o.optString("l", "");
-                    if (o.has("vi")) l.vi = o.optString("vi");
-                    if (o.has("en")) l.en = o.optString("en");
+                    // a kept translation that is plainly wrong (still Chinese, or the line copied back) is dropped,
+                    // so it is translated again
+                    if (o.has("vi") && keep(l.text, o.optString("vi"))) l.vi = o.optString("vi");
+                    if (o.has("en") && keep(l.text, o.optString("en"))) l.en = o.optString("en");
                     if (!l.text.isEmpty()) lines.add(l);
                 }
                 srtSaved = j.optBoolean("srt_" + (lang.isEmpty() ? "orig" : lang), false);
@@ -815,6 +817,9 @@ final class AutoSub implements SubEngine {
         } catch (Exception ignored) {
         }
     }
+
+    /** An empty translation means "show the spoken line"; any other must not be plainly wrong. */
+    private static boolean keep(String text, String tr) { return tr.isEmpty() || !LocalMt.bad(text, tr); }
 
     private void save() {
         JSONObject j = new JSONObject();

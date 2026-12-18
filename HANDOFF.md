@@ -585,3 +585,12 @@ Sơn chọn: (a) mô hình nghe tiếng Việt Zipformer, (b) bộ dịch chạy
 - `LocalFilesActivity` nhận extra `dir` (+ `title`): mở đúng thư mục đó, không lên quá nó, không ghi "last".
 - Kiểm tra: javac như 15j — số lỗi từng file y như trước (chỉ lỗi thiếu thư viện). Chưa chạy trên máy, chưa thử Hy-MT3 thật (sandbox không vào được huggingface.co).
 - Ngày 18/12 lúc 15:03 Sơn chốt giữ thư mục mô hình trong thư mục riêng của app (không chuyển sang Download/readerPM). Mặc định khác em tự chọn khi Sơn ngủ: Hy-MT3 bản Q4_K_M; 8 câu mỗi lần; bộ dịch mặc định vẫn Gemini; Zipformer chỉ ra phụ đề tiếng Việt (không dịch).
+
+### 15l. Sửa Hy-MT3 dịch lẫn Anh/Việt/Trung (18/12/2026, chưa build)
+Sơn báo: chọn dịch trên máy, "Dịch sang tiếng Việt" mà phụ đề lúc tiếng Anh, lúc Việt, lúc Trung. Nguyên nhân: gửi 8 câu nối "\n" với lời nhắc mặc định thì mô hình có lúc chép nguyên vài câu (số dòng vẫn khớp nên app nhận); câu gốc tiếng Trung mà hỏi bằng tiếng Anh; câu dịch hỏng được lưu theo phim; câu chưa kịp dịch hiện tiếng gốc. Sơn chọn (15:25) giữ hiện tiếng gốc cho câu chưa kịp dịch.
+- `LocalMt.translate(…, spoken, target, stop)`: hỏi theo bảng mẫu trong README Hy-MT3 (github.com/Tencent-Hunyuan/Hy-MT3): câu tiếng Trung (SenseVoice báo zh/yue, hoặc có chữ Hán không có kana) hỏi bằng tiếng Trung với tên 越南语/英语, còn lại hỏi bằng tiếng Anh; gửi nhiều câu dùng mẫu "Delimiters", ngăn cách bằng `|||`, tách theo `|||`.
+- Kiểm từng câu (`LocalMt.bad`): rỗng, còn chữ Hán/kana/Hangul, hoặc chép y câu gốc (≥ 3 từ) → dịch lại riêng câu đó với temp 0 (chọn chữ chắc nhất, vẫn phạt lặp 1,05). Vẫn hỏng thì để rỗng: phụ đề hiện tiếng gốc và không dịch lại.
+- `llama_jni.cpp`: nhánh temp ≤ 0 thêm phạt lặp trước greedy (đổi file này nên CI dựng lại libreaderpm_llama.so).
+- `AutoSub` khi đọc file lưu: bỏ câu dịch vi/en không rỗng mà hỏng (để dịch lại); câu rỗng giữ nguyên.
+- Nhãn menu "Máy nghe, Gemini dịch" trong ảnh Sơn là lúc còn chọn Gemini; code đã đổi nhãn theo bộ dịch đang chọn.
+- javac: số lỗi từng file y như trước. Chưa chạy thật.

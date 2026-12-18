@@ -62,65 +62,138 @@ final class LocalMt {
     // ------------------------------------------------------------------ translating
 
     /**
-     * Translates {@code lines} into {@code target} ("vi" or "en"). {@code context} is not sent: the small model
-     * does better on the lines alone. Blocks; runs on the caller's thread.
+     * Translates {@code lines} into {@code target} ("vi" or "en"). {@code spoken} holds each line's language as the
+     * speech model heard it ("zh", "en", …; may be empty). {@code context} is not sent: the small model does better
+     * on the lines alone. Blocks; runs on the caller's thread.
+     *
+     * Asks the way Tencent's Hy-MT3 guide says: in Chinese (with Chinese language names) when the line is Chinese,
+     * in English otherwise; several lines at once with the guide's "keep the delimiters" prompt. A translated line
+     * that still has Chinese/Japanese/Korean script, or is the source line copied back, is translated again on its
+     * own with the surest words (no random sampling); when it is still wrong it is left empty, so the subtitle
+     * shows the spoken line and it is not tried again.
      */
-    static String[] translate(Context c, List<Gemini.Item> context, List<String> lines, String target,
-                              BooleanSupplier stop) throws IOException {
-        String lang = "en".equals(target) ? "English" : "Vietnamese";
+    static String[] translate(Context c, List<Gemini.Item> context, List<String> lines, List<String> spoken,
+                              String target, BooleanSupplier stop) throws IOException {
         synchronized (LOCK) {
             stopped = false;
             long h = open(c);
             lastUse = System.currentTimeMillis();
             long t0 = System.currentTimeMillis();
-            String[] out = null;
-            if (lines.size() > 1) {
-                StringBuilder src = new StringBuilder();
-                for (String l : lines) src.append(src.length() == 0 ? "" : "\n").append(oneLine(l));
-                String r = run(h, src.toString(), lang, 48 + src.length() * 2);
-                if (stopped || stop.getAsBoolean()) throw new IOException("Đã dừng");
-                if (r != null) {
-                    List<String> rows = new ArrayList<>();
-                    for (String row : r.split("\n")) if (!row.trim().isEmpty()) rows.add(clean(row));
-                    if (rows.size() == lines.size()) out = rows.toArray(new String[0]);
+            int n = lines.size();
+            String[] out = new String[n];
+            // lines asked in Chinese and lines asked in English go in separate calls
+            for (int pass = 0; pass < 2; pass++) {
+                List<Integer> idx = new ArrayList<>();
+                for (int i = 0; i < n; i++)
+                    if (isChinese(lines.get(i), i < spoken.size() ? spoken.get(i) : "") == (pass == 0)) idx.add(i);
+                if (idx.isEmpty()) continue;
+                boolean zh = pass == 0;
+                if (idx.size() > 1) {
+                    StringBuilder src = new StringBuilder();
+                    for (int i : idx) src.append(src.length() == 0 ? "" : "\n" + SEP + "\n").append(oneLine(lines.get(i)));
+                    String r = run(h, prompt(src.toString(), target, zh, true), 64 + src.length() * 2, 0.7f);
+                    checkStop(stop);
+                    if (r != null) {
+                        String[] rows = r.split(java.util.regex.Pattern.quote(SEP), -1);
+                        if (rows.length == idx.size())
+                            for (int k = 0; k < rows.length; k++) out[idx.get(k)] = clean(rows[k].replace('\n', ' '));
+                    }
                 }
-            }
-            if (out == null) {
-                out = new String[lines.size()];
-                for (int i = 0; i < lines.size(); i++) {
-                    if (stopped || stop.getAsBoolean()) throw new IOException("Đã dừng");
+                for (int i : idx) {
                     String src = oneLine(lines.get(i));
-                    String r = run(h, src, lang, 32 + src.length() * 3);
-                    if (r == null) throw new IOException(stop.getAsBoolean() ? "Đã dừng" : "Hy-MT3 không dịch được câu này");
-                    out[i] = clean(r.replace('\n', ' '));
+                    if (out[i] != null && !bad(src, out[i])) continue;
+                    checkStop(stop);
+                    // on its own, with the surest words
+                    String r = run(h, prompt(src, target, zh, false), 32 + src.length() * 3, 0f);
+                    checkStop(stop);
+                    if (r == null) throw new IOException("Hy-MT3 không dịch được câu này");
+                    String t = clean(r.replace('\n', ' '));
+                    out[i] = bad(src, t) ? "" : t;
                 }
             }
-            if (stop.getAsBoolean()) throw new IOException("Đã dừng");
-            double per = (System.currentTimeMillis() - t0) / 1000.0 / Math.max(1, lines.size());
+            checkStop(stop);
+            double per = (System.currentTimeMillis() - t0) / 1000.0 / Math.max(1, n);
             secPerLine = secPerLine <= 0 ? per : secPerLine * 0.7 + per * 0.3;
             lastUse = System.currentTimeMillis();
             return out;
         }
     }
 
-    /** One generation with the model's own chat format and the sampling Tencent recommends. */
-    private static String run(long h, String src, String lang, int maxTokens) {
-        String user = "Translate the following text into " + lang + ". Note that you should only output the "
-                + "translated result without any additional explanation:\n\n" + src;
+    private static final String SEP = "|||";
+
+    private static void checkStop(BooleanSupplier stop) throws IOException {
+        if (stopped || stop.getAsBoolean()) throw new IOException("Đã dừng");
+    }
+
+    /** The prompts from Tencent's Hy-MT3 guide: default, and "keep the delimiters" for several lines. */
+    private static String prompt(String src, String target, boolean zh, boolean several) {
+        boolean en = "en".equals(target);
+        if (zh) {
+            String lang = en ? "英语" : "越南语";
+            return several
+                    ? "请将以下文本准确翻译为" + lang + "。\n你必须在译文中保留等量的分隔符，绝对不可遗漏、转义或翻译该符号，并注意分隔符的位置。\n\n" + src
+                    : "将以下文本翻译为" + lang + "，注意只需要输出翻译后的结果，不要额外解释：\n\n" + src;
+        }
+        String lang = en ? "English" : "Vietnamese";
+        return several
+                ? "Please accurately translate the following text into " + lang + ".\nYou must retain the exact same "
+                    + "number of delimiters in the translation. Strictly do not omit, escape, or translate these "
+                    + "symbols, and pay close attention to their placement.\n\n" + src
+                : "Translate the following text into " + lang + ". Note that you should only output the translated "
+                    + "result without any additional explanation:\n\n" + src;
+    }
+
+    /** Chinese as the speech model heard it, or Chinese characters with no Japanese kana. */
+    static boolean isChinese(String text, String spoken) {
+        String sp = spoken == null ? "" : spoken.toLowerCase(java.util.Locale.ROOT);
+        if (sp.equals("zh") || sp.equals("yue")) return true;
+        if (!sp.isEmpty()) return false;
+        boolean han = false;
+        for (int i = 0; i < text.length(); i++) {
+            Character.UnicodeScript u = Character.UnicodeScript.of(text.charAt(i));
+            if (u == Character.UnicodeScript.HIRAGANA || u == Character.UnicodeScript.KATAKANA) return false;
+            if (u == Character.UnicodeScript.HAN) han = true;
+        }
+        return han;
+    }
+
+    /**
+     * A translation into Vietnamese or English that is plainly wrong: empty, still in Chinese/Japanese/Korean
+     * script, or the source line copied back (lines of three words or more, so a name or "OK" can stay).
+     */
+    static boolean bad(String src, String tr) {
+        if (tr == null || tr.trim().isEmpty()) return true;
+        for (int i = 0; i < tr.length(); i++) {
+            Character.UnicodeScript u = Character.UnicodeScript.of(tr.charAt(i));
+            if (u == Character.UnicodeScript.HAN || u == Character.UnicodeScript.HIRAGANA
+                    || u == Character.UnicodeScript.KATAKANA || u == Character.UnicodeScript.HANGUL) return true;
+        }
+        String a = letters(src), b = letters(tr);
+        return !a.isEmpty() && a.equals(b) && src.trim().split("\\s+").length >= 3;
+    }
+
+    private static String letters(String s) {
+        StringBuilder b = new StringBuilder();
+        for (int i = 0; i < s.length(); i++) if (Character.isLetterOrDigit(s.charAt(i))) b.append(Character.toLowerCase(s.charAt(i)));
+        return b.toString();
+    }
+
+    /** One generation with the model's own chat format; temp 0.7 with Tencent's other settings, or 0 = surest. */
+    private static String run(long h, String user, int maxTokens, float temp) {
         String prompt = "<｜hy_begin▁of▁sentence｜><｜hy_User｜>" + user + "<｜hy_Assistant｜>";
         busyHandle = h;
         try {
             byte[] r = nGenerate(h, prompt.getBytes(StandardCharsets.UTF_8), Math.min(1500, maxTokens),
-                    0.7f, 20, 0.6f, 1.05f, (int) (System.nanoTime() & 0x7fffffff));
+                    temp, 20, 0.6f, 1.05f, (int) (System.nanoTime() & 0x7fffffff));
             return r == null ? null : new String(r, StandardCharsets.UTF_8).trim();
         } finally {
             busyHandle = 0;
         }
     }
 
-    private static String oneLine(String s) { return s == null ? "" : s.replace('\n', ' ').replace('\r', ' ').trim(); }
+    private static String oneLine(String s) { return s == null ? "" : s.replace('\n', ' ').replace('\r', ' ').replace(SEP, " ").trim(); }
 
-    /** Drops what a model sometimes puts around a row: numbering, quotes, the model's own end marks. */
+    /** Drops what a model sometimes puts around a row: quotes, the model's own end marks. */
     private static String clean(String s) {
         String t = s.replaceAll("<｜[^｜]*｜>", "").trim();
         if (t.length() > 1 && (t.startsWith("\"") && t.endsWith("\"") || t.startsWith("“") && t.endsWith("”")))

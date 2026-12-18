@@ -97,6 +97,8 @@ JNIEXPORT jbyteArray JNICALL Java_com_sonhoang_pikpakreader_LocalMt_nGenerate(JN
 
     llama_sampler *smpl = llama_sampler_chain_init(llama_sampler_chain_default_params());
     if (temp <= 0.0f) {
+        // the surest token each time, still kept from repeating itself
+        llama_sampler_chain_add(smpl, llama_sampler_init_penalties(llama_vocab_n_tokens(vocab), 64, repeat, 0.0f, 0.0f));
         llama_sampler_chain_add(smpl, llama_sampler_init_greedy());
     } else {
         llama_sampler_chain_add(smpl, llama_sampler_init_top_k(topK));

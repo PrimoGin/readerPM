@@ -66,6 +66,20 @@ final class AutoSub implements SubEngine {
     /** The speech model a target needs: the Vietnamese Zipformer for Vietnamese films, else SenseVoice. */
     static ModelPack pack(String target) { return VIET.equals(target) ? ModelPack.VIET : ModelPack.SENSEVOICE; }
 
+    /**
+     * The audio track is labelled Vietnamese and the Vietnamese Zipformer is downloaded: "spoken language" and
+     * "translate to Vietnamese" both mean hearing it with the Zipformer (a Vietnamese line needs no translating).
+     */
+    static String byTrack(Context c, String target, String trackLang) {
+        if ("vi".equals(iso2(trackLang)) && (ORIGINAL.equals(target) || TO_VI.equals(target))
+                && ModelPack.VIET.ready(c)) {
+            android.widget.Toast.makeText(c, "Bản âm thanh ghi tiếng Việt: nghe bằng mô hình tiếng Việt",
+                    android.widget.Toast.LENGTH_LONG).show();
+            return VIET;
+        }
+        return target;
+    }
+
     static boolean translates(String target) {
         return TO_VI.equals(target) || TO_EN.equals(target) || fromSubs(target);
     }
@@ -345,7 +359,8 @@ final class AutoSub implements SubEngine {
         }
         if (loadError != null) return "Lỗi: " + loadError;
         if (cues) sb.append("Dịch phụ đề có sẵn · ").append(n).append(" câu");
-        else sb.append(viet ? "Tiếng Việt · " : "auto".equals(heardLang) ? "" : "Nghe " + langName(heardLang) + " · ")
+        else sb.append(viet ? "Tiếng Việt · " : "auto".equals(heardLang) ? "" : "Nghe " + langName(heardLang)
+                        + (para ? " bằng Parakeet" : "") + " · ")
                 .append(ahead ? "Đọc trước" : "Nghe khi phát").append(" · đã nghe ")
                 .append(clock(heard)).append(" · ").append(n).append(" câu");
         if (!lang.isEmpty()) {
@@ -452,7 +467,24 @@ final class AutoSub implements SubEngine {
         try {
             ModelPack m = viet ? ModelPack.VIET : ModelPack.SENSEVOICE;
             if (!m.ready(ctx)) throw new IllegalStateException("chưa tải mô hình nhận giọng " + m.title);
-            rec = makeRec(m, heardLang);
+            if (!viet) {
+                // the audio track says a European language SenseVoice doesn't know (French, German…): that is the
+                // film's language, and Parakeet hears it when it is there
+                String tl = iso2(audioLang);
+                if ("auto".equals(heardLang) && PK_LANGS.contains(tl) && !SV_LANGS.contains(tl)
+                        && ModelPack.PARAKEET.ready(ctx)) {
+                    heardLang = tl;
+                    synchronized (this) { dirty = true; }
+                }
+            }
+            if (!viet && usePara(heardLang)) {
+                rec = makeRec(ModelPack.PARAKEET, heardLang);
+                para = true;
+                // this film was heard ahead by SenseVoice last time: hear what is still to come again
+                if (!"parakeet".equals(cacheAsr)) redoAhead();
+            } else {
+                rec = makeRec(m, SV_LANGS.contains(heardLang) ? heardLang : "auto");
+            }
 
             SileroVadModelConfig sc = new SileroVadModelConfig();
             sc.setModel(m.file(ctx, "silero_vad.onnx").getAbsolutePath());
@@ -477,17 +509,27 @@ final class AutoSub implements SubEngine {
         }
     }
 
-    /** The speech model; SenseVoice listens for {@code language} ("auto": guesses each line). */
+    /**
+     * The speech model: the Vietnamese Zipformer, Parakeet (NVIDIA's TDT transducer, {@code nemo_transducer}),
+     * or SenseVoice, which listens for {@code language} ("auto": guesses each line).
+     */
     private OfflineRecognizer makeRec(ModelPack m, String language) {
         int threads = Math.max(2, Math.min(4, Runtime.getRuntime().availableProcessors() / 2));
         OfflineModelConfig mc = new OfflineModelConfig();
-        if (viet) {
+        if (m == ModelPack.VIET) {
             OfflineTransducerModelConfig tc = new OfflineTransducerModelConfig();
             tc.setEncoder(m.file(ctx, "encoder.int8.onnx").getAbsolutePath());
             tc.setDecoder(m.file(ctx, "decoder.onnx").getAbsolutePath());
             tc.setJoiner(m.file(ctx, "joiner.int8.onnx").getAbsolutePath());
             mc.setTransducer(tc);
             mc.setModelType("transducer");
+        } else if (m == ModelPack.PARAKEET) {
+            OfflineTransducerModelConfig tc = new OfflineTransducerModelConfig();
+            tc.setEncoder(m.file(ctx, "encoder.int8.onnx").getAbsolutePath());
+            tc.setDecoder(m.file(ctx, "decoder.int8.onnx").getAbsolutePath());
+            tc.setJoiner(m.file(ctx, "joiner.int8.onnx").getAbsolutePath());
+            mc.setTransducer(tc);
+            mc.setModelType("nemo_transducer");
         } else {
             OfflineSenseVoiceModelConfig sv = new OfflineSenseVoiceModelConfig();
             sv.setModel(m.file(ctx, "model.int8.onnx").getAbsolutePath());
@@ -510,8 +552,103 @@ final class AutoSub implements SubEngine {
     /** Languages SenseVoice can be held to. */
     private static final java.util.Set<String> SV_LANGS = new java.util.HashSet<>(
             java.util.Arrays.asList("zh", "en", "ja", "ko", "yue"));
-    /** SenseVoice's language for this film: "auto" until the first lines agree, then kept (and saved). */
+    /**
+     * Languages Parakeet v3 hears (NVIDIA's list): English and 24 other European languages. It cannot tell which
+     * one it hears, so the language comes from SenseVoice's vote (English) or from the audio track's label.
+     */
+    static final java.util.Set<String> PK_LANGS = new java.util.HashSet<>(java.util.Arrays.asList(
+            "bg", "hr", "cs", "da", "nl", "en", "et", "fi", "fr", "de", "el", "hu", "it", "lv", "lt", "mt", "pl",
+            "pt", "ro", "sk", "sl", "es", "sv", "ru", "uk"));
+    /** The film's language: "auto" until the first lines agree (or the audio track says), then kept (and saved). */
     private volatile String heardLang = "auto";
+    /** Parakeet hears this film now (instead of SenseVoice). */
+    private volatile boolean para;
+    /** Which model heard the kept lines ahead last time ("parakeet", or "" for SenseVoice). */
+    private String cacheAsr = "";
+
+    /** Parakeet is downloaded and the film's language is one it hears. */
+    private boolean usePara(String l) {
+        return !viet && PK_LANGS.contains(l) && ModelPack.PARAKEET.ready(ctx);
+    }
+
+    /**
+     * A two-letter language code (en, fr, vi…) from a track's label: a code ("fre", "fra", "fr-FR") or a name
+     * ("French", "Tiếng Pháp", "Track 2 - [English]"). "" when it says none of the languages the models know.
+     */
+    static String iso2(String tag) {
+        if (tag == null) return "";
+        String t = tag.trim().toLowerCase(Locale.ROOT).replace('_', '-');
+        if (t.isEmpty() || t.equals("und")) return "";
+        java.util.Set<String> all = new java.util.LinkedHashSet<>(PK_LANGS);
+        all.addAll(SV_LANGS);
+        all.add("vi");
+        if (t.matches("[a-z]{2,3}(-.*)?")) {
+            String b = t.contains("-") ? t.substring(0, t.indexOf('-')) : t;
+            switch (b) {   // the "bibliographic" codes some files use
+                case "fre": b = "fra"; break;
+                case "ger": b = "deu"; break;
+                case "dut": b = "nld"; break;
+                case "gre": b = "ell"; break;
+                case "cze": b = "ces"; break;
+                case "rum": b = "ron"; break;
+                case "slo": b = "slk"; break;
+                case "chi": b = "zho"; break;
+                case "vie": b = "vie"; break;
+                default: break;
+            }
+            if (b.length() == 2) return all.contains(b) ? b : "";
+            for (String c : all) {
+                try {
+                    if (Locale.forLanguageTag(c).getISO3Language().equals(b)) return c;
+                } catch (Exception ignored) { }
+            }
+            if (b.equals("cmn")) return "zh";
+            return "";
+        }
+        // a name: English or Vietnamese
+        for (String c : all) {
+            Locale l = Locale.forLanguageTag(c);
+            String en = l.getDisplayLanguage(Locale.ENGLISH).toLowerCase(Locale.ROOT);
+            String vi = l.getDisplayLanguage(Locale.forLanguageTag("vi")).toLowerCase(Locale.ROOT);
+            if (!en.isEmpty() && java.util.regex.Pattern.compile("\\b" + java.util.regex.Pattern.quote(en) + "\\b")
+                    .matcher(t).find()) return c;
+            if (!vi.isEmpty() && !vi.equals(c) && t.contains(vi)) return c;
+        }
+        return "";
+    }
+
+    /** Parakeet takes over: the model is swapped, and lines SenseVoice heard ahead of the picture are heard again. */
+    private void toPara(String l) {
+        OfflineRecognizer held = makeRec(ModelPack.PARAKEET, l);
+        OfflineRecognizer old = rec;
+        rec = held;
+        para = true;
+        try { if (old != null) old.release(); } catch (Throwable ignored) { }
+        redoAhead();
+    }
+
+    /**
+     * When reading ahead: drops what SenseVoice heard from the picture on, and reads again from there, so
+     * Parakeet hears it. Lines already shown stay as they are.
+     */
+    private void redoAhead() {
+        cacheAsr = "parakeet";
+        if (!ahead || cues) { synchronized (this) { dirty = true; } return; }
+        final long from = posMs;
+        synchronized (this) {
+            lines.removeIf(l -> l.start >= from);
+            List<long[]> keep = new ArrayList<>();
+            for (long[] d : done) {
+                if (d[0] >= from) continue;
+                keep.add(new long[]{d[0], Math.min(d[1], from)});
+            }
+            done.clear();
+            done.addAll(keep);
+            curRange = null;
+            dirty = true;
+        }
+        main.post(() -> { if (!closed && ahead) startReader(from); });
+    }
     private final java.util.HashMap<String, Integer> langVotes = new java.util.HashMap<>();
     private int langVoteN;
     /** Lines it takes to settle the language, and the share one language needs. */
@@ -534,6 +671,16 @@ final class AutoSub implements SubEngine {
         for (java.util.Map.Entry<String, Integer> e : langVotes.entrySet())
             if (e.getValue() > best) { best = e.getValue(); top = e.getKey(); }
         if (top == null || best * 4 < langVoteN * 3) return;    // under 3 in 4: keep guessing (or give up at 40)
+        if (usePara(top)) {
+            try {
+                heardLang = top;
+                toPara(top);
+                synchronized (this) { dirty = true; }
+                return;
+            } catch (Throwable e) {
+                para = false;   // couldn't open Parakeet: SenseVoice is held to the language below
+            }
+        }
         try {
             OfflineRecognizer held = makeRec(ModelPack.SENSEVOICE, top);
             OfflineRecognizer old = rec;
@@ -553,7 +700,9 @@ final class AutoSub implements SubEngine {
             case "ja": return "tiếng Nhật";
             case "ko": return "tiếng Hàn";
             case "yue": return "tiếng Quảng Đông";
-            default: return l;
+            default:
+                String n = Locale.forLanguageTag(l).getDisplayLanguage(Locale.forLanguageTag("vi"));
+                return n == null || n.isEmpty() || n.equals(l) ? l : n.startsWith("Tiếng ") ? "t" + n.substring(1) : n;
         }
     }
 
@@ -638,12 +787,14 @@ final class AutoSub implements SubEngine {
             long st = vadBase + s.getStart() * 1000L / RATE;
             long en = st + smp.length * 1000L / RATE;
             float[] heard = padded(s.getStart(), smp);
+            if (para) heard = louder(heard);
             OfflineStream os = rec.createStream();
             try {
                 os.acceptWaveform(heard, RATE);
                 rec.decode(os);
                 OfflineRecognizerResult r = rec.getResult(os);
                 if (viet) addLines(vietCase(r.getText()), "vi", st, en);
+                else if (para) addLines(r.getText(), heardLang, st, en);
                 else {
                     addLines(r.getText(), r.getLang(), st, en);
                     voteLang(r.getLang(), smp.length, r.getText());
@@ -652,6 +803,20 @@ final class AutoSub implements SubEngine {
                 os.release();
             }
         }
+    }
+
+    /**
+     * Quiet speech brought up (Parakeet mishears very quiet input: sherpa-onnx issue 4024). At most 8 times,
+     * so the loudest point reaches about half of full scale; loud lines are left as they are.
+     */
+    private static float[] louder(float[] x) {
+        float peak = 0;
+        for (float v : x) peak = Math.max(peak, Math.abs(v));
+        if (peak < 1e-4f || peak >= 0.25f) return x;
+        float g = Math.min(8f, 0.5f / peak);
+        float[] out = new float[x.length];
+        for (int i = 0; i < x.length; i++) out[i] = x[i] * g;
+        return out;
     }
 
     /** The line with up to {@link #PAD} of the sound around it, when that sound is still in {@link #ring}. */
@@ -1040,7 +1205,8 @@ final class AutoSub implements SubEngine {
                 }
                 srtSaved = j.optBoolean("srt_" + (lang.isEmpty() ? "orig" : lang), false);
                 String hl = j.optString("heard_lang", "");
-                if (!viet && SV_LANGS.contains(hl)) heardLang = hl;
+                if (!viet && (SV_LANGS.contains(hl) || PK_LANGS.contains(hl))) heardLang = hl;
+                cacheAsr = j.optString("asr", "");
             }
         } catch (Exception ignored) {
         }
@@ -1068,6 +1234,7 @@ final class AutoSub implements SubEngine {
                 j.put("v", 1).put("url", noQuery(url)).put("done", rs).put("lines", ls);
                 if (srtSaved) j.put("srt_" + (lang.isEmpty() ? "orig" : lang), true);
                 if (!"auto".equals(heardLang)) j.put("heard_lang", heardLang);
+                if (!cacheAsr.isEmpty()) j.put("asr", cacheAsr);
                 dirty = false;
                 savedAt = System.currentTimeMillis();
             }

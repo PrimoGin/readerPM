@@ -359,7 +359,8 @@ public class SettingsActivity extends AppCompatActivity {
         Ui.addRow(this, g, Ui.row(this, R.drawable.ic_cloud, "Phụ đề AI của PikPak",
                 "PikPak nghe và viết phụ đề trên máy chủ · tài khoản Premium", null, false, () -> openPage("sub_pikpak")));
         String asr = (ModelPack.SENSEVOICE.ready(this) ? "SenseVoice đã tải" : "SenseVoice chưa tải") + " · "
-                + (ModelPack.VIET.ready(this) ? "tiếng Việt đã tải" : "tiếng Việt chưa tải");
+                + (ModelPack.VIET.ready(this) ? "tiếng Việt đã tải" : "tiếng Việt chưa tải")
+                + (ModelPack.PARAKEET.ready(this) ? " · Parakeet đã tải" : "");
         Ui.addRow(this, g, Ui.row(this, R.drawable.ic_subtitles, "Phụ đề AI trên máy",
                 "Máy tự nghe tiếng phim, không cần PikPak · " + asr, null, false, () -> openPage("sub_local")));
         String tr = LocalMt.chosen(this)
@@ -419,6 +420,11 @@ public class SettingsActivity extends AppCompatActivity {
         modelRows(group(), ModelPack.VIET, "Mục Phim tiếng Việt sẽ không chạy cho đến khi tải lại. Câu đã nghe của các phim vẫn giữ.");
         section("Phim nước ngoài (SenseVoice)");
         modelRows(group(), ModelPack.SENSEVOICE, "Phụ đề tiếng gốc và dịch sẽ không chạy cho đến khi tải lại. Câu đã nghe của các phim vẫn giữ.");
+        section("Phim tiếng Anh, châu Âu (Parakeet, không bắt buộc)");
+        modelRows(group(), ModelPack.PARAKEET, "Phim tiếng Anh và châu Âu sẽ quay lại nghe bằng SenseVoice. Câu đã nghe của các phim vẫn giữ.");
+        note("Có Parakeet thì khi SenseVoice nhận ra phim nói tiếng Anh (khoảng 12 câu đầu), hoặc bản âm thanh ghi tiếng "
+                + "Pháp, Đức, Tây Ban Nha, Nga… thì app tự chuyển sang Parakeet và nghe lại từ chỗ đang xem. Cần SenseVoice "
+                + "để tìm đoạn có tiếng nói. Parakeet v3 của NVIDIA, giấy phép CC BY 4.0, tải từ GitHub của anh (readerPM-Public-APK).");
         LinearLayout g = group();
         Ui.addRow(this, g, Ui.row(this, R.drawable.ic_translate, "Dịch phụ đề",
                 LocalMt.chosen(this) ? "Đang dịch trên máy bằng Hy-MT3" : "Đang dịch bằng Gemini", null, false,

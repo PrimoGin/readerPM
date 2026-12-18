@@ -51,6 +51,10 @@ public final class AboutSheet {
             {"VietASR Zipformer (ĐH Giao thông Thượng Hải, Tencent AI Lab)",
                     "Nghe tiếng Việt, học khoảng 70.000 giờ · đăng ở Hugging Face zzasdf/viet_iter3_pseudo_label, bản int8 của sherpa-onnx",
                     "https://arxiv.org/abs/2505.21527"},
+            {"Parakeet TDT 0.6B v3 (NVIDIA)",
+                    "Nghe tiếng Anh và 24 tiếng châu Âu · giấy phép CC BY 4.0 (creativecommons.org/licenses/by/4.0) · "
+                            + "bản ONNX int8 do sherpa-onnx chuyển, app không sửa mô hình · NVIDIA không bảo trợ app này",
+                    "https://build.nvidia.com/nvidia/parakeet-tdt-0_6b/modelcard"},
             {"Hy-MT3 1.8B (Tencent Hunyuan)", "Dịch trên máy · Apache 2.0 · bản GGUF Q4_K_M, chạy bằng llama.cpp",
                     "https://github.com/Tencent-Hunyuan/Hy-MT3"},
             {"Silero VAD (Silero)", "Tìm đoạn có tiếng nói · MIT", "https://github.com/snakers4/silero-vad"},
@@ -107,7 +111,7 @@ public final class AboutSheet {
                 () -> open(a, "https://github.com/PrimoGin/readerPM-Public-APK")));
         blocks.addView(block(a, "Dựa trên", "WebView, adblock-rust, libVLC, Media3 ExoPlayer,\nTDLib, smbj, OkHttp, libtorrent4j",
                 () -> licences(a)));
-        blocks.addView(block(a, "Mô hình AI", "SenseVoice, VietASR Zipformer, Hy-MT3, Silero VAD\nchạy bằng sherpa-onnx và llama.cpp",
+        blocks.addView(block(a, "Mô hình AI", "SenseVoice, VietASR Zipformer, Parakeet, Hy-MT3, Silero VAD\nchạy bằng sherpa-onnx và llama.cpp",
                 () -> models(a)));
         blocks.addView(block(a, "Giấy phép", "Giấy phép các thư viện mã nguồn mở", () -> licences(a)));
         blocks.addView(rule(a));

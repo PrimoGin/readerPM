@@ -43,7 +43,7 @@ final class ModelPack {
         }
     }
 
-    // ------------------------------------------------------------------ the three packs
+    // ------------------------------------------------------------------ the packs
 
     /** SenseVoice (Chinese, English, Japanese, Korean, Cantonese) + the Silero voice detector. */
     static final ModelPack SENSEVOICE = new ModelPack("sensevoice", "SenseVoice",
@@ -75,7 +75,25 @@ final class ModelPack {
             new Part("Hy-MT3-1.8B-Q4_K_M.gguf", "hy-mt3-1.8b-q4_k_m.gguf", -1L,
                     "bae6e591103654ff43ef0de7d1492f6e6df1f955505f6bb2cc52e86fc399a942", false, 1_350_000_000L));
 
-    static final ModelPack[] ALL = {SENSEVOICE, VIET, HYMT};
+    /**
+     * Parakeet TDT 0.6B v3 (NVIDIA, CC BY 4.0; ONNX int8 export by sherpa-onnx): English and 24 other European
+     * languages, more exact than SenseVoice there. Optional: once SenseVoice has settled a film on English (or the
+     * audio track says a European language SenseVoice does not know), the film is heard by Parakeet instead. It has
+     * no voice detector of its own: it uses SenseVoice's, so SenseVoice stays needed.
+     */
+    static final ModelPack PARAKEET = new ModelPack("parakeet", "Parakeet v3",
+            "nghe tiếng Anh và 24 tiếng châu Âu chính xác hơn, tự đổi sang khi phim là các tiếng đó",
+            "asr-models", "khoảng 485 MB", "khoảng 670 MB",
+            Part.plain("parakeet-v3-tokens.txt", "tokens.txt", 93_939L,
+                    "d58544679ea4bc6ac563d1f545eb7d474bd6cfa467f0a6e2c1dc1c7d37e3c35d"),
+            Part.plain("parakeet-v3-decoder.int8.onnx", "decoder.int8.onnx", 11_845_274L,
+                    "0222a86147299d4dee90edf95b6d13827edb42ad8b7c9cf0b2582f030937c0b5"),
+            Part.plain("parakeet-v3-joiner.int8.onnx", "joiner.int8.onnx", 6_355_277L,
+                    "cbd02f3696e9944970111fb439d9c3fd365a80374565f13f2b9c7007d253fc98"),
+            new Part("parakeet-v3-encoder.int8.onnx.gz", "encoder.int8.onnx", 653_312_901L,
+                    "269c3819b33395c9a85b68afa6378d76cb52ccb2f38cb9e657285c23e0a1ebe8", true, 465_836_960L));
+
+    static final ModelPack[] ALL = {SENSEVOICE, VIET, PARAKEET, HYMT};
 
     // ------------------------------------------------------------------ one pack
 

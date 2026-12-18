@@ -622,6 +622,18 @@ public class VlcPlayerActivity extends AppCompatActivity {
         return -1;
     }
 
+    /** The name VLC gives the audio track being played ("Track 2 - [English]"), or "". */
+    private String vlcAudioName() {
+        if (mp == null) return "";
+        try {
+            MediaPlayer.TrackDescription[] tracks = mp.getAudioTracks();
+            int cur = mp.getAudioTrack();
+            if (tracks != null) for (MediaPlayer.TrackDescription t : tracks)
+                if (t.id == cur && t.id != -1) return t.name == null ? "" : t.name;
+        } catch (Throwable ignored) { }
+        return "";
+    }
+
     private void chooseAudio() {
         if (mp == null) return;
         MediaPlayer.TrackDescription[] tracks = mp.getAudioTracks();
@@ -821,6 +833,8 @@ public class VlcPlayerActivity extends AppCompatActivity {
     /** The phone's own subtitles: hears the film ahead when it is a file here, else VLC's copy of the sound. */
     private void startAutoSub() {
         if (AutoSub.fromSubs(aiTarget)) { startSubTranslate(); return; }
+        String alang = AutoSub.iso2(vlcAudioName());
+        aiTarget = AutoSub.byTrack(this, aiTarget, alang);
         if (!AutoSub.pack(aiTarget).ready(this)) { aiTarget = null; return; }
         java.util.Map<String, String> hdr = new java.util.HashMap<>();
         String ua = getIntent().getStringExtra("ua");
@@ -835,7 +849,7 @@ public class VlcPlayerActivity extends AppCompatActivity {
                 (PikPakApi.Share) getIntent().getSerializableExtra("share")) : null;
         AutoSub a = new AutoSub(this, aiView, aiTarget, url, link, hdr, key, movieKey, name, aiPos, !aiLive);
         // a film with two sound tracks (dubbed and original): read ahead the one being played
-        a.preferAudio("", vlcAudioIndex());
+        a.preferAudio(alang, vlcAudioIndex());
         a.setOnLive(() -> {
             // reading the file ahead failed: reopen VLC with its copy of the sound, same subtitles
             if (ai != a || aiLive) return;

@@ -625,6 +625,23 @@ public class PlayerActivity extends AppCompatActivity {
     /** The phone's own subtitles: hears the film ahead when it is a file here, else the sound being played. */
     private void startAutoSub() {
         if (AutoSub.fromSubs(aiTarget)) { startSubTranslate(); return; }
+        // a film with two sound tracks (dubbed and original): read ahead the one being played
+        String alang = "";
+        int aidx = -1, k = 0;
+        for (androidx.media3.common.Tracks.Group g : player.getCurrentTracks().getGroups()) {
+            if (g.getType() != C.TRACK_TYPE_AUDIO) continue;
+            if (g.isSelected()) {
+                aidx = k;
+                for (int i = 0; i < g.length; i++) {
+                    if (!g.isTrackSelected(i)) continue;
+                    androidx.media3.common.Format f = g.getTrackFormat(i);
+                    if (f.language != null) alang = f.language;
+                    else if (f.label != null && !AutoSub.iso2(f.label).isEmpty()) alang = AutoSub.iso2(f.label);
+                }
+            }
+            k++;
+        }
+        aiTarget = AutoSub.byTrack(this, aiTarget, alang);
         if (!AutoSub.pack(aiTarget).ready(this)) { aiTarget = null; return; }
         java.util.Map<String, String> hdr = new java.util.HashMap<>();
         String ua = getIntent().getStringExtra("ua");
@@ -641,18 +658,6 @@ public class PlayerActivity extends AppCompatActivity {
                 getIntent().getStringExtra("name"), player.getCurrentPosition(), true);
         int[] fm = aiFmt;
         if (fm != null) a.audioSink().flush(fm[0], fm[1], fm[2]);
-        // a film with two sound tracks (dubbed and original): read ahead the one being played
-        String alang = "";
-        int aidx = -1, k = 0;
-        for (androidx.media3.common.Tracks.Group g : player.getCurrentTracks().getGroups()) {
-            if (g.getType() != C.TRACK_TYPE_AUDIO) continue;
-            if (g.isSelected()) {
-                aidx = k;
-                for (int i = 0; i < g.length; i++)
-                    if (g.isTrackSelected(i) && g.getTrackFormat(i).language != null) alang = g.getTrackFormat(i).language;
-            }
-            k++;
-        }
         a.preferAudio(alang, aidx);
         ai = a;
         Toast.makeText(this, a.isAhead() ? "Đã bật phụ đề trên máy · đọc trước tiếng phim"

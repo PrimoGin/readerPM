@@ -153,51 +153,54 @@ jobs:
               if need $f; then gh release upload asr-models $f --repo $REPO; fi
             done
           fi
-          # Parakeet TDT 0.6B v3 (NVIDIA, CC BY 4.0), bản ONNX int8 của sherpa-onnx; encoder nén gzip cho nhẹ đường tải
-          PKN=sherpa-onnx-nemo-parakeet-tdt-0.6b-v3-int8
-          if need parakeet-v3-encoder.int8.onnx.gz || need parakeet-v3-decoder.int8.onnx || need parakeet-v3-joiner.int8.onnx \
-             || need parakeet-v3-tokens.txt || need parakeet-v3-README.md || need parakeet-v3-LICENSE.txt; then
+          # Parakeet Ultra (Moondream, hậu huấn luyện từ Parakeet TDT 0.6B v3 của NVIDIA; CC BY 4.0), bản ONNX int8
+          # của sherpa-onnx; encoder nén gzip cho nhẹ đường tải
+          PKN=sherpa-onnx-nemo-parakeet-tdt-0.6b-ultra-int8
+          if need parakeet-ultra-encoder.int8.onnx.gz || need parakeet-ultra-decoder.int8.onnx || need parakeet-ultra-joiner.int8.onnx \
+             || need parakeet-ultra-tokens.txt || need parakeet-ultra-README.md || need parakeet-ultra-LICENSE.txt; then
             curl -fsSL --retry 4 -o pk.tar.bz2 https://github.com/k2-fsa/sherpa-onnx/releases/download/asr-models/$PKN.tar.bz2
-            echo "a2bc508667e1016024d4a335627c1f3d866a0b9e70a2279fed299b18e756e3d1  pk.tar.bz2" | sha256sum -c -
+            echo "d216b71d7f628b3f2f2a20ee7ead39ff0b075984959eb4bf6ddf8dc8da737c09  pk.tar.bz2" | sha256sum -c -
             tar xjf pk.tar.bz2
             rm -f pk.tar.bz2
-            echo "269c3819b33395c9a85b68afa6378d76cb52ccb2f38cb9e657285c23e0a1ebe8  $PKN/encoder.int8.onnx" | sha256sum -c -
-            echo "0222a86147299d4dee90edf95b6d13827edb42ad8b7c9cf0b2582f030937c0b5  $PKN/decoder.int8.onnx" | sha256sum -c -
-            echo "cbd02f3696e9944970111fb439d9c3fd365a80374565f13f2b9c7007d253fc98  $PKN/joiner.int8.onnx" | sha256sum -c -
+            echo "b43072e1b721f18a3df03fcfeb763ff7c4debdf29843598a3aba2f703e2780a3  $PKN/encoder.int8.onnx" | sha256sum -c -
+            echo "1fab98fe6c12aded87d2da66272cc9e148d0a0044ce3850a12fe56302ec4a922  $PKN/decoder.int8.onnx" | sha256sum -c -
+            echo "8a71aaccfdba3d451775507a889afd2257d2e754463fd81095a8c8f290f924c2  $PKN/joiner.int8.onnx" | sha256sum -c -
             echo "d58544679ea4bc6ac563d1f545eb7d474bd6cfa467f0a6e2c1dc1c7d37e3c35d  $PKN/tokens.txt" | sha256sum -c -
-            cp $PKN/decoder.int8.onnx parakeet-v3-decoder.int8.onnx
-            cp $PKN/joiner.int8.onnx parakeet-v3-joiner.int8.onnx
-            cp $PKN/tokens.txt parakeet-v3-tokens.txt
-            cp $PKN/README.md parakeet-v3-README.md
-            if need parakeet-v3-encoder.int8.onnx.gz; then
-              gzip -6 -n -c $PKN/encoder.int8.onnx > parakeet-v3-encoder.int8.onnx.gz
-              ls -l parakeet-v3-encoder.int8.onnx.gz
+            cp $PKN/decoder.int8.onnx parakeet-ultra-decoder.int8.onnx
+            cp $PKN/joiner.int8.onnx parakeet-ultra-joiner.int8.onnx
+            cp $PKN/tokens.txt parakeet-ultra-tokens.txt
+            cp $PKN/README.md parakeet-ultra-README.md
+            if need parakeet-ultra-encoder.int8.onnx.gz; then
+              gzip -6 -n -c $PKN/encoder.int8.onnx > parakeet-ultra-encoder.int8.onnx.gz
+              ls -l parakeet-ultra-encoder.int8.onnx.gz
             fi
             {
-              echo "Parakeet TDT 0.6B v3 — NVIDIA (https://build.nvidia.com/nvidia/parakeet-tdt-0_6b/modelcard)"
-              echo "Weights by NVIDIA, licensed under Creative Commons Attribution 4.0 International (CC BY 4.0):"
+              echo "Parakeet Ultra — Moondream (https://huggingface.co/moondream/parakeet-ultra)"
+              echo "A post-training by Moondream of NVIDIA's Parakeet TDT 0.6B v3"
+              echo "(https://build.nvidia.com/nvidia/parakeet-tdt-0_6b/modelcard), reusing its architecture and tokenizer."
+              echo "Licensed under Creative Commons Attribution 4.0 International (CC BY 4.0):"
               echo "https://creativecommons.org/licenses/by/4.0/"
-              echo "NVIDIA's model page also names the NVIDIA Open Model License:"
+              echo "NVIDIA's page for the v3 base model also names the NVIDIA Open Model License:"
               echo "Licensed by NVIDIA Corporation under the NVIDIA Open Model License."
               echo "https://www.nvidia.com/en-us/agreements/enterprise-software/nvidia-open-model-license/"
               echo
               echo "Files here: the int8 ONNX export by the sherpa-onnx project (Apache-2.0, https://github.com/k2-fsa/sherpa-onnx),"
               echo "release asset $PKN.tar.bz2, unchanged. Only the encoder is gzip-compressed for download"
-              echo "(parakeet-v3-encoder.int8.onnx.gz); readerPM unpacks it as is. NVIDIA does not endorse readerPM."
+              echo "(parakeet-ultra-encoder.int8.onnx.gz); readerPM unpacks it as is. Neither NVIDIA nor Moondream endorses readerPM."
               echo
               echo "=================================================================== CC BY 4.0 legal code"
               curl -fsSL --retry 4 https://creativecommons.org/licenses/by/4.0/legalcode.txt || echo "(see the address above)"
-            } > parakeet-v3-LICENSE.txt
-            for f in parakeet-v3-tokens.txt parakeet-v3-decoder.int8.onnx parakeet-v3-joiner.int8.onnx \
-                     parakeet-v3-README.md parakeet-v3-LICENSE.txt parakeet-v3-encoder.int8.onnx.gz; do
+            } > parakeet-ultra-LICENSE.txt
+            for f in parakeet-ultra-tokens.txt parakeet-ultra-decoder.int8.onnx parakeet-ultra-joiner.int8.onnx \
+                     parakeet-ultra-README.md parakeet-ultra-LICENSE.txt parakeet-ultra-encoder.int8.onnx.gz; do
               if need $f; then gh release upload asr-models $f --repo $REPO; fi
             done
-            rm -rf /tmp/asr/sherpa-onnx-nemo-parakeet-tdt-0.6b-v3-int8 /tmp/asr/parakeet-v3-*
+            rm -rf /tmp/asr/sherpa-onnx-nemo-parakeet-tdt-0.6b-ultra-int8 /tmp/asr/parakeet-ultra-*
           fi
           gh release edit asr-models --repo $REPO --notes "Mô hình nhận giọng cho Phụ đề AI trên máy, dùng qua sherpa-onnx (Apache-2.0). App tự tải khi anh bật.
           - SenseVoice int8 2024-07-17 (giấy phép FunASR): tiếng Trung, Anh, Nhật, Hàn, Quảng Đông.
           - Zipformer tiếng Việt int8 2025-04-20 (khoảng 70.000 giờ, gốc huggingface.co/zzasdf/viet_iter3_pseudo_label, Apache-2.0): file vi-zipformer-*, giấy phép vi-zipformer-LICENSE.txt.
-          - Parakeet TDT 0.6B v3 của NVIDIA (CC BY 4.0), bản ONNX int8 của sherpa-onnx: tiếng Anh và 24 tiếng châu Âu, file parakeet-v3-*, giấy phép và ghi nguồn ở parakeet-v3-LICENSE.txt. NVIDIA không bảo trợ readerPM.
+          - Parakeet Ultra của Moondream (huấn luyện thêm từ Parakeet TDT 0.6B v3 của NVIDIA, CC BY 4.0), bản ONNX int8 của sherpa-onnx: tiếng Anh và 24 tiếng châu Âu, file parakeet-ultra-*, giấy phép và ghi nguồn ở parakeet-ultra-LICENSE.txt. NVIDIA và Moondream không bảo trợ readerPM.
           - Silero VAD (MIT)." || true
           gh release view asr-models --repo $REPO --json assets -q '.assets[] | "\(.name) \(.size)"'
 

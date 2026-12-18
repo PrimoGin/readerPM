@@ -553,7 +553,7 @@ final class AutoSub implements SubEngine {
     private static final java.util.Set<String> SV_LANGS = new java.util.HashSet<>(
             java.util.Arrays.asList("zh", "en", "ja", "ko", "yue"));
     /**
-     * Languages Parakeet v3 hears (NVIDIA's list): English and 24 other European languages. It cannot tell which
+     * Languages Parakeet (Ultra, built on NVIDIA's v3) hears (NVIDIA's list): English and 24 other European languages. It cannot tell which
      * one it hears, so the language comes from SenseVoice's vote (English) or from the audio track's label.
      */
     static final java.util.Set<String> PK_LANGS = new java.util.HashSet<>(java.util.Arrays.asList(

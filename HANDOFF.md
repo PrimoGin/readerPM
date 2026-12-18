@@ -1,12 +1,69 @@
 # HANDOFF – readerPM
 
-Tài liệu bàn giao cho phiên làm việc sau. Viết ngày 16/12/2026, cập nhật lần cuối 17/12/2026 trên nhánh `claude/project-thread-28civd` (xem mục 0 để nắm nhanh). Ban đầu viết đối chiếu giữa phiên build cũ trên claude.ai ("Ứng dụng APK đọc file PikPak", 266 lượt, đọc hết từ lượt 0 đến 265) và mã nguồn trong repo lúc này.
+Tài liệu bàn giao cho phiên làm việc sau. Viết ngày 16/12/2026, cập nhật lần cuối **18/12/2026 23:20 trên nhánh `claude/project-thread-4u05yu`** (đọc mục 0 trước). Ban đầu viết đối chiếu giữa phiên build cũ trên claude.ai ("Ứng dụng APK đọc file PikPak", 266 lượt, đọc hết từ lượt 0 đến 265) và mã nguồn trong repo lúc này.
 
 > Không có token, mật khẩu hay khoá nào trong file này. Chỉ ghi **tên** secret.
 
 ---
 
-## 0. Tóm tắt nhanh (17/12/2026) – đọc trước
+## 0. Bắt đầu ở đây (cập nhật 18/12/2026 23:20) – đọc trước nhất
+
+Mục này viết để một chat Claude mới (claude.ai, không có bộ nhớ của kênh) làm tiếp được một mình. Đọc mục 0 → 1 → 14, rồi mục 15 (từ 15j trở đi là phần phụ đề AI).
+
+**Đang ở đâu**
+- **Nhánh làm việc:** `claude/project-thread-4u05yu` trên repo private `PrimoGin/readerPM`. Tách từ `main` (4.6.6, `ed0bb4b`), hiện hơn `main` khoảng 60 commit. Mọi việc từ 17/12 chiều tới nay nằm ở đây. Các mục 0b, 3, 13 nhắc nhánh `claude/project-thread-28civd` là chuyện cũ: nhánh đó đã gộp vào `main` khi phát hành 4.6.6.
+- **Bản chính thức (tag `latest`, app tự cập nhật từ đây):** vẫn **4.6.6** (versionCode 48), phát hành 17/12/2026. Chưa gộp nhánh 4u05yu vào `main`. Trên nhánh, `app/build.gradle` vẫn ghi 4.6.6/48; khi Sơn bảo phát hành thì tăng lên 4.6.7/49 (xem mục 14).
+- **Bản thử mới nhất (tag `test`, pre-release trên repo public `PrimoGin/readerPM-Public-APK`):** run `50330095953`, commit `cc8ccca` (18/12/2026 22:50), `readerPM-arm64-v8a.apk` 93.083.652 byte, ký cùng chứng chỉ với bản latest (SHA-256 `c7506ac4b341d6f2e858e56e09cdb2d4c0b76cc1335640d8775efb762896a676`). Có đủ mọi mục 15 → 15o. Trong release `test` còn sót file `readerPM-armeabi-v7a.apk` cũ ngày 17/12 (không dùng, bản v7a đã bỏ).
+- **Mọi mục 15a → 15o đều đã dựng thành bản thử** (chữ "chưa build" ở tiêu đề các mục cũ là lúc viết; dòng "Build thử…/Đã dựng…" trong từng mục ghi run). Commit cuối của nhánh chỉ thêm HANDOFF, có `[skip ci]`.
+
+**Các lần dựng bản thử trên nhánh này** (đều lên tag `test`, cùng chứng chỉ):
+
+| Run | Commit | Nội dung | APK arm64 |
+|---|---|---|---|
+| 50063741639 | eeff98f | Trình tải kiểu IDM/MDM, yt-dlp, ffmpeg (15) | 80,6 MB |
+| 50078748914 → 50096779686 | 469b546 → eb2c300 | Icon/menu, danh sách HLS, link PikPak trong Telegram (15a–15d) | 80,6 MB |
+| 50120737562 → 50142160604 | d414cbe → fbfe3a5 | Tab Tải xuống, Thư mục trên máy, xoay trình phát, file ẩn, bài tiếp, giữ metadata (15e–15i) | 80,7 MB |
+| 50178148293, 50181667325 | 709c2e1, cbd0186 | Phụ đề AI của PikPak cho ExoPlayer, VLC | 80,7 MB |
+| 50200618033, 50217645460 | 56c3d2d, 46ea9ef | Phụ đề AI trên máy: SenseVoice + Gemini, sửa lỗi phim trên máy (15j) | ~91 MB |
+| 50223824025 | 222d089 | Zipformer tiếng Việt, Hy-MT3 dịch trên máy, mục Phụ đề (15k) | 93 MB |
+| 50267924472 | 28470c4 | Sửa Hy-MT3 lẫn tiếng, 5 cải tiến (15l, 15m) | 93.080.812 B |
+| 50295820979 | 59f8479 | SenseVoice nghe chuẩn hơn (15n) | 93.082.008 B |
+| 50330095953 | cc8ccca | Parakeet Ultra (15o) | 93.083.652 B |
+
+(Run `50141845962` lỗi biên dịch, đã sửa ở `fbfe3a5`.)
+
+**Sơn đã thử và xác nhận chạy:** tải về và YouTube; Phụ đề AI của PikPak ở cả ExoPlayer và VLC; phụ đề AI trên máy với phim PikPak và phim trên máy; dịch bắt kịp phim (bản 15m). Chưa thử: bản 15n (nghe chuẩn hơn) và 15o (Parakeet Ultra).
+
+**Mô hình AI tải riêng (app chỉ tải từ repo public của Sơn, không tải từ nơi khác)**
+
+| Gói (`ModelPack`) | Release trên `readerPM-Public-APK` | Tệp | Giấy phép |
+|---|---|---|---|
+| SenseVoice int8 2024-07-17 + Silero VAD | `asr-models` | `silero_vad.onnx`, `sensevoice-tokens.txt`, `sensevoice-int8-2024-07-17.onnx.gz` (~160 MB tải) | Release không kèm tệp giấy phép cho SenseVoice; mục Giới thiệu ghi nguồn Alibaba FunAudioLLM. Silero VAD: MIT. |
+| VietASR Zipformer tiếng Việt | `asr-models` | `vi-zipformer-*` + LICENSE + README (~78 MB) | Tệp LICENSE là của sherpa-onnx; giấy phép riêng của mô hình chưa xác minh. Sơn bảo để nguyên, chỉ ghi nguồn trong Giới thiệu (15l). |
+| Parakeet Ultra (Moondream, dựa trên NVIDIA Parakeet TDT 0.6B v3) | `asr-models` | `parakeet-ultra-*` 6 tệp (~485 MB tải, ~670 MB trên máy) | CC BY 4.0 (+ NVIDIA Open Model License cho mô hình gốc), có `parakeet-ultra-LICENSE.txt` |
+| Hy-MT3 1.8B Q4_K_M (Tencent) | `mt-models` | `Hy-MT3-1.8B-Q4_K_M.gguf` (~1,35 GB) + LICENSE | Apache-2.0 |
+
+CI (bước "Mô hình nhận giọng lên release asr-models" và "Bộ dịch Hy-MT3 lên release mt-models" trong `build.yml`) chỉ chạy khi dựng (push không có `[skip ci]`), tải từ nguồn gốc, kiểm sha256 rồi đưa lên phần còn thiếu bằng secret `PUBLIC_REPO_TOKEN`. Các release này không phải `latest`. Trên máy, mô hình nằm ở `Android/data/com.sonhoang.pikpakreader/files/models/<sensevoice|vi|parakeet|mt>` (Sơn chọn giữ trong thư mục riêng của app).
+
+**Phụ đề AI hiện có gì (tóm tắt, chi tiết ở 15j–15o)**
+- Cài đặt → Xem phim → **Phụ đề**: 4 trang con: Phụ đề AI của PikPak; Phụ đề AI trên máy (tải/xoá SenseVoice, Zipformer, Parakeet Ultra); Dịch phụ đề (chọn Gemini hoặc Hy-MT3 trên máy, khoá Gemini, thử khoá, lượt gọi); Thư mục mô hình.
+- Nút **AI** trong trình phát (ExoPlayer và VLC): Tắt; Phụ đề AI của PikPak (chỉ file PikPak, cần Premium); "Trên máy": phim tiếng Việt (Zipformer), tiếng gốc, dịch sang Việt/Anh, dịch phụ đề có sẵn sang Việt/Anh; chọn bộ dịch.
+- **Tự chọn mô hình nghe:** SenseVoice nghe trước, khoá ngôn ngữ theo phim (12 phiếu, ≥3/4). Khoá ra tiếng Anh, hoặc nhãn bản âm thanh là tiếng châu Âu SenseVoice không biết, mà đã tải Parakeet → chuyển sang Parakeet Ultra và nghe lại từ chỗ đang xem. Nhãn bản âm thanh là tiếng Việt mà đã tải Zipformer → chuyển sang Zipformer.
+- **Dịch:** Gemini bằng khoá AI Studio của Sơn, tự đổi mô hình khi hết lượt (`Gemini.PLAN`, tổng khoảng 1.100 lượt/ngày); hoặc Hy-MT3 trên máy (dịch trước tối đa 10 phút, chậm hơn phim 30 s thì tạm chuyển Gemini nếu có khoá). Câu chưa kịp dịch hiện tiếng gốc (Sơn chọn).
+- **Khoá Gemini:** Sơn tự nhập trong app, lưu mã hoá bằng Android Keystore (`Secret`, prefs "gemini"). Không có trong repo hay file này. Không bao giờ hỏi Sơn gửi khoá vào chat.
+
+**Việc còn mở**
+1. Chờ Sơn thử bản `cc8ccca` (Parakeet Ultra, và phần nghe sửa ở 15n). Cách thử: Cài đặt → Phụ đề → Phụ đề AI trên máy → tải Parakeet Ultra → mở phim tiếng Anh; dòng trạng thái hiện "Nghe tiếng Anh bằng Parakeet".
+2. **Để sau:** lọc nhạc nền trước khi nghe (GTCRN của sherpa-onnx, dưới 1 MB), chỉ làm nếu vẫn nghe kém. Không thêm Dolphin (Zipformer nghe tiếng Việt tốt hơn), không cần Zipformer Nhật/Hàn.
+3. Gộp nhánh vào `main` và phát hành bản mới: **chỉ khi Sơn nói rõ** (cách làm ở mục 14).
+4. Dọn tên nội bộ cũ (`Theme.PikPakReader`, giao diện JS "PikPakReader", `rootProject.name`): Sơn chưa chọn, để nguyên. Package id không bao giờ đổi.
+5. Việc của Sơn: bật xác thực 2 lớp GitHub trước **29/01/2027**.
+
+**Quy tắc của Sơn (nhắc lại, chi tiết mục 1):** viết tiếng Việt; bàn trước mọi câu hỏi, **chỉ dựng khi Sơn nói "build"**; mọi commit chưa muốn dựng phải có `[skip ci]` (push không có nó là dựng và đăng lên tag `test`); `latest` giữ 4.6.6 và không đụng `main` cho tới khi Sơn bảo gộp/phát hành; không đổi package id `com.sonhoang.pikpakreader` hay khoá ký `app/pikpak-reader.jks`; không ghi token, mật khẩu, khoá API vào file; ghi mỗi đợt việc vào HANDOFF này kèm commit và run.
+
+---
+
+## 0b. Tóm tắt cũ ngày 17/12/2026 (trước khi phát hành 4.6.6; đã cũ, giữ để tra)
 
 - **Bản chính thức** (tag `latest`, app cập nhật từ đây): **4.6.6** (versionCode 48), phát hành ngày 17/12/2026 khi Sơn nói "build". `main` đã gộp toàn bộ nhánh `claude/project-thread-28civd`; chỉ còn bản arm64 (bỏ `armeabi-v7a`). Bản trước là 4.6.4 (4.6.5 không phát hành riêng). Chi tiết: mục 9.
 - **Toàn bộ việc mới nằm trên nhánh `claude/project-thread-28civd`**, chưa gộp vào `main`. Nhánh này chứa mọi thứ của nhánh `claude/project-thread-n7mggk` (4.6.5, mục 8) cộng thêm trình duyệt WebView (mục 13). **Muốn làm tiếp thì làm trên `claude/project-thread-28civd`**; nhánh `n7mggk` đã cũ hơn, không cần nữa.
@@ -49,14 +106,15 @@ readerPM (tên cũ: PikPak Reader) là app Android xem phim từ nhiều nguồn
 
 - **Repo mã nguồn (private):** `PrimoGin/readerPM` (tên cũ `PrimoGin/PikPak-Reader`).
 - **Repo phát hành (public, chỉ chứa APK):** `PrimoGin/readerPM-Public-APK` (tên cũ `PrimoGin/Public-Pikpak-apk`).
-- **Bản trên `main`:** 4.6.4, versionCode 46 (commit `7f73394`). Đã build và phát hành ngày 16/12/2026.
+- **Bản trên `main`:** 4.6.6, versionCode 48 (commit `ed0bb4b`), phát hành 17/12/2026 (mục 9). Trước đó 4.6.4/46 (`7f73394`).
 - **Package id:** `com.sonhoang.pikpakreader`. **Giữ nguyên**: đổi id thì không cài đè được, Sơn mất đăng nhập và dữ liệu.
 - **Nhánh khác trên remote:**
-  - `claude/project-thread-28civd`: **nhánh làm việc hiện tại**, chứa 4.6.5 (mục 8) + trình duyệt WebView (mục 13). Gộp vào `main` từ nhánh này.
-  - `claude/project-thread-n7mggk`: bản 4.6.5 (mục 8), đã nằm trọn trong nhánh trên; giữ làm mốc, không làm tiếp ở đây.
+  - `claude/project-thread-4u05yu`: **nhánh làm việc hiện tại** (18/12/2026), tách từ `main` 4.6.6: trình tải về, yt-dlp, ffmpeg, phụ đề AI… (mục 0, 15). Chưa gộp.
+  - `claude/project-thread-28civd`: giống `main` (đã gộp khi phát hành 4.6.6), không làm tiếp ở đây.
+  - `claude/project-thread-n7mggk`: đã xoá (nằm trọn trong `main`).
   - `tdlib-build`: dùng để kích hoạt workflow dựng TDLib.
   - `ffmpeg-build`: nhánh mồ côi, dùng để dựng ffmpeg rút gọn theo công thức MDM vào release `ffmpeg` (mục 15). Giữ lại.
-  - `gecko-162`, `probe`: nhánh thử nghiệm cũ, không còn dùng; phiên cũ không xoá được do lỗi mạng. Sơn có thể xoá.
+  - `gecko-162`, `probe`, `pikpak-probe`: Sơn đã xoá ngày 17–18/12/2026.
 - **Thông số build** (`app/build.gradle`): minSdk 26, targetSdk 34, compileSdk 37, split APK `arm64-v8a` và `armeabi-v7a` (4.6.6 dự định bỏ `armeabi-v7a`). Nhánh 28civd không còn GeckoView; thêm `io.github.mlm-games:adblock:0.1.3`, `androidx.webkit:webkit:1.12.1`, `okhttp-dnsoverhttps:4.12.0`. CI dùng **JDK 21** (thư viện adblock cần).
 - **Khoá ký APK:** `app/pikpak-reader.jks` nằm trong repo, mật khẩu nằm trong `build.gradle`. Repo private nên chấp nhận được, nhưng **không được làm mất hoặc đổi khoá**: đổi khoá thì Sơn phải gỡ app mới cài được.
 
@@ -427,11 +485,11 @@ Sơn nhờ rà soát cả app ("Rà soát lại xem cần làm gì và thêm gì
 ## 14. Cách làm tiếp (khi chuyển sang chat Claude thường)
 
 1. **Đọc mục 0, 1, 9 trước.** Quy tắc: viết tiếng Việt, bàn trước, chỉ build khi Sơn nói "build".
-2. **Lấy mã:** repo private `PrimoGin/readerPM`, nhánh `claude/project-thread-28civd`. Chat thường có thể không có quyền repo; khi đó Sơn tải zip nhánh này từ GitHub và gửi file cần sửa, hoặc dùng Claude Code gắn repo.
+2. **Lấy mã:** repo private `PrimoGin/readerPM`, nhánh **`claude/project-thread-4u05yu`** (từ 18/12/2026; trước đó là `28civd`, nay đã nằm trong `main`). Chat thường có thể không có quyền repo; khi đó Sơn tải zip nhánh này từ GitHub và gửi file cần sửa, hoặc dùng Claude Code gắn repo.
 3. **Sửa mã:** mọi commit thêm `[skip ci]` nếu chưa muốn build (mỗi push đều kích hoạt build).
 4. **Build thử (khi Sơn nói "build"):** push lên nhánh `claude/…` không có `[skip ci]`, hoặc chạy tay workflow "Build APK" (Actions > Build APK > Run workflow, chọn nhánh). Bản thử lên **tag `test`** (pre-release) của `readerPM-Public-APK`; app không tự mời cập nhật lên bản thử, Sơn tải APK trong trang release đó và cài đè.
-5. **Phát hành chính thức (4.6.6):** tăng versionCode/versionName, bỏ `armeabi-v7a` (mục 9), gộp nhánh vào `main` rồi push: workflow xoá APK cũ trong `latest`, đăng release `latest` ở cả hai repo bằng secret `PUBLIC_REPO_TOKEN`, app trên máy Sơn sẽ mời cập nhật. Ghi chú phát hành viết dạng gạch đầu dòng.
-6. **Soát lỗi không cần build:** đã quen dùng `javac` với jar `android-all` (Robolectric) cộng vài lớp androidx giả lập; JS chạy `node --check` và thử trong jsdom. Lỗi ở các file khác do thiếu stub là bình thường.
+5. **Phát hành chính thức (bản kế tiếp, chỉ khi Sơn bảo gộp/phát hành):** tăng versionCode/versionName trong `app/build.gradle` (đang 48/"4.6.6", bản kế là 49/"4.6.7"), gộp nhánh `claude/project-thread-4u05yu` vào `main` rồi push: workflow xoá APK cũ trong `latest`, đăng release `latest` ở cả hai repo bằng secret `PUBLIC_REPO_TOKEN`, app trên máy Sơn sẽ mời cập nhật. Ghi chú phát hành viết dạng gạch đầu dòng.
+6. **Soát lỗi không cần build:** đã quen dùng `javac` với jar `android-all` (Robolectric) cộng vài lớp androidx giả lập; JS chạy `node --check` và thử trong jsdom. Lỗi ở các file khác do thiếu stub là bình thường. Từ phụ đề AI: thêm `classes.jar` của sherpa-onnx 2.0.3 (lấy trong file `.aar` ở release GitHub của k2-fsa), jar OkHttp, và lớp `TdApi`/`Client` của TDLib vào classpath; so số lỗi từng file với lần trước, chỉ lỗi thiếu stub (media3, libvlc, androidx) là chấp nhận được. Sau khi dựng: tải APK ở tag `test`, kiểm cỡ, chứng chỉ (đọc APK Signing Block, SHA-256 chứng chỉ đầu phải là `c7506ac4…a676`) và tìm chuỗi code mới trong `classes*.dex`.
 7. **Ghi lại** mỗi đợt việc vào HANDOFF này (mục mới dưới mục 13 hoặc mục 8), kèm commit và run id khi build.
 
 ## 15. Trình tải về và tải video trong trình duyệt (nhánh `claude/project-thread-4u05yu`, 17/12/2026)

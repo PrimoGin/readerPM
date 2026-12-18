@@ -62,6 +62,8 @@ public class LocalFilesActivity extends BaseActivity {
     private Uri tree;
     private final Deque<String[]> docs = new ArrayDeque<>();   // {documentId, name}
     private boolean askedSettings;
+    /** Opened on one folder of the app's own (extra "dir", e.g. the models folder): stay inside it. */
+    private File fixedRoot;
     /** "Hiện file ẩn": names that start with a dot. Read by the listing code on a worker thread. */
     private static volatile boolean showHidden;
 
@@ -119,7 +121,13 @@ public class LocalFilesActivity extends BaseActivity {
             @Override public void handleOnBackPressed() { if (!up()) finish(); }
         });
 
-        if (allFiles(this)) {
+        String fixed = getIntent().getStringExtra("dir");
+        if (fixed != null && new File(fixed).isDirectory()) {
+            fixedRoot = new File(fixed);
+            String t = getIntent().getStringExtra("title");
+            if (t != null) setTitle(t);
+            openDir(fixedRoot);
+        } else if (allFiles(this)) {
             String last = sp(this).getString("last", "");
             File f = last.isEmpty() ? null : new File(last);
             openDir(f != null && f.isDirectory() ? f : Environment.getExternalStorageDirectory());
@@ -132,7 +140,7 @@ public class LocalFilesActivity extends BaseActivity {
     protected void onResume() {
         super.onResume();
         // back from the phone's settings page
-        if (askedSettings) {
+        if (askedSettings && fixedRoot == null) {
             askedSettings = false;
             if (allFiles(this)) openDir(Environment.getExternalStorageDirectory());
             else Ui.snack(this, "Máy chưa bật quyền. Anh bấm \"Thêm thư mục\" để chọn thư mục thay thế.");
@@ -245,7 +253,7 @@ public class LocalFilesActivity extends BaseActivity {
         String rootPath = Environment.getExternalStorageDirectory().getAbsolutePath();
         String p = d.getAbsolutePath();
         pathText.setText(p.startsWith(rootPath) ? "Bộ nhớ máy" + p.substring(rootPath.length()) : p);
-        sp(this).edit().putString("last", p).apply();
+        if (fixedRoot == null) sp(this).edit().putString("last", p).apply();
         load(() -> listDir(d));
     }
 
@@ -271,7 +279,7 @@ public class LocalFilesActivity extends BaseActivity {
     /** One level up. False at the top. */
     private boolean up() {
         if (dir != null) {
-            File root = Environment.getExternalStorageDirectory();
+            File root = fixedRoot != null ? fixedRoot : Environment.getExternalStorageDirectory();
             File parent = dir.getParentFile();
             if (dir.equals(root) || parent == null || !parent.canRead()) return false;
             openDir(parent);

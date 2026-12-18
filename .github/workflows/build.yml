@@ -66,6 +66,36 @@ jobs:
           curl -fsSL --retry 4 -o app/src/main/assets/licenses/sherpa-onnx/LICENSE https://raw.githubusercontent.com/k2-fsa/sherpa-onnx/v$V/LICENSE || true
           ls -la app/libs app/src/main/jniLibs/arm64-v8a
 
+      - name: llama.cpp cho bộ dịch trên máy (Hy-MT3)
+        id: llama
+        continue-on-error: true
+        uses: actions/cache@v4
+        with:
+          path: /tmp/llama-out
+          key: llama-b12939-${{ hashFiles('ci/llama-jni/**') }}
+
+      - name: Dựng libreaderpm_llama.so (llama.cpp b12939, arm64)
+        continue-on-error: true
+        run: |
+          # Một thư viện JNI nhỏ: llama.cpp gói tĩnh bên trong. Dựng một lần, các lần sau lấy từ cache.
+          # Lỗi thì APK vẫn ra, chỉ là mục dịch trên máy báo "bản này chưa có bộ chạy Hy-MT3".
+          if [ ! -f /tmp/llama-out/libreaderpm_llama.so ]; then
+            git clone --depth 1 --branch b12939 https://github.com/ggml-org/llama.cpp /tmp/llama-src
+            test "$(git -C /tmp/llama-src rev-parse --short=7 HEAD)" = "0df4073"
+            cmake -S ci/llama-jni -B /tmp/llama-build -G Ninja -DLLAMA_SRC=/tmp/llama-src \
+              -DCMAKE_TOOLCHAIN_FILE=$ANDROID_NDK_LATEST_HOME/build/cmake/android.toolchain.cmake \
+              -DANDROID_ABI=arm64-v8a -DANDROID_PLATFORM=android-26 -DCMAKE_BUILD_TYPE=Release \
+              -DGGML_CPU_ARM_ARCH=armv8.2-a+dotprod+fp16
+            cmake --build /tmp/llama-build --target readerpm_llama -j4
+            mkdir -p /tmp/llama-out
+            cp /tmp/llama-build/libreaderpm_llama.so /tmp/llama-out/
+            cp /tmp/llama-src/LICENSE /tmp/llama-out/LICENSE
+          fi
+          mkdir -p app/src/main/jniLibs/arm64-v8a app/src/main/assets/licenses/llama.cpp
+          cp /tmp/llama-out/libreaderpm_llama.so app/src/main/jniLibs/arm64-v8a/
+          cp /tmp/llama-out/LICENSE app/src/main/assets/licenses/llama.cpp/LICENSE
+          ls -la /tmp/llama-out
+
       - name: Mô hình nhận giọng lên release asr-models (repo công khai)
         if: (startsWith(github.ref, 'refs/heads/claude/') || github.ref == 'refs/heads/main') && env.PUBLIC_TOKEN != ''
         env:
@@ -101,7 +131,61 @@ jobs:
               gh release upload asr-models sensevoice-int8-2024-07-17.onnx.gz --repo $REPO
             fi
           fi
+          # Zipformer tiếng Việt (k2-fsa, gốc huggingface.co/zzasdf/viet_iter3_pseudo_label, Apache-2.0)
+          VIN=sherpa-onnx-zipformer-vi-int8-2025-04-20
+          if need vi-zipformer-encoder.int8.onnx || need vi-zipformer-decoder.onnx || need vi-zipformer-joiner.int8.onnx \
+             || need vi-zipformer-tokens.txt || need vi-zipformer-LICENSE.txt || need vi-zipformer-README.md; then
+            curl -fsSL --retry 4 -o vi.tar.bz2 https://github.com/k2-fsa/sherpa-onnx/releases/download/asr-models/$VIN.tar.bz2
+            echo "48d0fdc9b3515eb9b00c4dfec2883207ee5ebe5c95b1959e7afce87fc3391938  vi.tar.bz2" | sha256sum -c -
+            tar xjf vi.tar.bz2
+            echo "b3abdef7a660fea7faf5e076b3c7613b0fc98406707103784d018189bb522124  $VIN/encoder-epoch-12-avg-8.int8.onnx" | sha256sum -c -
+            echo "d1d27cca84c824a8acf5ce6edf0f2c0880cfe295d2e69b95134de1707e1d9998  $VIN/decoder-epoch-12-avg-8.onnx" | sha256sum -c -
+            echo "38ec49e1c18e4feb0cad4de13e25c83a866cf56f4a66f22e8ff579d591a69a46  $VIN/joiner-epoch-12-avg-8.int8.onnx" | sha256sum -c -
+            echo "f536d03c2e95ebd2930cf0abec88e823bd17d3c1933da7ae6a82db3b80605e15  $VIN/tokens.txt" | sha256sum -c -
+            cp $VIN/encoder-epoch-12-avg-8.int8.onnx vi-zipformer-encoder.int8.onnx
+            cp $VIN/decoder-epoch-12-avg-8.onnx vi-zipformer-decoder.onnx
+            cp $VIN/joiner-epoch-12-avg-8.int8.onnx vi-zipformer-joiner.int8.onnx
+            cp $VIN/tokens.txt vi-zipformer-tokens.txt
+            cp $VIN/README.md vi-zipformer-README.md
+            curl -fsSL --retry 4 -o vi-zipformer-LICENSE.txt https://raw.githubusercontent.com/k2-fsa/sherpa-onnx/v2.0.3/LICENSE
+            for f in vi-zipformer-encoder.int8.onnx vi-zipformer-decoder.onnx vi-zipformer-joiner.int8.onnx \
+                     vi-zipformer-tokens.txt vi-zipformer-README.md vi-zipformer-LICENSE.txt; do
+              if need $f; then gh release upload asr-models $f --repo $REPO; fi
+            done
+          fi
+          gh release edit asr-models --repo $REPO --notes "Mô hình nhận giọng cho Phụ đề AI trên máy, dùng qua sherpa-onnx (Apache-2.0). App tự tải khi anh bật.
+          - SenseVoice int8 2024-07-17 (giấy phép FunASR): tiếng Trung, Anh, Nhật, Hàn, Quảng Đông.
+          - Zipformer tiếng Việt int8 2025-04-20 (khoảng 70.000 giờ, gốc huggingface.co/zzasdf/viet_iter3_pseudo_label, Apache-2.0): file vi-zipformer-*, giấy phép vi-zipformer-LICENSE.txt.
+          - Silero VAD (MIT)." || true
           gh release view asr-models --repo $REPO --json assets -q '.assets[] | "\(.name) \(.size)"'
+
+      - name: Bộ dịch Hy-MT3 lên release mt-models (repo công khai)
+        if: (startsWith(github.ref, 'refs/heads/claude/') || github.ref == 'refs/heads/main') && env.PUBLIC_TOKEN != ''
+        env:
+          GH_TOKEN: ${{ secrets.PUBLIC_REPO_TOKEN }}
+        run: |
+          # App tải từ https://github.com/PrimoGin/readerPM-Public-APK/releases/download/mt-models/…
+          # Hy-MT3 1.8B của Tencent, Apache-2.0: bản GGUF Q4_K_M lấy từ huggingface.co/tencent/Hy-MT3-1.8B-GGUF,
+          # kiểm sha256 rồi mới tải lên, kèm file giấy phép.
+          REPO=PrimoGin/readerPM-Public-APK
+          gh release view mt-models --repo $REPO >/dev/null 2>&1 || gh release create mt-models --repo $REPO \
+              --title "Bộ dịch trên máy cho Phụ đề AI" --latest=false \
+              --notes "Hy-MT3 1.8B (Tencent, giấy phép Apache-2.0, xem Hy-MT3-LICENSE.txt), bản GGUF Q4_K_M từ huggingface.co/tencent/Hy-MT3-1.8B-GGUF, chạy bằng llama.cpp (MIT). App tự tải khi anh chọn dịch trên máy."
+          HAVE=$(gh release view mt-models --repo $REPO --json assets -q '.assets[].name')
+          need() { ! echo "$HAVE" | grep -qx "$1"; }
+          mkdir -p /tmp/mt && cd /tmp/mt
+          HF=https://huggingface.co/tencent/Hy-MT3-1.8B-GGUF/resolve/main
+          if need Hy-MT3-LICENSE.txt; then
+            curl -fsSL --retry 4 -o Hy-MT3-LICENSE.txt $HF/LICENSE.txt
+            gh release upload mt-models Hy-MT3-LICENSE.txt --repo $REPO
+          fi
+          if need Hy-MT3-1.8B-Q4_K_M.gguf; then
+            curl -fsSL --retry 4 -o Hy-MT3-1.8B-Q4_K_M.gguf $HF/Hy-MT3-1.8B-Q4_K_M.gguf
+            echo "bae6e591103654ff43ef0de7d1492f6e6df1f955505f6bb2cc52e86fc399a942  Hy-MT3-1.8B-Q4_K_M.gguf" | sha256sum -c -
+            ls -l Hy-MT3-1.8B-Q4_K_M.gguf
+            gh release upload mt-models Hy-MT3-1.8B-Q4_K_M.gguf --repo $REPO
+          fi
+          gh release view mt-models --repo $REPO --json assets -q '.assets[] | "\(.name) \(.size)"'
 
       - name: Build APK
         run: gradle assembleRelease --no-daemon --stacktrace

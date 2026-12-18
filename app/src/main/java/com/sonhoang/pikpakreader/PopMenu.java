@@ -33,6 +33,9 @@ public class PopMenu {
     private final List<View> rows = new ArrayList<>();
     private PopupWindow win;
 
+    /** The screen this menu belongs to. */
+    public Activity context() { return a; }
+
     public PopMenu(Activity a) {
         this.a = a;
         d = a.getResources().getDisplayMetrics().density;

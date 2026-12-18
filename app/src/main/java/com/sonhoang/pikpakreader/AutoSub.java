@@ -16,6 +16,7 @@ import com.k2fsa.sherpa.onnx.OfflineRecognizerConfig;
 import com.k2fsa.sherpa.onnx.OfflineRecognizerResult;
 import com.k2fsa.sherpa.onnx.OfflineSenseVoiceModelConfig;
 import com.k2fsa.sherpa.onnx.OfflineStream;
+import com.k2fsa.sherpa.onnx.OfflineTransducerModelConfig;
 import com.k2fsa.sherpa.onnx.SileroVadModelConfig;
 import com.k2fsa.sherpa.onnx.SpeechSegment;
 import com.k2fsa.sherpa.onnx.Vad;
@@ -39,8 +40,8 @@ import java.util.concurrent.TimeUnit;
 
 /**
  * Subtitles made on the phone, without PikPak: the Silero voice detector cuts the film's sound into
- * sentences, SenseVoice (sherpa-onnx, {@link AsrModel}) writes them down, and when asked Gemini
- * ({@link Gemini}, the user's own key) translates them in batches.
+ * sentences, SenseVoice or the Vietnamese Zipformer (sherpa-onnx, {@link ModelPack}) writes them down, and when
+ * asked Gemini ({@link Gemini}, the user's own key) or Hy-MT3 on the phone ({@link LocalMt}) translates them.
  *
  * Two ways to get the sound:
  * - ahead ({@link AudioAhead}): files on the phone and the app's local server are read again by themselves,
@@ -56,18 +57,29 @@ import java.util.concurrent.TimeUnit;
 final class AutoSub implements SubEngine {
 
     /** Targets as kept by the players: the "local:" prefix tells them from PikPak's. */
-    static final String ORIGINAL = "local:orig", TO_VI = "local:vi", TO_EN = "local:en";
+    static final String ORIGINAL = "local:orig", TO_VI = "local:vi", TO_EN = "local:en", VIET = "local:viet";
 
     static boolean isLocal(String target) { return target != null && target.startsWith("local:"); }
+
+    /** The speech model a target needs: the Vietnamese Zipformer for Vietnamese films, else SenseVoice. */
+    static ModelPack pack(String target) { return VIET.equals(target) ? ModelPack.VIET : ModelPack.SENSEVOICE; }
+
+    static boolean translates(String target) { return TO_VI.equals(target) || TO_EN.equals(target); }
 
     private static final int RATE = 16000, CHUNK = RATE / 5;
     /** How far ahead of the picture the ahead reader may go on the local server (files: no limit). */
     private static final long SERVER_LEAD_MS = 10 * 60_000L;
-    private static final int BATCH = 50;
+    /** Lines per translation call: Gemini takes 50 at once; the phone's own model works best on a few. */
+    private static final int BATCH = 50, LOCAL_BATCH = 8;
 
     private final Context ctx;
     private final AiSubtitle.View ui;
     private final String lang;              // "" = keep the spoken language, else "vi" / "en"
+    /** Vietnamese film: the Vietnamese Zipformer hears it, no translation. */
+    private final boolean viet;
+    /** Translating with Hy-MT3 on the phone instead of Gemini. */
+    private final boolean localTr;
+    private final int batchSize;
     private final String url, movieKey, title;
     private final Map<String, String> headers;
     private final AudioAhead.Link link;
@@ -151,6 +163,9 @@ final class AutoSub implements SubEngine {
         this.link = link;
         this.ui = ui;
         this.lang = TO_VI.equals(target) ? "vi" : TO_EN.equals(target) ? "en" : "";
+        this.viet = VIET.equals(target);
+        this.localTr = !lang.isEmpty() && LocalMt.chosen(c);
+        this.batchSize = localTr ? LOCAL_BATCH : BATCH;
         this.url = url;
         this.headers = headers;
         this.movieKey = movieKey;
@@ -158,12 +173,19 @@ final class AutoSub implements SubEngine {
         this.posMs = Math.max(0, startMs);
         String u = url == null ? "" : url.toLowerCase(Locale.ROOT);
         this.lead = link != null || u.startsWith("http") ? SERVER_LEAD_MS : Long.MAX_VALUE;
-        this.cacheFile = new File(AppDirs.keep(ctx, "autosub"), sha1(key == null || key.isEmpty() ? noQuery(url) : key) + ".json");
+        String k = key == null || key.isEmpty() ? noQuery(url) : key;
+        // what each speech model heard is kept apart (SenseVoice keeps the old name, so its saved lines stay)
+        this.cacheFile = new File(AppDirs.keep(ctx, "autosub"), sha1(viet ? "vi-zipformer:" + k : k) + ".json");
         this.ahead = allowAhead && (link != null || AudioAhead.suits(url));
         load();
-        trOn = !lang.isEmpty() && Gemini.hasKey(ctx) && !Gemini.outToday(ctx);
-        if (!lang.isEmpty() && !Gemini.hasKey(ctx)) trNote = "chưa có khoá Gemini, hiện tiếng gốc";
-        else if (!lang.isEmpty() && Gemini.outToday(ctx)) trNote = "hết lượt Gemini hôm nay, hiện tiếng gốc";
+        if (localTr) {
+            trOn = ModelPack.HYMT.ready(ctx);
+            if (!trOn) trNote = "chưa tải Hy-MT3, hiện tiếng gốc";
+        } else {
+            trOn = !lang.isEmpty() && Gemini.hasKey(ctx) && !Gemini.outToday(ctx);
+            if (!lang.isEmpty() && !Gemini.hasKey(ctx)) trNote = "chưa có khoá Gemini, hiện tiếng gốc";
+            else if (!lang.isEmpty() && Gemini.outToday(ctx)) trNote = "hết lượt Gemini hôm nay, hiện tiếng gốc";
+        }
         asrThread = new Thread(this::asrLoop, "autosub-asr");
         asrThread.start();
         if (trOn) {
@@ -217,6 +239,7 @@ final class AutoSub implements SubEngine {
         queue.offer(EOS);
         if (asrThread != null) asrThread.interrupt();
         if (trThread != null) trThread.interrupt();
+        if (localTr) LocalMt.stop();
         new Thread(this::save, "autosub-save").start();
         ui.show("");
     }
@@ -232,12 +255,13 @@ final class AutoSub implements SubEngine {
             if (curRange != null) heard += curRange[1] - curRange[0];
         }
         if (loadError != null) return "Lỗi: " + loadError;
-        sb.append(ahead ? "Đọc trước" : "Nghe khi phát").append(" · đã nghe ").append(clock(heard))
+        sb.append(viet ? "Tiếng Việt · " : "").append(ahead ? "Đọc trước" : "Nghe khi phát").append(" · đã nghe ").append(clock(heard))
                 .append(" · ").append(n).append(" câu");
         if (!lang.isEmpty()) {
             sb.append(" · dịch ").append(tr).append("/").append(n);
             if (!trNote.isEmpty()) sb.append(" (").append(trNote).append(")");
-            sb.append("\nGemini hôm nay: ").append(Gemini.usedToday(ctx)).append("/").append(Gemini.perDayTotal(ctx)).append(" lần · ").append(Gemini.model(ctx));
+            if (localTr) sb.append("\nDịch trên máy bằng Hy-MT3 · ").append(LocalMt.speedText());
+            else sb.append("\nGemini hôm nay: ").append(Gemini.usedToday(ctx)).append("/").append(Gemini.perDayTotal(ctx)).append(" lần · ").append(Gemini.model(ctx));
         }
         return sb.toString();
     }
@@ -333,15 +357,25 @@ final class AutoSub implements SubEngine {
         if (rec != null) return true;
         if (loadError != null) return false;
         try {
-            if (!AsrModel.ready(ctx)) throw new IllegalStateException("chưa tải mô hình nhận giọng");
+            ModelPack m = viet ? ModelPack.VIET : ModelPack.SENSEVOICE;
+            if (!m.ready(ctx)) throw new IllegalStateException("chưa tải mô hình nhận giọng " + m.title);
             int threads = Math.max(2, Math.min(4, Runtime.getRuntime().availableProcessors() / 2));
-            OfflineSenseVoiceModelConfig sv = new OfflineSenseVoiceModelConfig();
-            sv.setModel(AsrModel.model(ctx).getAbsolutePath());
-            sv.setLanguage("auto");
-            sv.setUseInverseTextNormalization(true);
             OfflineModelConfig mc = new OfflineModelConfig();
-            mc.setSenseVoice(sv);
-            mc.setTokens(AsrModel.tokens(ctx).getAbsolutePath());
+            if (viet) {
+                OfflineTransducerModelConfig tc = new OfflineTransducerModelConfig();
+                tc.setEncoder(m.file(ctx, "encoder.int8.onnx").getAbsolutePath());
+                tc.setDecoder(m.file(ctx, "decoder.onnx").getAbsolutePath());
+                tc.setJoiner(m.file(ctx, "joiner.int8.onnx").getAbsolutePath());
+                mc.setTransducer(tc);
+                mc.setModelType("transducer");
+            } else {
+                OfflineSenseVoiceModelConfig sv = new OfflineSenseVoiceModelConfig();
+                sv.setModel(m.file(ctx, "model.int8.onnx").getAbsolutePath());
+                sv.setLanguage("auto");
+                sv.setUseInverseTextNormalization(true);
+                mc.setSenseVoice(sv);
+            }
+            mc.setTokens(m.file(ctx, "tokens.txt").getAbsolutePath());
             mc.setNumThreads(threads);
             mc.setDebug(false);
             mc.setProvider("cpu");
@@ -351,7 +385,7 @@ final class AutoSub implements SubEngine {
             rec = new OfflineRecognizer(null, rc);
 
             SileroVadModelConfig sc = new SileroVadModelConfig();
-            sc.setModel(AsrModel.vad(ctx).getAbsolutePath());
+            sc.setModel(m.file(ctx, "silero_vad.onnx").getAbsolutePath());
             sc.setThreshold(0.5f);
             sc.setMinSilenceDuration(0.3f);
             sc.setMinSpeechDuration(0.25f);
@@ -454,7 +488,8 @@ final class AutoSub implements SubEngine {
                 os.acceptWaveform(smp, RATE);
                 rec.decode(os);
                 OfflineRecognizerResult r = rec.getResult(os);
-                addLines(r.getText(), r.getLang(), st, en);
+                if (viet) addLines(vietCase(r.getText()), "vi", st, en);
+                else addLines(r.getText(), r.getLang(), st, en);
             } finally {
                 os.release();
             }
@@ -489,6 +524,18 @@ final class AutoSub implements SubEngine {
             dirty = true;
             notifyAll();
         }
+    }
+
+    /**
+     * The Vietnamese model writes in capitals with no punctuation ("XIN CHÀO CÁC BẠN"): lower case with the
+     * first letter up reads like a subtitle ("Xin chào các bạn").
+     */
+    static String vietCase(String t) {
+        if (t == null) return null;
+        String s = t.trim().replaceAll("\\s+", " ").toLowerCase(new Locale("vi"));
+        if (s.isEmpty()) return s;
+        int cp = s.codePointAt(0);
+        return new String(Character.toChars(Character.toUpperCase(cp))) + s.substring(Character.charCount(cp));
     }
 
     /** Long lines are cut at punctuation, so a subtitle stays readable. */
@@ -579,7 +626,8 @@ final class AutoSub implements SubEngine {
             List<String> texts = new ArrayList<>();
             for (Line l : batch) texts.add(l.text);
             try {
-                String[] out = Gemini.translate(ctx, context, texts, lang);
+                String[] out = localTr ? LocalMt.translate(ctx, context, texts, lang, () -> closed)
+                        : Gemini.translate(ctx, context, texts, lang);
                 synchronized (this) {
                     for (int i = 0; i < batch.size(); i++) batch.get(i).setTr(lang, out[i]);
                     dirty = true;
@@ -587,6 +635,13 @@ final class AutoSub implements SubEngine {
                 fails = 0;
                 trNote = "";
                 maybeSrt();
+            } catch (LocalMt.Fatal e) {
+                if (closed) return;
+                trOn = false;
+                trNote = e.getMessage() + ", hiện tiếng gốc";
+                final String m = e.getMessage();
+                main.post(() -> ui.note("Không dịch trên máy được: " + m + " · phụ đề hiện tiếng gốc"));
+                return;
             } catch (Gemini.Refused e) {
                 if (closed) return;
                 if (e.daily || e.badKey) {
@@ -623,19 +678,19 @@ final class AutoSub implements SubEngine {
         if (first < 0) for (int i = 0; i < lines.size(); i++) if (lines.get(i).tr(lang) == null) { first = i; break; }
         if (first < 0) return;
         int waiting = 0;
-        for (int i = first; i < lines.size() && waiting < BATCH; i++) if (lines.get(i).tr(lang) == null) waiting++;
+        for (int i = first; i < lines.size() && waiting < batchSize; i++) if (lines.get(i).tr(lang) == null) waiting++;
         Line f = lines.get(first);
         boolean go;
         if (ahead) {
             // read ahead: send full batches, or sooner when the picture gets close to the lines
             boolean soundDone = readerEnded && queue.isEmpty();
-            go = waiting >= BATCH || f.start < p + 90_000 || soundDone;
+            go = waiting >= batchSize || f.start < p + 90_000 || soundDone;
         } else {
             // live: gather what was said in the last moment, then send at once
             go = now - f.added >= 800;
         }
         if (!go) return;
-        for (int i = first; i < lines.size() && batch.size() < BATCH; i++) {
+        for (int i = first; i < lines.size() && batch.size() < batchSize; i++) {
             Line l = lines.get(i);
             if (l.tr(lang) == null) batch.add(l);
         }
@@ -809,7 +864,7 @@ final class AutoSub implements SubEngine {
             srtSaved = true;
             dirty = true;
             String base = title == null || title.isEmpty() ? "phim" : title.replaceAll("\\.[A-Za-z0-9]{2,4}$", "");
-            name = base.replaceAll("[\\\\/:*?\"<>|]", "_") + ".ai." + (lang.isEmpty() ? "goc" : lang) + ".srt";
+            name = base.replaceAll("[\\\\/:*?\"<>|]", "_") + ".ai." + (viet ? "vi" : lang.isEmpty() ? "goc" : lang) + ".srt";
         }
         String where = writeSrt(name, srt.getBytes(StandardCharsets.UTF_8));
         save();

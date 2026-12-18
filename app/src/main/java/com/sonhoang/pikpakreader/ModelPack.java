@@ -1,0 +1,354 @@
+package com.sonhoang.pikpakreader;
+
+import android.content.Context;
+import android.os.Handler;
+import android.os.Looper;
+
+import java.io.File;
+import java.io.FileInputStream;
+import java.io.FileOutputStream;
+import java.io.IOException;
+import java.io.InputStream;
+import java.io.OutputStream;
+import java.nio.charset.StandardCharsets;
+import java.security.MessageDigest;
+import java.util.concurrent.CopyOnWriteArrayList;
+import java.util.concurrent.TimeUnit;
+import java.util.zip.GZIPInputStream;
+
+import okhttp3.OkHttpClient;
+import okhttp3.Request;
+import okhttp3.Response;
+
+/**
+ * One optional on-device AI model: a few files downloaded only when the user wants them, from releases of the
+ * public repo PrimoGin/readerPM-Public-APK (the CI mirrors them there with their licences), checked by SHA-256,
+ * and kept in Android/data/com.sonhoang.pikpakreader/files/models/&lt;id&gt; until "Xoá".
+ */
+final class ModelPack {
+
+    private static final String REPO = "https://github.com/PrimoGin/readerPM-Public-APK/releases/download/";
+
+    /** One file: name on the release, name on the phone, size (-1 = not known ahead) and SHA-256 on the phone. */
+    static final class Part {
+        final String asset, local, sha;
+        final long size, transfer;
+        final boolean gz;
+        Part(String asset, String local, long size, String sha, boolean gz, long transfer) {
+            this.asset = asset; this.local = local; this.size = size; this.sha = sha; this.gz = gz;
+            this.transfer = transfer;
+        }
+        static Part plain(String asset, String local, long size, String sha) {
+            return new Part(asset, local, size, sha, false, size);
+        }
+    }
+
+    // ------------------------------------------------------------------ the three packs
+
+    /** SenseVoice (Chinese, English, Japanese, Korean, Cantonese) + the Silero voice detector. */
+    static final ModelPack SENSEVOICE = new ModelPack("sensevoice", "SenseVoice",
+            "nghe tiếng Trung, Anh, Nhật, Hàn, Quảng Đông", "asr-models", "khoảng 160 MB", "khoảng 240 MB",
+            Part.plain("silero_vad.onnx", "silero_vad.onnx", 643_854L,
+                    "9e2449e1087496d8d4caba907f23e0bd3f78d91fa552479bb9c23ac09cbb1fd6"),
+            Part.plain("sensevoice-tokens.txt", "tokens.txt", 315_894L,
+                    "f449eb28dc567533d7fa59be34e2abca8784f771850c78a47fb731a31429a1dc"),
+            new Part("sensevoice-int8-2024-07-17.onnx.gz", "model.int8.onnx", 239_233_841L,
+                    "c71f0ce00bec95b07744e116345e33d8cbbe08cef896382cf907bf4b51a2cd51", true, 160_300_000L));
+
+    /** Zipformer Vietnamese (about 70 000 hours of speech, int8, 2025-04-20) + the Silero voice detector. */
+    static final ModelPack VIET = new ModelPack("vi", "Zipformer tiếng Việt",
+            "nghe tiếng Việt", "asr-models", "khoảng 78 MB", "khoảng 78 MB",
+            Part.plain("silero_vad.onnx", "silero_vad.onnx", 643_854L,
+                    "9e2449e1087496d8d4caba907f23e0bd3f78d91fa552479bb9c23ac09cbb1fd6"),
+            Part.plain("vi-zipformer-tokens.txt", "tokens.txt", 25_847L,
+                    "f536d03c2e95ebd2930cf0abec88e823bd17d3c1933da7ae6a82db3b80605e15"),
+            Part.plain("vi-zipformer-decoder.onnx", "decoder.onnx", 5_165_084L,
+                    "d1d27cca84c824a8acf5ce6edf0f2c0880cfe295d2e69b95134de1707e1d9998"),
+            Part.plain("vi-zipformer-joiner.int8.onnx", "joiner.int8.onnx", 1_033_417L,
+                    "38ec49e1c18e4feb0cad4de13e25c83a866cf56f4a66f22e8ff579d591a69a46"),
+            Part.plain("vi-zipformer-encoder.int8.onnx", "encoder.int8.onnx", 70_876_129L,
+                    "b3abdef7a660fea7faf5e076b3c7613b0fc98406707103784d018189bb522124"));
+
+    /** Hy-MT3 1.8B (Tencent, Apache-2.0), 4-bit GGUF, run by llama.cpp: translates between 30-odd languages. */
+    static final ModelPack HYMT = new ModelPack("mt", "Hy-MT3 1.8B",
+            "dịch trên máy, không cần mạng", "mt-models", "khoảng 1,35 GB", "khoảng 1,35 GB",
+            new Part("Hy-MT3-1.8B-Q4_K_M.gguf", "hy-mt3-1.8b-q4_k_m.gguf", -1L,
+                    "bae6e591103654ff43ef0de7d1492f6e6df1f955505f6bb2cc52e86fc399a942", false, 1_350_000_000L));
+
+    static final ModelPack[] ALL = {SENSEVOICE, VIET, HYMT};
+
+    // ------------------------------------------------------------------ one pack
+
+    interface Listener {
+        /** Main thread. {@code error} set when it stopped with an error; {@code done} when everything is there. */
+        void on(long got, long total, boolean done, String error);
+    }
+
+    final String id, title, use, release, downloadSize, diskSize;
+    private final Part[] parts;
+
+    private static final Handler MAIN = new Handler(Looper.getMainLooper());
+    private final CopyOnWriteArrayList<Listener> listeners = new CopyOnWriteArrayList<>();
+    private volatile Thread job;
+    private volatile boolean cancel;
+    private volatile long got, total;
+    private volatile String lastError;
+
+    private ModelPack(String id, String title, String use, String release, String downloadSize, String diskSize,
+                      Part... parts) {
+        this.id = id; this.title = title; this.use = use; this.release = release;
+        this.downloadSize = downloadSize; this.diskSize = diskSize; this.parts = parts;
+    }
+
+    /** The folder that holds every model: Android/data/…/files/models. */
+    static File root(Context c) {
+        migrate(c);
+        return AppDirs.keep(c, "models");
+    }
+
+    /** The models folder as the user would find it with a file manager. */
+    static String rootDisplay(Context c) {
+        String p = root(c).getAbsolutePath();
+        int i = p.indexOf("/Android/");
+        return i >= 0 ? "Bộ nhớ máy/" + p.substring(i + 1) : p;
+    }
+
+    /** All models together, for the settings row. */
+    static long allOnDisk(Context c) {
+        long n = 0;
+        for (ModelPack m : ALL) n += m.onDisk(c);
+        return n;
+    }
+
+    private static volatile boolean migrated;
+
+    /** Before 4.6.7 the SenseVoice files sat in files/asr: move them into files/models/sensevoice. */
+    private static void migrate(Context c) {
+        if (migrated) return;
+        migrated = true;
+        File old = AppDirs.keep(c, "asr");
+        File[] fs = old.listFiles();
+        File to = new File(AppDirs.keep(c, "models"), "sensevoice");
+        //noinspection ResultOfMethodCallIgnored
+        to.mkdirs();
+        if (fs != null) for (File f : fs) {
+            File dst = new File(to, f.getName());
+            if (!dst.exists() && !f.renameTo(dst)) { //noinspection ResultOfMethodCallIgnored
+                f.delete(); }
+            else if (f.exists()) { //noinspection ResultOfMethodCallIgnored
+                f.delete(); }
+        }
+        //noinspection ResultOfMethodCallIgnored
+        old.delete();
+    }
+
+    File dir(Context c) {
+        File d = new File(root(c), id);
+        //noinspection ResultOfMethodCallIgnored
+        d.mkdirs();
+        return d;
+    }
+
+    File file(Context c, String local) { return new File(dir(c), local); }
+
+    /** All files there and whole (each was checked by SHA-256 when it was downloaded). */
+    boolean ready(Context c) {
+        for (Part p : parts) if (!have(dir(c), p)) return false;
+        return true;
+    }
+
+    private static boolean have(File d, Part p) {
+        File f = new File(d, p.local);
+        if (!f.isFile()) return false;
+        if (p.size > 0) return f.length() == p.size;
+        // size not known ahead: a note written after the SHA-256 check holds the length that was checked
+        try (InputStream in = new FileInputStream(new File(d, p.local + ".ok"))) {
+            byte[] b = new byte[32];
+            int n = in.read(b);
+            return n > 0 && Long.parseLong(new String(b, 0, n, StandardCharsets.US_ASCII).trim()) == f.length();
+        } catch (Exception e) {
+            return false;
+        }
+    }
+
+    boolean downloading() { return job != null; }
+
+    long onDisk(Context c) {
+        long n = 0;
+        File[] fs = dir(c).listFiles();
+        if (fs != null) for (File f : fs) n += f.length();
+        return n;
+    }
+
+    /** For the settings row. */
+    String summary(Context c) {
+        if (downloading()) {
+            long t = total;
+            return t > 0 ? "Đang tải " + Math.min(100, got * 100 / t) + "% (" + App.humanSize(got) + " / "
+                    + App.humanSize(t) + ")" : "Đang tải…";
+        }
+        if (ready(c)) return "Đã tải · " + App.humanSize(onDisk(c)) + " trên máy";
+        String e = lastError;
+        long part = onDisk(c);
+        return (e != null ? "Lỗi lần trước: " + e + " · " : "") + "Chưa tải · tải về " + downloadSize
+                + (part > 0 ? " · đã có " + App.humanSize(part) + ", tải tiếp từ đó" : "");
+    }
+
+    void listen(Listener l) { if (l != null) listeners.addIfAbsent(l); }
+    void unlisten(Listener l) { listeners.remove(l); }
+
+    /** Starts the download (or carries on with a stopped one). Nothing happens if it is already running. */
+    synchronized void download(Context ctx) {
+        if (job != null) return;
+        Context c = ctx.getApplicationContext();
+        cancel = false;
+        lastError = null;
+        Thread t = new Thread(() -> {
+            String err = null;
+            try {
+                fetchAll(c);
+            } catch (Exception e) {
+                err = cancel ? null : App.errorText(e);
+            } finally {
+                lastError = err;
+                job = null;
+                final String fe = err;
+                final boolean ok = ready(c);
+                MAIN.post(() -> { for (Listener l : listeners) l.on(got, total, ok, fe); });
+            }
+        }, "model-download-" + id);
+        job = t;
+        t.start();
+    }
+
+    void cancel() { cancel = true; }
+
+    /** Deletes the model (and any half-downloaded file). */
+    void delete(Context c) {
+        cancel();
+        if (this == HYMT) LocalMt.release();
+        File[] fs = dir(c).listFiles();
+        if (fs != null) for (File f : fs) //noinspection ResultOfMethodCallIgnored
+            f.delete();
+    }
+
+    // ------------------------------------------------------------------ download
+
+    private void fetchAll(Context c) throws Exception {
+        OkHttpClient http = new OkHttpClient.Builder()
+                .connectTimeout(20, TimeUnit.SECONDS)
+                .readTimeout(60, TimeUnit.SECONDS)
+                .followRedirects(true)
+                .build();
+        File d = dir(c);
+        long all = 0, have = 0;
+        for (Part p : parts) {
+            all += p.transfer;
+            if (have(d, p)) have += p.transfer;
+        }
+        total = all;
+        got = have;
+        progress();
+        long need = 50L << 20;
+        for (Part p : parts) if (!have(d, p)) need += p.transfer + (p.gz ? p.size : 0);
+        long free = d.getUsableSpace();
+        if (free > 0 && free < need)
+            throw new IOException("Máy còn trống " + App.humanSize(free) + ", cần khoảng " + App.humanSize(need));
+        for (Part p : parts) {
+            if (have(d, p)) continue;
+            File f = new File(d, p.local);
+            File part = new File(d, p.asset + ".part");
+            long before = got;
+            long real = fetch(http, REPO + release + "/" + p.asset, part, before);
+            if (cancel) throw new IOException("Đã dừng");
+            if (real > 0 && real != p.transfer) {          // the server told the real size: keep the bar honest
+                total += real - p.transfer;
+            }
+            File tmp = new File(d, p.local + ".tmp");
+            if (p.gz) {
+                try (InputStream in = new GZIPInputStream(new FileInputStream(part), 1 << 16);
+                     OutputStream out = new FileOutputStream(tmp)) {
+                    copy(in, out);
+                }
+            } else {
+                AppDirs.replace(part, tmp);
+            }
+            if ((p.size > 0 && tmp.length() != p.size) || !p.sha.equalsIgnoreCase(sha256(tmp))) {
+                //noinspection ResultOfMethodCallIgnored
+                tmp.delete();
+                //noinspection ResultOfMethodCallIgnored
+                part.delete();
+                throw new IOException("File " + p.local + " tải về bị hỏng, thử tải lại");
+            }
+            AppDirs.replace(tmp, f);
+            if (p.size <= 0) AppDirs.writeAtomic(new File(d, p.local + ".ok"),
+                    String.valueOf(f.length()).getBytes(StandardCharsets.US_ASCII));
+            //noinspection ResultOfMethodCallIgnored
+            part.delete();
+        }
+    }
+
+    /**
+     * Downloads {@code url} into {@code part}, carrying on from what is already there.
+     * Returns the whole file's size when the server said it, else -1.
+     */
+    private long fetch(OkHttpClient http, String url, File part, long before) throws IOException {
+        for (int attempt = 0; ; attempt++) {
+            long from = part.isFile() ? part.length() : 0;
+            Request.Builder rb = new Request.Builder().url(url).header("User-Agent", "readerPM");
+            if (from > 0) rb.header("Range", "bytes=" + from + "-");
+            try (Response r = http.newCall(rb.build()).execute()) {
+                if (r.code() == 416) return from;                 // already complete
+                if (r.code() == 404) throw new IOException("Chưa có mô hình trên máy chủ (cần dựng bản mới)");
+                if (!r.isSuccessful() || r.body() == null) throw new IOException("Máy chủ trả lỗi " + r.code());
+                boolean append = from > 0 && r.code() == 206;
+                if (!append) from = 0;
+                long len = r.body().contentLength();
+                long whole = len > 0 ? from + len : -1;
+                got = before + from;
+                byte[] buf = new byte[1 << 16];
+                try (InputStream in = r.body().byteStream(); OutputStream out = new FileOutputStream(part, append)) {
+                    long last = 0;
+                    int n;
+                    while ((n = in.read(buf)) > 0) {
+                        if (cancel) return whole;
+                        out.write(buf, 0, n);
+                        got += n;
+                        long now = System.currentTimeMillis();
+                        if (now - last > 400) { last = now; progress(); }
+                    }
+                }
+                return whole;
+            } catch (IOException e) {
+                if (cancel || attempt >= 4) throw e;
+                try { Thread.sleep(2000L * (attempt + 1)); } catch (InterruptedException ie) { throw e; }
+            }
+        }
+    }
+
+    private void progress() {
+        final long g = got, t = total;
+        MAIN.post(() -> { for (Listener l : listeners) l.on(g, t, false, null); });
+    }
+
+    private void copy(InputStream in, OutputStream out) throws IOException {
+        byte[] buf = new byte[1 << 16];
+        int n;
+        while ((n = in.read(buf)) > 0) {
+            if (cancel) throw new IOException("Đã dừng");
+            out.write(buf, 0, n);
+        }
+    }
+
+    private static String sha256(File f) throws Exception {
+        MessageDigest md = MessageDigest.getInstance("SHA-256");
+        try (InputStream in = new FileInputStream(f)) {
+            byte[] buf = new byte[1 << 16];
+            int n;
+            while ((n = in.read(buf)) > 0) md.update(buf, 0, n);
+        }
+        StringBuilder sb = new StringBuilder();
+        for (byte b : md.digest()) sb.append(String.format("%02x", b & 0xff));
+        return sb.toString();
+    }
+}

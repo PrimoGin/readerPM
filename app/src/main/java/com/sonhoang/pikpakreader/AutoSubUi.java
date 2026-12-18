@@ -13,48 +13,65 @@ final class AutoSubUi {
     /** Adds the on-device choices under their own heading. */
     static void addItems(PopMenu m, String current, Set set) {
         m.section("Trên máy · không cần PikPak");
-        m.item(R.drawable.ic_subtitles, 0, "Phụ đề tiếng gốc", "Máy tự nghe tiếng phim", AutoSub.ORIGINAL.equals(current), false,
+        String tr = LocalMt.chosen(m.context()) ? "Máy nghe, máy dịch (Hy-MT3)" : "Máy nghe, Gemini dịch";
+        m.item(R.drawable.ic_subtitles, 0, "Phim tiếng Việt", "Máy nghe tiếng Việt, ra phụ đề Việt", AutoSub.VIET.equals(current), false,
+                () -> set.on(AutoSub.VIET));
+        m.item(R.drawable.ic_subtitles, 0, "Phụ đề tiếng gốc", "Máy tự nghe tiếng phim (Trung, Anh, Nhật, Hàn)", AutoSub.ORIGINAL.equals(current), false,
                 () -> set.on(AutoSub.ORIGINAL));
-        m.item(R.drawable.ic_translate, 0, "Dịch sang tiếng Việt", "Máy nghe, Gemini dịch", AutoSub.TO_VI.equals(current), false,
+        m.item(R.drawable.ic_translate, 0, "Dịch sang tiếng Việt", tr, AutoSub.TO_VI.equals(current), false,
                 () -> set.on(AutoSub.TO_VI));
-        m.item(R.drawable.ic_translate, 0, "Dịch sang tiếng Anh", "Máy nghe, Gemini dịch", AutoSub.TO_EN.equals(current), false,
+        m.item(R.drawable.ic_translate, 0, "Dịch sang tiếng Anh", tr, AutoSub.TO_EN.equals(current), false,
                 () -> set.on(AutoSub.TO_EN));
     }
 
     /**
      * True when on-device subtitles can start for {@code target}. Otherwise says what is missing and offers
-     * the settings page. A missing Gemini key only shows a note: the original language still works.
+     * to download it or to open the settings page.
      */
     static boolean canStart(Activity a, String target) {
-        if (!AsrModel.ready(a)) {
-            new androidx.appcompat.app.AlertDialog.Builder(a)
-                    .setTitle("Cần tải mô hình nhận giọng")
-                    .setMessage(AsrModel.downloading() ? "Mô hình đang tải: " + AsrModel.summary(a)
-                            : "Phụ đề trên máy cần mô hình nhận giọng, tải một lần " + AsrModel.DOWNLOAD_SIZE
-                            + " (chiếm " + AsrModel.DISK_SIZE + "). Không dùng nữa thì xoá trong Cài đặt.")
-                    .setPositiveButton(AsrModel.downloading() ? "Xem trong Cài đặt" : "Tải ngay", (d, w) -> {
-                        if (!AsrModel.downloading()) AsrModel.download(a);
-                        openSettings(a);
-                    })
-                    .setNegativeButton("Thôi", null)
-                    .show();
+        ModelPack asr = AutoSub.pack(target);
+        if (!asr.ready(a)) {
+            askDownload(a, asr, "Cần tải mô hình nhận giọng",
+                    "Phụ đề trên máy cần mô hình " + asr.title + " (" + asr.use + "), tải một lần " + asr.downloadSize
+                            + ". Không dùng nữa thì xoá trong Cài đặt › Phụ đề.");
             return false;
         }
-        if (!AutoSub.ORIGINAL.equals(target) && !Gemini.hasKey(a)) {
-            new androidx.appcompat.app.AlertDialog.Builder(a)
-                    .setTitle("Chưa có khoá Gemini")
-                    .setMessage("Để dịch cần khoá API Gemini của anh (lấy miễn phí ở Google AI Studio). "
-                            + "Chưa có khoá thì phụ đề hiện tiếng gốc.")
-                    .setPositiveButton("Thêm khoá", (d, w) -> openSettings(a))
-                    .setNegativeButton("Thôi", null)
-                    .show();
-            return false;
+        if (AutoSub.translates(target)) {
+            if (LocalMt.chosen(a)) {
+                if (!ModelPack.HYMT.ready(a)) {
+                    askDownload(a, ModelPack.HYMT, "Cần tải bộ dịch trên máy",
+                            "Anh chọn dịch trên máy bằng Hy-MT3, cần tải một lần " + ModelPack.HYMT.downloadSize
+                                    + " (nên dùng Wi-Fi). Hoặc đổi sang dịch bằng Gemini trong Cài đặt › Phụ đề.");
+                    return false;
+                }
+            } else if (!Gemini.hasKey(a)) {
+                new androidx.appcompat.app.AlertDialog.Builder(a)
+                        .setTitle("Chưa có khoá Gemini")
+                        .setMessage("Để dịch cần khoá API Gemini của anh (lấy miễn phí ở Google AI Studio), "
+                                + "hoặc chọn dịch trên máy bằng Hy-MT3 trong Cài đặt › Phụ đề.")
+                        .setPositiveButton("Mở Cài đặt", (d, w) -> openSettings(a))
+                        .setNegativeButton("Thôi", null)
+                        .show();
+                return false;
+            }
         }
         return true;
     }
 
+    private static void askDownload(Activity a, ModelPack m, String title, String msg) {
+        new androidx.appcompat.app.AlertDialog.Builder(a)
+                .setTitle(title)
+                .setMessage(m.downloading() ? "Mô hình đang tải: " + m.summary(a) : msg)
+                .setPositiveButton(m.downloading() ? "Xem trong Cài đặt" : "Tải ngay", (d, w) -> {
+                    if (!m.downloading()) m.download(a);
+                    openSettings(a);
+                })
+                .setNegativeButton("Thôi", null)
+                .show();
+    }
+
     static void openSettings(Activity a) {
-        a.startActivity(new Intent(a, SettingsActivity.class).putExtra("page", "autosub"));
+        a.startActivity(new Intent(a, SettingsActivity.class).putExtra("page", "sub_local"));
     }
 
     /**

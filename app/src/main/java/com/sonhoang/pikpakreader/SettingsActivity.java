@@ -26,8 +26,7 @@ public class SettingsActivity extends AppCompatActivity {
         bar.setBackgroundColor(getColor(R.color.bg));
         root.addView(bar, new LinearLayout.LayoutParams(-1, Ui.dp(this, 56)));
         setSupportActionBar(bar);
-        setTitle(page().equals("adblock") ? "Chặn quảng cáo" : page().equals("net") ? "Mạng và DNS"
-                : page().equals("autosub") ? "Phụ đề AI trên máy" : "Cài đặt");
+        setTitle(pageTitle(page()));
         if (getSupportActionBar() != null) getSupportActionBar().setDisplayHomeAsUpEnabled(true);
         NestedScrollView sv = new NestedScrollView(this);
         box = new LinearLayout(this);
@@ -68,7 +67,11 @@ public class SettingsActivity extends AppCompatActivity {
         box.removeAllViews();
         if (page().equals("adblock")) { adblockPage(); return; }
         if (page().equals("net")) { netPage(); return; }
-        if (page().equals("autosub")) { autosubPage(); return; }
+        if (page().equals("subs")) { subsPage(); return; }
+        if (page().equals("sub_pikpak")) { subPikpakPage(); return; }
+        if (page().equals("sub_local") || page().equals("autosub")) { subLocalPage(); return; }
+        if (page().equals("sub_translate")) { subTranslatePage(); return; }
+        if (page().equals("sub_models")) { subModelsPage(); return; }
         Runnable re = this::build;
         updateCard();
 
@@ -80,10 +83,8 @@ public class SettingsActivity extends AppCompatActivity {
                 Prefs.BUFFER_NAMES[Prefs.bufferLevel(this)], null, false, () -> SettingsDialog.pickBuffer(this, re)));
         Ui.addRow(this, g, Ui.switchRow(this, R.drawable.ic_pip, "Hình trong hình",
                 "Bấm Home khi đang xem thì phim thu nhỏ vào góc", Prefs.pipOn(this), v -> Prefs.setPipOn(this, v)));
-        Ui.addRow(this, g, Ui.row(this, R.drawable.ic_subtitles, "Phụ đề AI trên máy",
-                (AsrModel.ready(this) ? "Mô hình đã tải" : AsrModel.downloading() ? "Đang tải mô hình" : "Chưa tải mô hình")
-                        + " · " + (Gemini.hasKey(this) ? "có khoá Gemini để dịch" : "chưa có khoá Gemini"),
-                null, false, () -> openPage("autosub")));
+        Ui.addRow(this, g, Ui.row(this, R.drawable.ic_subtitles, "Phụ đề",
+                "PikPak AI, phụ đề trên máy, dịch phụ đề, thư mục mô hình", null, false, () -> openPage("subs")));
 
         section("Lưu trữ");
         g = group();
@@ -314,53 +315,140 @@ public class SettingsActivity extends AppCompatActivity {
 
     // ---- on-device AI subtitles -------------------------------------------------------------
 
-    private AsrModel.Listener asrListen;
-    private long asrShown;
-
-    private void autosubPage() {
-        LinearLayout g;
-        if (asrListen == null) {
-            asrListen = (got, total, done, error) -> {
-                long now = System.currentTimeMillis();
-                if (!done && error == null && now - asrShown < 700) return;
-                asrShown = now;
-                if (done) Toasts.show(this, "Đã tải xong mô hình nhận giọng");
-                else if (error != null) Toasts.show(this, "Chưa tải được mô hình: " + error);
-                if (!isFinishing()) build();
-            };
-            AsrModel.listen(asrListen);
+    private static String pageTitle(String p) {
+        switch (p) {
+            case "adblock": return "Chặn quảng cáo";
+            case "net": return "Mạng và DNS";
+            case "subs": return "Phụ đề";
+            case "sub_pikpak": return "Phụ đề AI của PikPak";
+            case "sub_local": case "autosub": return "Phụ đề AI trên máy";
+            case "sub_translate": return "Dịch phụ đề";
+            case "sub_models": return "Thư mục mô hình";
+            default: return "Cài đặt";
         }
+    }
 
-        TextView about = Ui.text(this, "Máy tự nghe tiếng phim và viết phụ đề, không cần PikPak. Dịch sang tiếng Việt "
-                + "hoặc tiếng Anh bằng Gemini với khoá của anh. Trong trình phát: bấm nút AI, chọn mục Trên máy.", 13,
-                getColor(R.color.text2));
-        about.setPadding(Ui.dp(this, 28), Ui.dp(this, 12), Ui.dp(this, 24), 0);
-        box.addView(about);
+    // ------------------------------------------------------------------ Phụ đề (one entry, sub-pages)
 
-        section("Mô hình nhận giọng (SenseVoice)");
-        g = group();
-        boolean ready = AsrModel.ready(this), busy = AsrModel.downloading();
+    private ModelPack.Listener modelListen;
+    private long modelShown;
+
+    /** Rebuilds the page while a model downloads, and says when it is done or failed. */
+    private void listenModels() {
+        if (modelListen != null) return;
+        modelListen = (got, total, done, error) -> {
+            long now = System.currentTimeMillis();
+            if (!done && error == null && now - modelShown < 700) return;
+            modelShown = now;
+            if (done) Toasts.show(this, "Đã tải xong mô hình");
+            else if (error != null) Toasts.show(this, "Chưa tải được mô hình: " + error);
+            if (!isFinishing()) build();
+        };
+        for (ModelPack m : ModelPack.ALL) m.listen(modelListen);
+    }
+
+    private void note(String text) {
+        TextView t = Ui.text(this, text, 13, getColor(R.color.text2));
+        t.setPadding(Ui.dp(this, 28), Ui.dp(this, 12), Ui.dp(this, 24), 0);
+        box.addView(t);
+    }
+
+    private void subsPage() {
+        listenModels();
+        LinearLayout g = group();
+        Ui.addRow(this, g, Ui.row(this, R.drawable.ic_cloud, "Phụ đề AI của PikPak",
+                "PikPak nghe và viết phụ đề trên máy chủ · tài khoản Premium", null, false, () -> openPage("sub_pikpak")));
+        String asr = (ModelPack.SENSEVOICE.ready(this) ? "SenseVoice đã tải" : "SenseVoice chưa tải") + " · "
+                + (ModelPack.VIET.ready(this) ? "tiếng Việt đã tải" : "tiếng Việt chưa tải");
+        Ui.addRow(this, g, Ui.row(this, R.drawable.ic_subtitles, "Phụ đề AI trên máy",
+                "Máy tự nghe tiếng phim, không cần PikPak · " + asr, null, false, () -> openPage("sub_local")));
+        String tr = LocalMt.chosen(this)
+                ? "Dịch trên máy bằng Hy-MT3 · " + (ModelPack.HYMT.ready(this) ? "đã tải" : "chưa tải")
+                : "Dịch bằng Gemini · " + (Gemini.hasKey(this) ? "có khoá" : "chưa có khoá");
+        Ui.addRow(this, g, Ui.row(this, R.drawable.ic_translate, "Dịch phụ đề", tr, null, false,
+                () -> openPage("sub_translate")));
+        Ui.addRow(this, g, Ui.row(this, R.drawable.ic_folder, "Thư mục mô hình",
+                App.humanSize(ModelPack.allOnDisk(this)) + " trên máy · xem, mở, xoá từng mô hình", null, false,
+                () -> openPage("sub_models")));
+        note("Trong trình phát (ExoPlayer hoặc VLC) bấm nút AI để bật phụ đề: mục PikPak dùng máy chủ PikPak, "
+                + "mục Trên máy dùng mô hình đã tải ở đây.");
+    }
+
+    private void subPikpakPage() {
+        note("PikPak nghe tiếng phim trên máy chủ của PikPak rồi gửi phụ đề về, dịch được sang tiếng Việt hoặc tiếng Anh. "
+                + "Cần tài khoản PikPak Premium; mỗi tháng có hạn mức theo phút, trình phát hiện phần còn lại khi bật.");
+        LinearLayout g = group();
+        Ui.addRow(this, g, Ui.row(this, R.drawable.ic_play, "Cách bật",
+                "Mở một phim trong PikPak, bấm nút AI, chọn Tự nhận tiếng, Dịch sang tiếng Việt hoặc tiếng Anh",
+                null, false, null));
+        Ui.addRow(this, g, Ui.row(this, R.drawable.ic_info, "Dữ liệu mạng",
+                "Gửi tiếng phim lên PikPak khoảng 115 MB mỗi giờ phim · chỉ dùng cho phim trong PikPak", null, false, null));
+        Ui.addRow(this, g, Ui.row(this, R.drawable.ic_subtitles, "Không có Premium?",
+                "Dùng Phụ đề AI trên máy: nghe ngay trên điện thoại, không tốn hạn mức", null, false,
+                () -> openPage("sub_local")));
+    }
+
+    /** Download / stop and delete rows of one model. */
+    private void modelRows(LinearLayout g, ModelPack m, String deleteNote) {
+        boolean ready = m.ready(this), busy = m.downloading();
         Ui.addRow(this, g, Ui.row(this, busy ? R.drawable.ic_close : R.drawable.ic_download,
-                busy ? "Dừng tải" : ready ? "Mô hình nhận giọng" : "Tải mô hình",
-                AsrModel.summary(this) + " · nghe tiếng Trung, Anh, Nhật, Hàn, Quảng Đông", null, false,
+                busy ? "Dừng tải " + m.title : ready ? m.title : "Tải " + m.title,
+                m.summary(this) + " · " + m.use, null, false,
                 ready && !busy ? null : () -> {
-                    if (AsrModel.downloading()) AsrModel.cancel();
-                    else AsrModel.download(this);
+                    if (m.downloading()) m.cancel();
+                    else m.download(this);
                     build();
                 }));
-        if (ready || AsrModel.onDisk(this) > 0)
-            Ui.addRow(this, g, Ui.row(this, R.drawable.ic_delete, "Xóa mô hình",
-                    "Trả lại " + App.humanSize(AsrModel.onDisk(this)) + " · cần thì tải lại", null, true, () ->
+        long disk = m.onDisk(this);
+        if (ready || disk > 0)
+            Ui.addRow(this, g, Ui.row(this, R.drawable.ic_delete, "Xoá " + m.title,
+                    "Trả lại " + App.humanSize(disk) + " · cần thì tải lại", null, true, () ->
                     new androidx.appcompat.app.AlertDialog.Builder(this)
-                            .setTitle("Xóa mô hình nhận giọng?")
-                            .setMessage("Phụ đề AI trên máy sẽ không chạy cho đến khi tải lại. Câu đã nghe của các phim vẫn giữ.")
-                            .setPositiveButton("Xóa", (d, w) -> {
-                                if (AsrModel.downloading()) AsrModel.cancel();
-                                AsrModel.delete(this);
-                                build();
-                            })
+                            .setTitle("Xoá " + m.title + "?")
+                            .setMessage(deleteNote)
+                            .setPositiveButton("Xoá", (d, w) -> { m.delete(this); build(); })
                             .setNegativeButton("Thôi", null)
                             .show()));
+    }
+
+    private void subLocalPage() {
+        listenModels();
+        note("Máy tự nghe tiếng phim và viết phụ đề, không cần PikPak. Phim trên máy, NAS, Telegram, torrent được nghe "
+                + "trước hình nên câu có sẵn khi tới; phim xem qua mạng thì câu hiện sau lời nói một chút.");
+        section("Phim tiếng Việt (Zipformer)");
+        modelRows(group(), ModelPack.VIET, "Mục Phim tiếng Việt sẽ không chạy cho đến khi tải lại. Câu đã nghe của các phim vẫn giữ.");
+        section("Phim nước ngoài (SenseVoice)");
+        modelRows(group(), ModelPack.SENSEVOICE, "Phụ đề tiếng gốc và dịch sẽ không chạy cho đến khi tải lại. Câu đã nghe của các phim vẫn giữ.");
+        LinearLayout g = group();
+        Ui.addRow(this, g, Ui.row(this, R.drawable.ic_translate, "Dịch phụ đề",
+                LocalMt.chosen(this) ? "Đang dịch trên máy bằng Hy-MT3" : "Đang dịch bằng Gemini", null, false,
+                () -> openPage("sub_translate")));
+        Ui.addRow(this, g, Ui.row(this, R.drawable.ic_folder, "Thư mục mô hình", ModelPack.rootDisplay(this),
+                null, false, () -> openPage("sub_models")));
+    }
+
+    private void subTranslatePage() {
+        listenModels();
+        boolean local = LocalMt.chosen(this);
+        section("Dịch bằng");
+        LinearLayout g = group();
+        Ui.addRow(this, g, Ui.row(this, R.drawable.ic_cloud, "Gemini (khoá của anh)",
+                "Nhanh, dịch 50 câu mỗi lần · cần mạng và khoá Google AI Studio", local ? null : "Đang dùng", false, () -> {
+                    LocalMt.setChosen(this, false);
+                    build();
+                }));
+        Ui.addRow(this, g, Ui.row(this, R.drawable.ic_phone, "Trên máy (Hy-MT3)",
+                "Không cần mạng, không tốn lượt · chậm hơn, dùng nhiều pin", local ? "Đang dùng" : null, false, () -> {
+                    LocalMt.setChosen(this, true);
+                    if (!ModelPack.HYMT.ready(this) && !ModelPack.HYMT.downloading())
+                        Toasts.show(this, "Cần tải Hy-MT3 bên dưới (nên dùng Wi-Fi)");
+                    build();
+                }));
+
+        section("Bộ dịch trên máy (Hy-MT3 1.8B)");
+        modelRows(group(), ModelPack.HYMT, "Dịch trên máy sẽ không chạy cho đến khi tải lại. Câu đã dịch của các phim vẫn giữ.");
+        note("Hy-MT3 1.8B của Tencent (giấy phép Apache 2.0), bản nén 4-bit, chạy bằng llama.cpp. Tải từ GitHub của anh "
+                + "(readerPM-Public-APK), kèm giấy phép.");
 
         section("Dịch bằng Gemini");
         g = group();
@@ -379,6 +467,52 @@ public class SettingsActivity extends AppCompatActivity {
         Ui.addRow(this, g, Ui.row(this, R.drawable.ic_info, "Lượt gọi hôm nay (tổng " + Gemini.perDayTotal(this) + " lượt)",
                 Gemini.usageText(this) + " Phim trên máy dịch mỗi lần 50 câu; phim xem qua mạng dịch theo từng đoạn vài giây nên tốn lượt hơn.",
                 null, false, null));
+    }
+
+    private void subModelsPage() {
+        listenModels();
+        note("Các mô hình nằm trong thư mục riêng của app, không cần quyền xem file. Gỡ app thì thư mục này cũng bị xoá.");
+        LinearLayout g = group();
+        Ui.addRow(this, g, Ui.row(this, R.drawable.ic_folder, "Mở thư mục",
+                ModelPack.rootDisplay(this) + " · " + App.humanSize(ModelPack.allOnDisk(this)), null, false,
+                () -> startActivity(new android.content.Intent(this, LocalFilesActivity.class)
+                        .putExtra("dir", ModelPack.root(this).getAbsolutePath())
+                        .putExtra("title", "Thư mục mô hình"))));
+        section("Từng mô hình");
+        g = group();
+        for (ModelPack m : ModelPack.ALL) {
+            long disk = m.onDisk(this);
+            String st = m.downloading() ? m.summary(this) : m.ready(this) ? "Đã tải · " + App.humanSize(disk)
+                    : disk > 0 ? "Tải dở · " + App.humanSize(disk) : "Chưa tải · " + m.downloadSize;
+            Ui.addRow(this, g, Ui.row(this, R.drawable.ic_folder, m.title + "  ·  " + m.id + "/", st + " · " + m.use,
+                    null, false, () -> {
+                        java.util.List<String> ol = new java.util.ArrayList<>();
+                        ol.add("Mở thư mục");
+                        if (m.downloading()) ol.add("Dừng tải");
+                        else if (!m.ready(this)) ol.add(disk > 0 ? "Tải tiếp" : "Tải");
+                        if (disk > 0) ol.add("Xoá");
+                        String[] opts = ol.toArray(new String[0]);
+                        new androidx.appcompat.app.AlertDialog.Builder(this)
+                                .setTitle(m.title)
+                                .setItems(opts, (d, w) -> {
+                                    String o = opts[w];
+                                    if (o.equals("Mở thư mục")) {
+                                        startActivity(new android.content.Intent(this, LocalFilesActivity.class)
+                                                .putExtra("dir", m.dir(this).getAbsolutePath()).putExtra("title", m.title));
+                                    } else if (o.equals("Dừng tải")) { m.cancel(); build(); }
+                                    else if (o.equals("Tải") || o.equals("Tải tiếp")) { m.download(this); build(); }
+                                    else if (o.equals("Xoá")) {
+                                        new androidx.appcompat.app.AlertDialog.Builder(this)
+                                                .setTitle("Xoá " + m.title + "?")
+                                                .setMessage("Trả lại " + App.humanSize(m.onDisk(this)) + ". Cần thì tải lại.")
+                                                .setPositiveButton("Xoá", (d2, w2) -> { m.delete(this); build(); })
+                                                .setNegativeButton("Thôi", null)
+                                                .show();
+                                    }
+                                })
+                                .show();
+                    }));
+        }
     }
 
     private void geminiKeyDialog() {
@@ -409,7 +543,7 @@ public class SettingsActivity extends AppCompatActivity {
 
     @Override
     protected void onDestroy() {
-        if (asrListen != null) AsrModel.unlisten(asrListen);
+        if (modelListen != null) for (ModelPack m : ModelPack.ALL) m.unlisten(modelListen);
         super.onDestroy();
     }
 

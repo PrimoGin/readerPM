@@ -764,7 +764,7 @@ public class VlcPlayerActivity extends AppCompatActivity {
 
     /** The phone's own subtitles: hears the film ahead when it is a file here, else VLC's copy of the sound. */
     private void startAutoSub() {
-        if (!AsrModel.ready(this)) { aiTarget = null; return; }
+        if (!AutoSub.pack(aiTarget).ready(this)) { aiTarget = null; return; }
         java.util.Map<String, String> hdr = new java.util.HashMap<>();
         String ua = getIntent().getStringExtra("ua");
         if (ua != null && !ua.isEmpty()) hdr.put("User-Agent", ua);

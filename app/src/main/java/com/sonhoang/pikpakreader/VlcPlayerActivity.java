@@ -647,7 +647,7 @@ public class VlcPlayerActivity extends AppCompatActivity {
         String[] names = new String[tracks.length];
         int checked = -1;
         for (int i = 0; i < tracks.length; i++) {
-            names[i] = tracks[i].id == -1 ? "Tắt" : tracks[i].name;
+            names[i] = tracks[i].id == -1 ? "Tắt" : AutoSub.subLabel(tracks[i].name);
             if (tracks[i].id == current) checked = i;
         }
         new AlertDialog.Builder(this)
@@ -714,7 +714,7 @@ public class VlcPlayerActivity extends AppCompatActivity {
             m.item(R.drawable.ic_translate, 0, "Dịch sang tiếng Việt", null, "vi".equals(aiTarget), false, () -> setAi("vi"));
             m.item(R.drawable.ic_translate, 0, "Dịch sang tiếng Anh", null, "en".equals(aiTarget), false, () -> setAi("en"));
         }
-        AutoSubUi.addItems(m, aiTarget, this::setAi, this::restartAi);
+        AutoSubUi.addItems(m, aiTarget, this::setAi, this::restartAi, AutoSub.filmKey(url, fileId != null && !fileId.isEmpty() ? fileId : url));
         m.divider();
         m.item(R.drawable.ic_settings, 0, "Cài đặt phụ đề trên máy", null, false, false, () -> AutoSubUi.openSettings(this));
         m.item(R.drawable.ic_open_in_new, 0, "Xem tiếp bằng ExoPlayer", "Dùng khi VLC không lấy được tiếng phim", false, false,

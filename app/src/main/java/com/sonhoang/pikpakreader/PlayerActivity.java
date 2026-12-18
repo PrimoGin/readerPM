@@ -455,7 +455,7 @@ public class PlayerActivity extends AppCompatActivity {
                 String n = subNames != null && i < subNames.size() ? subNames.get(i) : "Phụ đề " + (i + 1);
                 subs.add(new MediaItem.SubtitleConfiguration.Builder(Uri.parse(subUrls.get(i)))
                         .setMimeType(subtitleMime(n))
-                        .setLabel(n)
+                        .setLabel(AutoSub.subLabel(n))
                         .setSelectionFlags(i == 0 ? C.SELECTION_FLAG_DEFAULT : 0)
                         .build());
             }
@@ -527,7 +527,7 @@ public class PlayerActivity extends AppCompatActivity {
             m.item(R.drawable.ic_translate, 0, "Dịch sang tiếng Việt", null, "vi".equals(aiTarget), false, () -> setAi("vi"));
             m.item(R.drawable.ic_translate, 0, "Dịch sang tiếng Anh", null, "en".equals(aiTarget), false, () -> setAi("en"));
         }
-        AutoSubUi.addItems(m, aiTarget, this::setAi, this::restartAi);
+        AutoSubUi.addItems(m, aiTarget, this::setAi, this::restartAi, AutoSub.filmKey(url, fileId != null && !fileId.isEmpty() ? fileId : url));
         m.item(R.drawable.ic_settings, 0, "Cài đặt phụ đề trên máy", null, false, false, () -> AutoSubUi.openSettings(this));
         m.show(anchor, false, false);
     }

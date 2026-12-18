@@ -19,7 +19,14 @@ final class AutoSubUi {
      * @param restart called after the translator was switched while a translating target is on, so it starts
      *                again with the new one (may be null)
      */
-    static void addItems(PopMenu m, String current, Set set, Runnable restart) {
+    static void addItems(PopMenu m, String current, Set set, Runnable restart) { addItems(m, current, set, restart, null); }
+
+    /**
+     * As above, plus "Nghe lại bằng Parakeet" for the film when Parakeet is downloaded and the film is being heard.
+     *
+     * @param filmKey {@link AutoSub#filmKey} of the playing film (null: no such item)
+     */
+    static void addItems(PopMenu m, String current, Set set, Runnable restart, String filmKey) {
         m.section("Trên máy · không cần PikPak");
         boolean local = LocalMt.chosen(m.context());
         String tr = local ? "Máy nghe, máy dịch (Hy-MT3)" : "Máy nghe, Gemini dịch";
@@ -36,6 +43,21 @@ final class AutoSubUi {
                 () -> set.on(AutoSub.SUB_VI));
         m.item(R.drawable.ic_translate, 0, "Dịch phụ đề có sẵn sang tiếng Anh", own, AutoSub.SUB_EN.equals(current), false,
                 () -> set.on(AutoSub.SUB_EN));
+        android.content.Context pc = m.context();
+        if (filmKey != null && restart != null && AutoSub.hears(current) && ModelPack.PARAKEET.ready(pc)) {
+            boolean on = AutoSub.paraFilm(pc, filmKey);
+            m.item(R.drawable.ic_subtitles, 0, "Nghe lại bằng Parakeet",
+                    on ? "Phim này đang nghe bằng Parakeet · bấm để quay về SenseVoice"
+                            : "Cho phim tiếng Anh, châu Âu · nghe lại cả phim, lưu file phụ đề riêng, file SenseVoice giữ nguyên",
+                    on, false, () -> {
+                        AutoSub.setParaFilm(pc, filmKey, !on);
+                        String msg = on ? "Quay về SenseVoice cho phim này"
+                                : "Nghe lại cả phim bằng Parakeet. Nghe xong, mở lại phim sẽ thấy file phụ đề Parakeet trong danh sách phụ đề";
+                        if (pc instanceof Activity) Toasts.show((Activity) pc, msg);
+                        else android.widget.Toast.makeText(pc, msg, android.widget.Toast.LENGTH_LONG).show();
+                        restart.run();
+                    });
+        }
         if (AutoSub.fromSubs(current) && restart != null)
             m.item(R.drawable.ic_subtitles, 0, "Chọn phụ đề khác để dịch", null, false, false, () -> {
                 PICKED.clear();

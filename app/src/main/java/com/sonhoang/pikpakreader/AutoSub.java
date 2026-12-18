@@ -230,12 +230,27 @@ final class AutoSub implements SubEngine {
         this.posMs = Math.max(0, startMs);
         String u = url == null ? "" : url.toLowerCase(Locale.ROOT);
         this.lead = link != null || u.startsWith("http") ? SERVER_LEAD_MS : Long.MAX_VALUE;
-        String k = key == null || key.isEmpty() ? noQuery(url) : key;
+        String k = filmKey(url, key);
+        // Sơn asked for this film to be heard again by Parakeet ("Nghe lại bằng Parakeet"): its own lines and .srt,
+        // so what SenseVoice heard (and its .srt) stays to compare with
+        this.forcedPara = !cues && !viet && paraFilm(ctx, k) && ModelPack.PARAKEET.ready(ctx);
         // what each speech model heard is kept apart (SenseVoice keeps the old name, so its saved lines stay)
         this.cacheFile = new File(AppDirs.keep(ctx, "autosub"),
-                sha1(cues ? "subs:" + k : viet ? "vi-zipformer:" + k : k) + ".json");
+                sha1(cues ? "subs:" + k : viet ? "vi-zipformer:" + k : forcedPara ? "parakeet:" + k : k) + ".json");
         this.ahead = cues || allowAhead && (link != null || AudioAhead.suits(url));
         load();
+        long from = posMs;
+        if (forcedPara) {
+            // the language SenseVoice settled on for this film, if Parakeet hears it; else English
+            if (!PK_LANGS.contains(heardLang)) {
+                String hl = svHeardLang(new File(AppDirs.keep(ctx, "autosub"), sha1(k) + ".json"));
+                heardLang = PK_LANGS.contains(hl) ? hl : "en";
+            }
+            cacheAsr = "parakeet";
+            // nothing heard by Parakeet yet: from the start of the film, so the whole film gets its own .srt
+            synchronized (this) { if (lines.isEmpty() && done.isEmpty()) from = 0; dirty = true; }
+        }
+        final long readFrom = from;
         if (cues) takeCues(subs);
         if (localTr) {
             trOn = ModelPack.HYMT.ready(ctx);
@@ -254,7 +269,7 @@ final class AutoSub implements SubEngine {
             trThread.start();
         }
         // started a moment later, so the player can say first which audio track it plays (preferAudio)
-        if (ahead && !cues) main.post(() -> { if (!closed && ahead && reader == null) startReader(posMs); });
+        if (ahead && !cues) main.post(() -> { if (!closed && ahead && reader == null) startReader(readFrom); });
         main.post(tick);
     }
 
@@ -565,6 +580,8 @@ final class AutoSub implements SubEngine {
     private volatile boolean para;
     /** Which model heard the kept lines ahead last time ("parakeet", or "" for SenseVoice). */
     private String cacheAsr = "";
+    /** Sơn chose "Nghe lại bằng Parakeet" for this film: Parakeet only, kept apart from what SenseVoice heard. */
+    private final boolean forcedPara;
 
     /** Parakeet is downloaded and the film's language is one it hears. */
     private boolean usePara(String l) {
@@ -633,6 +650,8 @@ final class AutoSub implements SubEngine {
      */
     private void redoAhead() {
         cacheAsr = "parakeet";
+        // the .srt saved before was SenseVoice's: Parakeet's gets its own when the film is heard through again
+        synchronized (this) { srtSaved = false; }
         if (!ahead || cues) { synchronized (this) { dirty = true; } return; }
         final long from = posMs;
         synchronized (this) {
@@ -1265,7 +1284,9 @@ final class AutoSub implements SubEngine {
             srtSaved = true;
             dirty = true;
             String base = title == null || title.isEmpty() ? "phim" : title.replaceAll("\\.[A-Za-z0-9]{2,4}$", "");
+            // the model is in the name, so the subtitle list tells SenseVoice's file from Parakeet's
             name = base.replaceAll("[\\\\/:*?\"<>|]", "_") + (cues ? ".dich." : ".ai.")
+                    + (viet ? "zipformer." : para ? "parakeet." : "")
                     + (viet ? "vi" : lang.isEmpty() ? "goc" : lang) + ".srt";
         }
         String where = writeSrt(name, srt.getBytes(StandardCharsets.UTF_8));
@@ -1306,6 +1327,58 @@ final class AutoSub implements SubEngine {
         long s = ms / 1000;
         return s >= 3600 ? String.format(Locale.ROOT, "%d:%02d:%02d", s / 3600, s / 60 % 60, s % 60)
                 : String.format(Locale.ROOT, "%d:%02d", s / 60, s % 60);
+    }
+
+    /** The key a film's heard lines are kept under: the player's key, else the address without its query. */
+    static String filmKey(String url, String key) { return key == null || key.isEmpty() ? noQuery(url) : key; }
+
+    private static final String PK_PREFS = "autosub", PK_FILMS = "pk_films";
+
+    /** True when Sơn chose "Nghe lại bằng Parakeet" for this film. */
+    static boolean paraFilm(Context c, String filmKey) {
+        java.util.Set<String> s = c.getSharedPreferences(PK_PREFS, Context.MODE_PRIVATE)
+                .getStringSet(PK_FILMS, null);
+        return s != null && s.contains(sha1(filmKey));
+    }
+
+    /** Turns "Nghe lại bằng Parakeet" on or off for one film (kept across openings). */
+    static void setParaFilm(Context c, String filmKey, boolean on) {
+        android.content.SharedPreferences p = c.getSharedPreferences(PK_PREFS, Context.MODE_PRIVATE);
+        java.util.Set<String> s = new java.util.HashSet<>(p.getStringSet(PK_FILMS, new java.util.HashSet<>()));
+        if (on) s.add(sha1(filmKey)); else s.remove(sha1(filmKey));
+        p.edit().putStringSet(PK_FILMS, s).apply();
+    }
+
+    /** True for the targets that hear the film (not the Vietnamese model, not the film's own subtitles). */
+    static boolean hears(String target) {
+        return ORIGINAL.equals(target) || TO_VI.equals(target) || TO_EN.equals(target);
+    }
+
+    /** The language SenseVoice settled on, from a film's kept lines ("" when none). */
+    private static String svHeardLang(File f) {
+        try {
+            if (!f.isFile()) return "";
+            JSONObject j = new JSONObject(new String(java.nio.file.Files.readAllBytes(f.toPath()), StandardCharsets.UTF_8));
+            return j.optString("heard_lang", "");
+        } catch (Exception e) {
+            return "";
+        }
+    }
+
+    /**
+     * A clearer name for a subtitle file the app made: which model heard it and in what language.
+     * Other names come back as they are.
+     */
+    static String subLabel(String name) {
+        if (name == null) return null;
+        java.util.regex.Matcher m = java.util.regex.Pattern
+                .compile("(?i)^(.*)\\.(ai|dich)\\.(?:(parakeet|zipformer)\\.)?(vi|en|goc)\\.srt$").matcher(name);
+        if (!m.find()) return name;
+        String l = m.group(4).toLowerCase(Locale.ROOT);
+        String lang = l.equals("vi") ? "tiếng Việt" : l.equals("en") ? "tiếng Anh" : "tiếng gốc";
+        if (m.group(2).equalsIgnoreCase("dich")) return "Dịch phụ đề có sẵn · " + lang;
+        String model = m.group(3) == null ? "SenseVoice" : m.group(3).equalsIgnoreCase("parakeet") ? "Parakeet" : "Zipformer";
+        return "Phụ đề AI · " + model + " · " + lang;
     }
 
     private static String noQuery(String u) {

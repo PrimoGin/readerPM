@@ -6,7 +6,7 @@ Tài liệu bàn giao cho phiên làm việc sau. Viết ngày 16/12/2026, cập
 
 ---
 
-## 0. Bắt đầu ở đây (cập nhật 18/12/2026 23:20) – đọc trước nhất
+## 0. Bắt đầu ở đây (cập nhật 19/12/2026 00:05) – đọc trước nhất
 
 Mục này viết để một chat Claude mới (claude.ai, không có bộ nhớ của kênh) làm tiếp được một mình. Đọc mục 0 → 1 → 14, rồi mục 15 (từ 15j trở đi là phần phụ đề AI).
 
@@ -54,10 +54,11 @@ CI (bước "Mô hình nhận giọng lên release asr-models" và "Bộ dịch 
 
 **Việc còn mở**
 1. Chờ Sơn thử bản `cc8ccca` (Parakeet Ultra, và phần nghe sửa ở 15n). Cách thử: Cài đặt → Phụ đề → Phụ đề AI trên máy → tải Parakeet Ultra → mở phim tiếng Anh; dòng trạng thái hiện "Nghe tiếng Anh bằng Parakeet".
-2. **Để sau:** lọc nhạc nền trước khi nghe (GTCRN của sherpa-onnx, dưới 1 MB), chỉ làm nếu vẫn nghe kém. Không thêm Dolphin (Zipformer nghe tiếng Việt tốt hơn), không cần Zipformer Nhật/Hàn.
-3. Gộp nhánh vào `main` và phát hành bản mới: **chỉ khi Sơn nói rõ** (cách làm ở mục 14).
-4. Dọn tên nội bộ cũ (`Theme.PikPakReader`, giao diện JS "PikPakReader", `rootProject.name`): Sơn chưa chọn, để nguyên. Package id không bao giờ đổi.
-5. Việc của Sơn: bật xác thực 2 lớp GitHub trước **29/01/2027**.
+2. Mục "Nghe lại bằng Parakeet" (15p) đã code trên nhánh với `[skip ci]`, **chưa dựng**; chờ Sơn nói "build".
+3. **Để sau:** lọc nhạc nền trước khi nghe (GTCRN của sherpa-onnx, dưới 1 MB), chỉ làm nếu vẫn nghe kém. Không thêm Dolphin (Zipformer nghe tiếng Việt tốt hơn), không cần Zipformer Nhật/Hàn.
+4. Gộp nhánh vào `main` và phát hành bản mới: **chỉ khi Sơn nói rõ** (cách làm ở mục 14).
+5. Dọn tên nội bộ cũ (`Theme.PikPakReader`, giao diện JS "PikPakReader", `rootProject.name`): Sơn chưa chọn, để nguyên. Package id không bao giờ đổi.
+6. Việc của Sơn: bật xác thực 2 lớp GitHub trước **29/01/2027**.
 
 **Quy tắc của Sơn (nhắc lại, chi tiết mục 1):** viết tiếng Việt; bàn trước mọi câu hỏi, **chỉ dựng khi Sơn nói "build"**; mọi commit chưa muốn dựng phải có `[skip ci]` (push không có nó là dựng và đăng lên tag `test`); `latest` giữ 4.6.6 và không đụng `main` cho tới khi Sơn bảo gộp/phát hành; không đổi package id `com.sonhoang.pikpakreader` hay khoá ký `app/pikpak-reader.jks`; không ghi token, mật khẩu, khoá API vào file; ghi mỗi đợt việc vào HANDOFF này kèm commit và run.
 
@@ -684,3 +685,11 @@ Sơn báo: chọn dịch trên máy, "Dịch sang tiếng Việt" mà phụ đ�
 - **Đổi sang Ultra (22:39, commit sau c3ddc94):** `ModelPack.PARAKEET` giữ id `parakeet`, tên "Parakeet Ultra", file trên release `parakeet-ultra-*` (encoder 652.282.345 byte, gzip 464.656.087 byte; sha256 encoder b43072e1…80a3, decoder 1fab98fe…a922, joiner 8a71aacc…24c2, tokens giống v3). CI lấy `sherpa-onnx-nemo-parakeet-tdt-0.6b-ultra-int8.tar.bz2` (487.134.290 byte, sha256 d216b71d…7c09), `parakeet-ultra-LICENSE.txt` ghi nguồn Moondream + NVIDIA v3 + CC BY 4.0 (+ dòng NVIDIA Open Model License cho mô hình gốc). Không còn file `parakeet-v3-*` nào (chưa từng dựng). Giới thiệu ghi "Parakeet Ultra (Moondream, dựa trên Parakeet TDT 0.6B v3 của NVIDIA)". Code nghe không đổi. Chạy thử lại đoạn CI trong sandbox: đủ 6 file.
 - **Giấy phép Ultra:** README của sherpa-onnx (`license: cc-by-4.0`, "licensed under CC BY 4.0") và trang mixpeek ("CC-BY-4.0 license, same as the NVIDIA original"); OpenRouter không ghi giấy phép, chỉ trỏ về huggingface.co/moondream/parakeet-ultra. Trang gốc trên Hugging Face không mở được từ máy dựng thử (proxy chặn huggingface.co); giấy phép Moondream riêng (moondream.ai/licenses/model/1.0) chỉ nói về mô hình nhìn ảnh Moondream, không nhắc Parakeet. Sơn đã biết điều này khi chọn.
 - **Đã dựng (18/12/2026 22:50):** commit cc8ccca, run 50330095953 thành công. Release asr-models có đủ 6 tệp `parakeet-ultra-*` (encoder .gz 464.656.087 byte, decoder 11.845.274, joiner 6.355.277, tokens 93.939, LICENSE 19.701 có ghi nguồn Moondream/NVIDIA/sherpa-onnx và toàn văn CC BY 4.0, README). Tag test: `readerPM-arm64-v8a.apk` 93.083.652 byte, chứng chỉ SHA-256 c7506ac4…a676 (trùng bản latest), dex có code mới (`nemo_transducer`, `parakeet-ultra-…`). Không gộp vào main; latest vẫn 4.6.6.
+
+### 15p. "Nghe lại bằng Parakeet" để so với SenseVoice (18/12/2026; Sơn 23:54 hỏi cách thử Parakeet trên phim đã có sub SenseVoice, 23:58 chọn cách 1 "nhưng có nút bật qua lại hay sao"; code trên nhánh, `[skip ci]`, chưa dựng)
+- **Mục mới trong menu AI** (ExoPlayer và VLC, `AutoSubUi.addItems(..., filmKey)`): "Nghe lại bằng Parakeet", có dấu tick theo từng phim. Chỉ hiện khi đang bật "Tiếng gốc" / "Dịch sang tiếng Việt" / "Dịch sang tiếng Anh" và đã tải Parakeet. Bấm: bật/tắt cho phim này (lưu trong prefs "autosub", tập `pk_films` gồm sha1 của khoá phim), hiện thông báo, rồi khởi động lại phụ đề AI. Bấm lần nữa: quay về SenseVoice. Không thêm nút riêng trên màn hình (Sơn chưa yêu cầu).
+- **Cache riêng:** khi bật, `AutoSub` dùng file cache `sha1("parakeet:" + khoá phim)`, nên câu SenseVoice đã nghe và file .srt của nó giữ nguyên. Ngôn ngữ lấy từ `heard_lang` trong cache SenseVoice của phim nếu Parakeet nghe được tiếng đó, không thì `en`. Cache Parakeet còn trống thì đọc từ đầu phim (kể cả phim PikPak), để có đủ một file .srt mới.
+- **Tên file .srt có tên mô hình:** `<phim>.ai.parakeet.vi.srt`, `<phim>.ai.zipformer.vi.srt`; SenseVoice giữ tên cũ `<phim>.ai.vi.srt` (file cũ không bị ghi đè). Đổi sang Parakeet giữa phim (`redoAhead`) giờ cũng đặt lại `srtSaved=false`, trước đây sẽ không ghi file .srt mới.
+- **Nhãn trong danh sách phụ đề:** `AutoSub.subLabel(name)`: ExoPlayer `setLabel(...)` và tên track trong hộp chọn của VLC (`pickTrack`) hiện "Phụ đề AI · SenseVoice · tiếng Việt", "Phụ đề AI · Parakeet · tiếng Việt", "Phụ đề AI · Zipformer · tiếng Việt", "Dịch phụ đề có sẵn · …". Tên khác giữ nguyên. Chuyển qua lại giữa hai bản là chọn trong danh sách phụ đề của trình phát (file mới chỉ hiện sau khi mở lại phim).
+- **Giới hạn đã biết:** file Zipformer cũ (trước 15p cũng tên `.ai.vi.srt`) sẽ hiện nhãn SenseVoice. Parakeet chỉ nghe tiếng Anh và tiếng châu Âu; phim tiếng Nhật/Hàn/Trung bật mục này sẽ nghe sai (ghi chú trong menu nói "Cho phim tiếng Anh, châu Âu").
+- Kiểm tra: javac như 15j, 1598 lỗi như mốc (toàn lỗi thiếu stub sẵn có), không file nào thêm lỗi. Chưa chạy trên máy.

@@ -226,7 +226,7 @@ final class AutoSub implements SubEngine {
         if (!lang.isEmpty()) {
             sb.append(" · dịch ").append(tr).append("/").append(n);
             if (!trNote.isEmpty()) sb.append(" (").append(trNote).append(")");
-            sb.append("\nGemini hôm nay: ").append(Gemini.usedToday(ctx)).append("/").append(Gemini.FREE_PER_DAY).append(" lần");
+            sb.append("\nGemini hôm nay: ").append(Gemini.usedToday(ctx)).append("/").append(Gemini.perDayTotal(ctx)).append(" lần · ").append(Gemini.model(ctx));
         }
         return sb.toString();
     }

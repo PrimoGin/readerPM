@@ -25,19 +25,29 @@ import okhttp3.Response;
 
 /**
  * Translating subtitle lines with Google's Gemini API, on the user's own AI Studio key (kept encrypted with
- * {@link Secret}). Picks the newest "Flash-Lite" model the key can use, and keeps within the free tier:
- * one call at a time, at least {@link #GAP_MS} apart (15 calls a minute), counted per day
- * (Google's day ends at midnight Pacific time).
+ * {@link Secret}). Uses a chain of free-tier models ({@link #PLAN}): one call at a time, spaced for the model's
+ * calls a minute, counted per model per day (Google's day ends at midnight Pacific time); when a model's calls
+ * for the day run out (counted here, or Google says so) the next model takes over.
  */
 final class Gemini {
 
     private Gemini() { }
 
     private static final String API = "https://generativelanguage.googleapis.com/v1beta/";
-    /** 15 calls a minute on the free tier, with a little room. */
-    static final long GAP_MS = 4200;
-    /** Calls a day on the free tier of Flash-Lite. */
-    static final int FREE_PER_DAY = 500;
+
+    /**
+     * The free-tier models to use, in order, with their limits (calls a minute, calls a day) as AI Studio shows
+     * them for Sơn's key on 18/12/2026. Matched by name against Google's own model list, so the exact ids come
+     * from Google. When one model's calls for the day run out, the next one is used.
+     */
+    private static final Object[][] PLAN = {
+            {"3 5 flash lite", 15, 500},
+            {"3 1 flash lite", 15, 500},
+            {"3 8 flash", 5, 20},
+            {"3 flash", 5, 20},
+            {"4 hydrogen", 5, 20},
+            {"2 5 flash lite", 10, 20},
+    };
 
     private static final MediaType JSON = MediaType.get("application/json; charset=utf-8");
     private static final OkHttpClient HTTP = new OkHttpClient.Builder()
@@ -74,7 +84,7 @@ final class Gemini {
 
     static void setKey(Context c, String key) {
         String k = key == null ? "" : key.trim();
-        sp(c).edit().putString("key", k.isEmpty() ? "" : Secret.enc(k)).remove("model").apply();
+        sp(c).edit().putString("key", k.isEmpty() ? "" : Secret.enc(k)).remove("model").remove("chain").apply();
     }
 
     /** "…a1b2" for the settings row. */
@@ -83,54 +93,121 @@ final class Gemini {
         return k.length() < 8 ? "" : "…" + k.substring(k.length() - 4);
     }
 
-    static String model(Context c) { return sp(c).getString("model", ""); }
+    /** One model of the chain: Google's id, a short name to show, and its free-tier limits. */
+    static final class Model {
+        final String id, label;
+        final int perMin, perDay;
+        Model(String id, String label, int perMin, int perDay) {
+            this.id = id; this.label = label; this.perMin = perMin; this.perDay = perDay;
+        }
+        long gapMs() { return 60_000L / Math.max(1, perMin) + 300; }
+    }
 
-    /** Asks Google which models the key may use and keeps the newest Flash-Lite. Background thread. */
+    /** The chain found for the key, best first (empty until {@link #pickModel} ran). */
+    static List<Model> chain(Context c) {
+        List<Model> out = new ArrayList<>();
+        try {
+            JSONArray a = new JSONArray(sp(c).getString("chain", "[]"));
+            for (int i = 0; i < a.length(); i++) {
+                JSONObject o = a.getJSONObject(i);
+                out.add(new Model(o.getString("id"), o.optString("label", o.getString("id")),
+                        o.optInt("rpm", 5), o.optInt("rpd", 20)));
+            }
+        } catch (Exception ignored) { }
+        return out;
+    }
+
+    /** The model in use now (the first one with calls left today), or "". */
+    static String model(Context c) {
+        for (Model m : chain(c)) if (left(c, m) > 0) return m.label;
+        List<Model> ch = chain(c);
+        return ch.isEmpty() ? "" : ch.get(0).label;
+    }
+
+    /** "3.5-flash-lite" style core of a model name: "gemini-3.5-flash-lite-preview-09-2025" → "3 5 flash lite". */
+    static String core(String name) {
+        String n = name.toLowerCase(Locale.ROOT);
+        if (n.startsWith("models/")) n = n.substring(7);
+        n = n.replaceAll("[^a-z0-9]+", " ").trim();
+        if (!n.startsWith("gemini ")) return "";
+        n = n.substring(7);
+        // drop what only tells the release apart: preview, latest, exp, dates and build numbers
+        String prev;
+        do {
+            prev = n;
+            n = n.replaceAll("\\s+(preview|latest|exp|experimental|stable|\\d{2,4})$", "").trim();
+        } while (!n.equals(prev));
+        return n;
+    }
+
+    /**
+     * Asks Google which models the key may use and builds the chain from {@link #PLAN}. Returns the names in
+     * order. Background thread.
+     */
     static String pickModel(Context c) throws IOException {
         String key = key(c);
         if (key.isEmpty()) throw new Refused("Chưa có khoá Gemini", false, true, 0);
-        Request req = new Request.Builder().url(API + "models?pageSize=1000").header("x-goog-api-key", key).build();
-        JSONObject j;
-        try (Response r = HTTP.newCall(req).execute()) {
-            String body = r.body() != null ? r.body().string() : "";
-            if (!r.isSuccessful()) throw refused(r.code(), body, r.header("Retry-After"));
-            j = new JSONObject(body);
-        } catch (IOException e) {
-            throw e;
+        JSONArray ms = new JSONArray();
+        String page = "";
+        for (int round = 0; round < 10; round++) {
+            Request req = new Request.Builder()
+                    .url(API + "models?pageSize=1000" + (page.isEmpty() ? "" : "&pageToken=" + page))
+                    .header("x-goog-api-key", key).build();
+            try (Response r = HTTP.newCall(req).execute()) {
+                String body = r.body() != null ? r.body().string() : "";
+                if (!r.isSuccessful()) throw refused(r.code(), body, r.header("Retry-After"));
+                JSONObject j = new JSONObject(body);
+                JSONArray part = j.optJSONArray("models");
+                for (int i = 0; part != null && i < part.length(); i++) ms.put(part.get(i));
+                page = j.optString("nextPageToken", "");
+            } catch (IOException e) {
+                throw e;
+            } catch (Exception e) {
+                throw new IOException("Google trả dữ liệu lạ");
+            }
+            if (page.isEmpty()) break;
+        }
+        JSONArray chain = new JSONArray();
+        StringBuilder names = new StringBuilder();
+        try {
+            for (Object[] want : PLAN) {
+                String best = null, bestLabel = null;
+                boolean bestPreview = true;
+                for (int i = 0; i < ms.length(); i++) {
+                    JSONObject m = ms.optJSONObject(i);
+                    if (m == null) continue;
+                    String id = m.optString("name", "");
+                    String low = id.toLowerCase(Locale.ROOT);
+                    if (low.contains("tts") || low.contains("image") || low.contains("audio") || low.contains("live")
+                            || low.contains("embedding")) continue;
+                    JSONArray how = m.optJSONArray("supportedGenerationMethods");
+                    if (how == null || !how.toString().contains("\"generateContent\"")) continue;
+                    String disp = m.optString("displayName", "");
+                    if (!want[0].equals(core(id)) && !want[0].equals(core("gemini " + disp.replaceFirst("(?i)^gemini\\s*", ""))))
+                        continue;
+                    boolean preview = low.contains("preview") || low.contains("exp");
+                    // a stable name beats a preview of the same model
+                    if (best == null || (bestPreview && !preview)) {
+                        best = id.startsWith("models/") ? id.substring(7) : id;
+                        bestLabel = disp.isEmpty() ? best : disp;
+                        bestPreview = preview;
+                    }
+                }
+                if (best == null) continue;
+                chain.put(new JSONObject().put("id", best).put("label", bestLabel)
+                        .put("rpm", want[1]).put("rpd", want[2]));
+                if (names.length() > 0) names.append(" → ");
+                names.append(bestLabel);
+            }
         } catch (Exception e) {
             throw new IOException("Google trả dữ liệu lạ");
         }
-        JSONArray ms = j.optJSONArray("models");
-        String best = "";
-        double bestV = -1;
-        boolean bestPreview = true;
-        Pattern ver = Pattern.compile("gemini-(\\d+(?:\\.\\d+)?)");
-        for (int i = 0; ms != null && i < ms.length(); i++) {
-            JSONObject m = ms.optJSONObject(i);
-            if (m == null) continue;
-            String name = m.optString("name", "");
-            String low = name.toLowerCase(Locale.ROOT);
-            if (!low.contains("flash-lite")) continue;
-            if (low.contains("tts") || low.contains("image") || low.contains("audio") || low.contains("live")) continue;
-            JSONArray how = m.optJSONArray("supportedGenerationMethods");
-            if (how == null || !how.toString().contains("\"generateContent\"")) continue;
-            Matcher mm = ver.matcher(low);
-            double v = mm.find() ? Double.parseDouble(mm.group(1)) : 0;
-            boolean preview = low.contains("preview") || low.contains("exp");
-            // prefer a newer version; at the same version prefer a stable name
-            if (v > bestV || (v == bestV && bestPreview && !preview)) {
-                best = name;
-                bestV = v;
-                bestPreview = preview;
-            }
-        }
-        if (best.isEmpty()) throw new IOException("Khoá này không dùng được mẫu Flash-Lite nào");
-        if (best.startsWith("models/")) best = best.substring(7);
-        sp(c).edit().putString("model", best).apply();
-        return best;
+        if (chain.length() == 0) throw new IOException("Khoá này không dùng được mô hình Gemini Flash nào trong danh sách");
+        sp(c).edit().putString("chain", chain.toString()).remove("model").apply();
+        return names.toString();
     }
 
-    // ------------------------------------------------------------------ calls today
+    // ------------------------------------------------------------------ calls today, per model
 
     private static String day() {
         SimpleDateFormat f = new SimpleDateFormat("yyyy-MM-dd", Locale.ROOT);
@@ -138,24 +215,67 @@ final class Gemini {
         return f.format(new Date());
     }
 
-    static int usedToday(Context c) {
+    private static int used(Context c, Model m) {
         SharedPreferences p = sp(c);
-        return day().equals(p.getString("day", "")) ? p.getInt("count", 0) : 0;
+        return day().equals(p.getString("day", "")) ? p.getInt("n_" + m.id, 0) : 0;
     }
 
-    /** True when Google said today's calls are used up. */
-    static boolean outToday(Context c) { return day().equals(sp(c).getString("out", "")); }
+    /** Calls left today on {@code m}: 0 when used up or Google said so. */
+    private static int left(Context c, Model m) {
+        if (day().equals(sp(c).getString("out_" + m.id, ""))) return 0;
+        return Math.max(0, m.perDay - used(c, m));
+    }
 
-    private static void count(Context c) {
+    private static void count(Context c, Model m) {
         SharedPreferences p = sp(c);
         String d = day();
-        int n = d.equals(p.getString("day", "")) ? p.getInt("count", 0) : 0;
-        p.edit().putString("day", d).putInt("count", n + 1).apply();
+        SharedPreferences.Editor e = p.edit();
+        if (!d.equals(p.getString("day", ""))) {
+            // a new day: start every count again
+            for (String k : p.getAll().keySet()) if (k.startsWith("n_")) e.remove(k);
+            e.putString("day", d);
+            e.apply();
+            e = p.edit();
+        }
+        e.putInt("n_" + m.id, (d.equals(p.getString("day", "")) ? p.getInt("n_" + m.id, 0) : 0) + 1).apply();
+    }
+
+    private static void markOut(Context c, Model m) { sp(c).edit().putString("out_" + m.id, day()).apply(); }
+
+    /** Calls made today on all models. */
+    static int usedToday(Context c) {
+        int n = 0;
+        for (Model m : chain(c)) n += used(c, m);
+        return n;
+    }
+
+    /** Calls a day on all models of the chain together (500 before the chain is known). */
+    static int perDayTotal(Context c) {
+        int n = 0;
+        for (Model m : chain(c)) n += m.perDay;
+        return n > 0 ? n : 500;
+    }
+
+    /** True when every model's calls for today are used up. */
+    static boolean outToday(Context c) {
+        List<Model> ch = chain(c);
+        if (ch.isEmpty()) return false;
+        for (Model m : ch) if (left(c, m) > 0) return false;
+        return true;
     }
 
     static String usageText(Context c) {
-        return "Hôm nay đã gọi " + usedToday(c) + " lần (gói miễn phí: " + FREE_PER_DAY + " lần một ngày)"
-                + (outToday(c) ? " · Google báo đã hết lượt hôm nay" : "");
+        List<Model> ch = chain(c);
+        if (ch.isEmpty()) return "Chưa thử khoá: bấm Thử khoá để app tìm các mô hình miễn phí";
+        StringBuilder sb = new StringBuilder("Hôm nay ");
+        for (int i = 0; i < ch.size(); i++) {
+            Model m = ch.get(i);
+            if (i > 0) sb.append(" · ");
+            sb.append(m.label).append(" ").append(used(c, m)).append("/").append(m.perDay);
+            if (left(c, m) == 0) sb.append(" (hết)");
+        }
+        sb.append(". Hết lượt mô hình trước thì tự dùng mô hình sau.");
+        return sb.toString();
     }
 
     // ------------------------------------------------------------------ translating
@@ -170,46 +290,54 @@ final class Gemini {
     /**
      * Translates {@code lines} into {@code target} ("vi" or "en"); {@code context} are earlier lines with their
      * translations. Returns one translation per line ("" where Google gave none). Background thread; waits
-     * for its turn so calls stay {@link #GAP_MS} apart.
+     * for its turn so calls stay within the model's calls a minute; moves to the next model when one runs out.
      */
     static String[] translate(Context c, List<Item> context, List<String> lines, String target) throws IOException {
         String key = key(c);
         if (key.isEmpty()) throw new Refused("Chưa có khoá Gemini", false, true, 0);
-        String model = model(c);
-        if (model.isEmpty()) model = pickModel(c);
+        if (chain(c).isEmpty()) pickModel(c);
         JSONObject body = request(context, lines, target);
-        String out;
+        boolean picked = false;
         synchronized (TURN) {
-            long wait = lastCall + GAP_MS - System.currentTimeMillis();
-            if (wait > 0) {
-                try { Thread.sleep(wait); } catch (InterruptedException e) { throw new IOException("Đã dừng"); }
-            }
-            lastCall = System.currentTimeMillis();
-            out = call(c, key, model, body);
-            if (out == null) {
-                // the model went away: pick again once
-                model = pickModel(c);
-                out = call(c, key, model, body);
-                if (out == null) throw new IOException("Không gọi được mẫu " + model);
+            while (true) {
+                Model use = null;
+                for (Model m : chain(c)) if (left(c, m) > 0) { use = m; break; }
+                if (use == null) throw new Refused("Đã hết lượt gọi Gemini hôm nay (mọi mô hình)", true, false, 0);
+                // keep within this model's calls a minute
+                long wait = lastCall + use.gapMs() - System.currentTimeMillis();
+                if (wait > 0) {
+                    try { Thread.sleep(wait); } catch (InterruptedException e) { throw new IOException("Đã dừng"); }
+                }
+                lastCall = System.currentTimeMillis();
+                String out;
+                try {
+                    out = call(c, key, use, body);
+                } catch (Refused e) {
+                    if (e.daily) { markOut(c, use); continue; }      // this model is done for today: next one
+                    throw e;
+                }
+                if (out != null) return parse(out, lines.size());
+                // the model went away: ask Google for the list again, once
+                markOut(c, use);
+                if (picked) continue;
+                picked = true;
+                pickModel(c);
             }
         }
-        return parse(out, lines.size());
     }
 
-    private static String call(Context c, String key, String model, JSONObject body) throws IOException {
+    private static String call(Context c, String key, Model model, JSONObject body) throws IOException {
         Request req = new Request.Builder()
-                .url(API + "models/" + model + ":generateContent")
+                .url(API + "models/" + model.id + ":generateContent")
                 .header("x-goog-api-key", key)
                 .post(RequestBody.create(body.toString(), JSON))
                 .build();
-        count(c);
+        count(c, model);
         try (Response r = HTTP.newCall(req).execute()) {
             String s = r.body() != null ? r.body().string() : "";
             if (r.code() == 404) return null;
             if (!r.isSuccessful()) {
-                Refused e = refused(r.code(), s, r.header("Retry-After"));
-                if (e.daily) sp(c).edit().putString("out", day()).apply();
-                throw e;
+                throw refused(r.code(), s, r.header("Retry-After"));
             }
             JSONObject j = new JSONObject(s);
             JSONArray cand = j.optJSONArray("candidates");
@@ -319,8 +447,9 @@ final class Gemini {
         if (code == 401 || code == 403)
             return new Refused("Google từ chối khoá Gemini (" + code + ")" + (msg.isEmpty() ? "" : ": " + msg), false, true, 0);
         if (code == 429 || "RESOURCE_EXHAUSTED".equals(status)) {
+            // per day, or a model this key gets no free calls on at all ("limit: 0")
             boolean daily = low.contains("perday") || low.contains("per day") || low.contains("requests_per_day")
-                    || low.contains("daily");
+                    || low.contains("daily") || low.matches("(?s).*limit:\\s*0\\b.*");
             return new Refused(daily ? "Đã hết lượt gọi Gemini hôm nay" : "Gemini đang giới hạn tốc độ, chờ chút",
                     daily, false, retry > 0 ? retry : 30_000);
         }

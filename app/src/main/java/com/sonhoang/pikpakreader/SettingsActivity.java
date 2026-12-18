@@ -366,18 +366,18 @@ public class SettingsActivity extends AppCompatActivity {
         g = group();
         Ui.addRow(this, g, Ui.row(this, R.drawable.ic_key, "Khoá API Gemini",
                 Gemini.hasKey(this) ? "Đã lưu " + Gemini.keyHint(this)
-                        + (Gemini.model(this).isEmpty() ? "" : " · mô hình " + Gemini.model(this))
+                        + (Gemini.model(this).isEmpty() ? "" : " · đang dùng " + Gemini.model(this))
                         : "Chưa có · lấy miễn phí ở aistudio.google.com/apikey", null, false, this::geminiKeyDialog));
         if (Gemini.hasKey(this))
             Ui.addRow(this, g, Ui.row(this, R.drawable.ic_check_circle_outline, "Thử khoá",
-                    "Hỏi Google xem khoá dùng được mô hình nào", null, false, () -> {
+                    "Hỏi Google các mô hình miễn phí khoá dùng được, xếp thứ tự tự đổi khi hết lượt", null, false, () -> {
                         Toasts.show(this, "Đang thử khoá…");
                         App.bg(() -> Gemini.pickModel(this),
-                                m -> { Toasts.show(this, "Khoá dùng được · " + m); build(); },
+                                m -> { Toasts.show(this, "Khoá dùng được · thứ tự: " + m); build(); },
                                 e -> Toasts.show(this, "Khoá chưa dùng được: " + App.errorText(e)));
                     }));
-        Ui.addRow(this, g, Ui.row(this, R.drawable.ic_info, "Lượt gọi hôm nay", Gemini.usageText(this)
-                + ". Phim trên máy dịch mỗi lần 50 câu; phim xem qua mạng dịch theo từng đoạn vài giây nên tốn lượt hơn.",
+        Ui.addRow(this, g, Ui.row(this, R.drawable.ic_info, "Lượt gọi hôm nay (tổng " + Gemini.perDayTotal(this) + " lượt)",
+                Gemini.usageText(this) + " Phim trên máy dịch mỗi lần 50 câu; phim xem qua mạng dịch theo từng đoạn vài giây nên tốn lượt hơn.",
                 null, false, null));
     }
 
@@ -400,7 +400,7 @@ public class SettingsActivity extends AppCompatActivity {
                     build();
                     if (k.isEmpty()) return;
                     App.bg(() -> Gemini.pickModel(this),
-                            m -> { Toasts.show(this, "Đã lưu khoá · dùng " + m); build(); },
+                            m -> { Toasts.show(this, "Đã lưu khoá · thứ tự: " + m); build(); },
                             err -> Toasts.show(this, "Đã lưu khoá nhưng chưa thử được: " + App.errorText(err)));
                 })
                 .setNegativeButton("Thôi", null)

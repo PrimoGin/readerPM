@@ -48,6 +48,114 @@ public final class CrashLog {
             } catch (Throwable ignored) { }
             if (previous != null) previous.uncaughtException(thread, error);
         });
+        try { checkExit(c); } catch (Throwable ignored) { }
+    }
+
+    /**
+     * The handler above only sees Java errors. When the app closed for another reason last time
+     * (a crash in native code such as WebView, VLC or the AI models, the system freeing memory
+     * while it was on screen, or a freeze), Android keeps the reason: write it to the same log, so
+     * it shows on the next start and in Settings → "Log lỗi gần nhất".
+     */
+    private static void checkExit(Context c) {
+        if (Build.VERSION.SDK_INT < 30) return;
+        android.app.ActivityManager am = (android.app.ActivityManager) c.getSystemService(Context.ACTIVITY_SERVICE);
+        if (am == null) return;
+        java.util.List<android.app.ApplicationExitInfo> list = am.getHistoricalProcessExitReasons(null, 0, 5);
+        if (list == null || list.isEmpty()) return;
+        android.content.SharedPreferences sp = c.getSharedPreferences("settings", Context.MODE_PRIVATE);
+        long seen = sp.getLong("exit_seen", 0);
+        android.app.ApplicationExitInfo info = null;
+        for (android.app.ApplicationExitInfo i : list) {
+            // the app's own process only (not WebView's renderer or a service process)
+            if (!c.getPackageName().equals(i.getProcessName())) continue;
+            if (info == null || i.getTimestamp() > info.getTimestamp()) info = i;
+        }
+        if (info == null) return;
+        sp.edit().putLong("exit_seen", Math.max(seen, info.getTimestamp())).apply();
+        if (seen == 0 || info.getTimestamp() <= seen) return;   // first run of this version: no old news
+        String why = exitReason(info);
+        if (why == null) return;
+        if (file(c).exists()) return;   // a Java crash already wrote the log
+        StringBuilder sb = new StringBuilder();
+        sb.append("readerPM ").append(version(c)).append(" · Android ").append(Build.VERSION.RELEASE)
+                .append(" (API ").append(Build.VERSION.SDK_INT).append(") · ").append(Build.MANUFACTURER).append(' ').append(Build.MODEL).append('\n');
+        sb.append(new SimpleDateFormat("yyyy-MM-dd HH:mm:ss", Locale.ROOT).format(new Date(info.getTimestamp())))
+                .append(" · app tự thoát, không phải lỗi Java\n\n");
+        sb.append("Lý do: ").append(why).append('\n');
+        sb.append("Mã hệ thống: reason=").append(info.getReason()).append(" status=").append(info.getStatus())
+                .append(" importance=").append(info.getImportance())
+                .append(" pss=").append(info.getPss() / 1024).append("MB rss=").append(info.getRss() / 1024).append("MB\n");
+        if (info.getDescription() != null) sb.append("Mô tả: ").append(info.getDescription()).append('\n');
+        String trace = trace(info);
+        if (trace != null && !trace.isEmpty()) sb.append('\n').append(trace);
+        try (FileOutputStream out = new FileOutputStream(file(c))) {
+            out.write(sb.toString().getBytes(StandardCharsets.UTF_8));
+        } catch (Exception ignored) { }
+    }
+
+    /** Vietnamese reason worth showing, or null for ordinary exits (closed by the user, updated, killed in the background). */
+    private static String exitReason(android.app.ApplicationExitInfo i) {
+        boolean onScreen = i.getImportance() <= android.app.ActivityManager.RunningAppProcessInfo.IMPORTANCE_VISIBLE;
+        switch (i.getReason()) {
+            case android.app.ApplicationExitInfo.REASON_CRASH_NATIVE:
+                return "Lỗi trong phần native (WebView, VLC, mô hình AI hoặc thư viện C/C++)";
+            case android.app.ApplicationExitInfo.REASON_ANR:
+                return "App bị treo quá lâu, hệ thống đóng";
+            case android.app.ApplicationExitInfo.REASON_LOW_MEMORY:
+                return onScreen ? "Hệ thống đóng app vì máy thiếu bộ nhớ, lúc app đang mở" : null;
+            case android.app.ApplicationExitInfo.REASON_EXCESSIVE_RESOURCE_USAGE:
+                return "Hệ thống đóng app vì dùng quá nhiều tài nguyên (CPU, pin hoặc bộ nhớ)";
+            case android.app.ApplicationExitInfo.REASON_SIGNALED:
+                return onScreen ? "App bị hệ thống dừng (tín hiệu " + i.getStatus() + ") lúc đang mở" : null;
+            case android.app.ApplicationExitInfo.REASON_INITIALIZATION_FAILURE:
+                return "App không khởi động được";
+            case android.app.ApplicationExitInfo.REASON_DEPENDENCY_DIED:
+                return "Một thành phần app cần (ví dụ WebView của máy) bị dừng";
+            case android.app.ApplicationExitInfo.REASON_OTHER:
+                return onScreen ? "Hệ thống đóng app (lý do khác) lúc đang mở" : null;
+            default:
+                return null;
+        }
+    }
+
+    /** The freeze report (text) or the useful lines of a native crash report (binary: keep readable bits). */
+    private static String trace(android.app.ApplicationExitInfo i) {
+        int r = i.getReason();
+        if (r != android.app.ApplicationExitInfo.REASON_ANR && r != android.app.ApplicationExitInfo.REASON_CRASH_NATIVE) return null;
+        try (java.io.InputStream in = i.getTraceInputStream()) {
+            if (in == null) return null;
+            byte[] buf = new byte[256 * 1024];
+            int n = 0, k;
+            while (n < buf.length && (k = in.read(buf, n, buf.length - n)) > 0) n += k;
+            if (r == android.app.ApplicationExitInfo.REASON_ANR) {
+                String s = new String(buf, 0, n, StandardCharsets.UTF_8);
+                // the main thread's stack is what froze
+                int m = s.indexOf("\"main\"");
+                if (m >= 0) s = s.substring(m);
+                return s.length() > 5000 ? s.substring(0, 5000) : s;
+            }
+            // tombstone (protobuf): pull out printable runs that name libraries, functions or the signal
+            StringBuilder out = new StringBuilder("Dấu vết lỗi native:\n");
+            StringBuilder run = new StringBuilder();
+            int lines = 0;
+            for (int p = 0; p <= n && lines < 80; p++) {
+                int b = p < n ? buf[p] & 0xFF : 0;
+                if (b >= 0x20 && b < 0x7F) { run.append((char) b); continue; }
+                if (run.length() >= 6) {
+                    String t = run.toString();
+                    if (t.contains(".so") || t.contains("SIG") || t.contains("Abort") || t.contains("abort")
+                            || t.contains("Fatal") || t.contains("::") || t.startsWith("Java_")) {
+                        out.append(t).append('\n');
+                        lines++;
+                    }
+                }
+                run.setLength(0);
+            }
+            return lines == 0 ? null : out.toString();
+        } catch (Exception e) {
+            return null;
+        }
     }
 
     static String version(Context c) {

@@ -52,6 +52,16 @@ public class SubtitleSearchActivity extends AppCompatActivity {
         web.addJavascriptInterface(new Bridge(), "PikPakReader");
 
         web.setWebViewClient(new WebViewClient() {
+            // every WebView shares one renderer: a client that does not handle its loss lets Android kill the app
+            @Override
+            public boolean onRenderProcessGone(WebView view, android.webkit.RenderProcessGoneDetail detail) {
+                try { ((android.view.ViewGroup) view.getParent()).removeView(view); } catch (Exception ignored) { }
+                try { view.destroy(); } catch (Exception ignored) { }
+                Toast.makeText(SubtitleSearchActivity.this, "Trang bị lỗi, mở lại giúp nhé", Toast.LENGTH_SHORT).show();
+                finish();
+                return true;
+            }
+
             @Override
             public boolean shouldOverrideUrlLoading(WebView view, WebResourceRequest request) {
                 String u = request.getUrl().toString();

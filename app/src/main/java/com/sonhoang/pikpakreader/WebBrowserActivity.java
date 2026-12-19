@@ -1308,6 +1308,12 @@ public class WebBrowserActivity extends AppCompatActivity {
                     take(r.getUrl().toString());
                     return true;
                 }
+                // every WebView shares one renderer: a client that does not handle its loss lets Android kill the app
+                @Override public boolean onRenderProcessGone(WebView v, android.webkit.RenderProcessGoneDetail d) {
+                    done[0] = true;
+                    try { v.destroy(); } catch (Exception ignored) { }
+                    return true;
+                }
                 @Override public void onPageStarted(WebView v, String u, Bitmap f) { take(u); }
             });
             App.MAIN.postDelayed(() -> { if (!done[0]) { done[0] = true; try { tmp.destroy(); } catch (Exception ignored) { } } }, 15000);

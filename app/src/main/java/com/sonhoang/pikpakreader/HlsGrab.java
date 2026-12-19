@@ -423,6 +423,15 @@ final class HlsGrab {
     }
 
     private static long piece(Net net, Seg s, Map<String, byte[]> keys, File f) throws Exception {
+        byte[] data = bytes(net, s, keys);
+        File tmp = new File(f.getPath() + ".part");
+        try (OutputStream o = new FileOutputStream(tmp)) { o.write(data); }
+        if (!tmp.renameTo(f)) throw new IOException("Không ghi được file tạm");
+        return data.length;
+    }
+
+    /** One piece, decrypted (AES-128), with retries. */
+    static byte[] bytes(Net net, Seg s, Map<String, byte[]> keys) throws Exception {
         Exception last = null;
         for (int t = 0; t < 4; t++) {
             HttpURLConnection c = null;
@@ -449,10 +458,7 @@ final class HlsGrab {
                     ci.init(Cipher.DECRYPT_MODE, new SecretKeySpec(key, "AES"), new IvParameterSpec(iv));
                     data = ci.doFinal(data);
                 }
-                File tmp = new File(f.getPath() + ".part");
-                try (OutputStream o = new FileOutputStream(tmp)) { o.write(data); }
-                if (!tmp.renameTo(f)) throw new IOException("Không ghi được file tạm");
-                return data.length;
+                return data;
             } catch (IOException e) {
                 last = e;
                 Thread.sleep(1500L * (t + 1));
@@ -461,6 +467,18 @@ final class HlsGrab {
             }
         }
         throw new MultiGet.Retry(last);
+    }
+
+    /**
+     * Where an MPEG-TS piece really starts: some sites put a picture's header (PNG, JPEG, GIF) in front of each
+     * piece so it looks like an image; players find the 0x47 sync bytes anyway. 0 when it starts clean or is not TS.
+     */
+    static int tsStart(byte[] d) {
+        if (d.length >= 377 && d[0] == 0x47 && d[188] == 0x47) return 0;
+        int lim = Math.min(d.length - 377, 64 * 1024);
+        for (int o = 0; o < lim; o++)
+            if (d[o] == 0x47 && d[o + 188] == 0x47 && d[o + 376] == 0x47) return o;
+        return 0;
     }
 
     private static void copy(InputStream in, OutputStream o) throws IOException {

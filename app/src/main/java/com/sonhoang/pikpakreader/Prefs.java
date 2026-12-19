@@ -78,6 +78,10 @@ public final class Prefs {
         sp(c).edit().putString("javbus_host", h).apply();
     }
 
+    /** Phụ đề AI: pause after the start or a jump until about a minute of lines is ready (Sơn 20/12). */
+    public static boolean aiWait(Context c) { return sp(c).getBoolean("ai_wait", true); }
+    public static void setAiWait(Context c, boolean v) { sp(c).edit().putBoolean("ai_wait", v).apply(); }
+
     /** Phụ đề AI: read a web film's (HLS) sound ahead of the picture, costs extra data (Sơn 19/12). */
     public static boolean aiWebAhead(Context c) { return sp(c).getBoolean("ai_web_ahead", true); }
     public static void setAiWebAhead(Context c, boolean v) { sp(c).edit().putBoolean("ai_web_ahead", v).apply(); }

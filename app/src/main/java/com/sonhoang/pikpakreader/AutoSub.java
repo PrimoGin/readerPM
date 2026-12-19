@@ -347,6 +347,8 @@ final class AutoSub implements SubEngine {
 
     @Override public void seeked(long ms) {
         posMs = ms;
+        waitArmed = true;   // a jump into a part not heard yet: wait for its lines again
+        if (waiting) waitAt = ms;   // the player moved while held (resume point, a jump): not Sơn pressing play
         synchronized (this) { needBase = true; lagSince = 0; }
         if (!ahead || closed || cues) return;
         // the reader goes on if it is already reading the right part
@@ -357,6 +359,8 @@ final class AutoSub implements SubEngine {
 
     @Override public void close() {
         if (closed) return;
+        releaseWait(false);
+        if (card != null) card.remove();
         closed = true;
         main.removeCallbacksAndMessages(null);
         if (reader != null) reader.stop();
@@ -380,6 +384,8 @@ final class AutoSub implements SubEngine {
             if (curRange != null) heard += curRange[1] - curRange[0];
         }
         if (loadError != null) return "Lỗi: " + loadError;
+        if (waiting) sb.append("Đang chờ phụ đề · có sẵn ").append(readyNow / 1000).append(" giây / cần ")
+                .append(needNow / 1000).append(" giây\n");
         if (cues) sb.append("Dịch phụ đề có sẵn · ").append(n).append(" câu");
         else sb.append(viet ? "Tiếng Việt · " : "auto".equals(heardLang) ? "" : "Nghe " + langName(heardLang)
                         + (para ? " bằng Parakeet" : "") + " · ")
@@ -449,6 +455,7 @@ final class AutoSub implements SubEngine {
         if (closed || !ahead) return;
         ahead = false;
         liveWhy = "không đọc trước được: " + why;
+        releaseWait(true);
         if (reader != null) reader.stop();
         queue.clear();
         ui.note("Không đọc trước được tiếng phim (" + why + "), chuyển sang nghe khi phát");
@@ -1133,9 +1140,82 @@ final class AutoSub implements SubEngine {
             posMs = ui.position();
             ui.show(textAt(posMs));
             checkLag(posMs);
+            waitCheck(posMs);
             main.postDelayed(this, 150);
         }
     };
+
+    // ------------------------------------------------------------------ "Chờ phụ đề" (Sơn 20/12)
+
+    /** Ready lines wanted ahead of the picture before the film plays on. */
+    private static final long WAIT_FOR_MS = 60_000L;
+    /** Check after the start or a jump (main thread). */
+    private boolean waitArmed = true;
+    private boolean waiting;
+    private long waitAt, lastCardAt, readyNow, needNow;
+    private WaitCard card;
+
+    /** How far ahead of {@code p} the lines are ready: heard, and translated when translating. */
+    private synchronized long readyAhead(long p) {
+        long heardEnd = -1;
+        for (long[] r : done) if (r[0] <= p + 1000 && r[1] > p) heardEnd = Math.max(heardEnd, r[1]);
+        if (curRange != null && curRange[0] <= Math.max(p, heardEnd) + 1000 && curRange[1] > p)
+            heardEnd = Math.max(heardEnd, curRange[1]);
+        if (cues) heardEnd = Long.MAX_VALUE;
+        if (heardEnd <= p) return 0;
+        long until = heardEnd;
+        if (!lang.isEmpty()) for (Line l : lines)
+            if (l.end > p && l.start < until && l.tr(lang) == null) until = Math.max(p, l.start);
+        return until == Long.MAX_VALUE ? Long.MAX_VALUE : Math.max(0, until - p);
+    }
+
+    private synchronized int readyLines(long p, long upTo) {
+        int n = 0;
+        for (Line l : lines) if (l.start >= p && l.start < upTo && (lang.isEmpty() || l.tr(lang) != null)) n++;
+        return n;
+    }
+
+    /** Pauses the film until about a minute of lines is ready, after the start or a jump (only when reading ahead). */
+    private void waitCheck(long p) {
+        if (!waitArmed && !waiting) return;
+        if (closed || !ahead || !Prefs.aiWait(ctx)) { releaseWait(true); return; }
+        long dur = reader == null ? 0 : reader.durationMs;
+        long need = dur > 0 ? Math.min(WAIT_FOR_MS, Math.max(0, dur - p - 2000)) : WAIT_FOR_MS;
+        long ready = readyAhead(p);
+        if (ready >= need) { releaseWait(true); return; }
+        long now = android.os.SystemClock.uptimeMillis();
+        if (!waiting) {
+            waiting = true;
+            waitAt = p;
+            ui.hold(true);
+        } else if (p > waitAt + 1500) {
+            // Sơn pressed play himself: stop waiting for this part
+            releaseWait(false);
+            return;
+        }
+        readyNow = ready;
+        needNow = need;
+        if (now - lastCardAt < 400) return;
+        lastCardAt = now;
+        android.view.ViewGroup layer = ui.overlay();
+        if (layer == null) return;
+        if (card == null) card = new WaitCard(layer);
+        int lines = readyLines(p, p + ready);
+        card.show("Đang chuẩn bị phụ đề",
+                "có sẵn " + ready / 1000 + " / " + need / 1000 + " giây" + (lines > 0 ? " · " + lines + " câu" + (lang.isEmpty() ? "" : " đã dịch") : ""),
+                need <= 0 ? 1f : (float) ready / need,
+                () -> releaseWait(true));
+    }
+
+    /** Stops waiting; plays the film again when it was held here. */
+    private void releaseWait(boolean play) {
+        waitArmed = false;
+        if (card != null) card.hide();
+        if (waiting) {
+            waiting = false;
+            if (play && !closed) ui.hold(false);
+        }
+    }
 
     private synchronized String textAt(long p) {
         for (int i = lines.size() - 1; i >= 0; i--) {

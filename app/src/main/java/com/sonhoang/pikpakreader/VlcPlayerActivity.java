@@ -873,6 +873,14 @@ public class VlcPlayerActivity extends AppCompatActivity {
 
         @Override public void note(String msg) { Toast.makeText(VlcPlayerActivity.this, msg, Toast.LENGTH_LONG).show(); }
 
+        @Override public void hold(boolean pause) {
+            if (pause) { if (mp != null && mp.isPlaying()) mp.pause(); } else { if (mp != null && !mp.isPlaying()) mp.play(); }
+        }
+
+        @Override public android.view.ViewGroup overlay() {
+            return aiText != null && aiText.getParent() instanceof android.view.ViewGroup ? (android.view.ViewGroup) aiText.getParent() : null;
+        }
+
         @Override public long position() { return aiPos; }
     };
 

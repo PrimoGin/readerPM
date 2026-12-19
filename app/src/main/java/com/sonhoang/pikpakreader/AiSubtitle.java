@@ -54,6 +54,10 @@ final class AiSubtitle implements SubEngine {
         void note(String msg);
         /** Where the video is now, in ms. Main thread. */
         long position();
+        /** Pause (true) or play again (false) while the AI subtitles get ready ("Chờ phụ đề"). Main thread. */
+        default void hold(boolean pause) { }
+        /** Where the "Chờ phụ đề" card goes (the layer the subtitles are drawn in), or null for none. */
+        default android.view.ViewGroup overlay() { return null; }
     }
 
     private final PikPakApi api;

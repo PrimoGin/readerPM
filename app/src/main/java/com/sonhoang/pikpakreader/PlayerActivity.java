@@ -674,6 +674,14 @@ public class PlayerActivity extends AppCompatActivity {
 
         @Override public void note(String msg) { Toast.makeText(PlayerActivity.this, msg, Toast.LENGTH_LONG).show(); }
 
+        @Override public void hold(boolean pause) {
+            if (pause) { if (player != null) player.pause(); } else { if (player != null) player.play(); }
+        }
+
+        @Override public android.view.ViewGroup overlay() {
+            return aiText != null && aiText.getParent() instanceof android.view.ViewGroup ? (android.view.ViewGroup) aiText.getParent() : null;
+        }
+
         @Override public long position() { return player != null ? player.getCurrentPosition() : 0; }
     };
 

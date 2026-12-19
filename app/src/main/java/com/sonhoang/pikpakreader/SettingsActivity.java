@@ -431,6 +431,9 @@ public class SettingsActivity extends AppCompatActivity {
         Ui.addRow(this, g, Ui.switchRow(this, R.drawable.ic_globe, "Nghe trước phim web",
                 "Phim trên trang web (HLS): tải trước tiếng tối đa 20 phút từ bản nhẹ nhất để dịch kịp · tốn thêm dữ liệu mạng, nên tắt khi xem bằng 4G",
                 Prefs.aiWebAhead(this), v -> Prefs.setAiWebAhead(this, v)));
+        Ui.addRow(this, g, Ui.switchRow(this, R.drawable.ic_timer, "Chờ phụ đề",
+                "Lúc bật dịch hoặc tua tới đoạn chưa nghe, phim tạm dừng tới khi có sẵn khoảng 1 phút câu (có nút Xem luôn)",
+                Prefs.aiWait(this), v -> Prefs.setAiWait(this, v)));
         Ui.addRow(this, g, Ui.row(this, R.drawable.ic_translate, "Dịch phụ đề",
                 LocalMt.chosen(this) ? "Đang dịch trên máy bằng Hy-MT3" : "Đang dịch bằng Gemini", null, false,
                 () -> openPage("sub_translate")));

@@ -713,7 +713,8 @@ final class AutoSub implements SubEngine {
         }
     }
 
-    private static String langName(String l) {
+    static String langName(String l) {
+        if (l == null) l = "";
         switch (l) {
             case "zh": return "tiếng Trung";
             case "en": return "tiếng Anh";
@@ -1366,18 +1367,6 @@ final class AutoSub implements SubEngine {
     static String asianFilm(Context c, String filmKey) {
         String hl = svHeardLang(new File(AppDirs.keep(c, "autosub"), sha1(filmKey) + ".json"));
         return ASIAN.contains(hl) ? hl : null;
-    }
-
-    /** Vietnamese name of a language SenseVoice locks on. */
-    static String langName(String l) {
-        switch (l == null ? "" : l) {
-            case "zh": return "tiếng Trung";
-            case "yue": return "tiếng Quảng Đông";
-            case "ja": return "tiếng Nhật";
-            case "ko": return "tiếng Hàn";
-            case "en": return "tiếng Anh";
-            default: return l;
-        }
     }
 
     /** The language SenseVoice settled on, from a film's kept lines ("" when none). */

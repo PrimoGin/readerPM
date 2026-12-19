@@ -8,7 +8,7 @@ Tài liệu bàn giao cho phiên làm việc sau. Viết ngày 16/12/2026, cập
 
 ## 0. Bắt đầu ở đây (cập nhật 19/12/2026 12:30) – đọc trước nhất
 
-Mục này viết để một chat Claude mới (claude.ai, không có bộ nhớ của kênh) làm tiếp được một mình. Đọc mục 0 → 1 → 14, rồi mục 15 (từ 15j trở đi là phần phụ đề AI; mới nhất là 15q). Dự án trình phát máy tính PlayerM: mục 16.
+Mục này viết để một chat Claude mới (claude.ai, không có bộ nhớ của kênh) làm tiếp được một mình. Đọc mục 0 → 1 → 14, rồi mục 15 (từ 15j trở đi là phần phụ đề AI; mới nhất là 15r, chưa dựng). Dự án trình phát máy tính PlayerM: mục 16.
 
 **Câu mở đầu Sơn dán vào chat mới:** "Anh đang làm app Android readerPM. Repo private PrimoGin/readerPM, nhánh claude/project-thread-4u05yu. Em đọc HANDOFF.md ở gốc nhánh đó (mục 0, 1, 14 và 15j–15p) rồi làm tiếp với anh. Nhớ: viết tiếng Việt, bàn với anh trước, chỉ dựng bản khi anh nói build; commit chưa dựng thì thêm [skip ci]; bản chính vẫn 4.6.6, chưa gộp main." Nếu chat không đọc được repo thì Sơn tải `HANDOFF.md` từ nhánh này rồi gửi kèm.
 
@@ -715,4 +715,9 @@ Sơn báo trước đó: đã thử Parakeet, nghe tiếng Anh ổn hơn SenseVo
 - **Giai đoạn:** (1) trình phát + menu Sửa (đăng nhập PikPak, thêm NAS) + duyệt thư mục; (2) phụ đề AI SenseVoice/Parakeet/Zipformer; (3) dịch Gemini/Hy-MT3, dịch phụ đề có sẵn.
 - **Minh hoạ giao diện (12:45):** file `minh-hoa-PlayerM.html` đã gửi Sơn trong chat (không nằm trong repo): cửa sổ chính (thư viện trái 3 tab Trên máy/PikPak/NAS, phim phải, thanh điều khiển có tốc độ, bản tiếng, CC, AI, danh sách phát, toàn màn), menu Sửa (Tài khoản PikPak, Thêm NAS SMB, Thư mục trên máy, Phụ đề AI và mô hình, Khoá Gemini, Cài đặt), hộp thoại Đăng nhập PikPak, hộp thoại Thêm NAS (địa chỉ nhà + Tailscale, Tự chọn/Wifi nhà/Tailscale, Thử kết nối), menu AI giống bản điện thoại. Màu bộ Kỳ lân, icon Uicons.
 - **Đã chuyển sang repo riêng (19/12 12:37):** Sơn tạo repo private `PrimoGin/PlayerM`. Mọi việc PlayerM từ nay ghi ở `HANDOFF.md` trong repo đó (nhánh `main`). Mục này chỉ để trỏ sang.
+
+### 15r. Nút AI không hiện trong trình phát VLC (19/12/2026 13:00; Sơn gửi ảnh: ExoPlayer có nút AI, VLC không có; CHƯA dựng, chờ Sơn nói build)
+- Nguyên nhân: trong `res/layout/activity_vlc.xml` nút `btnAi` có `android:visibility="gone"` và `VlcPlayerActivity` không chỗ nào bật lại (chỉ gắn `setOnClickListener` → `aiMenu`). Menu AI, `AutoSub`, `VlcAiPipe` của VLC vẫn có đủ, chỉ là không có nút để mở. (Mục 0 ghi Sơn từng xác nhận Phụ đề AI của PikPak chạy trên VLC; có thể lần đó mở qua ExoPlayer, hoặc nút bị ẩn ở một bản sau; clone nông nên không tra được lịch sử.)
+- Sửa: bỏ `visibility="gone"` của `btnAi` (luôn hiện, như ExoPlayer: nút AI hiện cho mọi nguồn từ 15j); icon đổi `ic_translate` → `ic_subtitles` cho giống nút AI của ExoPlayer.
+- Chưa dựng, chưa thử trên máy.
 

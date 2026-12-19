@@ -278,7 +278,7 @@ final class AudioAhead {
             int nl = s.lastIndexOf('\n');
             if (s.isEmpty()) return "không rõ lý do";
             int nl2 = nl > 0 ? s.lastIndexOf('\n', nl - 1) : -1;
-            return (nl2 >= 0 ? s.substring(nl2 + 1) : s).replace('\n', ' · ');
+            return (nl2 >= 0 ? s.substring(nl2 + 1) : s).replace("\n", " · ");
         }
     }
 

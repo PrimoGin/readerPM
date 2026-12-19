@@ -50,6 +50,8 @@ final class HlsGrab {
         String url, keyUrl;
         byte[] iv;
         long seq, rangeStart = -1, rangeLen = -1;
+        /** Length from its #EXTINF, in seconds (0 unknown). */
+        double dur;
     }
 
     static final class Media {
@@ -232,6 +234,7 @@ final class HlsGrab {
         String keyUrl = null;
         byte[] keyIv = null;
         long nextRange = 0, rStart = -1, rLen = -1;
+        double extinf = 0;
         for (String raw : body.split("\r?\n")) {
             String l = raw.trim();
             if (l.isEmpty()) continue;
@@ -258,7 +261,8 @@ final class HlsGrab {
                 try {
                     String d = l.substring(8);
                     int c = d.indexOf(',');
-                    m.seconds += Double.parseDouble(c < 0 ? d : d.substring(0, c));
+                    extinf = Double.parseDouble(c < 0 ? d : d.substring(0, c));
+                    m.seconds += extinf;
                 } catch (Exception ignored) { }
             } else if (l.startsWith("#EXT-X-BYTERANGE:")) {
                 long[] r = range(l.substring(17), nextRange);
@@ -268,6 +272,8 @@ final class HlsGrab {
                 Seg s = new Seg();
                 s.url = resolve(url, l);
                 s.seq = seq++;
+                s.dur = extinf;
+                extinf = 0;
                 s.keyUrl = keyUrl;
                 s.iv = keyIv;
                 if (rLen > 0) {
@@ -280,6 +286,40 @@ final class HlsGrab {
             }
         }
         return m;
+    }
+
+    /**
+     * A playlist of pieces {@code k}.. of {@code m}, for ffmpeg to read from there (its -ss does not seek in HLS):
+     * absolute addresses, the same keys and sequence numbers (AES IVs come from them), explicit byte ranges.
+     */
+    static String from(Media m, int k) {
+        StringBuilder w = new StringBuilder();
+        double top = 1;
+        for (int i = k; i < m.segs.size(); i++) top = Math.max(top, m.segs.get(i).dur);
+        w.append("#EXTM3U\n#EXT-X-VERSION:7\n#EXT-X-TARGETDURATION:").append((long) Math.ceil(top))
+                .append("\n#EXT-X-MEDIA-SEQUENCE:").append(m.segs.get(k).seq).append("\n#EXT-X-PLAYLIST-TYPE:VOD\n");
+        if (m.initUrl != null) {
+            w.append("#EXT-X-MAP:URI=\"").append(m.initUrl).append('"');
+            if (m.initLen > 0) w.append(",BYTERANGE=\"").append(m.initLen).append('@').append(Math.max(0, m.initStart)).append('"');
+            w.append('\n');
+        }
+        String key = "";
+        for (int i = k; i < m.segs.size(); i++) {
+            Seg g = m.segs.get(i);
+            String kk = g.keyUrl == null ? "#EXT-X-KEY:METHOD=NONE"
+                    : "#EXT-X-KEY:METHOD=AES-128,URI=\"" + g.keyUrl + "\"" + (g.iv != null ? ",IV=0x" + hexOf(g.iv) : "");
+            if (!kk.equals(key) && !(key.isEmpty() && g.keyUrl == null)) w.append(kk).append('\n');
+            key = kk;
+            if (g.rangeLen > 0) w.append("#EXT-X-BYTERANGE:").append(g.rangeLen).append('@').append(Math.max(0, g.rangeStart)).append('\n');
+            w.append(String.format(java.util.Locale.ROOT, "#EXTINF:%.3f,\n", g.dur)).append(g.url).append('\n');
+        }
+        return w.append("#EXT-X-ENDLIST\n").toString();
+    }
+
+    private static String hexOf(byte[] b) {
+        StringBuilder sb = new StringBuilder();
+        for (byte x : b) sb.append(String.format(java.util.Locale.ROOT, "%02x", x));
+        return sb.toString();
     }
 
     /** "len[@start]" -> {len, start} */

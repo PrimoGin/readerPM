@@ -7,6 +7,7 @@ import android.media.MediaExtractor;
 import android.media.MediaFormat;
 import android.net.Uri;
 
+import java.io.File;
 import java.nio.ByteBuffer;
 import java.nio.ByteOrder;
 import java.util.Map;
@@ -138,11 +139,12 @@ final class AudioAhead {
         HlsGrab.Media m = HlsGrab.media(net, src);
         if (m.live) throw new IllegalStateException("luồng phát trực tiếp");
         if (m.sampleAes) throw new IllegalStateException("luồng mã hoá SAMPLE-AES");
+        if (m.segs.isEmpty()) throw new IllegalStateException("danh sách mảnh rỗng");
         if (m.seconds > 0) durationMs = (long) (m.seconds * 1000);
         long from = Math.max(0, fromMs);
         while (!stop) {
             if (durationMs > 0 && from >= durationMs - 500) return true;
-            long jump = pipeFrom(src, from);
+            long jump = pipeFrom(m, from);
             if (jump == STOP) return false;
             if (jump == GO) return true;   // ffmpeg reached the end
             from = jump;
@@ -150,8 +152,34 @@ final class AudioAhead {
         return false;
     }
 
-    /** ffmpeg from {@code fromMs} to the end: GO at the end, STOP when told to stop, else a place to jump to. */
-    private long pipeFrom(String src, long fromMs) throws Exception {
+    /**
+     * ffmpeg from the piece that holds {@code fromMs} to the end: GO at the end, STOP when told to stop, else a place
+     * to jump to. ffmpeg's own -ss does not seek in HLS (tried: it plays from the start), so the app writes a
+     * playlist of the pieces from there on (absolute addresses, same keys and sequence numbers, explicit byte
+     * ranges) and counts the time itself from that piece's start.
+     */
+    private long pipeFrom(HlsGrab.Media m, long fromMs) throws Exception {
+        int k = 0;
+        long segStart = 0;
+        for (; k < m.segs.size() - 1; k++) {
+            long len = Math.round(m.segs.get(k).dur * 1000);
+            if (len <= 0 || segStart + len > fromMs) break;
+            segStart += len;
+        }
+        File list = new File(ctx.getCacheDir(), "autosub-hls-" + System.nanoTime() + ".m3u8");
+        try (java.io.Writer w = new java.io.OutputStreamWriter(new java.io.FileOutputStream(list), java.nio.charset.StandardCharsets.UTF_8)) {
+            w.write(HlsGrab.from(m, k));
+        }
+        try {
+            return pipe(list, segStart);
+        } finally {
+            //noinspection ResultOfMethodCallIgnored
+            list.delete();
+        }
+    }
+
+    /** ffmpeg reads this playlist file; sound is handed out from {@code startMs} on. */
+    private long pipe(File list, long startMs) throws Exception {
         java.util.List<String> a = new java.util.ArrayList<>(java.util.Arrays.asList("-hide_banner", "-nostdin", "-loglevel", "error"));
         String ua = headers == null ? null : headers.get("User-Agent");
         if (ua != null && !ua.isEmpty()) { a.add("-user_agent"); a.add(ua); }
@@ -161,9 +189,9 @@ final class AudioAhead {
             h.append(e.getKey()).append(": ").append(e.getValue()).append("\r\n");
         }
         if (h.length() > 0) { a.add("-headers"); a.add(h.toString()); }
-        a.addAll(java.util.Arrays.asList("-rw_timeout", "30000000"));
-        if (fromMs > 0) { a.add("-ss"); a.add(String.format(java.util.Locale.ROOT, "%.3f", fromMs / 1000.0)); }
-        a.addAll(java.util.Arrays.asList("-i", src, "-vn", "-sn", "-dn", "-map", "0:a:0?",
+        a.addAll(java.util.Arrays.asList("-rw_timeout", "30000000",
+                "-protocol_whitelist", "file,http,https,tcp,tls,crypto,data",
+                "-i", list.getAbsolutePath(), "-vn", "-sn", "-dn", "-map", "0:a:0?",
                 "-ac", "1", "-ar", String.valueOf(RATE), "-c:a", "pcm_s16le", "-f", "wav", "pipe:1"));
         Process p = Ffmpeg.pipe(ctx, a);
         StringBuilder errTail = new StringBuilder();
@@ -178,16 +206,17 @@ final class AudioAhead {
         }, "autosub-ffmpeg-err");
         drain.setDaemon(true);
         drain.start();
-        long pos = fromMs;
+        long pos = startMs;
         try (java.io.InputStream in = new java.io.BufferedInputStream(p.getInputStream(), 64 * 1024)) {
             if (!wavData(in)) {
                 if (stop) return STOP;
+                try { p.waitFor(); drain.join(1000); } catch (InterruptedException e) { return STOP; }
                 throw new java.io.IOException("ffmpeg không đọc được tiếng: " + tail(errTail));
             }
             byte[] raw = new byte[CHUNK * 2];
             while (!stop) {
-                int got = 0, k;
-                while (got < raw.length && (k = in.read(raw, got, raw.length - got)) > 0) got += k;
+                int got = 0, n0;
+                while (got < raw.length && (n0 = in.read(raw, got, raw.length - got)) > 0) got += n0;
                 int n = got / 2;
                 if (n <= 0) break;
                 short[] pcm = new short[n];
@@ -204,7 +233,7 @@ final class AudioAhead {
         }
         if (stop) return STOP;
         int code;
-        try { code = p.waitFor(); } catch (InterruptedException e) { return STOP; }
+        try { code = p.waitFor(); drain.join(1000); } catch (InterruptedException e) { return STOP; }
         // ffmpeg stopped well before the end: let run() open it again from here
         if (durationMs > 0 && pos < durationMs - 15_000)
             throw new java.io.IOException("ffmpeg dừng ở " + pos / 1000 + " s" + (code != 0 ? ": " + tail(errTail) : ""));

@@ -239,6 +239,11 @@ final class AutoSub implements SubEngine {
         this.cacheFile = new File(AppDirs.keep(ctx, "autosub"),
                 sha1(cues ? "subs:" + k : viet ? "vi-zipformer:" + k : forcedPara ? "parakeet:" + k : k) + ".json");
         this.ahead = cues || allowAhead && (link != null || AudioAhead.suits(url) || AudioAhead.hlsAhead(ctx, url));
+        if (!ahead && !cues && u.contains(".m3u8")) {
+            // say why a web film is only heard while it plays (shown in the AI menu's status)
+            liveWhy = !Prefs.aiWebAhead(ctx) ? "đã tắt Nghe trước phim web"
+                    : !Ffmpeg.available(ctx) ? "bản này thiếu ffmpeg" : !allowAhead ? "đọc trước đã hỏng lần trước" : null;
+        }
         load();
         long from = posMs;
         if (forcedPara) {
@@ -377,7 +382,7 @@ final class AutoSub implements SubEngine {
         if (cues) sb.append("Dịch phụ đề có sẵn · ").append(n).append(" câu");
         else sb.append(viet ? "Tiếng Việt · " : "auto".equals(heardLang) ? "" : "Nghe " + langName(heardLang)
                         + (para ? " bằng Parakeet" : "") + " · ")
-                .append(ahead ? "Đọc trước" : "Nghe khi phát").append(" · đã nghe ")
+                .append(ahead ? "Đọc trước" : liveWhy != null ? "Nghe khi phát (" + liveWhy + ")" : "Nghe khi phát").append(" · đã nghe ")
                 .append(clock(heard)).append(" · ").append(n).append(" câu");
         if (!lang.isEmpty()) {
             sb.append(" · dịch ").append(tr).append("/").append(n);
@@ -435,10 +440,14 @@ final class AutoSub implements SubEngine {
         a.start();
     }
 
+    /** Why this film is heard while it plays instead of ahead (status line), null when there is no reason to give. */
+    private volatile String liveWhy;
+
     /** Reading ahead failed: take the sound from the player from now on. */
     private void goLive(String why) {
         if (closed || !ahead) return;
         ahead = false;
+        liveWhy = "không đọc trước được: " + why;
         if (reader != null) reader.stop();
         queue.clear();
         ui.note("Không đọc trước được tiếng phim (" + why + "), chuyển sang nghe khi phát");

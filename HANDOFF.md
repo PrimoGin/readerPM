@@ -8,7 +8,7 @@ Tài liệu bàn giao cho phiên làm việc sau. Viết ngày 16/12/2026, cập
 
 ## 0. Bắt đầu ở đây (cập nhật 19/12/2026 12:30) – đọc trước nhất
 
-Mục này viết để một chat Claude mới (claude.ai, không có bộ nhớ của kênh) làm tiếp được một mình. Đọc mục 0 → 1 → 14, rồi mục 15 (từ 15j trở đi là phần phụ đề AI; phát hành 4.6.7 → 4.7: mục 17). Dự án trình phát máy tính PlayerM: mục 16.
+Mục này viết để một chat Claude mới (claude.ai, không có bộ nhớ của kênh) làm tiếp được một mình. Đọc mục 0 → 1 → 14, rồi mục 15 (từ 15j trở đi là phần phụ đề AI; phát hành 4.6.7 → 4.7: mục 17; sau đó 15v chưa dựng). Dự án trình phát máy tính PlayerM: mục 16.
 
 **Câu mở đầu Sơn dán vào chat mới:** "Anh đang làm app Android readerPM. Repo private PrimoGin/readerPM, nhánh claude/project-thread-4u05yu. Em đọc HANDOFF.md ở gốc nhánh đó (mục 0, 1, 14 và 15j–15p) rồi làm tiếp với anh. Nhớ: viết tiếng Việt, bàn với anh trước, chỉ dựng bản khi anh nói build; commit chưa dựng thì thêm [skip ci]; bản chính vẫn 4.6.6, chưa gộp main." Nếu chat không đọc được repo thì Sơn tải `HANDOFF.md` từ nhánh này rồi gửi kèm.
 
@@ -751,4 +751,11 @@ Sơn báo: xem phim web bằng trình phát của app, phụ đề dịch không
 4. **Bỏ khoảng trắng giữa chữ Hán/Kana** (`AutoSub.cjkJoin`, trong `addLines` trước khi tách câu và dịch): xoá khoảng trắng nằm giữa hai ký tự thuộc U+3000–303F, 3040–30FF, 3400–4DBF, 4E00–9FFF, F900–FAFF, FF01–FF60, FF66–FF9F, U+2026. Tiếng Hàn giữ khoảng trắng. Thử trên Java máy tính: "どこも 空いて ないよ…" liền lại, "안녕 하세요" giữ nguyên, "I am 日本 人 ok" → "I am 日本人 ok".
 - Giới hạn: khi đọc trước đã đi xa 20 phút, AutoSub chặn đọc → ffmpeg đứng chờ; kết nối mảnh đang tải có thể bị máy chủ đóng → ffmpeg có thể bỏ qua một mảnh (một khoảng không có câu) hoặc dừng (app mở lại). Chưa biên dịch thử (sandbox không có android.jar), chưa dựng, chưa thử trên máy.
 - **4.7 (19/12/2026 ~23:00, Sơn 22:48 "Build nhưng là bản 4.7"):** 15u. versionCode 52, versionName "4.7". Commit `f30a613`; bản thử run 50507076734 thành công (biên dịch qua, phần 15u chưa từng biên dịch trước đó), `main` fast-forward `7ad4045..f30a613`, run 50507338409 thành công, `latest` ở cả hai repo body `versionCode=52 versionName=4.7`. Chưa thử trên máy.
+
+### 15v. 4.7 vẫn "Nghe khi phát" với phim web (19/12/2026 22:59, Sơn gửi ảnh menu AI: "Nghe khi phát · đã nghe 1:15 · 4 câu", Hy-MT3; CHƯA dựng)
+- Không rõ Sơn đã lên 4.7 chưa (4.7 xong ~22:58), và 4.7 chỉ báo lý do hỏng bằng một dòng thoáng qua.
+- **Phát hiện lỗi thật trong 15u:** thử ffmpeg (6.1, máy em) với HLS tự tạo: `-ss` đặt trước `-i` **không tua** với đầu vào HLS (ra đủ 30 s thay vì 18 s), dù với file .ts thì tua được. Bản 4.7 vì vậy có thể đưa tiếng từ đầu phim mà gắn mốc giờ ở chỗ đang xem (sai giờ câu).
+- **Sửa:** không dùng `-ss` nữa. `HlsGrab.Seg.dur` (mới, từ #EXTINF). `AudioAhead.pipeFrom(m, fromMs)` tìm mảnh chứa `fromMs`, `HlsGrab.from(m, k)` (mới) viết playlist từ mảnh đó (địa chỉ tuyệt đối, cùng KEY/IV, MEDIA-SEQUENCE = seq mảnh đầu để IV suy từ số thứ tự vẫn đúng, BYTERANGE ghi rõ vị trí, EXT-X-MAP), ghi ra cache `autosub-hls-<nano>.m3u8`, ffmpeg đọc file đó với `-protocol_whitelist file,http,https,tcp,tls,crypto,data`; mốc giờ = đầu mảnh + số mẫu; xoá file sau. Đã thử trên máy em (ffmpeg 6.1 + Java): HLS mã hoá AES-128, 8 mảnh 4 s, từ mảnh 3 → ra đúng 18,0 s.
+- **Status giữ lý do:** `AutoSub.liveWhy`; menu AI hiện "Nghe khi phát (không đọc trước được: …)" hoặc "(đã tắt Nghe trước phim web)" / "(bản này thiếu ffmpeg)" / "(đọc trước đã hỏng lần trước)" (VLC mở lại ống chép tiếng).
+- Chưa dựng, chưa thử trên máy.
 

@@ -8,13 +8,13 @@ Tài liệu bàn giao cho phiên làm việc sau. Viết ngày 16/12/2026, cập
 
 ## 0. Bắt đầu ở đây (cập nhật 19/12/2026 12:30) – đọc trước nhất
 
-Mục này viết để một chat Claude mới (claude.ai, không có bộ nhớ của kênh) làm tiếp được một mình. Đọc mục 0 → 1 → 14, rồi mục 15 (từ 15j trở đi là phần phụ đề AI; phát hành 4.6.7: mục 17; sau đó 15s chưa dựng). Dự án trình phát máy tính PlayerM: mục 16.
+Mục này viết để một chat Claude mới (claude.ai, không có bộ nhớ của kênh) làm tiếp được một mình. Đọc mục 0 → 1 → 14, rồi mục 15 (từ 15j trở đi là phần phụ đề AI; phát hành 4.6.7 và 4.6.8: mục 17). Dự án trình phát máy tính PlayerM: mục 16.
 
 **Câu mở đầu Sơn dán vào chat mới:** "Anh đang làm app Android readerPM. Repo private PrimoGin/readerPM, nhánh claude/project-thread-4u05yu. Em đọc HANDOFF.md ở gốc nhánh đó (mục 0, 1, 14 và 15j–15p) rồi làm tiếp với anh. Nhớ: viết tiếng Việt, bàn với anh trước, chỉ dựng bản khi anh nói build; commit chưa dựng thì thêm [skip ci]; bản chính vẫn 4.6.6, chưa gộp main." Nếu chat không đọc được repo thì Sơn tải `HANDOFF.md` từ nhánh này rồi gửi kèm.
 
 **Đang ở đâu**
 - **Nhánh làm việc:** `claude/project-thread-4u05yu` trên repo private `PrimoGin/readerPM`. Tách từ `main` (4.6.6, `ed0bb4b`), hiện hơn `main` 67 commit. Mọi việc từ 17/12 chiều tới nay nằm ở đây. Các mục 0b, 3, 13 nhắc nhánh `claude/project-thread-28civd` là chuyện cũ: nhánh đó đã gộp vào `main` khi phát hành 4.6.6.
-- **Bản chính thức (tag `latest`, app tự cập nhật từ đây):** **4.6.7** (versionCode 49), phát hành 19/12/2026 13:15, `main` = nhánh 4u05yu tại `505157d` (mục 17). Bản kế: 4.6.8/50. Trước đó 4.6.6/48 (17/12).
+- **Bản chính thức (tag `latest`, app tự cập nhật từ đây):** **4.6.8** (versionCode 50), phát hành 19/12/2026 ~13:55, `main` = nhánh 4u05yu tại `728dd12` (mục 17). Bản kế: 4.6.9/51. Trước đó 4.6.7/49 (19/12 13:15), 4.6.6/48 (17/12).
 - **Bản thử mới nhất (tag `test`, pre-release trên repo public `PrimoGin/readerPM-Public-APK`):** run `50450347383`, commit `bfcc566` (19/12/2026 12:46, có 15q), `readerPM-arm64-v8a.apk` 93.084.924 byte. Trước đó: run `50347872024`, commit `6692302` (19/12/2026 00:21), 93.084.896 byte, ký cùng chứng chỉ với bản latest (SHA-256 `c7506ac4b341d6f2e858e56e09cdb2d4c0b76cc1335640d8775efb762896a676`). Có đủ mọi mục 15 → 15p. Trong release `test` còn sót file `readerPM-armeabi-v7a.apk` cũ ngày 17/12 (không dùng, bản v7a đã bỏ).
 - **Mọi mục 15a → 15p đều đã dựng thành bản thử** (chữ "chưa build" ở tiêu đề các mục cũ là lúc viết; dòng "Build thử…/Đã dựng…" trong từng mục ghi run). Commit cuối của nhánh chỉ thêm HANDOFF, có `[skip ci]`.
 
@@ -727,9 +727,10 @@ Sơn báo trước đó: đã thử Parakeet, nghe tiếng Anh ổn hơn SenseVo
 - Gồm mọi mục 15 → 15r (trình tải về, tab Tải xuống, Thư mục trên máy, xoay trình phát, Telegram mở link, phụ đề AI trên máy, dịch Gemini/Hy-MT3, Parakeet, nút AI trong VLC).
 - **Đã phát hành (19/12/2026 ~13:15):** commit `505157d`. Bản thử: run 50452066906 (tag `test`) thành công. `main` fast-forward `ed0bb4b..505157d`, run 50452310016 thành công: release `latest` ở `PrimoGin/readerPM` và `PrimoGin/readerPM-Public-APK`, body `versionCode=49 versionName=4.6.7` + ghi chú 6 gạch đầu dòng, `readerPM-arm64-v8a.apk` 93.084.924 byte. Chưa thử trên máy. Từ nay làm tiếp trên nhánh `claude/project-thread-4u05yu` (đang bằng `main`) hoặc nhánh mới tách từ `main`.
 
-### 15s. Menu AI không vuốt lên xuống được (19/12/2026 13:41, Sơn báo trên 4.6.7, cả ExoPlayer và VLC; CHƯA dựng)
+### 15s. Menu AI không vuốt lên xuống được (19/12/2026 13:41, Sơn báo trên 4.6.7, cả ExoPlayer và VLC; 13:47 "build 4.6.8": đã phát hành trong 4.6.8)
 - Nguyên nhân: `PopMenu` (menu kính dùng cho nút AI và nhiều chỗ khác) đặt các dòng trong một `LinearLayout`, không có cuộn; cửa sổ cao bằng nội dung. Menu AI dài (PikPak + Trên máy + Bộ dịch) vượt quá chiều cao màn hình khi xem phim nằm ngang, phần dưới bị cắt và không vuốt được.
 - Sửa (`PopMenu.java`): dòng và vệt sáng (`hl`) nằm chung một `FrameLayout` bên trong `ScrollView` (vệt sáng cuộn theo dòng). `show()` tính chỗ trống dưới (hoặc trên) nút; nếu ít hơn min(chiều cao menu, 260 dp) thì dùng cả chiều cao màn; khung menu cao tối đa bằng chỗ đó (ít nhất 120 dp), dời `y` để cả khung nằm trong màn. Menu ngắn thì y như cũ.
 - Áp dụng cho mọi `PopMenu` (menu ⋮ Thư viện, menu tải về…), không chỉ menu AI.
 - Chưa dựng, chưa thử trên máy.
+- **4.6.8 (19/12/2026 ~13:55, Sơn 13:47 "buil 4.6.8"):** chỉ thêm 15s (PopMenu cuộn được). versionCode 50. Commit `728dd12`; bản thử run 50456243943 (tag `test`) thành công, rồi `main` fast-forward `17a611c..728dd12`, run 50456516463 thành công, `latest` ở cả hai repo body `versionCode=50 versionName=4.6.8`. Chưa thử trên máy.
 

@@ -32,6 +32,7 @@ public class PopMenu {
     private final List<View> parts = new ArrayList<>();
     private final List<View> rows = new ArrayList<>();
     private PopupWindow win;
+    private android.widget.ScrollView scroll;
 
     /** The screen this menu belongs to. */
     public Activity context() { return a; }
@@ -51,10 +52,19 @@ public class PopMenu {
         hb.setCornerRadius(14 * d);
         hl.setBackground(hb);
         hl.setAlpha(0f);
-        card.addView(hl, new FrameLayout.LayoutParams(-1, 0));
+        // rows and their highlight scroll together when the menu is taller than the room on screen
+        // (the AI menu in a landscape player)
+        FrameLayout inner = new FrameLayout(a);
+        inner.addView(hl, new FrameLayout.LayoutParams(-1, 0));
         list = new LinearLayout(a);
         list.setOrientation(LinearLayout.VERTICAL);
-        card.addView(list, new FrameLayout.LayoutParams(-1, -2));
+        inner.addView(list, new FrameLayout.LayoutParams(-1, -2));
+        scroll = new android.widget.ScrollView(a);
+        scroll.setVerticalScrollBarEnabled(true);
+        scroll.setScrollbarFadingEnabled(true);
+        scroll.setOverScrollMode(View.OVER_SCROLL_IF_CONTENT_SCROLLS);
+        scroll.addView(inner, new FrameLayout.LayoutParams(-1, -2));
+        card.addView(scroll, new FrameLayout.LayoutParams(-1, -2));
         list.setOnTouchListener((v, e) -> false);
     }
 
@@ -193,7 +203,15 @@ public class PopMenu {
         FrameLayout host = new FrameLayout(a);
         int m = (int) (12 * d);
         host.setPadding(m, m, m, m);
-        host.addView(card, new FrameLayout.LayoutParams(w, -2));
+        // room on screen: below (or above) the anchor; if that is too little, the whole height
+        int[] at = new int[2];
+        anchor.getLocationInWindow(at);
+        int screenH = anchor.getRootView().getHeight();
+        int room = above ? at[1] - 2 * m : screenH - (at[1] + anchor.getHeight()) - 2 * m;
+        boolean whole = room < Math.min(card.getMeasuredHeight(), (int) (260 * d));
+        int maxH = whole ? screenH - 2 * m : room;
+        int cardH = Math.min(card.getMeasuredHeight(), Math.max((int) (120 * d), maxH));
+        host.addView(card, new FrameLayout.LayoutParams(w, cardH));
         win = new PopupWindow(host, w + 2 * m, ViewGroup.LayoutParams.WRAP_CONTENT, true);
         win.setBackgroundDrawable(new ColorDrawable(0));
         win.setOutsideTouchable(true);
@@ -203,10 +221,12 @@ public class PopMenu {
         int sw = a.getResources().getDisplayMetrics().widthPixels;
         int x = alignEnd ? loc[0] + anchor.getWidth() - (w + 2 * m) + m : loc[0] - m;
         x = Math.max(0, Math.min(x, sw - (w + 2 * m)));
-        int h = card.getMeasuredHeight() + 2 * m;
+        int h = cardH + 2 * m;
         int y = above ? loc[1] - h + m / 2 : loc[1] + anchor.getHeight() - m / 2;
+        // not enough room next to the anchor: keep the whole card on screen
+        if (whole || y + h > screenH) y = Math.max(0, Math.min(y, screenH - h));
         card.setPivotX(alignEnd ? w - 20 * d : 30 * d);
-        card.setPivotY(above ? card.getMeasuredHeight() : 0);
+        card.setPivotY(above ? cardH : 0);
         win.showAtLocation(anchor.getRootView(), Gravity.TOP | Gravity.START, x, Math.max(0, y));
         if (Fx.reduced(a)) return;
         card.setAlpha(0f);

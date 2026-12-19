@@ -85,6 +85,166 @@ final class AudioAhead {
         }
     }
 
+    /**
+     * A web film in HLS (.m3u8) whose sound may be read ahead too (Sơn 19/12): through the app's ffmpeg, from the
+     * lightest quality (or the sound-only playlist), when "Nghe trước phim web" is on. Costs extra mobile data.
+     */
+    static boolean hlsAhead(Context c, String url) {
+        if (url == null || c == null) return false;
+        String u = url.toLowerCase(java.util.Locale.ROOT);
+        return (u.startsWith("http://") || u.startsWith("https://")) && isHls(u)
+                && Prefs.aiWebAhead(c) && Ffmpeg.available(c);
+    }
+
+    private static boolean isHls(String url) {
+        String u = url.toLowerCase(java.util.Locale.ROOT);
+        int q = u.indexOf('?');
+        String path = q < 0 ? u : u.substring(0, q);
+        return path.endsWith(".m3u8") || u.contains(".m3u8");
+    }
+
+    /** Opens a web address with the film's own headers (referer, cookie, user agent). */
+    private HlsGrab.Net net() {
+        return (addr, from, len) -> {
+            java.net.HttpURLConnection c = (java.net.HttpURLConnection) new java.net.URL(addr).openConnection();
+            c.setConnectTimeout(15_000);
+            c.setReadTimeout(30_000);
+            c.setInstanceFollowRedirects(true);
+            if (headers != null) for (Map.Entry<String, String> h : headers.entrySet()) c.setRequestProperty(h.getKey(), h.getValue());
+            if (from >= 0) c.setRequestProperty("Range", "bytes=" + from + "-" + (len > 0 ? from + len - 1 : ""));
+            return c;
+        };
+    }
+
+    /**
+     * One go at reading an HLS film from {@code fromMs}: picks the lightest quality (or its sound-only playlist),
+     * then ffmpeg turns it into 16 kHz mono PCM (WAV on a pipe). ffmpeg handles AES-128, byte ranges and fMP4.
+     * True when the end was reached.
+     */
+    private boolean readHls(String u, long fromMs) throws Exception {
+        HlsGrab.Net net = net();
+        String body = HlsGrab.text(net, u);
+        String src = u;
+        if (body.contains("#EXT-X-STREAM-INF")) {
+            java.util.List<HlsGrab.Variant> vs = HlsGrab.variantsOf(body, u);
+            if (vs.isEmpty()) throw new IllegalStateException("danh sách chất lượng rỗng");
+            HlsGrab.Variant low = vs.get(0);
+            for (HlsGrab.Variant v : vs) {
+                long a = v.bandwidth > 0 ? v.bandwidth : v.height, b = low.bandwidth > 0 ? low.bandwidth : low.height;
+                if (a > 0 && (b <= 0 || a < b)) low = v;
+            }
+            src = low.audioUrl != null && !low.audioUrl.isEmpty() ? low.audioUrl : low.url;
+        }
+        HlsGrab.Media m = HlsGrab.media(net, src);
+        if (m.live) throw new IllegalStateException("luồng phát trực tiếp");
+        if (m.sampleAes) throw new IllegalStateException("luồng mã hoá SAMPLE-AES");
+        if (m.seconds > 0) durationMs = (long) (m.seconds * 1000);
+        long from = Math.max(0, fromMs);
+        while (!stop) {
+            if (durationMs > 0 && from >= durationMs - 500) return true;
+            long jump = pipeFrom(src, from);
+            if (jump == STOP) return false;
+            if (jump == GO) return true;   // ffmpeg reached the end
+            from = jump;
+        }
+        return false;
+    }
+
+    /** ffmpeg from {@code fromMs} to the end: GO at the end, STOP when told to stop, else a place to jump to. */
+    private long pipeFrom(String src, long fromMs) throws Exception {
+        java.util.List<String> a = new java.util.ArrayList<>(java.util.Arrays.asList("-hide_banner", "-nostdin", "-loglevel", "error"));
+        String ua = headers == null ? null : headers.get("User-Agent");
+        if (ua != null && !ua.isEmpty()) { a.add("-user_agent"); a.add(ua); }
+        StringBuilder h = new StringBuilder();
+        if (headers != null) for (Map.Entry<String, String> e : headers.entrySet()) {
+            if (e.getKey().equalsIgnoreCase("User-Agent") || e.getValue() == null || e.getValue().isEmpty()) continue;
+            h.append(e.getKey()).append(": ").append(e.getValue()).append("\r\n");
+        }
+        if (h.length() > 0) { a.add("-headers"); a.add(h.toString()); }
+        a.addAll(java.util.Arrays.asList("-rw_timeout", "30000000"));
+        if (fromMs > 0) { a.add("-ss"); a.add(String.format(java.util.Locale.ROOT, "%.3f", fromMs / 1000.0)); }
+        a.addAll(java.util.Arrays.asList("-i", src, "-vn", "-sn", "-dn", "-map", "0:a:0?",
+                "-ac", "1", "-ar", String.valueOf(RATE), "-c:a", "pcm_s16le", "-f", "wav", "pipe:1"));
+        Process p = Ffmpeg.pipe(ctx, a);
+        StringBuilder errTail = new StringBuilder();
+        Thread drain = new Thread(() -> {
+            try (java.io.BufferedReader r = new java.io.BufferedReader(new java.io.InputStreamReader(p.getErrorStream()))) {
+                String l;
+                while ((l = r.readLine()) != null) synchronized (errTail) {
+                    errTail.append(l).append('\n');
+                    if (errTail.length() > 800) errTail.delete(0, errTail.length() - 800);
+                }
+            } catch (Exception ignored) { }
+        }, "autosub-ffmpeg-err");
+        drain.setDaemon(true);
+        drain.start();
+        long pos = fromMs;
+        try (java.io.InputStream in = new java.io.BufferedInputStream(p.getInputStream(), 64 * 1024)) {
+            if (!wavData(in)) {
+                if (stop) return STOP;
+                throw new java.io.IOException("ffmpeg không đọc được tiếng: " + tail(errTail));
+            }
+            byte[] raw = new byte[CHUNK * 2];
+            while (!stop) {
+                int got = 0, k;
+                while (got < raw.length && (k = in.read(raw, got, raw.length - got)) > 0) got += k;
+                int n = got / 2;
+                if (n <= 0) break;
+                short[] pcm = new short[n];
+                for (int i = 0; i < n; i++) pcm[i] = (short) ((raw[2 * i] & 0xFF) | (raw[2 * i + 1] << 8));
+                long r = out.chunk(pcm, n, pos);
+                lastMs = r >= 0 ? r : pos;
+                if (r == STOP) return STOP;
+                if (r >= 0) return r;
+                pos += (long) n * 1000 / RATE;
+                if (got < raw.length) break;
+            }
+        } finally {
+            p.destroy();
+        }
+        if (stop) return STOP;
+        int code;
+        try { code = p.waitFor(); } catch (InterruptedException e) { return STOP; }
+        // ffmpeg stopped well before the end: let run() open it again from here
+        if (durationMs > 0 && pos < durationMs - 15_000)
+            throw new java.io.IOException("ffmpeg dừng ở " + pos / 1000 + " s" + (code != 0 ? ": " + tail(errTail) : ""));
+        return GO;
+    }
+
+    private static String tail(StringBuilder b) {
+        synchronized (b) {
+            String s = b.toString().trim();
+            int nl = s.lastIndexOf('\n');
+            return s.isEmpty() ? "không rõ lý do" : nl >= 0 ? s.substring(nl + 1) : s;
+        }
+    }
+
+    /** Skips a WAV header up to the start of its "data" chunk; false when the stream ended first. */
+    private static boolean wavData(java.io.InputStream in) throws java.io.IOException {
+        byte[] h = new byte[12];
+        if (!fill(in, h)) return false;
+        if (h[0] != 'R' || h[1] != 'I' || h[2] != 'F' || h[3] != 'F') return false;
+        byte[] c = new byte[8];
+        for (int guard = 0; guard < 32; guard++) {
+            if (!fill(in, c)) return false;
+            long size = (c[4] & 0xFFL) | (c[5] & 0xFFL) << 8 | (c[6] & 0xFFL) << 16 | (c[7] & 0xFFL) << 24;
+            if (c[0] == 'd' && c[1] == 'a' && c[2] == 't' && c[3] == 'a') return true;
+            long left = size + (size & 1);
+            while (left > 0) {
+                long s = in.skip(left);
+                if (s <= 0) { if (in.read() < 0) return false; s = 1; }
+                left -= s;
+            }
+        }
+        return false;
+    }
+
+    private static boolean fill(java.io.InputStream in, byte[] b) throws java.io.IOException {
+        int got = 0, k;
+        while (got < b.length && (k = in.read(b, got, b.length - got)) > 0) got += k;
+        return got == b.length;
+    }
+
     /** Hear the track the player plays, not just the first: call before {@link #start}. */
     void prefer(String lang, int index) {
         wantLang = lang == null ? "" : lang;
@@ -153,7 +313,7 @@ final class AudioAhead {
             long before = lastMs;
             err = null;
             try {
-                end = readFrom(u, from);
+                end = isHls(u) ? readHls(u, from) : readFrom(u, from);
             } catch (InterruptedException e) {
                 break;
             } catch (Exception e) {

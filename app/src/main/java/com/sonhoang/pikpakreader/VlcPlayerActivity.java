@@ -697,7 +697,7 @@ public class VlcPlayerActivity extends AppCompatActivity {
     private boolean needsPipe() {
         if (aiTarget == null) return false;
         if (AutoSub.fromSubs(aiTarget)) return false;          // the lines come from a subtitle, not the sound
-        if (AutoSub.isLocal(aiTarget)) return aiLive || !(AutoSub.readsAhead(url) || isPikPakId(fileId));
+        if (AutoSub.isLocal(aiTarget)) return aiLive || !(AutoSub.readsAhead(this, url) || isPikPakId(fileId));
         return isPikPakId(fileId);
     }
 

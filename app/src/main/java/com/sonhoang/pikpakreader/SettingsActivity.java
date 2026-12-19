@@ -415,7 +415,8 @@ public class SettingsActivity extends AppCompatActivity {
     private void subLocalPage() {
         listenModels();
         note("Máy tự nghe tiếng phim và viết phụ đề, không cần PikPak. Phim trên máy, NAS, Telegram, torrent được nghe "
-                + "trước hình nên câu có sẵn khi tới; phim xem qua mạng thì câu hiện sau lời nói một chút.");
+                + "trước hình nên câu có sẵn khi tới; phim PikPak và phim web (HLS) cũng nghe trước tối đa 20 phút. Luồng phát trực tiếp "
+                + "hay trang không cho đọc trước thì câu hiện sau lời nói một chút.");
         section("Phim tiếng Việt (Zipformer)");
         modelRows(group(), ModelPack.VIET, "Mục Phim tiếng Việt sẽ không chạy cho đến khi tải lại. Câu đã nghe của các phim vẫn giữ.");
         section("Phim nước ngoài (SenseVoice)");
@@ -427,6 +428,9 @@ public class SettingsActivity extends AppCompatActivity {
                 + "để tìm đoạn có tiếng nói. Parakeet Ultra của Moondream (dựa trên Parakeet v3 của NVIDIA), giấy phép CC BY 4.0, "
                 + "tải từ GitHub của anh (readerPM-Public-APK).");
         LinearLayout g = group();
+        Ui.addRow(this, g, Ui.switchRow(this, R.drawable.ic_globe, "Nghe trước phim web",
+                "Phim trên trang web (HLS): tải trước tiếng tối đa 20 phút từ bản nhẹ nhất để dịch kịp · tốn thêm dữ liệu mạng, nên tắt khi xem bằng 4G",
+                Prefs.aiWebAhead(this), v -> Prefs.setAiWebAhead(this, v)));
         Ui.addRow(this, g, Ui.row(this, R.drawable.ic_translate, "Dịch phụ đề",
                 LocalMt.chosen(this) ? "Đang dịch trên máy bằng Hy-MT3" : "Đang dịch bằng Gemini", null, false,
                 () -> openPage("sub_translate")));

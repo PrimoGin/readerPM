@@ -89,7 +89,7 @@ final class AutoSub implements SubEngine {
 
     private static final int RATE = 16000, CHUNK = RATE / 5;
     /** How far ahead of the picture the ahead reader may go on the local server (files: no limit). */
-    private static final long SERVER_LEAD_MS = 10 * 60_000L;
+    private static final long SERVER_LEAD_MS = 20 * 60_000L;   // Sơn 19/12: 20 phút (was 10)
     /** Lines per translation call: Gemini takes 50 at once; the phone's own model works best on a few. */
     private static final int BATCH = 50, LOCAL_BATCH = 8;
     /** Hy-MT3 translates at most this far ahead of the picture, so the phone does not work (and warm up) for lines
@@ -238,7 +238,7 @@ final class AutoSub implements SubEngine {
         // what each speech model heard is kept apart (SenseVoice keeps the old name, so its saved lines stay)
         this.cacheFile = new File(AppDirs.keep(ctx, "autosub"),
                 sha1(cues ? "subs:" + k : viet ? "vi-zipformer:" + k : forcedPara ? "parakeet:" + k : k) + ".json");
-        this.ahead = cues || allowAhead && (link != null || AudioAhead.suits(url));
+        this.ahead = cues || allowAhead && (link != null || AudioAhead.suits(url) || AudioAhead.hlsAhead(ctx, url));
         load();
         long from = posMs;
         if (forcedPara) {
@@ -321,7 +321,7 @@ final class AutoSub implements SubEngine {
     boolean isAhead() { return ahead; }
 
     /** Turns on reading the sound from the player only, for streams (the caller asked). */
-    static boolean readsAhead(String url) { return AudioAhead.suits(url); }
+    static boolean readsAhead(Context c, String url) { return AudioAhead.suits(url) || AudioAhead.hlsAhead(c, url); }
 
     // ------------------------------------------------------------------ SubEngine
 
@@ -849,9 +849,17 @@ final class AutoSub implements SubEngine {
         return out;
     }
 
+    /** Chinese and Japanese are written without spaces; the speech models put one between words. Korean keeps its spaces. */
+    private static final java.util.regex.Pattern CJK_GAP = java.util.regex.Pattern.compile(
+            "(?<=[\\u3000-\\u303F\\u3040-\\u30FF\\u3400-\\u4DBF\\u4E00-\\u9FFF\\uF900-\\uFAFF\\uFF01-\\uFF60\\uFF66-\\uFF9F\\u2026])\\s+(?=[\\u3000-\\u303F\\u3040-\\u30FF\\u3400-\\u4DBF\\u4E00-\\u9FFF\\uF900-\\uFAFF\\uFF01-\\uFF60\\uFF66-\\uFF9F\\u2026])");
+
+    static String cjkJoin(String t) {
+        return t == null || t.isEmpty() ? t : CJK_GAP.matcher(t).replaceAll("");
+    }
+
     private void addLines(String text, String spoken, long s, long e) {
         if (text == null) return;
-        String t = text.trim();
+        String t = cjkJoin(text.trim());
         boolean any = false;
         for (int i = 0; i < t.length() && !any; i++) any = Character.isLetterOrDigit(t.charAt(i));
         if (!any) return;

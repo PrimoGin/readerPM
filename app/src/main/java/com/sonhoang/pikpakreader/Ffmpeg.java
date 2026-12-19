@@ -178,6 +178,9 @@ final class Ffmpeg {
         try { return Long.parseLong(s.trim()); } catch (Exception e) { return 0; }
     }
 
+    /** ffmpeg with these arguments, its output read by the caller (the AI subtitles read a web film's sound through it). */
+    static Process pipe(Context c, List<String> args) throws Exception { return start(c, args); }
+
     private static Process start(Context c, List<String> args) throws Exception {
         List<String> cmd = new ArrayList<>();
         cmd.add(bin(c).getAbsolutePath());

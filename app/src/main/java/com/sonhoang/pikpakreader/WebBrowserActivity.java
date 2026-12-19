@@ -75,6 +75,11 @@ import java.util.concurrent.atomic.AtomicInteger;
  */
 public class WebBrowserActivity extends AppCompatActivity {
 
+    /** On screen (between onResume and onPause). */
+    private boolean resumed;
+    /** The page's renderer died while the browser was hidden (e.g. behind the player): reload when back. */
+    private boolean reloadOnResume;
+
     private FrameLayout host;
     /** WebView of the active tab. */
     private WebView web;
@@ -262,6 +267,18 @@ public class WebBrowserActivity extends AppCompatActivity {
     @Override
     protected void onResume() {
         super.onResume();
+        resumed = true;
+        if (reloadOnResume) {
+            // the page's renderer died while Sơn was in the app's player: bring the page back now
+            reloadOnResume = false;
+            if (active != null && web == null) {
+                active.w = openView(active);
+                web = active.w;
+                host.addView(web);
+                if (!currentUrl.isEmpty()) web.loadUrl(currentUrl);
+                Toast.makeText(this, "Trang đã được tải lại", Toast.LENGTH_SHORT).show();
+            }
+        }
         if (web != null) web.onResume();
         try { ((android.content.ClipboardManager) getSystemService(CLIPBOARD_SERVICE)).addPrimaryClipChangedListener(clipWatch); }
         catch (Exception ignored) { }
@@ -294,6 +311,7 @@ public class WebBrowserActivity extends AppCompatActivity {
     @Override
     protected void onPause() {
         super.onPause();
+        resumed = false;
         try { ((android.content.ClipboardManager) getSystemService(CLIPBOARD_SERVICE)).removePrimaryClipChangedListener(clipWatch); }
         catch (Exception ignored) { }
         if (web != null) web.onPause();
@@ -1190,7 +1208,11 @@ public class WebBrowserActivity extends AppCompatActivity {
             } else {
                 try { view.destroy(); } catch (Exception ignored) { }
             }
-            if (wasActive) {
+            if (wasActive && !resumed) {
+                // hidden behind the player: Android freed the page to save memory; don't reload a video page
+                // in the background (sound, memory), wait until the browser is back on screen
+                reloadOnResume = true;
+            } else if (wasActive) {
                 Toast.makeText(WebBrowserActivity.this, "Trang bị lỗi, đang tải lại…", Toast.LENGTH_SHORT).show();
                 t.w = openView(t);
                 web = t.w;

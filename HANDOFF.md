@@ -8,7 +8,7 @@ Tài liệu bàn giao cho phiên làm việc sau. Viết ngày 16/12/2026, cập
 
 ## 0. Bắt đầu ở đây (cập nhật 19/12/2026 12:30) – đọc trước nhất
 
-Mục này viết để một chat Claude mới (claude.ai, không có bộ nhớ của kênh) làm tiếp được một mình. Đọc mục 0 → 1 → 14, rồi mục 15 (từ 15j trở đi là phần phụ đề AI; mới nhất là 15r, chưa dựng). Dự án trình phát máy tính PlayerM: mục 16.
+Mục này viết để một chat Claude mới (claude.ai, không có bộ nhớ của kênh) làm tiếp được một mình. Đọc mục 0 → 1 → 14, rồi mục 15 (từ 15j trở đi là phần phụ đề AI; mới nhất là 15r; phát hành 4.6.7: mục 17). Dự án trình phát máy tính PlayerM: mục 16.
 
 **Câu mở đầu Sơn dán vào chat mới:** "Anh đang làm app Android readerPM. Repo private PrimoGin/readerPM, nhánh claude/project-thread-4u05yu. Em đọc HANDOFF.md ở gốc nhánh đó (mục 0, 1, 14 và 15j–15p) rồi làm tiếp với anh. Nhớ: viết tiếng Việt, bàn với anh trước, chỉ dựng bản khi anh nói build; commit chưa dựng thì thêm [skip ci]; bản chính vẫn 4.6.6, chưa gộp main." Nếu chat không đọc được repo thì Sơn tải `HANDOFF.md` từ nhánh này rồi gửi kèm.
 
@@ -720,4 +720,9 @@ Sơn báo trước đó: đã thử Parakeet, nghe tiếng Anh ổn hơn SenseVo
 - Nguyên nhân: trong `res/layout/activity_vlc.xml` nút `btnAi` có `android:visibility="gone"` và `VlcPlayerActivity` không chỗ nào bật lại (chỉ gắn `setOnClickListener` → `aiMenu`). Menu AI, `AutoSub`, `VlcAiPipe` của VLC vẫn có đủ, chỉ là không có nút để mở. (Mục 0 ghi Sơn từng xác nhận Phụ đề AI của PikPak chạy trên VLC; có thể lần đó mở qua ExoPlayer, hoặc nút bị ẩn ở một bản sau; clone nông nên không tra được lịch sử.)
 - Sửa: bỏ `visibility="gone"` của `btnAi` (luôn hiện, như ExoPlayer: nút AI hiện cho mọi nguồn từ 15j); icon đổi `ic_translate` → `ic_subtitles` cho giống nút AI của ExoPlayer.
 - Chưa dựng, chưa thử trên máy.
+
+## 17. Phát hành 4.6.7 (19/12/2026; Sơn 13:02: "build đi rồi gộp vào main luôn nhé")
+- Tăng `app/build.gradle` lên versionCode **49** / versionName **"4.6.7"** trên nhánh `claude/project-thread-4u05yu`, dựng thử lên tag `test` trước, thành công thì đẩy nhánh vào `main` (fast-forward từ `ed0bb4b`, 74 commit + commit tăng phiên bản) → workflow đăng release `latest` ở cả hai repo, app trên máy Sơn mời cập nhật.
+- Ghi chú phát hành = tin nhắn commit tăng phiên bản (6 gạch đầu dòng; thẻ cập nhật trong app chỉ hiện tối đa 6).
+- Gồm mọi mục 15 → 15r (trình tải về, tab Tải xuống, Thư mục trên máy, xoay trình phát, Telegram mở link, phụ đề AI trên máy, dịch Gemini/Hy-MT3, Parakeet, nút AI trong VLC).
 

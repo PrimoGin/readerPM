@@ -90,12 +90,37 @@ final class AudioAhead {
      * A web film in HLS (.m3u8) whose sound may be read ahead too (Sơn 19/12): through the app's ffmpeg, from the
      * lightest quality (or the sound-only playlist), when "Nghe trước phim web" is on. Costs extra mobile data.
      */
-    static boolean hlsAhead(Context c, String url) {
+    static boolean webAhead(Context c, String url) {
         if (url == null || c == null) return false;
         String u = url.toLowerCase(java.util.Locale.ROOT);
-        return (u.startsWith("http://") || u.startsWith("https://")) && isHls(u)
-                && Prefs.aiWebAhead(c) && Ffmpeg.available(c);
+        if (!(u.startsWith("http://") || u.startsWith("https://")) || !Prefs.aiWebAhead(c)) return false;
+        // HLS needs ffmpeg; a plain video file (or a playlist whose address does not say .m3u8: checked when
+        // reading) is read like a PikPak film
+        return !isHls(u) || Ffmpeg.available(c);
     }
+
+    /** Some sites serve HLS playlists from addresses without ".m3u8": look at the first bytes. */
+    private boolean sniffHls(String u) {
+        java.net.HttpURLConnection c = null;
+        try {
+            c = net().open(u, 0, 64);
+            if (c.getResponseCode() >= 400) return false;
+            String ct = c.getContentType();
+            if (ct != null && ct.toLowerCase(java.util.Locale.ROOT).contains("mpegurl")) return true;
+            byte[] b = new byte[7];
+            java.io.InputStream in = c.getInputStream();
+            int got = 0, k;
+            while (got < b.length && (k = in.read(b, got, b.length - got)) > 0) got += k;
+            return got == 7 && new String(b, java.nio.charset.StandardCharsets.US_ASCII).equals("#EXTM3U");
+        } catch (Exception e) {
+            return false;
+        } finally {
+            if (c != null) c.disconnect();
+        }
+    }
+
+    /** null until the first read decides it. */
+    private Boolean hls;
 
     private static boolean isHls(String url) {
         String u = url.toLowerCase(java.util.Locale.ROOT);
@@ -342,7 +367,9 @@ final class AudioAhead {
             long before = lastMs;
             err = null;
             try {
-                end = isHls(u) ? readHls(u, from) : readFrom(u, from);
+                if (hls == null) hls = isHls(u) || link == null && u.toLowerCase(java.util.Locale.ROOT).startsWith("http") && sniffHls(u);
+                if (hls && !Ffmpeg.available(ctx)) throw new IllegalStateException("bản này thiếu ffmpeg để đọc HLS");
+                end = hls ? readHls(u, from) : readFrom(u, from);
             } catch (InterruptedException e) {
                 break;
             } catch (Exception e) {

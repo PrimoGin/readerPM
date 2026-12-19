@@ -238,11 +238,12 @@ final class AutoSub implements SubEngine {
         // what each speech model heard is kept apart (SenseVoice keeps the old name, so its saved lines stay)
         this.cacheFile = new File(AppDirs.keep(ctx, "autosub"),
                 sha1(cues ? "subs:" + k : viet ? "vi-zipformer:" + k : forcedPara ? "parakeet:" + k : k) + ".json");
-        this.ahead = cues || allowAhead && (link != null || AudioAhead.suits(url) || AudioAhead.hlsAhead(ctx, url));
-        if (!ahead && !cues && u.contains(".m3u8")) {
+        this.ahead = cues || allowAhead && (link != null || AudioAhead.suits(url) || AudioAhead.webAhead(ctx, url));
+        if (!ahead && !cues && u.startsWith("http")) {
             // say why a web film is only heard while it plays (shown in the AI menu's status)
             liveWhy = !Prefs.aiWebAhead(ctx) ? "đã tắt Nghe trước phim web"
-                    : !Ffmpeg.available(ctx) ? "bản này thiếu ffmpeg" : !allowAhead ? "đọc trước đã hỏng lần trước" : null;
+                    : !allowAhead ? "đọc trước đã hỏng lần trước"
+                    : u.contains(".m3u8") && !Ffmpeg.available(ctx) ? "bản này thiếu ffmpeg" : "link này không đọc trước được";
         }
         load();
         long from = posMs;
@@ -326,7 +327,7 @@ final class AutoSub implements SubEngine {
     boolean isAhead() { return ahead; }
 
     /** Turns on reading the sound from the player only, for streams (the caller asked). */
-    static boolean readsAhead(Context c, String url) { return AudioAhead.suits(url) || AudioAhead.hlsAhead(c, url); }
+    static boolean readsAhead(Context c, String url) { return AudioAhead.suits(url) || AudioAhead.webAhead(c, url); }
 
     // ------------------------------------------------------------------ SubEngine
 

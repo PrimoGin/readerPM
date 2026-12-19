@@ -8,7 +8,7 @@ Tài liệu bàn giao cho phiên làm việc sau. Viết ngày 16/12/2026, cập
 
 ## 0. Bắt đầu ở đây (cập nhật 19/12/2026 12:30) – đọc trước nhất
 
-Mục này viết để một chat Claude mới (claude.ai, không có bộ nhớ của kênh) làm tiếp được một mình. Đọc mục 0 → 1 → 14, rồi mục 15 (từ 15j trở đi là phần phụ đề AI; phát hành 4.6.7 → 4.7: mục 17; sau đó 15v chưa dựng). Dự án trình phát máy tính PlayerM: mục 16.
+Mục này viết để một chat Claude mới (claude.ai, không có bộ nhớ của kênh) làm tiếp được một mình. Đọc mục 0 → 1 → 14, rồi mục 15 (từ 15j trở đi là phần phụ đề AI; phát hành 4.6.7 → 4.7: mục 17; sau đó 15v ở bản thử tag test). Dự án trình phát máy tính PlayerM: mục 16.
 
 **Câu mở đầu Sơn dán vào chat mới:** "Anh đang làm app Android readerPM. Repo private PrimoGin/readerPM, nhánh claude/project-thread-4u05yu. Em đọc HANDOFF.md ở gốc nhánh đó (mục 0, 1, 14 và 15j–15p) rồi làm tiếp với anh. Nhớ: viết tiếng Việt, bàn với anh trước, chỉ dựng bản khi anh nói build; commit chưa dựng thì thêm [skip ci]; bản chính vẫn 4.6.6, chưa gộp main." Nếu chat không đọc được repo thì Sơn tải `HANDOFF.md` từ nhánh này rồi gửi kèm.
 
@@ -759,4 +759,5 @@ Sơn báo: xem phim web bằng trình phát của app, phụ đề dịch không
 - **Status giữ lý do:** `AutoSub.liveWhy`; menu AI hiện "Nghe khi phát (không đọc trước được: …)" hoặc "(đã tắt Nghe trước phim web)" / "(bản này thiếu ffmpeg)" / "(đọc trước đã hỏng lần trước)" (VLC mở lại ống chép tiếng).
 - Chưa dựng, chưa thử trên máy.
 - **Bổ sung 23:04** (Sơn: "A dùng 4.7 xịn mà em" → 4.7 vẫn nghe khi phát, không kèm lý do). Nghi: link trang đưa cho trình phát **không có ".m3u8"** trong địa chỉ (trình duyệt nhận luồng theo Content-Type `mpegurl` hoặc `mime=video`), nên `hlsAhead` trả false ngay, hoặc là file video thường (mp4 trên web) vốn chưa bao giờ đọc trước. Sửa: `AudioAhead.hlsAhead` → **`webAhead`**: mọi link http(s) khi công tắc bật (link có .m3u8 thì cần ffmpeg). Lần đọc đầu `run()` quyết định `hls`: có ".m3u8", hoặc (không phải link PikPak) `sniffHls` đọc 64 byte đầu thấy `#EXTM3U` hay Content-Type chứa `mpegurl` → `readHls`; còn lại là file video thường → `readFrom` (MediaExtractor qua http + header, như phim PikPak, tốn dữ liệu bằng cả file vì hình tiếng xen nhau). Thiếu ffmpeg mà là HLS → lỗi "bản này thiếu ffmpeg để đọc HLS" → nghe khi phát kèm lý do. Status: link http không đọc trước → "(link này không đọc trước được)" khi không rõ lý do khác.
+- **Đã dựng bản thử (19/12/2026 ~23:15, Sơn 23:08 "Build"):** commit `f85460f` (commit rỗng để chạy CI sau các commit `[skip ci]`), run 50509146399 thành công, tag `test`. versionName vẫn "4.7"/52 (chưa tăng, Sơn phải cài tay từ tag test). Bản chính vẫn 4.7. Chưa thử trên máy.
 

@@ -233,7 +233,8 @@ final class AutoSub implements SubEngine {
         String k = filmKey(url, key);
         // Sơn asked for this film to be heard again by Parakeet ("Nghe lại bằng Parakeet"): its own lines and .srt,
         // so what SenseVoice heard (and its .srt) stays to compare with
-        this.forcedPara = !cues && !viet && paraFilm(ctx, k) && ModelPack.PARAKEET.ready(ctx);
+        // never for a film SenseVoice heard as Chinese, Japanese or Korean: Parakeet would get it all wrong
+        this.forcedPara = !cues && !viet && paraFilm(ctx, k) && ModelPack.PARAKEET.ready(ctx) && asianFilm(ctx, k) == null;
         // what each speech model heard is kept apart (SenseVoice keeps the old name, so its saved lines stay)
         this.cacheFile = new File(AppDirs.keep(ctx, "autosub"),
                 sha1(cues ? "subs:" + k : viet ? "vi-zipformer:" + k : forcedPara ? "parakeet:" + k : k) + ".json");
@@ -1284,9 +1285,10 @@ final class AutoSub implements SubEngine {
             srtSaved = true;
             dirty = true;
             String base = title == null || title.isEmpty() ? "phim" : title.replaceAll("\\.[A-Za-z0-9]{2,4}$", "");
-            // the model is in the name, so the subtitle list tells SenseVoice's file from Parakeet's
+            // the model is in the name, so the subtitle list tells SenseVoice's file from Parakeet's and Zipformer's
+            // (files from before 19/12/2026 have no model in the name: their label names no model)
             name = base.replaceAll("[\\\\/:*?\"<>|]", "_") + (cues ? ".dich." : ".ai.")
-                    + (viet ? "zipformer." : para ? "parakeet." : "")
+                    + (viet ? "zipformer." : para ? "parakeet." : "sensevoice.")
                     + (viet ? "vi" : lang.isEmpty() ? "goc" : lang) + ".srt";
         }
         String where = writeSrt(name, srt.getBytes(StandardCharsets.UTF_8));
@@ -1354,6 +1356,30 @@ final class AutoSub implements SubEngine {
         return ORIGINAL.equals(target) || TO_VI.equals(target) || TO_EN.equals(target);
     }
 
+    /** Languages SenseVoice can lock on that Parakeet cannot hear at all. */
+    private static final java.util.Set<String> ASIAN = new java.util.HashSet<>(java.util.Arrays.asList("zh", "yue", "ja", "ko"));
+
+    /**
+     * The language SenseVoice locked on for a film when Parakeet cannot hear it (Chinese, Cantonese, Japanese,
+     * Korean), else null. Used to hide "Nghe lại bằng Parakeet" and to ignore it for such films.
+     */
+    static String asianFilm(Context c, String filmKey) {
+        String hl = svHeardLang(new File(AppDirs.keep(c, "autosub"), sha1(filmKey) + ".json"));
+        return ASIAN.contains(hl) ? hl : null;
+    }
+
+    /** Vietnamese name of a language SenseVoice locks on. */
+    static String langName(String l) {
+        switch (l == null ? "" : l) {
+            case "zh": return "tiếng Trung";
+            case "yue": return "tiếng Quảng Đông";
+            case "ja": return "tiếng Nhật";
+            case "ko": return "tiếng Hàn";
+            case "en": return "tiếng Anh";
+            default: return l;
+        }
+    }
+
     /** The language SenseVoice settled on, from a film's kept lines ("" when none). */
     private static String svHeardLang(File f) {
         try {
@@ -1372,12 +1398,15 @@ final class AutoSub implements SubEngine {
     static String subLabel(String name) {
         if (name == null) return null;
         java.util.regex.Matcher m = java.util.regex.Pattern
-                .compile("(?i)^(.*)\\.(ai|dich)\\.(?:(parakeet|zipformer)\\.)?(vi|en|goc)\\.srt$").matcher(name);
+                .compile("(?i)^(.*)\\.(ai|dich)\\.(?:(sensevoice|parakeet|zipformer)\\.)?(vi|en|goc)\\.srt$").matcher(name);
         if (!m.find()) return name;
         String l = m.group(4).toLowerCase(Locale.ROOT);
         String lang = l.equals("vi") ? "tiếng Việt" : l.equals("en") ? "tiếng Anh" : "tiếng gốc";
         if (m.group(2).equalsIgnoreCase("dich")) return "Dịch phụ đề có sẵn · " + lang;
-        String model = m.group(3) == null ? "SenseVoice" : m.group(3).equalsIgnoreCase("parakeet") ? "Parakeet" : "Zipformer";
+        // an old file (no model in its name) may be SenseVoice's or Zipformer's: name neither
+        if (m.group(3) == null) return "Phụ đề AI · " + lang;
+        String g = m.group(3).toLowerCase(Locale.ROOT);
+        String model = g.equals("sensevoice") ? "SenseVoice" : g.equals("parakeet") ? "Parakeet" : "Zipformer";
         return "Phụ đề AI · " + model + " · " + lang;
     }
 

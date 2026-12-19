@@ -44,7 +44,13 @@ final class AutoSubUi {
         m.item(R.drawable.ic_translate, 0, "Dịch phụ đề có sẵn sang tiếng Anh", own, AutoSub.SUB_EN.equals(current), false,
                 () -> set.on(AutoSub.SUB_EN));
         android.content.Context pc = m.context();
-        if (filmKey != null && restart != null && AutoSub.hears(current) && ModelPack.PARAKEET.ready(pc)) {
+        String asian = filmKey == null ? null : AutoSub.asianFilm(pc, filmKey);
+        if (asian != null && filmKey != null && AutoSub.paraFilm(pc, filmKey)) {
+            // turned on before SenseVoice locked the language: say why it is off and let Sơn clear it
+            m.item(R.drawable.ic_subtitles, 0, "Nghe lại bằng Parakeet",
+                    "Phim này nghe ra " + AutoSub.langName(asian) + ", Parakeet không nghe được nên đang dùng SenseVoice · bấm để bỏ",
+                    false, false, () -> AutoSub.setParaFilm(pc, filmKey, false));
+        } else if (asian == null && filmKey != null && restart != null && AutoSub.hears(current) && ModelPack.PARAKEET.ready(pc)) {
             boolean on = AutoSub.paraFilm(pc, filmKey);
             m.item(R.drawable.ic_subtitles, 0, "Nghe lại bằng Parakeet",
                     on ? "Phim này đang nghe bằng Parakeet · bấm để quay về SenseVoice"

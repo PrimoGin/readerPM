@@ -1,14 +1,14 @@
 # HANDOFF – readerPM
 
-Tài liệu bàn giao cho phiên làm việc sau. Viết ngày 16/12/2026, cập nhật lần cuối **19/12/2026 12:10 trên nhánh `claude/project-thread-4u05yu`** (đọc mục 0 trước). Ban đầu viết đối chiếu giữa phiên build cũ trên claude.ai ("Ứng dụng APK đọc file PikPak", 266 lượt, đọc hết từ lượt 0 đến 265) và mã nguồn trong repo lúc này.
+Tài liệu bàn giao cho phiên làm việc sau. Viết ngày 16/12/2026, cập nhật lần cuối **19/12/2026 12:30 trên nhánh `claude/project-thread-4u05yu`** (đọc mục 0 trước). Ban đầu viết đối chiếu giữa phiên build cũ trên claude.ai ("Ứng dụng APK đọc file PikPak", 266 lượt, đọc hết từ lượt 0 đến 265) và mã nguồn trong repo lúc này.
 
 > Không có token, mật khẩu hay khoá nào trong file này. Chỉ ghi **tên** secret.
 
 ---
 
-## 0. Bắt đầu ở đây (cập nhật 19/12/2026 12:10) – đọc trước nhất
+## 0. Bắt đầu ở đây (cập nhật 19/12/2026 12:30) – đọc trước nhất
 
-Mục này viết để một chat Claude mới (claude.ai, không có bộ nhớ của kênh) làm tiếp được một mình. Đọc mục 0 → 1 → 14, rồi mục 15 (từ 15j trở đi là phần phụ đề AI; mới nhất là 15p).
+Mục này viết để một chat Claude mới (claude.ai, không có bộ nhớ của kênh) làm tiếp được một mình. Đọc mục 0 → 1 → 14, rồi mục 15 (từ 15j trở đi là phần phụ đề AI; mới nhất là 15q, chưa dựng).
 
 **Câu mở đầu Sơn dán vào chat mới:** "Anh đang làm app Android readerPM. Repo private PrimoGin/readerPM, nhánh claude/project-thread-4u05yu. Em đọc HANDOFF.md ở gốc nhánh đó (mục 0, 1, 14 và 15j–15p) rồi làm tiếp với anh. Nhớ: viết tiếng Việt, bàn với anh trước, chỉ dựng bản khi anh nói build; commit chưa dựng thì thêm [skip ci]; bản chính vẫn 4.6.6, chưa gộp main." Nếu chat không đọc được repo thì Sơn tải `HANDOFF.md` từ nhánh này rồi gửi kèm.
 
@@ -35,7 +35,7 @@ Mục này viết để một chat Claude mới (claude.ai, không có bộ nh�
 
 (Run `50141845962` lỗi biên dịch, đã sửa ở `fbfe3a5`.)
 
-**Sơn đã thử và xác nhận chạy:** tải về và YouTube; Phụ đề AI của PikPak ở cả ExoPlayer và VLC; phụ đề AI trên máy với phim PikPak và phim trên máy; dịch bắt kịp phim (bản 15m). Chưa báo kết quả: 15n (nghe chuẩn hơn), 15o (Parakeet Ultra) và 15p (Nghe lại bằng Parakeet); cả ba đều có trong bản thử mới nhất.
+**Sơn đã thử và xác nhận chạy:** tải về và YouTube; Phụ đề AI của PikPak ở cả ExoPlayer và VLC; phụ đề AI trên máy với phim PikPak và phim trên máy; dịch bắt kịp phim (bản 15m). Ngày 19/12 lúc 12:20 Sơn báo đã thử Parakeet: **nghe tiếng Anh ổn hơn SenseVoice nhiều**. Chưa báo riêng kết quả 15n và mục "Nghe lại bằng Parakeet" (15p).
 
 **Mô hình AI tải riêng (app chỉ tải từ repo public của Sơn, không tải từ nơi khác)**
 
@@ -57,8 +57,8 @@ CI (bước "Mô hình nhận giọng lên release asr-models" và "Bộ dịch 
 - **Khoá Gemini:** Sơn tự nhập trong app, lưu mã hoá bằng Android Keystore (`Secret`, prefs "gemini"). Không có trong repo hay file này. Không bao giờ hỏi Sơn gửi khoá vào chat.
 
 **Việc còn mở**
-1. Chờ Sơn thử bản thử mới nhất (`6692302`): phần nghe sửa ở 15n; Parakeet Ultra (Cài đặt → Phụ đề → Phụ đề AI trên máy → tải Parakeet Ultra → mở phim tiếng Anh, dòng trạng thái hiện "Nghe tiếng Anh bằng Parakeet"); và mục "Nghe lại bằng Parakeet" trên phim đã có sub SenseVoice.
-2. Hai điểm đã biết của 15p, chưa sửa (chờ Sơn): file Zipformer cũ tên `.ai.vi.srt` hiện nhãn SenseVoice; phim Nhật/Hàn/Trung bật "Nghe lại bằng Parakeet" sẽ nghe sai.
+1. Parakeet Ultra: Sơn đã thử, nghe tiếng Anh tốt hơn SenseVoice nhiều (19/12 12:20).
+2. **15q (đã sửa, CHƯA dựng):** hai lỗi của 15p. Commit có `[skip ci]`; dựng khi Sơn nói "build".
 3. **Để sau:** lọc nhạc nền trước khi nghe (GTCRN của sherpa-onnx, dưới 1 MB), chỉ làm nếu vẫn nghe kém. Không thêm Dolphin (Zipformer nghe tiếng Việt tốt hơn), không cần Zipformer Nhật/Hàn.
 4. Gộp nhánh vào `main` và phát hành bản mới: **chỉ khi Sơn nói rõ** (cách làm ở mục 14).
 5. Dọn tên nội bộ cũ (`Theme.PikPakReader`, giao diện JS "PikPakReader", `rootProject.name`): Sơn chưa chọn, để nguyên. Package id không bao giờ đổi.
@@ -698,3 +698,11 @@ Sơn báo: chọn dịch trên máy, "Dịch sang tiếng Việt" mà phụ đ�
 - **Giới hạn đã biết:** file Zipformer cũ (trước 15p cũng tên `.ai.vi.srt`) sẽ hiện nhãn SenseVoice. Parakeet chỉ nghe tiếng Anh và tiếng châu Âu; phim tiếng Nhật/Hàn/Trung bật mục này sẽ nghe sai (ghi chú trong menu nói "Cho phim tiếng Anh, châu Âu").
 - Kiểm tra: javac như 15j, 1598 lỗi như mốc (toàn lỗi thiếu stub sẵn có), không file nào thêm lỗi. Chưa chạy trên máy.
 - **Đã dựng (19/12/2026 00:21):** commit 6692302, run 50347872024 thành công. Tag test: `readerPM-arm64-v8a.apk` 93.084.896 byte, chứng chỉ SHA-256 c7506ac4…a676 (trùng bản latest), dex có code mới (`pk_films`, `parakeet:`). Không gộp vào main; latest vẫn 4.6.6.
+
+### 15q. Sửa 2 lỗi của 15p (19/12/2026; Sơn 12:20: "em sửa 2 lỗi trên cho anh nhé"; CHƯA dựng, chờ Sơn nói build)
+Sơn báo trước đó: đã thử Parakeet, nghe tiếng Anh ổn hơn SenseVoice nhiều.
+1. **Nhãn mô hình sai cho file Zipformer cũ:** file .srt SenseVoice từ nay tên `<phim>.ai.sensevoice.<vi|en|goc>.srt` (trước là `<phim>.ai.vi.srt`). `AutoSub.subLabel` nhận `sensevoice|parakeet|zipformer`; file cũ không có tên mô hình (có thể của SenseVoice hoặc Zipformer) hiện "Phụ đề AI · tiếng Việt", không gán mô hình nào. Không đổi tên hay xoá file cũ. Không chỗ nào khác trong code tìm file theo tên `.ai.vi.srt` (đã grep).
+2. **Phim Nhật/Hàn/Trung với "Nghe lại bằng Parakeet":** `AutoSub.asianFilm(ctx, filmKey)` đọc `heard_lang` trong cache SenseVoice của phim (`sha1(filmKey).json`); là `zh/yue/ja/ko` thì trả mã đó. Menu AI (`AutoSubUi.addItems`): phim như vậy **không hiện** mục "Nghe lại bằng Parakeet". Nếu phim đã bật mục này từ trước (lúc SenseVoice chưa khoá tiếng) thì hiện dòng xám "Phim này nghe ra tiếng Nhật…, Parakeet không nghe được nên đang dùng SenseVoice · bấm để bỏ" (bấm: xoá khỏi `pk_films`). `forcedPara` trong `AutoSub` thêm điều kiện `asianFilm == null`, nên dù còn trong `pk_films` thì phim này vẫn nghe bằng SenseVoice. `AutoSub.langName()` đổi mã sang tên tiếng Việt.
+- Giới hạn còn lại: phim mới mở lần đầu, SenseVoice chưa đủ 12 phiếu khoá tiếng mà bật ngay "Nghe lại bằng Parakeet" thì app chưa biết là phim châu Á; ghi chú trong menu vẫn nói "Cho phim tiếng Anh, châu Âu".
+- Kiểm tra: thử riêng `subLabel` trên Java máy tính: `.ai.vi.srt` → "Phụ đề AI · tiếng Việt", `.ai.sensevoice.vi.srt` → "… SenseVoice …", `.ai.parakeet.en.srt`, `.ai.zipformer.vi.srt`, `.dich.vi.srt`, tên lạ giữ nguyên: đúng. Chưa chạy javac đầy đủ với stub (sandbox phiên này không có android-all), chưa dựng, chưa thử trên máy.
+

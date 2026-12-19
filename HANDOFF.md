@@ -15,7 +15,7 @@ Mục này viết để một chat Claude mới (claude.ai, không có bộ nh�
 **Đang ở đâu**
 - **Nhánh làm việc:** `claude/project-thread-4u05yu` trên repo private `PrimoGin/readerPM`. Tách từ `main` (4.6.6, `ed0bb4b`), hiện hơn `main` 67 commit. Mọi việc từ 17/12 chiều tới nay nằm ở đây. Các mục 0b, 3, 13 nhắc nhánh `claude/project-thread-28civd` là chuyện cũ: nhánh đó đã gộp vào `main` khi phát hành 4.6.6.
 - **Bản chính thức (tag `latest`, app tự cập nhật từ đây):** vẫn **4.6.6** (versionCode 48), phát hành 17/12/2026. Chưa gộp nhánh 4u05yu vào `main`. Trên nhánh, `app/build.gradle` vẫn ghi 4.6.6/48; khi Sơn bảo phát hành thì tăng lên 4.6.7/49 (xem mục 14).
-- **Bản thử mới nhất (tag `test`, pre-release trên repo public `PrimoGin/readerPM-Public-APK`):** run `50347872024`, commit `6692302` (19/12/2026 00:21), `readerPM-arm64-v8a.apk` 93.084.896 byte, ký cùng chứng chỉ với bản latest (SHA-256 `c7506ac4b341d6f2e858e56e09cdb2d4c0b76cc1335640d8775efb762896a676`). Có đủ mọi mục 15 → 15p. Trong release `test` còn sót file `readerPM-armeabi-v7a.apk` cũ ngày 17/12 (không dùng, bản v7a đã bỏ).
+- **Bản thử mới nhất (tag `test`, pre-release trên repo public `PrimoGin/readerPM-Public-APK`):** run `50450347383`, commit `bfcc566` (19/12/2026 12:46, có 15q), `readerPM-arm64-v8a.apk` 93.084.924 byte. Trước đó: run `50347872024`, commit `6692302` (19/12/2026 00:21), 93.084.896 byte, ký cùng chứng chỉ với bản latest (SHA-256 `c7506ac4b341d6f2e858e56e09cdb2d4c0b76cc1335640d8775efb762896a676`). Có đủ mọi mục 15 → 15p. Trong release `test` còn sót file `readerPM-armeabi-v7a.apk` cũ ngày 17/12 (không dùng, bản v7a đã bỏ).
 - **Mọi mục 15a → 15p đều đã dựng thành bản thử** (chữ "chưa build" ở tiêu đề các mục cũ là lúc viết; dòng "Build thử…/Đã dựng…" trong từng mục ghi run). Commit cuối của nhánh chỉ thêm HANDOFF, có `[skip ci]`.
 
 **Các lần dựng bản thử trên nhánh này** (đều lên tag `test`, cùng chứng chỉ):
@@ -32,6 +32,7 @@ Mục này viết để một chat Claude mới (claude.ai, không có bộ nh�
 | 50295820979 | 59f8479 | SenseVoice nghe chuẩn hơn (15n) | 93.082.008 B |
 | 50330095953 | cc8ccca | Parakeet Ultra (15o) | 93.083.652 B |
 | 50347872024 | 6692302 | Nghe lại bằng Parakeet để so với SenseVoice (15p) | 93.084.896 B |
+| 50450347383 | bfcc566 | Nhãn mô hình, ẩn Parakeet cho phim châu Á (15q) | 93.084.924 B |
 
 (Run `50141845962` lỗi biên dịch, đã sửa ở `fbfe3a5`.)
 
@@ -706,6 +707,7 @@ Sơn báo trước đó: đã thử Parakeet, nghe tiếng Anh ổn hơn SenseVo
 - Giới hạn còn lại: phim mới mở lần đầu, SenseVoice chưa đủ 12 phiếu khoá tiếng mà bật ngay "Nghe lại bằng Parakeet" thì app chưa biết là phim châu Á; ghi chú trong menu vẫn nói "Cho phim tiếng Anh, châu Âu".
 - Lần dựng đầu (run 50450154415, commit fa446a0) lỗi biên dịch: `langName` đã có sẵn trong AutoSub (private); đã bỏ bản trùng, đổi bản cũ thành package-private, chịu null.
 - Kiểm tra: thử riêng `subLabel` trên Java máy tính: `.ai.vi.srt` → "Phụ đề AI · tiếng Việt", `.ai.sensevoice.vi.srt` → "… SenseVoice …", `.ai.parakeet.en.srt`, `.ai.zipformer.vi.srt`, `.dich.vi.srt`, tên lạ giữ nguyên: đúng. Chưa chạy javac đầy đủ với stub (sandbox phiên này không có android-all), chưa dựng, chưa thử trên máy.
+- **Đã dựng (19/12/2026 12:46):** commit bfcc566, run 50450347383 thành công. Tag test: `readerPM-arm64-v8a.apk` 93.084.924 byte (log CI). Không gộp vào main; latest vẫn 4.6.6. Chưa thử trên máy.
 
 ## 16. PlayerM: trình phát cho máy tính (Windows), dự án mới (19/12/2026, đang bàn, chưa có mã)
 - **Sơn chốt (12:29–12:32):** làm một trình phát cho máy tính có (a) phụ đề AI theo các mô hình như readerPM, (b) phát phim từ NAS SMB, (c) phát phim PikPak, đăng nhập bằng ô nhỏ trong menu **Sửa** của trình phát. Máy của Sơn chạy **Windows**. Tách **repo mới** (Sơn tạo, gợi ý tên `PrimoGin/PlayerM`, private). Tên app: **PlayerM**.

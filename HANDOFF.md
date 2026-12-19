@@ -14,7 +14,7 @@ Mục này viết để một chat Claude mới (claude.ai, không có bộ nh�
 
 **Đang ở đâu**
 - **Nhánh làm việc:** `claude/project-thread-4u05yu` trên repo private `PrimoGin/readerPM`. Tách từ `main` (4.6.6, `ed0bb4b`), hiện hơn `main` 67 commit. Mọi việc từ 17/12 chiều tới nay nằm ở đây. Các mục 0b, 3, 13 nhắc nhánh `claude/project-thread-28civd` là chuyện cũ: nhánh đó đã gộp vào `main` khi phát hành 4.6.6.
-- **Bản chính thức (tag `latest`, app tự cập nhật từ đây):** vẫn **4.6.6** (versionCode 48), phát hành 17/12/2026. Chưa gộp nhánh 4u05yu vào `main`. Trên nhánh, `app/build.gradle` vẫn ghi 4.6.6/48; khi Sơn bảo phát hành thì tăng lên 4.6.7/49 (xem mục 14).
+- **Bản chính thức (tag `latest`, app tự cập nhật từ đây):** **4.6.7** (versionCode 49), phát hành 19/12/2026 13:15, `main` = nhánh 4u05yu tại `505157d` (mục 17). Bản kế: 4.6.8/50. Trước đó 4.6.6/48 (17/12).
 - **Bản thử mới nhất (tag `test`, pre-release trên repo public `PrimoGin/readerPM-Public-APK`):** run `50450347383`, commit `bfcc566` (19/12/2026 12:46, có 15q), `readerPM-arm64-v8a.apk` 93.084.924 byte. Trước đó: run `50347872024`, commit `6692302` (19/12/2026 00:21), 93.084.896 byte, ký cùng chứng chỉ với bản latest (SHA-256 `c7506ac4b341d6f2e858e56e09cdb2d4c0b76cc1335640d8775efb762896a676`). Có đủ mọi mục 15 → 15p. Trong release `test` còn sót file `readerPM-armeabi-v7a.apk` cũ ngày 17/12 (không dùng, bản v7a đã bỏ).
 - **Mọi mục 15a → 15p đều đã dựng thành bản thử** (chữ "chưa build" ở tiêu đề các mục cũ là lúc viết; dòng "Build thử…/Đã dựng…" trong từng mục ghi run). Commit cuối của nhánh chỉ thêm HANDOFF, có `[skip ci]`.
 
@@ -725,4 +725,5 @@ Sơn báo trước đó: đã thử Parakeet, nghe tiếng Anh ổn hơn SenseVo
 - Tăng `app/build.gradle` lên versionCode **49** / versionName **"4.6.7"** trên nhánh `claude/project-thread-4u05yu`, dựng thử lên tag `test` trước, thành công thì đẩy nhánh vào `main` (fast-forward từ `ed0bb4b`, 74 commit + commit tăng phiên bản) → workflow đăng release `latest` ở cả hai repo, app trên máy Sơn mời cập nhật.
 - Ghi chú phát hành = tin nhắn commit tăng phiên bản (6 gạch đầu dòng; thẻ cập nhật trong app chỉ hiện tối đa 6).
 - Gồm mọi mục 15 → 15r (trình tải về, tab Tải xuống, Thư mục trên máy, xoay trình phát, Telegram mở link, phụ đề AI trên máy, dịch Gemini/Hy-MT3, Parakeet, nút AI trong VLC).
+- **Đã phát hành (19/12/2026 ~13:15):** commit `505157d`. Bản thử: run 50452066906 (tag `test`) thành công. `main` fast-forward `ed0bb4b..505157d`, run 50452310016 thành công: release `latest` ở `PrimoGin/readerPM` và `PrimoGin/readerPM-Public-APK`, body `versionCode=49 versionName=4.6.7` + ghi chú 6 gạch đầu dòng, `readerPM-arm64-v8a.apk` 93.084.924 byte. Chưa thử trên máy. Từ nay làm tiếp trên nhánh `claude/project-thread-4u05yu` (đang bằng `main`) hoặc nhánh mới tách từ `main`.
 

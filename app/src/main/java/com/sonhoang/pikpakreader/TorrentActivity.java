@@ -25,14 +25,18 @@ import java.util.List;
 /** "Torrent": paste a magnet, choose where it downloads (NAS qBittorrent, PikPak, this phone), watch the lists. */
 public class TorrentActivity extends BaseActivity {
 
-    private static final String T_NAS = "nas", T_PIKPAK = "pikpak", T_PHONE = "phone";
+    private static final String T_NAS = "nas", T_PIKPAK = "pikpak", T_PHONE = "phone", T_TORBOX = "torbox";
+    private static final String[] TARGETS = {T_NAS, T_PIKPAK, T_TORBOX, T_PHONE};
 
     private EditText magnet;
     private MorphButton add;
     private String target;
     private PillTabs seg;
     private TextView targetHint;
-    private LinearLayout nasBox, pikpakBox, phoneBox;
+    private LinearLayout nasBox, pikpakBox, phoneBox, torboxBox;
+    private List<TorBox.Item> tbList;
+    private String tbError;
+    private boolean busyTb;
     private final Handler handler = new Handler(Looper.getMainLooper());
     private List<QBit.Torrent> nasList;
     private List<PikPakApi.OfflineTask> cloudList;
@@ -74,9 +78,8 @@ public class TorrentActivity extends BaseActivity {
         ml.setMargins(Ui.dp(this, 14), Ui.dp(this, 4), Ui.dp(this, 14), Ui.dp(this, 12));
         box.addView(magnet, ml);
 
-        String[] keys = {T_NAS, T_PIKPAK, T_PHONE};
-        seg = new PillTabs(this, new String[]{"NAS qBittorrent", "PikPak", "Trên máy"}, getColor(R.color.accent));
-        seg.setOnPick(i -> setTarget(keys[i]));
+        seg = new PillTabs(this, new String[]{"NAS", "PikPak", "TorBox", "Trên máy"}, getColor(R.color.accent));
+        seg.setOnPick(i -> setTarget(TARGETS[i]));
         LinearLayout.LayoutParams sl = new LinearLayout.LayoutParams(-1, -2);
         sl.setMargins(Ui.dp(this, 14), 0, Ui.dp(this, 14), Ui.dp(this, 6));
         box.addView(seg, sl);
@@ -97,6 +100,7 @@ public class TorrentActivity extends BaseActivity {
         box.addView(openFile);
 
         phoneBox = section(box);
+        torboxBox = section(box);
         nasBox = section(box);
         pikpakBox = section(box);
 
@@ -108,8 +112,10 @@ public class TorrentActivity extends BaseActivity {
                 && !"magnet".equals(getIntent().getData().getScheme()) && !"ed2k".equals(getIntent().getData().getScheme())) {
             openTorrentFile(getIntent().getData());
         }
-        setTarget(m != null && m.startsWith("ed2k://") ? T_PIKPAK : Nas.withQb(this) != null ? T_NAS
+        String asked = getIntent().getStringExtra("target");
+        setTarget(m != null && m.startsWith("ed2k://") ? T_PIKPAK : asked != null ? asked : Nas.withQb(this) != null ? T_NAS
                 : getSharedPreferences("settings", MODE_PRIVATE).getString("torrent_target", T_PIKPAK));
+        if (T_TORBOX.equals(asked) && !TorBox.hasKey(this)) torboxKeyDialog();
     }
 
     @Override
@@ -167,7 +173,8 @@ public class TorrentActivity extends BaseActivity {
     private void setTarget(String t) {
         target = t;
         getSharedPreferences("settings", MODE_PRIVATE).edit().putString("torrent_target", t).apply();
-        seg.select(T_NAS.equals(t) ? 0 : T_PIKPAK.equals(t) ? 1 : 2, false);
+        int at = java.util.Arrays.asList(TARGETS).indexOf(t);
+        seg.select(at < 0 ? 3 : at, false);
         Nas q = Nas.withQb(this);
         switch (t) {
             case T_NAS:
@@ -176,6 +183,12 @@ public class TorrentActivity extends BaseActivity {
                 break;
             case T_PIKPAK:
                 targetHint.setText("PikPak tải lên mây (Tải ngoại tuyến). Cần còn chỗ trống trong tài khoản PikPak.");
+                break;
+            case T_TORBOX:
+                targetHint.setText(TorBox.hasKey(this)
+                        ? "TorBox tải trên máy chủ của họ rồi phát qua HTTPS, máy không tải torrent. Gói miễn phí: 10 lượt/tháng, "
+                        + "mỗi torrent tối đa 10 GB, file không mở trong 30 ngày thì bị xoá."
+                        : "Chưa có khoá TorBox: tạo tài khoản ở torbox.app, lấy khoá API ở Settings rồi bấm \"Khoá TorBox\" bên dưới.");
                 break;
             default:
                 targetHint.setText("Tải ngay trên điện thoại và xem trong lúc tải. Trong lúc xem, máy chia sẻ lại cho người khác "
@@ -210,6 +223,16 @@ public class TorrentActivity extends BaseActivity {
                 }), e -> { add.idle(); Fx.shake(magnet); toast("Chưa gửi được: " + App.errorText(e)); });
                 break;
             }
+            case T_TORBOX:
+                if (!TorBox.hasKey(this)) { torboxKeyDialog(); return; }
+                add.busy();
+                App.bg(() -> TorBox.add(this, m), id -> add.ok(() -> {
+                    add.idle();
+                    toast("TorBox đã nhận, xong thì bấm Xem");
+                    magnet.setText("");
+                    refresh();
+                }), e -> { add.idle(); Fx.shake(magnet); toast(App.errorText(e)); });
+                break;
             case T_PIKPAK:
                 if (!api().isLoggedIn()) { toast("Đăng nhập PikPak trước (tab Thư viện)"); return; }
                 add.busy();
@@ -247,7 +270,94 @@ public class TorrentActivity extends BaseActivity {
             App.bg(() -> api().offlineTasks(), l -> { busyCloud = false; cloudList = l; cloudError = null; renderCloud(); },
                     e -> { busyCloud = false; cloudError = App.errorText(e); renderCloud(); });
         }
+        if (TorBox.hasKey(this) && !busyTb) {
+            busyTb = true;
+            App.bg(() -> TorBox.list(this), l -> { busyTb = false; tbList = l; tbError = null; renderTorbox(); },
+                    e -> { busyTb = false; tbError = App.errorText(e); renderTorbox(); });
+        } else if (!TorBox.hasKey(this)) renderTorbox();
         renderPhone();
+    }
+
+    // ---- TorBox (Sơn 20/12) ---------------------------------------------------------------------
+
+    private void renderTorbox() {
+        torboxBox.removeAllViews();
+        boolean key = TorBox.hasKey(this);
+        if (!T_TORBOX.equals(target) && (!key || tbList == null || tbList.isEmpty())) return;
+        String plan = TorBox.plan(this);
+        header(torboxBox, "Trên TorBox" + (plan.isEmpty() ? "" : " · gói " + plan) + (tbList != null ? " · " + tbList.size() : ""));
+        LinearLayout g = Ui.group(this);
+        torboxBox.addView(g);
+        Ui.addRow(this, g, Ui.row(this, R.drawable.ic_key, "Khoá TorBox",
+                key ? "Đã lưu " + TorBox.keyHint(this) : "Chưa có · lấy ở torbox.app → Settings → API Key", null, false, this::torboxKeyDialog));
+        if (!key) return;
+        if (tbError != null) {
+            Ui.addRow(this, g, Ui.row(this, R.drawable.ic_info, "Chưa đọc được danh sách TorBox", tbError, null, false, null));
+            return;
+        }
+        if (tbList == null) {
+            Ui.addRow(this, g, Ui.row(this, R.drawable.ic_refresh, "Đang tải danh sách…", null, null, false, null));
+            return;
+        }
+        if (tbList.isEmpty()) {
+            g.addView(Ui.emptyView(this, R.drawable.ic_cloud, "Chưa có torrent nào", "Dán magnet rồi bấm Thêm torrent, hoặc \"Xem trên TorBox\" trong trình duyệt", null, null));
+            return;
+        }
+        for (TorBox.Item it : tbList) {
+            Ui.addRow(this, g, item(it.ready ? R.drawable.ic_check_circle : R.drawable.ic_cloud, it.name, it.ready ? 1f : it.progress,
+                    TorBox.info(it), getColor(it.ready ? R.color.green : R.color.blue),
+                    it.ready ? "Xem" : null, () -> { if (it.ready) TorrentQuick.pick(this, it); else TorrentQuick.follow(this, null, it.id); },
+                    () -> torboxMenu(it)));
+        }
+    }
+
+    private void torboxMenu(TorBox.Item it) {
+        Ui.Sheet sh = new Ui.Sheet(this).header(it.name, TorBox.info(it), null, 0);
+        if (it.ready) {
+            sh.add(R.drawable.ic_play, "Xem", () -> TorrentQuick.pick(this, it));
+            sh.add(R.drawable.ic_download, "Tải về máy", "Tải file video từ TorBox bằng trình tải của app", null, false, () -> {
+                List<TorBox.File> vs = it.videos();
+                if (vs.isEmpty()) { toast("Không có file video"); return; }
+                TorBox.File f = vs.get(0);
+                App.bg(() -> TorBox.link(this, it.id, f.id), url -> {
+                    DownloadService.enqueueUrl(this, url, f.name, f.size);
+                    toast("Đang tải " + f.name);
+                }, e -> toast(App.errorText(e)));
+            });
+        } else {
+            sh.add(R.drawable.ic_play, "Chờ xong rồi xem", () -> TorrentQuick.follow(this, null, it.id));
+        }
+        sh.add(R.drawable.ic_delete, "Xoá khỏi TorBox", null, null, true,
+                () -> App.bg(() -> { TorBox.delete(this, it.id); return true; }, ok -> refresh(), e -> toast(App.errorText(e))));
+        sh.show();
+    }
+
+    private void torboxKeyDialog() {
+        EditText e = new EditText(this);
+        e.setSingleLine(true);
+        e.setHint("Khoá API TorBox");
+        e.setInputType(android.text.InputType.TYPE_CLASS_TEXT | android.text.InputType.TYPE_TEXT_VARIATION_PASSWORD);
+        android.widget.FrameLayout fl = new android.widget.FrameLayout(this);
+        int pad = Ui.dp(this, 20);
+        fl.setPadding(pad, pad / 2, pad, 0);
+        fl.addView(e);
+        new androidx.appcompat.app.AlertDialog.Builder(this)
+                .setTitle("Khoá TorBox")
+                .setMessage("Vào torbox.app → Settings → API Key, sao chép rồi dán vào đây. Khoá được mã hoá, chỉ lưu trên máy này. "
+                        + "Để trống rồi Lưu để xoá khoá.")
+                .setView(fl)
+                .setPositiveButton("Lưu", (d, w) -> {
+                    TorBox.setKey(this, e.getText().toString());
+                    tbList = null;
+                    tbError = null;
+                    setTarget(target);
+                    if (!TorBox.hasKey(this)) { renderTorbox(); return; }
+                    App.bg(() -> TorBox.checkPlan(this),
+                            p -> { toast("Đã lưu khoá TorBox" + (p.isEmpty() ? "" : " · gói " + p)); refresh(); },
+                            err -> { toast("Khoá chưa dùng được: " + App.errorText(err)); refresh(); });
+                })
+                .setNegativeButton("Thôi", null)
+                .show();
     }
 
     private void header(LinearLayout box, String text) {

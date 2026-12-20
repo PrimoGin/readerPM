@@ -152,6 +152,25 @@ public final class Stream {
     }
 
     /** Start the default (or given) player on a local-server URL. {@code key} keeps the resume position. */
+    /** A web link that plays as it is (TorBox's HTTPS links): in the chosen player. */
+    public static void playUrl(Activity a, String url, String title, String key, String player) {
+        String p = player != null ? player : Prefs.player(a);
+        if (Prefs.PLAYER_ASK.equals(p)) {
+            PlayerLauncher.choosePlayer(a, chosen -> playUrl(a, url, title, key, chosen));
+            return;
+        }
+        if (Prefs.PLAYER_VLC.equals(p) || Prefs.PLAYER_EXO.equals(p)) {
+            Class<?> target = Prefs.PLAYER_EXO.equals(p) ? PlayerActivity.class : VlcPlayerActivity.class;
+            a.startActivity(new Intent(a, target)
+                    .putExtra("url", url)
+                    .putExtra("name", title)
+                    .putExtra("fileId", key)
+                    .putExtra("resume", key == null ? 0 : Prefs.resumeMs(a, key)));
+        } else {
+            PlayerLauncher.openStreamExternal(a, url, p, title, "", "", "");
+        }
+    }
+
     public static void play(Activity a, LocalServer.Source src, String title, String key, String player) {
         String p = player != null ? player : Prefs.player(a);
         if (Prefs.PLAYER_ASK.equals(p)) {

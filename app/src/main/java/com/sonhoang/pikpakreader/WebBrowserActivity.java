@@ -1114,7 +1114,8 @@ public class WebBrowserActivity extends AppCompatActivity {
                 return true;
             }
             if (u.startsWith("magnet:") || u.toLowerCase(Locale.ROOT).startsWith("ed2k:")) {
-                if (t == active) startActivity(new Intent(WebBrowserActivity.this, TorrentActivity.class).putExtra("magnet", u));
+                // the sheet with "Xem ngay" / TorBox / PikPak / NAS (Sơn 20/12), not straight to the Torrent page
+                if (t == active) magnetMenu(u);
                 return true;
             }
             if (!inBrowser) {
@@ -1376,7 +1377,7 @@ public class WebBrowserActivity extends AppCompatActivity {
         PikPakApi.Share sh = u.contains("mypikpak.com/s/") ? PikPakApi.Share.parse(u, null) : null;
         if (sh != null) { openShare(sh); return; }
         if (u.startsWith("magnet:") || u.toLowerCase(Locale.ROOT).startsWith("ed2k:")) {
-            startActivity(new Intent(this, TorrentActivity.class).putExtra("magnet", u));
+            magnetMenu(u);
             return;
         }
         String scheme = Uri.parse(u).getScheme();
@@ -1634,10 +1635,21 @@ public class WebBrowserActivity extends AppCompatActivity {
     // ------------------------------------------------------------------ long-press menu
 
     /** Long press (or a page's "Copy" button) on a magnet / ed2k link: NAS, PikPak, Torrent screen, other apps. */
+    /** The magnet sheet on screen: a page that fires the same link twice must not stack a second sheet (Sơn 20/12). */
+    private android.app.Dialog magnetSheet;
+
     private void magnetMenu(String m) {
+        if (magnetSheet != null && magnetSheet.isShowing()) return;
         boolean ed2k = m.toLowerCase(Locale.ROOT).startsWith("ed2k:");
         Nas q = ed2k ? null : Nas.withQb(this);
         Ui.Sheet sh = new Ui.Sheet(this).header(TorrentStream.nameOf(m), ed2k ? "Link ed2k (eMule)" : "Link magnet", null, 0);
+        if (!ed2k) {
+            sh.add(R.drawable.ic_play, "Xem ngay (stream trên máy)", "Vừa tải vừa xem, chỉ tải phần sắp chiếu · thoát ra là xoá file tạm",
+                    null, false, () -> TorrentQuick.watchNow(this, m));
+            sh.add(R.drawable.ic_cloud, "Xem trên TorBox", TorBox.hasKey(this) ? "TorBox tải trên mây rồi phát, máy không phải tải torrent"
+                    : "Cần khoá TorBox (dán trong mục Torrent → TorBox)", null, false, () -> TorrentQuick.torbox(this, m));
+            sh.group();
+        }
         if (App.api(this).isLoggedIn()) {
             sh.add(R.drawable.ic_cloud, "Gửi lên PikPak (tải trên mây)", "Vào thư mục My Pack khi xong", null, false,
                     () -> App.bg(() -> { App.api(this).addOffline(m); return true; },
@@ -1670,7 +1682,7 @@ public class WebBrowserActivity extends AppCompatActivity {
                         startActivity(Intent.createChooser(new Intent(Intent.ACTION_SEND).setType("text/plain")
                                 .putExtra(Intent.EXTRA_TEXT, m), "Gửi link")))
                 .add(R.drawable.ic_copy, "Sao chép link", () -> copy(m));
-        sh.show();
+        magnetSheet = sh.show();
     }
 
     // ------------------------------------------------------------------ long-press menu

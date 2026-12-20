@@ -47,6 +47,13 @@ public final class TorrentStream {
 
         /** Set when the user wants the finished video kept (copied to the download folder). */
         public volatile boolean keep, saved;
+        /**
+         * "Xem ngay" (Sơn 20/12): only the part about to play is fetched, and the torrent stops and its files go
+         * once nothing has been read for a while (the player closed), unless Sơn chose to keep it.
+         */
+        public volatile boolean watchOnly;
+        volatile long lastRead;
+        volatile int winAt = -1000;
 
         public boolean complete() {
             try {
@@ -225,6 +232,7 @@ public final class TorrentStream {
         Context c = ctx.getApplicationContext();
         if (j.keep) return;
         j.keep = true;
+        if (j.watchOnly) wholeFile(j);
         new Thread(() -> {
             while (!j.stopped && !j.failed && !j.complete()) {
                 try { Thread.sleep(4000); } catch (InterruptedException e) { return; }
@@ -238,6 +246,61 @@ public final class TorrentStream {
                 Island.show("Không lưu được: " + App.errorText(e), false);
             }
         }, "torrent-keep").start();
+    }
+
+    /** Back to fetching the whole chosen file (after "Xem ngay" kept only a window). */
+    private static void wholeFile(Job j) {
+        TorrentHandle th = j.th;
+        if (th == null || j.ti == null || j.file < 0) return;
+        try {
+            Priority[] prio = new Priority[j.ti.files().numFiles()];
+            for (int i = 0; i < prio.length; i++) prio[i] = i == j.file ? Priority.DEFAULT : Priority.IGNORE;
+            th.prioritizeFiles(prio);
+        } catch (Exception ignored) { }
+    }
+
+    /** About this much of the film ahead of what plays is fetched in "Xem ngay" (some minutes of video). */
+    private static final long WINDOW_BYTES = 256L * 1024 * 1024;
+
+    /** "Xem ngay": fetch only the pieces from {@code piece} to a window ahead, plus the file's last pieces (MP4 index). */
+    private static void window(Job j, int piece) {
+        if (Math.abs(piece - j.winAt) < 8) return;
+        j.winAt = piece;
+        TorrentHandle th = j.th;
+        if (th == null || j.ti == null) return;
+        try {
+            int pl = j.ti.pieceLength();
+            int n = j.ti.numPieces();
+            int first = (int) (j.fileOffset / pl), last = (int) ((j.fileOffset + j.fileSize - 1) / pl);
+            int ahead = (int) Math.max(16, WINDOW_BYTES / pl);
+            Priority[] pr = new Priority[n];
+            for (int p = 0; p < n; p++) {
+                boolean want = p >= first && p <= last
+                        && (p >= piece && p <= piece + ahead || p >= last - 1 || p <= first + 1);
+                pr[p] = !want ? Priority.IGNORE : p <= piece + 6 ? Priority.TOP_PRIORITY : Priority.DEFAULT;
+            }
+            th.prioritizePieces(pr);
+        } catch (Exception ignored) { }
+    }
+
+    /** Starts a "Xem ngay" torrent: a window of pieces, and a watcher that stops it when the player has gone. */
+    public static Job watch(Context ctx, String magnet) {
+        Job j = start(ctx, magnet);
+        if (j.watchOnly) return j;
+        j.watchOnly = true;
+        j.lastRead = System.currentTimeMillis();
+        new Thread(() -> {
+            while (!j.stopped && !j.failed) {
+                try { Thread.sleep(10_000); } catch (InterruptedException e) { return; }
+                // nothing read for 2 minutes (player closed) and not kept: stop and delete its files
+                if (!j.keep && j.ready() && System.currentTimeMillis() - j.lastRead > 120_000) {
+                    stop(j);
+                    Island.show("Đã dừng torrent xem ngay và xoá file tạm", true);
+                    return;
+                }
+            }
+        }, "torrent-watch").start();
+        return j;
     }
 
     public static void stop(Job j) {
@@ -281,9 +344,12 @@ public final class TorrentStream {
                         int pl = j.ti.pieceLength();
                         long abs = j.fileOffset + pos;
                         int piece = (int) (abs / pl);
+                        j.lastRead = System.currentTimeMillis();
+                        if (j.watchOnly && !j.keep) window(j, piece);
                         TorrentHandle th = j.th;
                         long waited = 0;
                         while (!j.stopped && th != null && !th.havePiece(piece)) {
+                            j.lastRead = System.currentTimeMillis();
                             if (waited % 2000 == 0) {
                                 int last = (int) ((j.fileOffset + j.fileSize - 1) / pl);
                                 for (int p = piece; p <= Math.min(last, piece + 6); p++) th.piecePriority(p, Priority.TOP_PRIORITY);

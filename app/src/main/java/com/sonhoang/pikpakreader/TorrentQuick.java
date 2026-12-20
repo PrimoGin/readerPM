@@ -1,0 +1,143 @@
+package com.sonhoang.pikpakreader;
+
+import android.app.Activity;
+import android.content.Intent;
+import android.os.Handler;
+import android.os.Looper;
+import android.widget.LinearLayout;
+import android.widget.ProgressBar;
+import android.widget.TextView;
+
+import androidx.appcompat.app.AlertDialog;
+
+import java.util.List;
+
+/**
+ * Straight from a magnet link to the player (Sơn 20/12): "Xem ngay" streams it on the phone (only the part about to
+ * play is fetched, the files go when the player closes), "Xem trên TorBox" lets TorBox fetch it and plays TorBox's
+ * HTTPS link. Both show a small waiting box, then ask which video when there are several.
+ */
+final class TorrentQuick {
+
+    private TorrentQuick() { }
+
+    /** A waiting box with a line of progress and "Huỷ". */
+    static final class Wait {
+        final AlertDialog d;
+        final TextView line;
+        volatile boolean cancelled;
+
+        Wait(Activity a, String title) {
+            LinearLayout box = new LinearLayout(a);
+            box.setOrientation(LinearLayout.VERTICAL);
+            int p = Ui.dp(a, 22);
+            box.setPadding(p, p / 2, p, 0);
+            ProgressBar bar = new ProgressBar(a, null, android.R.attr.progressBarStyleHorizontal);
+            bar.setIndeterminate(true);
+            box.addView(bar);
+            line = Ui.text(a, "", 13, a.getColor(R.color.text2));
+            line.setPadding(0, Ui.dp(a, 8), 0, 0);
+            box.addView(line);
+            d = new AlertDialog.Builder(a).setTitle(title).setView(box)
+                    .setNegativeButton("Huỷ", (x, w) -> cancelled = true)
+                    .setCancelable(false).show();
+        }
+
+        void set(String s) { line.setText(s); }
+        void close() { try { d.dismiss(); } catch (Exception ignored) { } }
+    }
+
+    // ------------------------------------------------------------------ on the phone
+
+    static void watchNow(Activity a, String magnet) {
+        if (Prefs.torrentWifiOnly(a) && !TorrentStream.onWifi(a)) {
+            Ui.snack(a, "Đang dùng 4G: bật wifi, hoặc tắt \"Chỉ khi có wifi\" trong mục Torrent");
+            return;
+        }
+        TorrentStream.Job j = TorrentStream.watch(a, magnet);
+        Wait w = new Wait(a, "Xem ngay");
+        Handler h = new Handler(Looper.getMainLooper());
+        h.post(new Runnable() {
+            @Override public void run() {
+                if (a.isFinishing() || a.isDestroyed()) return;
+                if (w.cancelled) { TorrentStream.stop(j); return; }
+                if (j.failed) { w.close(); Ui.snack(a, j.state); return; }
+                if (!j.ready()) {
+                    w.set(j.state + (j.name.isEmpty() ? "" : "\n" + j.name));
+                    h.postDelayed(this, 500);
+                    return;
+                }
+                w.close();
+                if (j.videos.size() > 1) {
+                    Ui.Sheet sh = new Ui.Sheet(a).title("Chọn video trong torrent");
+                    for (int idx : j.videos)
+                        sh.add(R.drawable.ic_play, j.videoName(idx), App.humanSize(j.videoSize(idx)), null, false, () -> {
+                            if (idx != j.file) TorrentStream.choose(j, idx);
+                            play(a, j);
+                        });
+                    sh.show();
+                } else play(a, j);
+            }
+        });
+    }
+
+    private static void play(Activity a, TorrentStream.Job j) {
+        Toasts.show(a, "Vừa tải vừa xem · thoát trình phát là tự xoá file tạm (muốn giữ: mục Torrent → Lưu vào máy)");
+        Stream.play(a, TorrentStream.source(j), j.fileName(), null, null);
+    }
+
+    // ------------------------------------------------------------------ TorBox
+
+    static void torbox(Activity a, String magnet) {
+        if (!TorBox.hasKey(a)) {
+            Ui.snack(a, "Chưa có khoá TorBox: dán khoá trong mục Torrent → TorBox", "Mở", () ->
+                    a.startActivity(new Intent(a, TorrentActivity.class).putExtra("magnet", magnet).putExtra("target", "torbox")));
+            return;
+        }
+        Wait w = new Wait(a, "Xem trên TorBox");
+        w.set("Đang gửi lên TorBox…");
+        App.bg(() -> TorBox.add(a, magnet), id -> follow(a, w, id), e -> { w.close(); Ui.snack(a, App.errorText(e)); });
+    }
+
+    /** Waits for TorBox to have the torrent, then plays it. */
+    static void follow(Activity a, Wait w0, int id) {
+        Wait w = w0 != null ? w0 : new Wait(a, "Xem trên TorBox");
+        Handler h = new Handler(Looper.getMainLooper());
+        h.post(new Runnable() {
+            int fails;
+            @Override public void run() {
+                if (a.isFinishing() || a.isDestroyed()) return;
+                if (w.cancelled) { Ui.snack(a, "TorBox vẫn tải tiếp, xem sau trong mục Torrent → TorBox"); return; }
+                App.bg(() -> TorBox.get(a, id), it -> {
+                    if (w.cancelled) return;
+                    if (!it.ready) {
+                        w.set(TorBox.info(it) + (it.name.isEmpty() ? "" : "\n" + it.name));
+                        h.postDelayed(this, 3000);
+                        return;
+                    }
+                    w.close();
+                    pick(a, it);
+                }, e -> {
+                    if (++fails >= 4) { w.close(); Ui.snack(a, App.errorText(e)); return; }
+                    h.postDelayed(this, 4000);
+                });
+            }
+        });
+    }
+
+    /** One video plays at once; several: a list to choose from. */
+    static void pick(Activity a, TorBox.Item it) {
+        List<TorBox.File> vs = it.videos();
+        if (vs.isEmpty()) { Ui.snack(a, "Torrent này không có file video"); return; }
+        if (vs.size() == 1) { playTorbox(a, it, vs.get(0)); return; }
+        Ui.Sheet sh = new Ui.Sheet(a).title("Chọn video");
+        for (TorBox.File f : vs) sh.add(R.drawable.ic_play, f.name, App.humanSize(f.size), null, false, () -> playTorbox(a, it, f));
+        sh.show();
+    }
+
+    static void playTorbox(Activity a, TorBox.Item it, TorBox.File f) {
+        App.bg(() -> TorBox.link(a, it.id, f.id),
+                url -> Stream.playUrl(a, url, f.name, "torbox:" + it.id + ":" + f.id, null),
+                e -> Ui.snack(a, App.errorText(e)));
+    }
+}

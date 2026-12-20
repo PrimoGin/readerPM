@@ -54,6 +54,16 @@ final class LocalMt {
         sp(c).edit().putString("mt_engine", local ? "local" : "gemini").apply();
     }
 
+    /** Sơn 20/12: Groq can be the translator itself, not only Gemini's stand-in. "gemini", "groq" or "local". */
+    static String engine(Context c) { return sp(c).getString("mt_engine", "gemini"); }
+
+    static void setEngine(Context c, String e) { sp(c).edit().putString("mt_engine", e).apply(); }
+
+    static boolean groqChosen(Context c) { return "groq".equals(engine(c)); }
+
+    /** The online translator in use, for the menus. */
+    static String cloudName(Context c) { return groqChosen(c) ? "Groq" : "Gemini"; }
+
     static String speedText() {
         double s = secPerLine;
         return s <= 0 ? "đang mở mô hình" : String.format(java.util.Locale.ROOT, "khoảng %.1f giây mỗi câu", s);

@@ -366,7 +366,8 @@ public class SettingsActivity extends AppCompatActivity {
                 + (ModelPack.PARAKEET.ready(this) ? " · Parakeet đã tải" : "");
         Ui.addRow(this, g, Ui.row(this, R.drawable.ic_subtitles, "Phụ đề AI trên máy",
                 "Máy tự nghe tiếng phim, không cần PikPak · " + asr, null, false, () -> openPage("sub_local")));
-        String tr = LocalMt.chosen(this)
+        String tr = LocalMt.groqChosen(this) ? "Dịch bằng Groq · " + (Groq.hasKey(this) ? Groq.model(this) : "chưa có khoá")
+                : LocalMt.chosen(this)
                 ? "Dịch trên máy bằng Hy-MT3 · " + (ModelPack.HYMT.ready(this) ? "đã tải" : "chưa tải")
                 : "Dịch bằng Gemini · " + (Gemini.hasKey(this) ? "có khoá" : "chưa có khoá")
                         + (Groq.hasKey(this) ? " · Groq dự phòng" : "");
@@ -439,7 +440,7 @@ public class SettingsActivity extends AppCompatActivity {
                 "Lúc bật dịch hoặc tua tới đoạn chưa nghe, phim tạm dừng tới khi có sẵn khoảng 1 phút câu (có nút Xem luôn)",
                 Prefs.aiWait(this), v -> Prefs.setAiWait(this, v)));
         Ui.addRow(this, g, Ui.row(this, R.drawable.ic_translate, "Dịch phụ đề",
-                LocalMt.chosen(this) ? "Đang dịch trên máy bằng Hy-MT3" : "Đang dịch bằng Gemini", null, false,
+                LocalMt.chosen(this) ? "Đang dịch trên máy bằng Hy-MT3" : "Đang dịch bằng " + LocalMt.cloudName(this), null, false,
                 () -> openPage("sub_translate")));
         Ui.addRow(this, g, Ui.row(this, R.drawable.ic_folder, "Thư mục mô hình", ModelPack.rootDisplay(this),
                 null, false, () -> openPage("sub_models")));
@@ -448,16 +449,23 @@ public class SettingsActivity extends AppCompatActivity {
     private void subTranslatePage() {
         listenModels();
         boolean local = LocalMt.chosen(this);
+        String eng = LocalMt.engine(this);
         section("Dịch bằng");
         LinearLayout g = group();
         Ui.addRow(this, g, Ui.row(this, R.drawable.ic_cloud, "Gemini (khoá của anh)",
-                "Nhanh, dịch 50 câu mỗi lần · cần mạng và khoá Google AI Studio", local ? null : "Đang dùng", false, () -> {
-                    LocalMt.setChosen(this, false);
+                "Nhanh, dịch 50 câu mỗi lần · cần mạng và khoá Google AI Studio", "gemini".equals(eng) ? "Đang dùng" : null, false, () -> {
+                    LocalMt.setEngine(this, "gemini");
+                    build();
+                }));
+        Ui.addRow(this, g, Ui.row(this, R.drawable.ic_cloud, "Groq (khoá của anh)",
+                "Rất nhanh · cần mạng và khoá Groq (dán ở mục Groq bên dưới)", "groq".equals(eng) ? "Đang dùng" : null, false, () -> {
+                    LocalMt.setEngine(this, "groq");
+                    if (!Groq.hasKey(this)) Toasts.show(this, "Dán khoá Groq ở mục Groq bên dưới");
                     build();
                 }));
         Ui.addRow(this, g, Ui.row(this, R.drawable.ic_phone, "Trên máy (Hy-MT3)",
                 "Không cần mạng, không tốn lượt · chậm hơn, dùng nhiều pin", local ? "Đang dùng" : null, false, () -> {
-                    LocalMt.setChosen(this, true);
+                    LocalMt.setEngine(this, "local");
                     if (!ModelPack.HYMT.ready(this) && !ModelPack.HYMT.downloading())
                         Toasts.show(this, "Cần tải Hy-MT3 bên dưới (nên dùng Wi-Fi)");
                     build();
@@ -486,7 +494,7 @@ public class SettingsActivity extends AppCompatActivity {
                 Gemini.usageText(this) + " Phim trên máy dịch mỗi lần 50 câu; phim xem qua mạng dịch theo từng đoạn vài giây nên tốn lượt hơn.",
                 null, false, null));
 
-        section("Dự phòng: Groq");
+        section(LocalMt.groqChosen(this) ? "Dịch bằng Groq" : "Groq (đang dự phòng cho Gemini)");
         g = group();
         Ui.addRow(this, g, Ui.row(this, R.drawable.ic_key, "Khoá API Groq",
                 Groq.hasKey(this) ? "Đã lưu " + Groq.keyHint(this) + " · hôm nay " + Groq.usedToday(this) + " lần"
@@ -500,7 +508,7 @@ public class SettingsActivity extends AppCompatActivity {
                     .setSingleChoiceItems(labels, cur, (d, w) -> { Groq.setModel(this, ms[w]); d.dismiss(); build(); })
                     .setNegativeButton("Thôi", null).show();
         }));
-        note("Gemini hết lượt trong ngày (hoặc từ chối khoá) thì tự dịch tiếp bằng Groq; Groq cũng hết thì hiện tiếng gốc. "
+        note("Bộ dịch đang chọn hết lượt trong ngày (hoặc từ chối khoá) thì tự dịch tiếp bằng bộ kia nếu có khoá; cả hai cùng hết thì hiện tiếng gốc. "
                 + "Không cần chạy lệnh curl trên trang Groq, chỉ cần dán khoá vào đây.");
     }
 

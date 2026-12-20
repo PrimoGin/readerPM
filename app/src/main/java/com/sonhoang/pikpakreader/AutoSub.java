@@ -397,7 +397,8 @@ final class AutoSub implements SubEngine {
             if (localTr) sb.append("\nDịch trên máy bằng Hy-MT3 · ").append(LocalMt.speedText())
                     .append(" · dịch trước tối đa ").append(LOCAL_AHEAD_MS / 60_000).append(" phút");
             else {
-                if (onGroq) sb.append("\nĐang dịch bằng Groq · ").append(Groq.model(ctx)).append(" (Gemini hết lượt hoặc không dùng được)");
+                if (onGroq) sb.append("\nĐang dịch bằng Groq · ").append(Groq.model(ctx))
+                        .append(LocalMt.groqChosen(ctx) ? "" : " (Gemini hết lượt hoặc không dùng được)");
                 if (Gemini.hasKey(ctx)) sb.append("\nGemini hôm nay: ").append(Gemini.usedToday(ctx)).append("/").append(Gemini.perDayTotal(ctx)).append(" lần · ").append(Gemini.model(ctx));
                 if (Groq.hasKey(ctx)) sb.append(Gemini.hasKey(ctx) ? " · " : "\n").append("Groq hôm nay: ").append(Groq.usedToday(ctx)).append(" lần")
                         .append(Groq.outToday(ctx) ? " (hết lượt)" : "");
@@ -1002,9 +1003,21 @@ final class AutoSub implements SubEngine {
         return Gemini.hasKey(c) && !Gemini.outToday(c) || Groq.ready(c);
     }
 
-    /** Online translation: Gemini first, Groq when Gemini has no calls left today or refuses the key (Sơn 20/12). */
+    /**
+     * Online translation with the translator Sơn chose (Gemini or Groq). The other one, when it has a key, only
+     * takes over when the chosen one has no calls left today or refuses its key.
+     */
     private String[] cloud(List<Gemini.Item> context, List<String> texts) throws java.io.IOException {
         String src = "auto".equals(heardLang) || heardLang == null ? "" : heardLang;
+        if (LocalMt.groqChosen(ctx) && Groq.ready(ctx)) {
+            try {
+                String[] r = Groq.translate(ctx, context, texts, lang, src);
+                onGroq = true;
+                return r;
+            } catch (Gemini.Refused e) {
+                if (!(e.daily || e.badKey) || !Gemini.hasKey(ctx) || Gemini.outToday(ctx)) throw e;
+            }
+        }
         if (Gemini.hasKey(ctx) && !Gemini.outToday(ctx)) {
             try {
                 String[] r = Gemini.translate(ctx, context, texts, lang, src);

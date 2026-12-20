@@ -29,7 +29,8 @@ final class AutoSubUi {
     static void addItems(PopMenu m, String current, Set set, Runnable restart, String filmKey) {
         m.section("Trên máy · không cần PikPak");
         boolean local = LocalMt.chosen(m.context());
-        String tr = local ? "Máy nghe, máy dịch (Hy-MT3)" : "Máy nghe, Gemini dịch";
+        String cn = LocalMt.cloudName(m.context());
+        String tr = local ? "Máy nghe, máy dịch (Hy-MT3)" : "Máy nghe, " + cn + " dịch";
         m.item(R.drawable.ic_subtitles, 0, "Phim tiếng Việt", "Máy nghe tiếng Việt, ra phụ đề Việt", AutoSub.VIET.equals(current), false,
                 () -> set.on(AutoSub.VIET));
         m.item(R.drawable.ic_subtitles, 0, "Phụ đề tiếng gốc", "Máy tự nghe tiếng phim (Trung, Anh, Nhật, Hàn)", AutoSub.ORIGINAL.equals(current), false,
@@ -38,7 +39,7 @@ final class AutoSubUi {
                 () -> set.on(AutoSub.TO_VI));
         m.item(R.drawable.ic_translate, 0, "Dịch sang tiếng Anh", tr, AutoSub.TO_EN.equals(current), false,
                 () -> set.on(AutoSub.TO_EN));
-        String own = (local ? "Hy-MT3" : "Gemini") + " dịch phụ đề có sẵn của phim (file phụ đề, hoặc trong file phim trên máy)";
+        String own = (local ? "Hy-MT3" : cn) + " dịch phụ đề có sẵn của phim (file phụ đề, hoặc trong file phim trên máy)";
         m.item(R.drawable.ic_translate, 0, "Dịch phụ đề có sẵn sang tiếng Việt", own, AutoSub.SUB_VI.equals(current), false,
                 () -> set.on(AutoSub.SUB_VI));
         m.item(R.drawable.ic_translate, 0, "Dịch phụ đề có sẵn sang tiếng Anh", own, AutoSub.SUB_EN.equals(current), false,
@@ -72,40 +73,50 @@ final class AutoSubUi {
 
         m.section("Bộ dịch");
         android.content.Context c = m.context();
-        m.item(R.drawable.ic_translate, 0, "Gemini" + (Groq.hasKey(c) ? " · Groq" : ""),
+        String eng = LocalMt.engine(c);
+        m.item(R.drawable.ic_translate, 0, "Gemini",
                 Gemini.hasKey(c) ? "Khoá AI Studio của anh · dịch 50 câu mỗi lần" + (Groq.hasKey(c) ? " · hết lượt thì sang Groq" : "")
-                        : Groq.hasKey(c) ? "Chưa có khoá Gemini · dịch bằng Groq" : "Chưa có khoá Gemini",
-                !local, false, () -> choose(c, false, current, restart));
+                        : "Chưa có khoá Gemini",
+                "gemini".equals(eng), false, () -> choose(c, "gemini", current, restart));
+        m.item(R.drawable.ic_translate, 0, "Groq",
+                Groq.hasKey(c) ? "Khoá Groq của anh · " + Groq.model(c) + (Gemini.hasKey(c) ? " · hết lượt thì sang Gemini" : "")
+                        : "Chưa có khoá Groq",
+                "groq".equals(eng), false, () -> choose(c, "groq", current, restart));
         m.item(R.drawable.ic_translate, 0, "Hy-MT3 trên máy", ModelPack.HYMT.ready(c) ? "Không cần mạng · chậm hơn Gemini"
-                : "Chưa tải (" + ModelPack.HYMT.downloadSize + ")", local, false, () -> choose(c, true, current, restart));
+                : "Chưa tải (" + ModelPack.HYMT.downloadSize + ")", local, false, () -> choose(c, "local", current, restart));
     }
 
     /** Switches the translator; a translating target that is on starts again with it. */
-    private static void choose(android.content.Context c, boolean local, String current, Runnable restart) {
+    private static void choose(android.content.Context c, String engine, String current, Runnable restart) {
         Activity a = c instanceof Activity ? (Activity) c : null;
-        if (local == LocalMt.chosen(c)) return;
+        boolean local = "local".equals(engine);
+        if (engine.equals(LocalMt.engine(c))) return;
         if (local && !ModelPack.HYMT.ready(c)) {
             if (a != null) askDownload(a, ModelPack.HYMT, "Cần tải Hy-MT3",
                     "Dịch trên máy cần tải Hy-MT3 một lần " + ModelPack.HYMT.downloadSize
                             + " (nên dùng Wi-Fi). Tải xong thì chọn lại Hy-MT3 ở đây.");
             return;
         }
-        if (!local && !Gemini.hasKey(c) && !Groq.hasKey(c)) {
-            if (a != null) noKey(a);
+        if ("gemini".equals(engine) && !Gemini.hasKey(c) || "groq".equals(engine) && !Groq.hasKey(c)) {
+            if (a != null) noKey(a, "groq".equals(engine) ? "Groq" : "Gemini");
             return;
         }
-        LocalMt.setChosen(c, local);
-        String msg = local ? "Đã chọn dịch trên máy bằng Hy-MT3" : "Đã chọn dịch bằng Gemini";
+        LocalMt.setEngine(c, engine);
+        String msg = local ? "Đã chọn dịch trên máy bằng Hy-MT3" : "Đã chọn dịch bằng " + LocalMt.cloudName(c);
         if (a != null) Toasts.show(a, msg);
         else android.widget.Toast.makeText(c, msg, android.widget.Toast.LENGTH_SHORT).show();
         if (restart != null && AutoSub.translates(current)) restart.run();
     }
 
-    private static void noKey(Activity a) {
+    private static void noKey(Activity a) { noKey(a, "Gemini"); }
+
+    private static void noKey(Activity a, String which) {
         new androidx.appcompat.app.AlertDialog.Builder(a)
-                .setTitle("Chưa có khoá Gemini")
-                .setMessage("Để dịch cần khoá API Gemini của anh (lấy miễn phí ở Google AI Studio), "
-                        + "hoặc chọn dịch trên máy bằng Hy-MT3.")
+                .setTitle("Chưa có khoá " + which)
+                .setMessage("Groq".equals(which)
+                        ? "Để dịch bằng Groq cần dán khoá Groq của anh ở Cài đặt › Phụ đề › Dịch phụ đề."
+                        : "Để dịch cần khoá API Gemini của anh (lấy miễn phí ở Google AI Studio), "
+                        + "hoặc chọn Groq hay dịch trên máy bằng Hy-MT3.")
                 .setPositiveButton("Mở Cài đặt", (d, w) -> openSettings(a))
                 .setNegativeButton("Thôi", null)
                 .show();

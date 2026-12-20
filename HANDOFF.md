@@ -827,3 +827,11 @@ Sơn báo: xem phim web bằng trình phát của app, phụ đề dịch không
 - Sửa: thư mục theo info hash `torrent/<btih hex>` (magnet: `btih()`; file .torrent: `fileHash()` qua `TorrentInfo`); thêm lại cùng torrent → libtorrent kiểm tra file sẵn có rồi tải tiếp. `start()` cũng trả job đang chạy cùng hash (magnet và .torrent của cùng torrent không thành 2 job). Chưa khôi phục tự động danh sách khi mở lại app (phải bấm Thêm lại).
 - Bảng giữ torrent: dòng "Tạm dừng" / "Tải tiếp" (`TorrentStream.pause` → `TorrentHandle.pause()/resume()`, `Job.paused`, info "x% · Tạm dừng").
 
+### 15ag. Groq thành bộ dịch chọn được (20/12/2026 13:17; Sơn: "là lựa chọn chứ ko phải dùng xong cái này mới đến cái kia"; CHƯA dựng)
+- Pref `mt_engine` (prefs "settings") có 3 giá trị: "gemini" | "groq" | "local". `LocalMt.engine/setEngine/groqChosen/cloudName` (giữ `chosen()` = local).
+- `AutoSub.cloud()`: chọn Groq → Groq trước; Groq hết lượt/khoá hỏng mà Gemini còn → Gemini. Chọn Gemini → như cũ (Gemini trước, Groq dự phòng). Dòng trạng thái không ghi "(Gemini hết lượt…)" khi Groq là bộ đã chọn.
+- Menu AI (`AutoSubUi`) mục Bộ dịch: 3 dòng Gemini / Groq / Hy-MT3; `choose(c, engine, …)`; thiếu khoá → `noKey(a, "Groq"|"Gemini")`. Chữ mô tả các mục dịch dùng tên bộ đang chọn.
+- Cài đặt › Phụ đề › Dịch phụ đề: thêm dòng "Groq (khoá của anh)" trong "Dịch bằng"; mục Groq đổi tên theo vai trò ("Dịch bằng Groq" / "Groq (đang dự phòng cho Gemini)").
+- Video 13:11 (web HLS, VLC báo không phát được; ExoPlayer phát được): đoạn HLS ngụy trang ảnh → VLC không đọc. Sơn: "có exo rồi thì cũng ko là vấn đề". Không làm proxy riêng cho trang đó.
+- Lưu ý: video 12:58 (torrent đứng 0:00) là ExoPlayer (thanh có 1x, hẹn giờ), không phải VLC.
+

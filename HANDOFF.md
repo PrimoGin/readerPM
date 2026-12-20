@@ -901,3 +901,8 @@ Sơn báo: xem phim web bằng trình phát của app, phụ đề dịch không
 - Chưa biên dịch thử trước khi dựng; chưa thử trên máy. Lần dựng đầu sẽ tải ~2,3 GB mô hình lên release (lâu hơn bình thường).
 - **Đã dựng bản thử** (tag `test`): run `50606033844`, commit `7c40295` (run trước `50605471693` lỗi biên dịch thừa ")" ở tên .srt nhưng bước CI đã tải xong mô hình). Đã kiểm trên release `asr-models`: qwen3-asr-*, haas-ja-*, moonshine-{ja,ko,zh,vi}-*, moonshine-LICENSE.txt, dpdfnet2.onnx đều có, đúng cỡ. Chưa thử trên máy.
 
+### 15an. App thoát khi đổi Groq → Hy-MT3 mà không có log (20/12/2026 17:00; CHƯA dựng)
+- Sơn: đang xem (VLC, phim Nhật) đổi bộ dịch Groq → Hy-MT3 thì app thoát; "Log lỗi gần nhất" không có gì. Nghi: mở Hy-MT3 (GGUF 1,35 GB, llama.cpp) cùng lúc VLC + mô hình nghe (có thể Haas 652 MB) → hệ thống Huawei giết vì bộ nhớ mà không gắn lý do quen (reason khác/0) hoặc lỗi native; `exitReason` cũ bỏ qua lý do lạ.
+- `CrashLog`: `mark(ctx, việc)` (ghi việc đang làm + RAM máy trống/tổng, Java, native heap, `commit()` ngay) và `done(ctx)`; gọi quanh `LocalMt.open` (nInit) và `AutoSub.ensureModel`. Lần mở app sau, `checkExit` đọc dấu này: lần thoát xảy ra sau dấu → luôn ghi log (kể cả lý do không tên) kèm dòng "Lúc đó app đang: …". `exitReason`: lý do không có trong danh sách mà app đang trên màn hình → ghi "Hệ thống đóng app lúc đang mở (reason=N)"; bỏ qua EXIT_SELF, USER_REQUESTED, PACKAGE_UPDATED.
+- Sơn hỏi vì sao Hy-MT3 chậm hơn Gemini/Groq: đã giải thích (CPU điện thoại sinh từng chữ ~vài chục token/giây; Gemini/Groq chạy trên máy chủ chuyên dụng hàng trăm–nghìn token/giây; mạng chỉ thêm ~0,5 s mỗi lô 50 câu).
+

@@ -264,10 +264,13 @@ final class LocalMt {
         File f = ModelPack.HYMT.file(c, "hy-mt3-1.8b-q4_k_m.gguf");
         int threads = Math.max(2, Math.min(4, Runtime.getRuntime().availableProcessors() / 2));
         long h;
+        CrashLog.mark(c, "mở bộ dịch Hy-MT3 (" + (f.length() >> 20) + " MB, " + threads + " luồng)");
         try {
             h = nInit(f.getAbsolutePath(), 3072, threads);
         } catch (Throwable e) {
             throw new Fatal("không mở được Hy-MT3: " + e.getMessage());
+        } finally {
+            CrashLog.done(c);
         }
         if (h == 0) throw new Fatal("không mở được Hy-MT3 (máy thiếu bộ nhớ hoặc file hỏng)");
         handle = h;

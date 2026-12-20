@@ -57,7 +57,37 @@ public final class CrashLog {
      * while it was on screen, or a freeze), Android keeps the reason: write it to the same log, so
      * it shows on the next start and in Settings → "Log lỗi gần nhất".
      */
+    /**
+     * What the app is doing that can kill it from native code or by memory (opening an AI model…): kept on disk
+     * until {@link #done}, so after a silent exit the next start can say what was going on (Sơn 20/12: the app
+     * closed while switching to Hy-MT3 and the log showed nothing).
+     */
+    static void mark(Context c, String what) {
+        try {
+            Runtime r = Runtime.getRuntime();
+            android.app.ActivityManager.MemoryInfo mi = new android.app.ActivityManager.MemoryInfo();
+            android.app.ActivityManager am = (android.app.ActivityManager) c.getSystemService(Context.ACTIVITY_SERVICE);
+            if (am != null) am.getMemoryInfo(mi);
+            String mem = "máy còn trống " + (mi.availMem >> 20) + " MB / " + (mi.totalMem >> 20) + " MB"
+                    + (mi.lowMemory ? " (đang thiếu)" : "") + " · Java dùng " + ((r.totalMemory() - r.freeMemory()) >> 20) + " MB"
+                    + " · native " + (android.os.Debug.getNativeHeapAllocatedSize() >> 20) + " MB";
+            c.getApplicationContext().getSharedPreferences("settings", Context.MODE_PRIVATE).edit()
+                    .putString("busy_what", what + "\n" + mem).putLong("busy_at", System.currentTimeMillis()).commit();
+        } catch (Throwable ignored) { }
+    }
+
+    static void done(Context c) {
+        try {
+            c.getApplicationContext().getSharedPreferences("settings", Context.MODE_PRIVATE).edit()
+                    .remove("busy_what").remove("busy_at").apply();
+        } catch (Throwable ignored) { }
+    }
+
     private static void checkExit(Context c) {
+        android.content.SharedPreferences bp = c.getSharedPreferences("settings", Context.MODE_PRIVATE);
+        String busy = bp.getString("busy_what", null);
+        long busyAt = bp.getLong("busy_at", 0);
+        bp.edit().remove("busy_what").remove("busy_at").apply();
         if (Build.VERSION.SDK_INT < 30) return;
         android.app.ActivityManager am = (android.app.ActivityManager) c.getSystemService(Context.ACTIVITY_SERVICE);
         if (am == null) return;
@@ -75,6 +105,9 @@ public final class CrashLog {
         sp.edit().putLong("exit_seen", Math.max(seen, info.getTimestamp())).apply();
         if (seen == 0 || info.getTimestamp() <= seen) return;   // first run of this version: no old news
         String why = exitReason(info);
+        // something risky was going on when it died (an AI model opening): always worth a log
+        boolean wasBusy = busy != null && busyAt > 0 && info.getTimestamp() >= busyAt - 2000;
+        if (why == null && wasBusy) why = "Hệ thống đóng app (reason=" + info.getReason() + ") trong lúc đang làm việc dưới đây";
         if (why == null) return;
         // a Java crash from this same exit already wrote the log; an older log (Sơn still saw a 4.6.6 one on 20/12) gives way
         if (file(c).exists() && file(c).lastModified() >= info.getTimestamp() - 5000) return;
@@ -88,6 +121,7 @@ public final class CrashLog {
                 .append(" importance=").append(info.getImportance())
                 .append(" pss=").append(info.getPss() / 1024).append("MB rss=").append(info.getRss() / 1024).append("MB\n");
         if (info.getDescription() != null) sb.append("Mô tả: ").append(info.getDescription()).append('\n');
+        if (wasBusy) sb.append("Lúc đó app đang: ").append(busy).append('\n');
         String trace = trace(info);
         if (trace != null && !trace.isEmpty()) sb.append('\n').append(trace);
         try (FileOutputStream out = new FileOutputStream(file(c))) {
@@ -115,8 +149,13 @@ public final class CrashLog {
                 return "Một thành phần app cần (ví dụ WebView của máy) bị dừng";
             case android.app.ApplicationExitInfo.REASON_OTHER:
                 return onScreen ? "Hệ thống đóng app (lý do khác) lúc đang mở" : null;
-            default:
+            case android.app.ApplicationExitInfo.REASON_EXIT_SELF:
+            case android.app.ApplicationExitInfo.REASON_USER_REQUESTED:
+            case android.app.ApplicationExitInfo.REASON_PACKAGE_UPDATED:
                 return null;
+            default:
+                // some phones (Huawei) give their own kill no named reason: still say it when the app was on screen
+                return onScreen ? "Hệ thống đóng app lúc đang mở (reason=" + i.getReason() + ")" : null;
         }
     }
 

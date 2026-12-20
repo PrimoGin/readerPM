@@ -512,6 +512,7 @@ final class AutoSub implements SubEngine {
     private boolean ensureModel() {
         if (rec != null) return true;
         if (loadError != null) return false;
+        CrashLog.mark(ctx, "mở mô hình nghe (" + (qwen ? "Qwen3-ASR" : viet ? "Zipformer" : "SenseVoice và mô hình theo tiếng phim") + ")");
         try {
             ModelPack m = viet ? ModelPack.VIET : ModelPack.SENSEVOICE;
             ModelPack vadPack = m;
@@ -589,6 +590,8 @@ final class AutoSub implements SubEngine {
             final String m = loadError;
             main.post(() -> ui.note("Không mở được mô hình nhận giọng: " + m));
             return false;
+        } finally {
+            CrashLog.done(ctx);
         }
     }
 

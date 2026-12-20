@@ -598,6 +598,9 @@ public class TorrentActivity extends BaseActivity {
                                                 : "Tải xong sẽ tự lưu ra " + DownloadService.folderName(this));
                                         renderPhone();
                                     })
+                            .add(j.paused ? R.drawable.ic_play : R.drawable.ic_pause, j.paused ? "Tải tiếp" : "Tạm dừng",
+                                    j.paused ? null : "Giữ phần đã tải, bấm Tải tiếp khi muốn", null, false,
+                                    () -> { TorrentStream.pause(j, !j.paused); renderPhone(); })
                             .add(R.drawable.ic_stop, "Dừng và xoá file trên máy", null, null, true, () -> { TorrentStream.stop(j); renderPhone(); })
                             .show()));
         }

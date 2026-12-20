@@ -52,6 +52,8 @@ public final class TorrentStream {
          * once nothing has been read for a while (the player closed), unless Sơn chose to keep it.
          */
         public volatile boolean watchOnly;
+        /** Paused by Sơn: nothing is fetched or shared until he resumes it. */
+        public volatile boolean paused;
         /** Files Sơn ticked in the list (index in the torrent); null = the biggest video only. */
         volatile java.util.Set<Integer> want;
         volatile long lastRead;
@@ -78,6 +80,7 @@ public final class TorrentStream {
 
         public String info() {
             if (failed || stopped || th == null) return state;
+            if (paused) return Math.round(progress() * 100) + "% · Tạm dừng";
             try {
                 TorrentStatus st = th.status();
                 return String.format(Locale.ROOT, "%d%% · %s/s · %d nguồn", Math.round(st.progress() * 100),
@@ -153,7 +156,13 @@ public final class TorrentStream {
         Job j = new Job(magnet);
         j.want = want;
         j.name = nameOf(magnet);
-        j.dir = AppDirs.sub(c, "torrent/" + Long.toString(System.currentTimeMillis(), 36));
+        // one folder per torrent (its info hash): adding the same torrent again, after the app was closed or
+        // killed, finds what was already fetched there and goes on from it instead of starting over (Sơn 20/12)
+        String h = magnet.startsWith("file:") ? fileHash(magnet.substring(5)) : btih(magnet);
+        if (h != null) for (Job o : JOBS) {
+            if (!o.stopped && !o.failed && o.dir != null && o.dir.getName().equals(h)) return o;
+        }
+        j.dir = AppDirs.sub(c, "torrent/" + (h != null ? h : Long.toString(System.currentTimeMillis(), 36)));
         JOBS.add(0, j);
         new Thread(() -> run(j), "torrent").start();
         // keep downloading with the screen off or the app in the background, with progress in the notification
@@ -165,6 +174,20 @@ public final class TorrentStream {
             @Override public boolean active() { return !j.stopped && !j.failed && (!j.complete() || (j.keep && !j.saved)); }
         });
         return j;
+    }
+
+    private static String fileHash(String path) {
+        try { return new TorrentInfo(new File(path)).infoHash().toHex(); } catch (Throwable e) { return null; }
+    }
+
+    /** Pause or carry on (the torrent keeps its place and its files). */
+    public static void pause(Job j, boolean p) {
+        TorrentHandle th = j.th;
+        if (th == null) return;
+        try {
+            if (p) th.pause(); else th.resume();
+            j.paused = p;
+        } catch (Exception ignored) { }
     }
 
     /** The magnet's BitTorrent info hash in lower-case hex (base32 ones converted); null when there is none. */

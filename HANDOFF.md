@@ -822,3 +822,8 @@ Sơn báo: xem phim web bằng trình phát của app, phụ đề dịch không
 - Torrent "Trên máy" 71 %, 2 MB/s, ~100 nguồn; bấm Xem → trình phát quay vòng, 0:00/0:00 (chưa đọc được chỉ mục). Nghi: MP4 để "moov" ở cuối file, dài hơn 2 mảnh cuối đã ưu tiên → trình phát chờ đọc dần từng mảnh.
 - Sửa: `TorrentStream.edges()` ưu tiên TOP ≥16 MB mỗi đầu file (thay 5 mảnh đầu + 2 mảnh cuối), dùng ở `run()` và `choose()`; `window()` (Xem ngay) giữ 16 MB cuối thay 2 mảnh. Chưa xác nhận trên máy; nếu vẫn đứng: thử VLC, xin log.
 
+### 15af. Torrent trên máy: tải tiếp chỗ cũ + Tạm dừng (20/12/2026 13:01)
+- Sơn: torrent đang 71 % thì thấy lại từ 13–20 %. Danh sách torrent trên máy chỉ nằm trong bộ nhớ (`JOBS`); app bị đóng (ANR 12:53 hoặc hệ thống dọn) thì mất, thêm lại thì trước đây vào thư mục mới `torrent/<thời gian>` → tải từ đầu.
+- Sửa: thư mục theo info hash `torrent/<btih hex>` (magnet: `btih()`; file .torrent: `fileHash()` qua `TorrentInfo`); thêm lại cùng torrent → libtorrent kiểm tra file sẵn có rồi tải tiếp. `start()` cũng trả job đang chạy cùng hash (magnet và .torrent của cùng torrent không thành 2 job). Chưa khôi phục tự động danh sách khi mở lại app (phải bấm Thêm lại).
+- Bảng giữ torrent: dòng "Tạm dừng" / "Tải tiếp" (`TorrentStream.pause` → `TorrentHandle.pause()/resume()`, `Job.paused`, info "x% · Tạm dừng").
+

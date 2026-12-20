@@ -432,6 +432,48 @@ public class SettingsActivity extends AppCompatActivity {
                 + "Pháp, Đức, Tây Ban Nha, Nga… thì app tự chuyển sang Parakeet và nghe lại từ chỗ đang xem. Cần SenseVoice "
                 + "để tìm đoạn có tiếng nói. Parakeet Ultra của Moondream (dựa trên Parakeet v3 của NVIDIA), giấy phép CC BY 4.0, "
                 + "tải từ GitHub của anh (readerPM-Public-APK).");
+
+        // Sơn 20/12/2026: "làm cả 4"
+        section("Phim tiếng Nhật (Haas-ja, không bắt buộc)");
+        modelRows(group(), ModelPack.HAAS, "Phim tiếng Nhật sẽ quay lại nghe bằng SenseVoice. Câu đã nghe của các phim vẫn giữ.");
+        note("Có Haas-ja thì khi SenseVoice nhận ra phim nói tiếng Nhật, app tự chuyển sang Haas-ja và nghe lại từ chỗ đang xem "
+                + "(như Parakeet với tiếng Anh). Haas-ja-v1.0 của Third Intelligence, giấy phép Apache 2.0.");
+
+        section("Nghe mọi thứ tiếng (Qwen3-ASR 0.6B, không bắt buộc)");
+        LinearLayout gq = group();
+        modelRows(gq, ModelPack.QWEN3, "Bộ nghe sẽ quay về Tự chọn. Câu Qwen3-ASR đã nghe của các phim vẫn giữ.");
+        boolean q = "qwen3".equals(Prefs.aiAsr(this));
+        Ui.addRow(this, gq, Ui.row(this, R.drawable.ic_subtitles, "Bộ nghe phim",
+                q ? "Qwen3-ASR cho mọi phim (cả phim tiếng Việt)" : "Tự chọn: SenseVoice, rồi Parakeet / Haas-ja / Moonshine theo tiếng của phim",
+                null, false, () -> new androidx.appcompat.app.AlertDialog.Builder(this).setTitle("Bộ nghe phim")
+                        .setSingleChoiceItems(new String[]{"Tự chọn (SenseVoice, Parakeet, Haas-ja, Moonshine)",
+                                "Qwen3-ASR cho mọi phim"}, q ? 1 : 0, (d, w) -> {
+                            if (w == 1 && !ModelPack.QWEN3.ready(this)) Toasts.show(this, "Tải Qwen3-ASR ở trên trước");
+                            else Prefs.setAiAsr(this, w == 1 ? "qwen3" : "auto");
+                            d.dismiss();
+                            build();
+                        })
+                        .show()));
+        note("Qwen3-ASR (Qwen, Alibaba; Apache 2.0) nghe 30 thứ tiếng trong một mô hình, tự nhận ra tiếng, nghe tốt cả lời có nhạc "
+                + "nền. Nặng và chậm hơn SenseVoice nên hợp với phim nghe trước (phim trên máy, NAS, PikPak); câu nghe bằng Qwen3-ASR "
+                + "lưu riêng để so với SenseVoice.");
+
+        section("Nghe nhanh khi xem trực tiếp (Moonshine, không bắt buộc)");
+        LinearLayout gm = group();
+        for (ModelPack mp : new ModelPack[]{ModelPack.MOON_JA, ModelPack.MOON_KO, ModelPack.MOON_ZH, ModelPack.MOON_VI})
+            modelRows(gm, mp, "Phim tiếng này khi xem trực tiếp sẽ quay lại nghe bằng SenseVoice (hoặc Zipformer).");
+        note("Mô hình rất nhỏ, mỗi tiếng một mô hình. Chỉ dùng khi phim nghe trong lúc phát (phim web, PikPak không đọc trước được), "
+                + "để câu hiện sớm hơn. Moonshine của Moonshine AI; mô hình không phải tiếng Anh theo Moonshine Community License, "
+                + "chỉ dùng riêng, không thương mại.");
+
+        section("Lọc nhạc nền (DPDFNet, không bắt buộc)");
+        LinearLayout gd = group();
+        modelRows(gd, ModelPack.DENOISE, "Lời nói sẽ được nghe như cũ, không lọc.");
+        Ui.addRow(this, gd, Ui.switchRow(this, R.drawable.ic_audio, "Lọc trước khi nghe",
+                "Bỏ tiếng ồn và bớt nhạc nền khỏi từng câu trước khi máy nghe · tốn thêm chút pin",
+                Prefs.aiDenoise(this), v -> Prefs.setAiDenoise(this, v)));
+        note("DPDFNet của Ceva, giấy phép Apache 2.0. Có ích với phim hành động, phim nhiều nhạc; phim thoại yên tĩnh thì không cần.");
+
         LinearLayout g = group();
         Ui.addRow(this, g, Ui.switchRow(this, R.drawable.ic_globe, "Nghe trước phim web",
                 "Phim trên trang web (HLS): tải trước tiếng tối đa 20 phút từ bản nhẹ nhất để dịch kịp · tốn thêm dữ liệu mạng, nên tắt khi xem bằng 4G",

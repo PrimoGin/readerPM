@@ -82,6 +82,14 @@ public final class Prefs {
     public static boolean aiWait(Context c) { return sp(c).getBoolean("ai_wait", true); }
     public static void setAiWait(Context c, boolean v) { sp(c).edit().putBoolean("ai_wait", v).apply(); }
 
+    /** Phụ đề AI: which model hears foreign films (Sơn 20/12): "auto" (SenseVoice, then Parakeet/Haas/Moonshine) or "qwen3". */
+    public static String aiAsr(Context c) { return sp(c).getString("ai_asr", "auto"); }
+    public static void setAiAsr(Context c, String v) { sp(c).edit().putString("ai_asr", v).apply(); }
+
+    /** Phụ đề AI: clean each line with DPDFNet (noise, music) before it is heard (Sơn 20/12). */
+    public static boolean aiDenoise(Context c) { return sp(c).getBoolean("ai_denoise", true); }
+    public static void setAiDenoise(Context c, boolean v) { sp(c).edit().putBoolean("ai_denoise", v).apply(); }
+
     /** Phụ đề AI: read a web film's (HLS) sound ahead of the picture, costs extra data (Sơn 19/12). */
     public static boolean aiWebAhead(Context c) { return sp(c).getBoolean("ai_web_ahead", true); }
     public static void setAiWebAhead(Context c, boolean v) { sp(c).edit().putBoolean("ai_web_ahead", v).apply(); }

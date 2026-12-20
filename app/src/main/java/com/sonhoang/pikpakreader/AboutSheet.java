@@ -58,6 +58,13 @@ public final class AboutSheet {
                     "https://huggingface.co/moondream/parakeet-ultra"},
             {"Hy-MT3 1.8B (Tencent Hunyuan)", "Dịch trên máy · Apache 2.0 · bản GGUF Q4_K_M, chạy bằng llama.cpp",
                     "https://github.com/Tencent-Hunyuan/Hy-MT3"},
+            {"Qwen3-ASR 0.6B (Qwen, Alibaba Cloud)", "Nghe 30 thứ tiếng trong một mô hình · Apache 2.0 · bản int8 của sherpa-onnx",
+                    "https://huggingface.co/Qwen/Qwen3-ASR-0.6B"},
+            {"Haas-ja-v1.0 (Third Intelligence)", "Nghe tiếng Nhật · Apache 2.0 · bản int8 của sherpa-onnx",
+                    "https://huggingface.co/third-intelligence/Haas-ja-v1.0"},
+            {"Moonshine (Moonshine AI)", "Nghe nhanh tiếng Nhật, Hàn, Trung, Việt · Moonshine Community License (dùng riêng, không thương mại)",
+                    "https://github.com/moonshine-ai/moonshine"},
+            {"DPDFNet (Ceva)", "Lọc tiếng ồn, nhạc nền trước khi nghe · Apache 2.0", "https://github.com/ceva-ip/DPDFNet"},
             {"Silero VAD (Silero)", "Tìm đoạn có tiếng nói · MIT", "https://github.com/snakers4/silero-vad"},
     };
 
@@ -112,7 +119,7 @@ public final class AboutSheet {
                 () -> open(a, "https://github.com/PrimoGin/readerPM-Public-APK")));
         blocks.addView(block(a, "Dựa trên", "WebView, adblock-rust, libVLC, Media3 ExoPlayer,\nTDLib, smbj, OkHttp, libtorrent4j",
                 () -> licences(a)));
-        blocks.addView(block(a, "Mô hình AI", "SenseVoice, VietASR Zipformer, Parakeet, Hy-MT3, Silero VAD\nchạy bằng sherpa-onnx và llama.cpp",
+        blocks.addView(block(a, "Mô hình AI", "SenseVoice, Zipformer, Parakeet, Haas-ja, Qwen3-ASR, Moonshine, DPDFNet, Hy-MT3, Silero VAD\nchạy bằng sherpa-onnx và llama.cpp",
                 () -> models(a)));
         blocks.addView(block(a, "Giấy phép", "Giấy phép các thư viện mã nguồn mở", () -> licences(a)));
         blocks.addView(rule(a));

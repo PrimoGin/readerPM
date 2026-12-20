@@ -66,6 +66,11 @@ final class AutoSub implements SubEngine {
     /** The speech model a target needs: the Vietnamese Zipformer for Vietnamese films, else SenseVoice. */
     static ModelPack pack(String target) { return VIET.equals(target) ? ModelPack.VIET : ModelPack.SENSEVOICE; }
 
+    /** The model a film will need: Qwen3-ASR when Sơn chose it and it is there, else {@link #pack}. */
+    static ModelPack pack(Context c, String target) {
+        return "qwen3".equals(Prefs.aiAsr(c)) && ModelPack.QWEN3.ready(c) ? ModelPack.QWEN3 : pack(target);
+    }
+
     /**
      * The audio track is labelled Vietnamese and the Vietnamese Zipformer is downloaded: "spoken language" and
      * "translate to Vietnamese" both mean hearing it with the Zipformer (a Vietnamese line needs no translating).
@@ -234,10 +239,12 @@ final class AutoSub implements SubEngine {
         // Sơn asked for this film to be heard again by Parakeet ("Nghe lại bằng Parakeet"): its own lines and .srt,
         // so what SenseVoice heard (and its .srt) stays to compare with
         // never for a film SenseVoice heard as Chinese, Japanese or Korean: Parakeet would get it all wrong
-        this.forcedPara = !cues && !viet && paraFilm(ctx, k) && ModelPack.PARAKEET.ready(ctx) && asianFilm(ctx, k) == null;
+        // Sơn chose Qwen3-ASR to hear films (Cài đặt › Phụ đề AI): it hears every language itself, kept apart
+        this.qwen = !cues && "qwen3".equals(Prefs.aiAsr(ctx)) && ModelPack.QWEN3.ready(ctx);
+        this.forcedPara = !cues && !viet && !qwen && paraFilm(ctx, k) && ModelPack.PARAKEET.ready(ctx) && asianFilm(ctx, k) == null;
         // what each speech model heard is kept apart (SenseVoice keeps the old name, so its saved lines stay)
         this.cacheFile = new File(AppDirs.keep(ctx, "autosub"),
-                sha1(cues ? "subs:" + k : viet ? "vi-zipformer:" + k : forcedPara ? "parakeet:" + k : k) + ".json");
+                sha1(cues ? "subs:" + k : qwen ? "qwen3:" + k : viet ? "vi-zipformer:" + k : forcedPara ? "parakeet:" + k : k) + ".json");
         this.ahead = cues || allowAhead && (link != null || AudioAhead.suits(url) || AudioAhead.webAhead(ctx, url));
         if (!ahead && !cues && u.startsWith("http")) {
             // say why a web film is only heard while it plays (shown in the AI menu's status)
@@ -387,8 +394,8 @@ final class AutoSub implements SubEngine {
         if (waiting) sb.append("Đang chờ phụ đề · có sẵn ").append(readyNow / 1000).append(" giây / cần ")
                 .append(needNow / 1000).append(" giây\n");
         if (cues) sb.append("Dịch phụ đề có sẵn · ").append(n).append(" câu");
-        else sb.append(viet ? "Tiếng Việt · " : "auto".equals(heardLang) ? "" : "Nghe " + langName(heardLang)
-                        + (para ? " bằng Parakeet" : "") + " · ")
+        else sb.append(viet ? "Tiếng Việt" + (alt != null ? " bằng " + engineName() : "") + " · " : "auto".equals(heardLang) ? "" : "Nghe " + langName(heardLang)
+                        + (para || alt != null ? " bằng " + engineName() : "") + " · ")
                 .append(ahead ? "Đọc trước" : liveWhy != null ? "Nghe khi phát (" + liveWhy + ")" : "Nghe khi phát").append(" · đã nghe ")
                 .append(clock(heard)).append(" · ").append(n).append(" câu");
         if (!lang.isEmpty()) {
@@ -495,8 +502,10 @@ final class AutoSub implements SubEngine {
         } finally {
             try { if (vad != null) vad.release(); } catch (Throwable ignored) { }
             try { if (rec != null) rec.release(); } catch (Throwable ignored) { }
+            try { if (denoiser != null) denoiser.release(); } catch (Throwable ignored) { }
             vad = null;
             rec = null;
+            denoiser = null;
         }
     }
 
@@ -505,8 +514,13 @@ final class AutoSub implements SubEngine {
         if (loadError != null) return false;
         try {
             ModelPack m = viet ? ModelPack.VIET : ModelPack.SENSEVOICE;
-            if (!m.ready(ctx)) throw new IllegalStateException("chưa tải mô hình nhận giọng " + m.title);
-            if (!viet) {
+            ModelPack vadPack = m;
+            if (qwen) {
+                rec = makeAlt("qwen3", null);
+                alt = "qwen3";
+                vadPack = ModelPack.QWEN3;
+            } else if (!m.ready(ctx)) throw new IllegalStateException("chưa tải mô hình nhận giọng " + m.title);
+            if (!viet && !qwen) {
                 // the audio track says a European language SenseVoice doesn't know (French, German…): that is the
                 // film's language, and Parakeet hears it when it is there
                 String tl = iso2(audioLang);
@@ -516,17 +530,47 @@ final class AutoSub implements SubEngine {
                     synchronized (this) { dirty = true; }
                 }
             }
-            if (!viet && usePara(heardLang)) {
+            if (qwen) {
+                // Qwen3-ASR is already there
+            } else if (viet && !ahead && ModelPack.MOON_VI.ready(ctx)) {
+                rec = makeAlt("moonshine", "vi");
+                alt = "moonshine";
+            } else if (!viet && usePara(heardLang)) {
                 rec = makeRec(ModelPack.PARAKEET, heardLang);
                 para = true;
                 // this film was heard ahead by SenseVoice last time: hear what is still to come again
-                if (!"parakeet".equals(cacheAsr)) redoAhead();
+                if (!"parakeet".equals(cacheAsr)) redoAhead("parakeet");
+            } else if (useHaas(heardLang)) {
+                rec = makeAlt("haas", "ja");
+                alt = "haas";
+                if (!"haas".equals(cacheAsr)) redoAhead("haas");
+            } else if (useMoon(heardLang)) {
+                rec = makeAlt("moonshine", heardLang);
+                alt = "moonshine";
             } else {
                 rec = makeRec(m, SV_LANGS.contains(heardLang) ? heardLang : "auto");
             }
 
+            if (Prefs.aiDenoise(ctx) && ModelPack.DENOISE.ready(ctx)) {
+                try {
+                    com.k2fsa.sherpa.onnx.OfflineSpeechDenoiserDpdfNetModelConfig dc =
+                            new com.k2fsa.sherpa.onnx.OfflineSpeechDenoiserDpdfNetModelConfig();
+                    dc.setModel(ModelPack.DENOISE.file(ctx, "dpdfnet2.onnx").getAbsolutePath());
+                    com.k2fsa.sherpa.onnx.OfflineSpeechDenoiserModelConfig dm =
+                            new com.k2fsa.sherpa.onnx.OfflineSpeechDenoiserModelConfig();
+                    dm.setDpdfnet(dc);
+                    dm.setNumThreads(1);
+                    dm.setProvider("cpu");
+                    com.k2fsa.sherpa.onnx.OfflineSpeechDenoiserConfig dcfg = new com.k2fsa.sherpa.onnx.OfflineSpeechDenoiserConfig();
+                    dcfg.setModel(dm);
+                    denoiser = new com.k2fsa.sherpa.onnx.OfflineSpeechDenoiser(null, dcfg);
+                } catch (Throwable e) {
+                    denoiser = null;   // hear the lines as they are
+                }
+            }
+
             SileroVadModelConfig sc = new SileroVadModelConfig();
-            sc.setModel(m.file(ctx, "silero_vad.onnx").getAbsolutePath());
+            sc.setModel(vadPack.file(ctx, "silero_vad.onnx").getAbsolutePath());
             // films: talk over music is quieter to the detector, and a short "Yes." or a long sentence is still a line
             sc.setThreshold(0.4f);
             sc.setMinSilenceDuration(0.5f);
@@ -606,6 +650,94 @@ final class AutoSub implements SubEngine {
     private String cacheAsr = "";
     /** Sơn chose "Nghe lại bằng Parakeet" for this film: Parakeet only, kept apart from what SenseVoice heard. */
     private final boolean forcedPara;
+    /** Qwen3-ASR hears this film (Sơn's choice in the settings), whatever its language. */
+    private final boolean qwen;
+    /**
+     * A model added 20/12/2026 hears the film now: "qwen3", "haas" (Japanese, once the film is known to be Japanese)
+     * or "moonshine" (Japanese, Korean, Chinese, Vietnamese while playing); null: SenseVoice, Parakeet or Zipformer.
+     */
+    private volatile String alt;
+    /** DPDFNet, when downloaded and on: cleans each line (noise, music) before it is heard. */
+    private com.k2fsa.sherpa.onnx.OfflineSpeechDenoiser denoiser;
+
+    /** Haas-ja is downloaded and the film is Japanese. */
+    private boolean useHaas(String l) {
+        return !viet && !qwen && "ja".equals(l) && ModelPack.HAAS.ready(ctx);
+    }
+
+    /** A Moonshine model of the film's language is there, and the film is heard while it plays (no time to spare). */
+    private boolean useMoon(String l) {
+        ModelPack m = ModelPack.moonFor(l);
+        return !qwen && !ahead && !cues && m != null && m.ready(ctx) && !useHaas(l);
+    }
+
+    /** The name of the model hearing now, for the status line and the .srt file. */
+    private String engineName() {
+        return "qwen3".equals(alt) ? "Qwen3-ASR" : "haas".equals(alt) ? "Haas-ja" : "moonshine".equals(alt) ? "Moonshine"
+                : para ? "Parakeet" : viet ? "Zipformer" : "SenseVoice";
+    }
+
+    /** Qwen3-ASR, Haas-ja or a Moonshine model (for {@code language}). */
+    private OfflineRecognizer makeAlt(String kind, String language) {
+        int threads = Math.max(2, Math.min(4, Runtime.getRuntime().availableProcessors() / 2));
+        OfflineModelConfig mc = new OfflineModelConfig();
+        if ("qwen3".equals(kind)) {
+            ModelPack m = ModelPack.QWEN3;
+            com.k2fsa.sherpa.onnx.OfflineQwen3AsrModelConfig q = new com.k2fsa.sherpa.onnx.OfflineQwen3AsrModelConfig();
+            q.setConvFrontend(m.file(ctx, "conv_frontend.onnx").getAbsolutePath());
+            q.setEncoder(m.file(ctx, "encoder.int8.onnx").getAbsolutePath());
+            q.setDecoder(m.file(ctx, "decoder.int8.onnx").getAbsolutePath());
+            q.setTokenizer(m.file(ctx, "tokenizer").getAbsolutePath());
+            mc.setQwen3Asr(q);
+            mc.setTokens("");
+        } else if ("haas".equals(kind)) {
+            ModelPack m = ModelPack.HAAS;
+            OfflineTransducerModelConfig tc = new OfflineTransducerModelConfig();
+            tc.setEncoder(m.file(ctx, "encoder.int8.onnx").getAbsolutePath());
+            tc.setDecoder(m.file(ctx, "decoder.int8.onnx").getAbsolutePath());
+            tc.setJoiner(m.file(ctx, "joiner.int8.onnx").getAbsolutePath());
+            mc.setTransducer(tc);
+            mc.setModelType("nemo_transducer");
+            mc.setTokens(m.file(ctx, "tokens.txt").getAbsolutePath());
+        } else {
+            ModelPack m = ModelPack.moonFor(language);
+            if (m == null) throw new IllegalStateException("không có Moonshine cho " + language);
+            com.k2fsa.sherpa.onnx.OfflineMoonshineModelConfig mo = new com.k2fsa.sherpa.onnx.OfflineMoonshineModelConfig();
+            mo.setEncoder(m.file(ctx, "encoder_model.ort").getAbsolutePath());
+            mo.setMergedDecoder(m.file(ctx, "decoder_model_merged.ort").getAbsolutePath());
+            mc.setMoonshine(mo);
+            mc.setTokens(m.file(ctx, "tokens.txt").getAbsolutePath());
+        }
+        mc.setNumThreads(threads);
+        mc.setDebug(false);
+        mc.setProvider("cpu");
+        OfflineRecognizerConfig rc = new OfflineRecognizerConfig();
+        rc.setModelConfig(mc);
+        rc.setDecodingMethod("greedy_search");
+        return new OfflineRecognizer(null, rc);
+    }
+
+    /** Haas-ja or Moonshine takes over once the film's language is known (as Parakeet does for English). */
+    private void toAlt(String kind, String l) {
+        OfflineRecognizer held = makeAlt(kind, l);
+        OfflineRecognizer old = rec;
+        rec = held;
+        alt = kind;
+        para = false;
+        try { if (old != null) old.release(); } catch (Throwable ignored) { }
+        if ("haas".equals(kind)) redoAhead("haas");
+    }
+
+    /** A line through DPDFNet; the line as it was when that fails. */
+    private float[] clean(float[] x) {
+        try {
+            com.k2fsa.sherpa.onnx.DenoisedAudio d = denoiser.run(x, RATE);
+            float[] y = d.getSamples();
+            return y != null && y.length > 0 && d.getSampleRate() == RATE ? y : x;
+        } catch (Throwable e) {
+            return x;
+        }
+    }
 
     /** Parakeet is downloaded and the film's language is one it hears. */
     private boolean usePara(String l) {
@@ -664,16 +796,17 @@ final class AutoSub implements SubEngine {
         OfflineRecognizer old = rec;
         rec = held;
         para = true;
+        alt = null;
         try { if (old != null) old.release(); } catch (Throwable ignored) { }
-        redoAhead();
+        redoAhead("parakeet");
     }
 
     /**
      * When reading ahead: drops what SenseVoice heard from the picture on, and reads again from there, so
      * Parakeet hears it. Lines already shown stay as they are.
      */
-    private void redoAhead() {
-        cacheAsr = "parakeet";
+    private void redoAhead(String asr) {
+        cacheAsr = asr;
         // the .srt saved before was SenseVoice's: Parakeet's gets its own when the film is heard through again
         synchronized (this) { srtSaved = false; }
         if (!ahead || cues) { synchronized (this) { dirty = true; } return; }
@@ -702,7 +835,7 @@ final class AutoSub implements SubEngine {
      * nonsense). Once the first longer lines mostly agree, SenseVoice is held to that language for the film.
      */
     private void voteLang(String spoken, int samples, String text) {
-        if (viet || !"auto".equals(heardLang) || langVoteN >= LANG_GIVE_UP) return;
+        if (viet || qwen || alt != null || !"auto".equals(heardLang) || langVoteN >= LANG_GIVE_UP) return;
         if (samples < RATE || text == null || text.trim().length() < 2) return;
         String l = spoken == null ? "" : spoken.replaceAll("[<|>]", "").trim();
         if (!SV_LANGS.contains(l)) return;
@@ -714,6 +847,16 @@ final class AutoSub implements SubEngine {
         for (java.util.Map.Entry<String, Integer> e : langVotes.entrySet())
             if (e.getValue() > best) { best = e.getValue(); top = e.getKey(); }
         if (top == null || best * 4 < langVoteN * 3) return;    // under 3 in 4: keep guessing (or give up at 40)
+        if (useHaas(top) || useMoon(top)) {
+            try {
+                heardLang = top;
+                toAlt(useHaas(top) ? "haas" : "moonshine", top);
+                synchronized (this) { dirty = true; }
+                return;
+            } catch (Throwable e) {
+                alt = null;   // couldn't open it: SenseVoice is held to the language below
+            }
+        }
         if (usePara(top)) {
             try {
                 heardLang = top;
@@ -831,13 +974,20 @@ final class AutoSub implements SubEngine {
             long st = vadBase + s.getStart() * 1000L / RATE;
             long en = st + smp.length * 1000L / RATE;
             float[] heard = padded(s.getStart(), smp);
-            if (para) heard = louder(heard);
+            if (denoiser != null) heard = clean(heard);
+            if (para || "haas".equals(alt)) heard = louder(heard);
             OfflineStream os = rec.createStream();
             try {
                 os.acceptWaveform(heard, RATE);
                 rec.decode(os);
                 OfflineRecognizerResult r = rec.getResult(os);
-                if (viet) addLines(vietCase(r.getText()), "vi", st, en);
+                if ("qwen3".equals(alt)) {
+                    String l = iso2(r.getLang() == null ? "" : r.getLang().replaceAll("[<|>]", ""));
+                    if (l.isEmpty()) l = viet ? "vi" : "auto".equals(heardLang) ? "" : heardLang;
+                    if (!l.isEmpty() && !viet && "auto".equals(heardLang)) heardLang = l;
+                    addLines(r.getText(), l, st, en);
+                } else if (alt != null) addLines(r.getText(), viet ? "vi" : heardLang, st, en);
+                else if (viet) addLines(vietCase(r.getText()), "vi", st, en);
                 else if (para) addLines(r.getText(), heardLang, st, en);
                 else {
                     addLines(r.getText(), r.getLang(), st, en);
@@ -1433,7 +1583,7 @@ final class AutoSub implements SubEngine {
             // the model is in the name, so the subtitle list tells SenseVoice's file from Parakeet's and Zipformer's
             // (files from before 19/12/2026 have no model in the name: their label names no model)
             name = base.replaceAll("[\\\\/:*?\"<>|]", "_") + (cues ? ".dich." : ".ai.")
-                    + (viet ? "zipformer." : para ? "parakeet." : "sensevoice.")
+                    + engineName().toLowerCase(Locale.ROOT).replaceAll("[^a-z0-9]", "") + ".")
                     + (viet ? "vi" : lang.isEmpty() ? "goc" : lang) + ".srt";
         }
         String where = writeSrt(name, srt.getBytes(StandardCharsets.UTF_8));
@@ -1531,7 +1681,7 @@ final class AutoSub implements SubEngine {
     static String subLabel(String name) {
         if (name == null) return null;
         java.util.regex.Matcher m = java.util.regex.Pattern
-                .compile("(?i)^(.*)\\.(ai|dich)\\.(?:(sensevoice|parakeet|zipformer)\\.)?(vi|en|goc)\\.srt$").matcher(name);
+                .compile("(?i)^(.*)\\.(ai|dich)\\.(?:(sensevoice|parakeet|zipformer|qwen3asr|haasja|moonshine)\\.)?(vi|en|goc)\\.srt$").matcher(name);
         if (!m.find()) return name;
         String l = m.group(4).toLowerCase(Locale.ROOT);
         String lang = l.equals("vi") ? "tiếng Việt" : l.equals("en") ? "tiếng Anh" : "tiếng gốc";
@@ -1539,7 +1689,8 @@ final class AutoSub implements SubEngine {
         // an old file (no model in its name) may be SenseVoice's or Zipformer's: name neither
         if (m.group(3) == null) return "Phụ đề AI · " + lang;
         String g = m.group(3).toLowerCase(Locale.ROOT);
-        String model = g.equals("sensevoice") ? "SenseVoice" : g.equals("parakeet") ? "Parakeet" : "Zipformer";
+        String model = g.equals("sensevoice") ? "SenseVoice" : g.equals("parakeet") ? "Parakeet" : g.equals("qwen3asr") ? "Qwen3-ASR"
+                : g.equals("haasja") ? "Haas-ja" : g.equals("moonshine") ? "Moonshine" : "Zipformer";
         return "Phụ đề AI · " + model + " · " + lang;
     }
 

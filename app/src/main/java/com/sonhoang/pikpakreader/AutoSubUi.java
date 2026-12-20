@@ -71,6 +71,16 @@ final class AutoSubUi {
                 restart.run();
             });
 
+        if (ModelPack.QWEN3.ready(m.context())) {
+            // Sơn 20/12: switch the hearing model to compare (each keeps its own lines and .srt)
+            android.content.Context mc = m.context();
+            boolean q = "qwen3".equals(Prefs.aiAsr(mc));
+            m.section("Bộ nghe");
+            m.item(R.drawable.ic_subtitles, 0, "Tự chọn", "SenseVoice, rồi Parakeet / Haas-ja / Moonshine theo tiếng của phim",
+                    !q, false, () -> { if (q) { Prefs.setAiAsr(mc, "auto"); if (restart != null && AutoSub.hears(current)) restart.run(); } });
+            m.item(R.drawable.ic_subtitles, 0, "Qwen3-ASR", "Một mô hình nghe 30 thứ tiếng, chịu nhạc nền · chậm hơn",
+                    q, false, () -> { if (!q) { Prefs.setAiAsr(mc, "qwen3"); if (restart != null && AutoSub.hears(current)) restart.run(); } });
+        }
         m.section("Bộ dịch");
         android.content.Context c = m.context();
         String eng = LocalMt.engine(c);
@@ -127,7 +137,7 @@ final class AutoSubUi {
      * to download it or to open the settings page.
      */
     static boolean canStart(Activity a, String target) {
-        ModelPack asr = AutoSub.pack(target);
+        ModelPack asr = AutoSub.pack(a, target);
         if (!AutoSub.fromSubs(target) && !asr.ready(a)) {
             askDownload(a, asr, "Cần tải mô hình nhận giọng",
                     "Phụ đề trên máy cần mô hình " + asr.title + " (" + asr.use + "), tải một lần " + asr.downloadSize

@@ -94,7 +94,94 @@ final class ModelPack {
             new Part("parakeet-ultra-encoder.int8.onnx.gz", "encoder.int8.onnx", 652_282_345L,
                     "b43072e1b721f18a3df03fcfeb763ff7c4debdf29843598a3aba2f703e2780a3", true, 464_656_087L));
 
-    static final ModelPack[] ALL = {SENSEVOICE, VIET, PARAKEET, HYMT};
+    // ---- added 20/12/2026 (Sơn: "làm cả 4"): all mirrored by the CI from k2-fsa/sherpa-onnx's releases
+
+    private static final Part SILERO = Part.plain("silero_vad.onnx", "silero_vad.onnx", 643_854L,
+            "9e2449e1087496d8d4caba907f23e0bd3f78d91fa552479bb9c23ac09cbb1fd6");
+
+    /**
+     * Qwen3-ASR 0.6B (Qwen, Alibaba; Apache-2.0), int8 export of sherpa-onnx: 30 languages and 22 Chinese dialects in
+     * one model, tells the language itself, holds up under music and song. Heavy (about 1 GB) and slower than
+     * SenseVoice on a phone: made for hearing ahead. Carries its own voice detector.
+     */
+    static final ModelPack QWEN3 = new ModelPack("qwen3", "Qwen3-ASR 0.6B",
+            "nghe 30 thứ tiếng (cả tiếng Việt) trong một mô hình, chịu được nhạc nền · nặng, chậm hơn SenseVoice",
+            "asr-models", "khoảng 985 MB", "khoảng 985 MB",
+            SILERO,
+            Part.plain("qwen3-asr-merges.txt", "tokenizer/merges.txt", 1_671_853L,
+                    "8831e4f1a044471340f7c0a83d7bd71306a5b867e95fd870f74d0c5308a904d5"),
+            Part.plain("qwen3-asr-tokenizer_config.json", "tokenizer/tokenizer_config.json", 12_487L,
+                    "4942d005604266809309cabc9f4e9cb89ce855d59b14681fdc0e1cc62ea26c4c"),
+            Part.plain("qwen3-asr-vocab.json", "tokenizer/vocab.json", 2_776_833L,
+                    "ca10d7e9fb3ed18575dd1e277a2579c16d108e32f27439684afa0e10b1440910"),
+            Part.plain("qwen3-asr-conv_frontend.onnx", "conv_frontend.onnx", 44_148_281L,
+                    "d22dc4423e0940e49884e903d2ea2f7e5567c14fc1aed97e4e26d6b8f208ef9e"),
+            Part.plain("qwen3-asr-encoder.int8.onnx", "encoder.int8.onnx", 182_491_662L,
+                    "60748d3e6744a57c9c91e1b17424a6c2990567e8adceb0783940c03ed98fa9d9"),
+            Part.plain("qwen3-asr-decoder.int8.onnx", "decoder.int8.onnx", 755_914_231L,
+                    "4f6885be5959ae26af3089d38ee7972c5fafbeeb1cf8d5e76eab6d8b61ca5771"));
+
+    /**
+     * Haas-ja-v1.0 (Third Intelligence, Apache-2.0; Parakeet-TDT with a Kimi Delta Attention prediction network),
+     * int8 export of sherpa-onnx (needs 2.0.4): the most exact open Japanese model of its makers' test. Used by
+     * itself once SenseVoice has settled a film on Japanese, as Parakeet is for English.
+     */
+    static final ModelPack HAAS = new ModelPack("haas", "Haas-ja (tiếng Nhật)",
+            "nghe phim tiếng Nhật chính xác hơn SenseVoice, tự đổi sang khi phim là tiếng Nhật",
+            "asr-models", "khoảng 660 MB", "khoảng 660 MB",
+            Part.plain("haas-ja-tokens.txt", "tokens.txt", 28_704L,
+                    "ec78b13c5d9f156cf0d5fdbd6b5aec5785680f319c92630c11d5d11b14b83a84"),
+            Part.plain("haas-ja-decoder.int8.onnx", "decoder.int8.onnx", 3_999_407L,
+                    "908f927904f173b887df5c8b856a0111b813371f92971084ec8bc1eaff996dfa"),
+            Part.plain("haas-ja-joiner.int8.onnx", "joiner.int8.onnx", 3_057_993L,
+                    "bbd7583a0cad71cc5314d2076057cf7a36de62f9298f708211d9584a6dbbf196"),
+            Part.plain("haas-ja-encoder.int8.onnx", "encoder.int8.onnx", 652_283_116L,
+                    "3c9223f05eb8fb24901709c8b56cfe56459fa01f6702c824085ca16fd979e16f"));
+
+    private static final String MOON_TOKENS = "2870d843e14c1e187bf1913a521562a63b53933814bd7f2145120468f494a049";
+
+    private static ModelPack moon(String lang, String name, String size, long enc, String encSha, long dec, String decSha) {
+        return new ModelPack("moon-" + lang, "Moonshine " + name,
+                "nghe nhanh tiếng " + name + " khi xem trực tiếp (phim web, PikPak) · giấy phép Moonshine dùng riêng, không thương mại",
+                "asr-models", size, size,
+                Part.plain("moonshine-" + lang + "-tokens.txt", "tokens.txt", 549_350L, MOON_TOKENS),
+                Part.plain("moonshine-" + lang + "-encoder_model.ort", "encoder_model.ort", enc, encSha),
+                Part.plain("moonshine-" + lang + "-decoder_model_merged.ort", "decoder_model_merged.ort", dec, decSha));
+    }
+
+    /** Moonshine "flavors" (Moonshine AI): tiny models for one language each, fast enough to hear while playing. */
+    static final ModelPack MOON_JA = moon("ja", "Nhật", "khoảng 72 MB", 13_238_184L,
+            "86ece73812604b9b5f1274b4d1e6eec0d783b96088ff46d49e30a53f881cad73", 58_327_272L,
+            "9fcd9b71323a496b307e20dd305c4e9a1b533c7bedd6e4f660e974967dd60bb6");
+    static final ModelPack MOON_KO = moon("ko", "Hàn", "khoảng 72 MB", 13_238_176L,
+            "947260d46252f48eada86a34986b3f70c01d68a343959949a77375b94debd055", 58_327_336L,
+            "95aa9f2e764b80625d2889d6ec9f05c965808e540ac50c16abd10c7ea33fe44b");
+    static final ModelPack MOON_ZH = moon("zh", "Trung", "khoảng 141 MB", 31_326_816L,
+            "c725a24b58595905921ea2a47e2bcf0f18c78f4d171d96136f2dcbc8c77a58a6", 109_424_520L,
+            "bf79fce626e123739ec37eceb2b2a010a93d720da266dd5d8ef9a47ef9a7dc36");
+    static final ModelPack MOON_VI = moon("vi", "Việt", "khoảng 141 MB", 31_326_816L,
+            "5a63cf0e248ef463776fbad50784813b4185eb73136f1fb062c5722e667130dc", 109_424_520L,
+            "0a4f007e9d585348d94124d8de47f7aefbc3e2d3fa44152646af7b94c639770d");
+
+    /** The Moonshine model for a language (ja, ko, zh, vi), or null. */
+    static ModelPack moonFor(String lang) {
+        if (lang == null) return null;
+        switch (lang) {
+            case "ja": return MOON_JA;
+            case "ko": return MOON_KO;
+            case "zh": return MOON_ZH;
+            case "vi": return MOON_VI;
+            default: return null;
+        }
+    }
+
+    /** DPDFNet2 16 kHz (Ceva, Apache-2.0): takes noise and much of the music off each line before it is heard. */
+    static final ModelPack DENOISE = new ModelPack("denoise", "DPDFNet (lọc nhạc nền)",
+            "lọc tiếng ồn, nhạc nền ra khỏi lời nói trước khi máy nghe", "asr-models", "khoảng 10 MB", "khoảng 10 MB",
+            Part.plain("dpdfnet2.onnx", "dpdfnet2.onnx", 10_249_356L,
+                    "ce35d6025fc71df0ef10d1540e1b7916837bbfe5f6896deb744508d2cad487a9"));
+
+    static final ModelPack[] ALL = {SENSEVOICE, VIET, PARAKEET, HAAS, QWEN3, MOON_JA, MOON_KO, MOON_ZH, MOON_VI, DENOISE, HYMT};
 
     // ------------------------------------------------------------------ one pack
 
@@ -284,6 +371,8 @@ final class ModelPack {
                 total += real - p.transfer;
             }
             File tmp = new File(d, p.local + ".tmp");
+            //noinspection ResultOfMethodCallIgnored
+            tmp.getParentFile().mkdirs();          // a pack may keep files in a folder (Qwen3's tokenizer/)
             if (p.gz) {
                 try (InputStream in = new GZIPInputStream(new FileInputStream(part), 1 << 16);
                      OutputStream out = new FileOutputStream(tmp)) {

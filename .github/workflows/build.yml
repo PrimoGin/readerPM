@@ -55,8 +55,9 @@ jobs:
       - name: sherpa-onnx (nhận giọng trên máy)
         run: |
           # Chỉ lấy lớp Java và 2 file .so arm64 trong AAR của sherpa-onnx; mô hình thì app tự tải khi bật.
-          V=2.0.3
-          SHA=4c766e2e74c9d33d595338c21fe3b305c73ba45d47e96a235675c33142a2ec50
+          # 2.0.4: đọc được bộ giải mã KDA của Haas-ja (#4310), Qwen3-ASR dừng đúng chỗ (#4295)
+          V=2.0.4
+          SHA=1a0408dd0b315e20c2f7a340476c56e5581e923f44e0dc38e9f7750640905efc
           curl -fsSL --retry 4 -o /tmp/sherpa.aar https://github.com/k2-fsa/sherpa-onnx/releases/download/v$V/sherpa-onnx-$V.aar
           echo "$SHA  /tmp/sherpa.aar" | sha256sum -c -
           mkdir -p /tmp/sherpa app/libs app/src/main/jniLibs/arm64-v8a app/src/main/assets/licenses/sherpa-onnx
@@ -202,6 +203,98 @@ jobs:
           - Zipformer tiếng Việt int8 2025-04-20 (khoảng 70.000 giờ, gốc huggingface.co/zzasdf/viet_iter3_pseudo_label, Apache-2.0): file vi-zipformer-*, giấy phép vi-zipformer-LICENSE.txt.
           - Parakeet Ultra của Moondream (huấn luyện thêm từ Parakeet TDT 0.6B v3 của NVIDIA, CC BY 4.0), bản ONNX int8 của sherpa-onnx: tiếng Anh và 24 tiếng châu Âu, file parakeet-ultra-*, giấy phép và ghi nguồn ở parakeet-ultra-LICENSE.txt. NVIDIA và Moondream không bảo trợ readerPM.
           - Silero VAD (MIT)." || true
+          gh release view asr-models --repo $REPO --json assets -q '.assets[] | "\(.name) \(.size)"'
+
+      - name: Mô hình nghe thêm (Qwen3-ASR, Haas-ja, Moonshine, DPDFNet) lên release asr-models
+        if: (startsWith(github.ref, 'refs/heads/claude/') || github.ref == 'refs/heads/main') && env.PUBLIC_TOKEN != ''
+        env:
+          GH_TOKEN: ${{ secrets.PUBLIC_REPO_TOKEN }}
+        run: |
+          # Sơn 20/12/2026: "kéo mô hình về github của anh". Lấy từ bản phát hành của k2-fsa/sherpa-onnx, kiểm sha256
+          # từng file rồi mới tải lên; chỉ tải phần còn thiếu, xoá ngay sau khi tải lên (máy dựng ít chỗ).
+          REPO=PrimoGin/readerPM-Public-APK
+          B=https://github.com/k2-fsa/sherpa-onnx/releases/download
+          HAVE=$(gh release view asr-models --repo $REPO --json assets -q '.assets[].name')
+          need() { ! echo "$HAVE" | grep -qx "$1"; }
+          up() { for f in "$@"; do if need $f; then gh release upload asr-models $f --repo $REPO; fi; done; }
+          chk() { echo "$1  $2" | sha256sum -c -; }
+          mkdir -p /tmp/asr2 && cd /tmp/asr2
+          SHL=https://raw.githubusercontent.com/k2-fsa/sherpa-onnx/v2.0.4/LICENSE
+
+          # Qwen3-ASR 0.6B (Alibaba Qwen, Apache-2.0), bản int8 của sherpa-onnx (2026-03-25)
+          Q=sherpa-onnx-qwen3-asr-0.6B-int8-2026-03-25
+          QF="qwen3-asr-conv_frontend.onnx qwen3-asr-encoder.int8.onnx qwen3-asr-decoder.int8.onnx qwen3-asr-merges.txt qwen3-asr-tokenizer_config.json qwen3-asr-vocab.json qwen3-asr-LICENSE.txt"
+          if [ -n "$(for f in $QF; do need $f && echo $f; done)" ]; then
+            curl -fsSL --retry 4 $B/asr-models/$Q.tar.bz2 | tar xj
+            chk d22dc4423e0940e49884e903d2ea2f7e5567c14fc1aed97e4e26d6b8f208ef9e $Q/conv_frontend.onnx
+            chk 60748d3e6744a57c9c91e1b17424a6c2990567e8adceb0783940c03ed98fa9d9 $Q/encoder.int8.onnx
+            chk 4f6885be5959ae26af3089d38ee7972c5fafbeeb1cf8d5e76eab6d8b61ca5771 $Q/decoder.int8.onnx
+            chk 8831e4f1a044471340f7c0a83d7bd71306a5b867e95fd870f74d0c5308a904d5 $Q/tokenizer/merges.txt
+            chk 4942d005604266809309cabc9f4e9cb89ce855d59b14681fdc0e1cc62ea26c4c $Q/tokenizer/tokenizer_config.json
+            chk ca10d7e9fb3ed18575dd1e277a2579c16d108e32f27439684afa0e10b1440910 $Q/tokenizer/vocab.json
+            mv $Q/conv_frontend.onnx qwen3-asr-conv_frontend.onnx
+            mv $Q/encoder.int8.onnx qwen3-asr-encoder.int8.onnx
+            mv $Q/decoder.int8.onnx qwen3-asr-decoder.int8.onnx
+            mv $Q/tokenizer/merges.txt qwen3-asr-merges.txt
+            mv $Q/tokenizer/tokenizer_config.json qwen3-asr-tokenizer_config.json
+            mv $Q/tokenizer/vocab.json qwen3-asr-vocab.json
+            { echo "Qwen3-ASR-0.6B — Qwen team, Alibaba Cloud (https://huggingface.co/Qwen/Qwen3-ASR-0.6B), Apache License 2.0."
+              echo "Files here: the int8 ONNX export by the sherpa-onnx project (Apache-2.0), release asset $Q.tar.bz2, unchanged."
+              echo; curl -fsSL --retry 4 $SHL; } > qwen3-asr-LICENSE.txt
+            up $QF
+            rm -rf $Q qwen3-asr-*
+          fi
+
+          # Haas-ja-v1.0 (Third Intelligence, Apache-2.0), bản int8 của sherpa-onnx
+          H=sherpa-onnx-nemo-haas-ja-v1.0-int8
+          HF="haas-ja-encoder.int8.onnx haas-ja-decoder.int8.onnx haas-ja-joiner.int8.onnx haas-ja-tokens.txt haas-ja-README.md haas-ja-LICENSE.txt"
+          if [ -n "$(for f in $HF; do need $f && echo $f; done)" ]; then
+            curl -fsSL --retry 4 $B/asr-models/$H.tar.bz2 | tar xj
+            chk 3c9223f05eb8fb24901709c8b56cfe56459fa01f6702c824085ca16fd979e16f $H/encoder.int8.onnx
+            chk 908f927904f173b887df5c8b856a0111b813371f92971084ec8bc1eaff996dfa $H/decoder.int8.onnx
+            chk bbd7583a0cad71cc5314d2076057cf7a36de62f9298f708211d9584a6dbbf196 $H/joiner.int8.onnx
+            chk ec78b13c5d9f156cf0d5fdbd6b5aec5785680f319c92630c11d5d11b14b83a84 $H/tokens.txt
+            for x in encoder.int8.onnx decoder.int8.onnx joiner.int8.onnx tokens.txt README.md; do mv $H/$x haas-ja-$x; done
+            { echo "Haas-ja-v1.0 — Third Intelligence (https://huggingface.co/third-intelligence/Haas-ja-v1.0), Apache License 2.0."
+              echo "Files here: the int8 ONNX export by the sherpa-onnx project (Apache-2.0), release asset $H.tar.bz2, unchanged."
+              echo; curl -fsSL --retry 4 $SHL; } > haas-ja-LICENSE.txt
+            up $HF
+            rm -rf $H haas-ja-*
+          fi
+
+          # Moonshine (Moonshine AI): tiếng Nhật, Hàn (tiny), Trung, Việt (base); bản quantized của sherpa-onnx (2026-02-27).
+          # Mô hình không phải tiếng Anh theo Moonshine Community License (không thương mại) – Sơn dùng riêng.
+          for spec in ja:tiny:86ece73812604b9b5f1274b4d1e6eec0d783b96088ff46d49e30a53f881cad73:9fcd9b71323a496b307e20dd305c4e9a1b533c7bedd6e4f660e974967dd60bb6 \
+                      ko:tiny:947260d46252f48eada86a34986b3f70c01d68a343959949a77375b94debd055:95aa9f2e764b80625d2889d6ec9f05c965808e540ac50c16abd10c7ea33fe44b \
+                      zh:base:c725a24b58595905921ea2a47e2bcf0f18c78f4d171d96136f2dcbc8c77a58a6:bf79fce626e123739ec37eceb2b2a010a93d720da266dd5d8ef9a47ef9a7dc36 \
+                      vi:base:5a63cf0e248ef463776fbad50784813b4185eb73136f1fb062c5722e667130dc:0a4f007e9d585348d94124d8de47f7aefbc3e2d3fa44152646af7b94c639770d; do
+            IFS=: read L SZ ESHA DSHA <<< "$spec"
+            M=sherpa-onnx-moonshine-$SZ-$L-quantized-2026-02-27
+            MF="moonshine-$L-encoder_model.ort moonshine-$L-decoder_model_merged.ort moonshine-$L-tokens.txt"
+            if [ -n "$(for f in $MF moonshine-LICENSE.txt; do need $f && echo $f; done)" ]; then
+              curl -fsSL --retry 4 $B/asr-models/$M.tar.bz2 | tar xj
+              chk $ESHA $M/encoder_model.ort
+              chk $DSHA $M/decoder_model_merged.ort
+              chk 2870d843e14c1e187bf1913a521562a63b53933814bd7f2145120468f494a049 $M/tokens.txt
+              mv $M/encoder_model.ort moonshine-$L-encoder_model.ort
+              mv $M/decoder_model_merged.ort moonshine-$L-decoder_model_merged.ort
+              mv $M/tokens.txt moonshine-$L-tokens.txt
+              cp $M/LICENSE moonshine-LICENSE.txt
+              up $MF moonshine-LICENSE.txt
+              HAVE="$HAVE"$'\n'"moonshine-LICENSE.txt"
+              rm -rf $M moonshine-$L-*
+            fi
+          done
+
+          # DPDFNet2 16 kHz (Ceva, Apache-2.0): lọc tiếng ồn, nhạc nền trước khi nghe
+          if need dpdfnet2.onnx || need dpdfnet-LICENSE.txt; then
+            curl -fsSL --retry 4 -o dpdfnet2.onnx $B/speech-enhancement-models/dpdfnet2.onnx
+            chk ce35d6025fc71df0ef10d1540e1b7916837bbfe5f6896deb744508d2cad487a9 dpdfnet2.onnx
+            { echo "DPDFNet — Ceva (https://github.com/ceva-ip/DPDFNet), Apache License 2.0; ONNX model as released by sherpa-onnx."
+              echo; curl -fsSL --retry 4 https://raw.githubusercontent.com/ceva-ip/DPDFNet/main/LICENSE || curl -fsSL --retry 4 $SHL; } > dpdfnet-LICENSE.txt
+            up dpdfnet2.onnx dpdfnet-LICENSE.txt
+            rm -f dpdfnet2.onnx dpdfnet-LICENSE.txt
+          fi
           gh release view asr-models --repo $REPO --json assets -q '.assets[] | "\(.name) \(.size)"'
 
       - name: Bộ dịch Hy-MT3 lên release mt-models (repo công khai)

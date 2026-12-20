@@ -870,7 +870,7 @@ public class VlcPlayerActivity extends AppCompatActivity {
         if (AutoSub.fromSubs(aiTarget)) { startSubTranslate(); return; }
         String alang = AutoSub.iso2(vlcAudioName());
         aiTarget = AutoSub.byTrack(this, aiTarget, alang);
-        if (!AutoSub.pack(aiTarget).ready(this)) { aiTarget = null; return; }
+        if (!AutoSub.pack(this, aiTarget).ready(this)) { aiTarget = null; return; }
         java.util.Map<String, String> hdr = new java.util.HashMap<>();
         String ua = getIntent().getStringExtra("ua");
         if (ua != null && !ua.isEmpty()) hdr.put("User-Agent", ua);

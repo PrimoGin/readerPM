@@ -880,3 +880,23 @@ Sơn báo: xem phim web bằng trình phát của app, phụ đề dịch không
 - Log: `OutOfMemoryError … 14893072 byte` trong `HlsGrab.readAll` ← `HlsProxy.load` (luồng tải trước). Nguyên nhân: mỗi `Piece` giữ mảng `data` mãi (mọi đoạn đã xem nằm trong RAM, đoạn 4K ~15 MB) + 8 đoạn trong bộ nhớ đệm + tải trước trùng nhau + `ByteArrayOutputStream` nhân đôi khi lớn dần → chạm trần 512 MB.
 - Sửa: đoạn ghi ra file `cache/hls-proxy/<phim>/p<n>.bin`, giữ 10 file mới nhất (cũ thì xoá), mỗi lần `wrap` xoá thư mục phim trước; `Piece` không giữ dữ liệu, mở file khi đọc; khoá theo đoạn (`busy`) để VLC và luồng tải trước không tải trùng; `HlsGrab.readAll(in, Content-Length)` cấp sẵn đủ chỗ. `HlsProxy.wrap(ctx, …)` thêm Context.
 
+### 15am. Thêm 4 nhóm mô hình AI (20/12/2026 16:00–16:40; Sơn: "làm cả 4, test build trước, kéo mô hình về github của anh")
+- **sherpa-onnx 2.0.3 → 2.0.4** (`build.yml`, SHA AAR `1a0408dd…5efc`): cần cho bộ giải mã KDA của Haas-ja (#4310); API Java chỉ thêm lớp, không đổi gì app đang dùng.
+- **CI** bước mới "Mô hình nghe thêm…": tải từ k2-fsa/sherpa-onnx (asr-models, speech-enhancement-models), kiểm sha256 TỪNG FILE, đặt tên phẳng rồi `gh release upload` lên `asr-models` của readerPM-Public-APK (chỉ phần thiếu; xoá ngay):
+  - Qwen3-ASR 0.6B int8 2026-03-25 (Apache-2.0): `qwen3-asr-{conv_frontend.onnx, encoder.int8.onnx, decoder.int8.onnx (756 MB), merges.txt, tokenizer_config.json, vocab.json, LICENSE.txt}`.
+  - Haas-ja-v1.0 int8 (Third Intelligence, Apache-2.0): `haas-ja-{encoder.int8.onnx (652 MB), decoder.int8.onnx, joiner.int8.onnx, tokens.txt, README.md, LICENSE.txt}`.
+  - Moonshine quantized 2026-02-27: `moonshine-{ja,ko}` (tiny), `moonshine-{zh,vi}` (base) `-{encoder_model.ort, decoder_model_merged.ort, tokens.txt}`, `moonshine-LICENSE.txt` (tiếng khác tiếng Anh: Moonshine Community License, KHÔNG thương mại → Sơn dùng riêng).
+  - DPDFNet2 16 kHz (Ceva, Apache-2.0): `dpdfnet2.onnx`, `dpdfnet-LICENSE.txt`.
+  - Kế hoạch ban đầu "tách tiếng UVR/Spleeter": API Java của sherpa-onnx không có source separation → dùng bộ lọc tiếng DPDFNet (OfflineSpeechDenoiser) thay.
+- **ModelPack** (sha/size đã tính từ file thật): `QWEN3` (kèm silero riêng, thư mục con `tokenizer/`; download tạo thư mục cha cho file), `HAAS`, `MOON_JA/KO/ZH/VI` (`moonFor(lang)`), `DENOISE`; `ALL` có đủ (trang Thư mục mô hình tự liệt kê).
+- **Prefs**: `ai_asr` ("auto" | "qwen3"), `ai_denoise` (mặc định bật, chỉ chạy khi đã tải DPDFNet).
+- **AutoSub**:
+  - `qwen` (chọn Qwen3 + đã tải): `makeAlt("qwen3")` ngay từ đầu, VAD lấy silero của gói Qwen3, câu lưu riêng (`qwen3:` + phim), không bỏ phiếu ngôn ngữ; tiếng của câu lấy từ `getLang()` (qua `iso2`).
+  - Haas: `useHaas("ja")` khi đã tải → lúc mở (ngôn ngữ đã biết) hoặc khi bỏ phiếu xong ra tiếng Nhật → `toAlt("haas")` + `redoAhead("haas")` (như Parakeet); qua `louder()`.
+  - Moonshine: `useMoon(lang)` chỉ khi **nghe khi phát** (`!ahead`) và có gói tiếng đó (ja chỉ khi chưa có Haas); phim tiếng Việt nghe khi phát + có `MOON_VI` → Moonshine thay Zipformer.
+  - DPDFNet: `denoiser` tạo lúc mở mô hình; mỗi câu (sau VAD, trước khi nghe) qua `clean()`.
+  - `redoAhead(String asr)`; dòng trạng thái và tên .srt theo `engineName()` (`qwen3asr`, `haasja`, `moonshine`); `subLabel` hiểu tên mới.
+  - `AutoSub.pack(ctx, target)` → Qwen3 khi chọn + đã tải (PlayerActivity, VlcPlayerActivity, AutoSubUi.canStart dùng bản này).
+- **Giao diện**: Cài đặt › Phụ đề › Phụ đề AI trên máy: mục Haas-ja, Qwen3-ASR (+ "Bộ nghe phim": Tự chọn / Qwen3-ASR), Moonshine (4 gói), Lọc nhạc nền (DPDFNet + công tắc). Menu AI trong trình phát: mục "Bộ nghe" (khi đã tải Qwen3) để đổi qua lại so sánh. Giới thiệu › Nguồn mô hình AI: thêm 4 nguồn.
+- Chưa biên dịch thử trước khi dựng; chưa thử trên máy. Lần dựng đầu sẽ tải ~2,3 GB mô hình lên release (lâu hơn bình thường).
+

@@ -899,4 +899,5 @@ Sơn báo: xem phim web bằng trình phát của app, phụ đề dịch không
   - `AutoSub.pack(ctx, target)` → Qwen3 khi chọn + đã tải (PlayerActivity, VlcPlayerActivity, AutoSubUi.canStart dùng bản này).
 - **Giao diện**: Cài đặt › Phụ đề › Phụ đề AI trên máy: mục Haas-ja, Qwen3-ASR (+ "Bộ nghe phim": Tự chọn / Qwen3-ASR), Moonshine (4 gói), Lọc nhạc nền (DPDFNet + công tắc). Menu AI trong trình phát: mục "Bộ nghe" (khi đã tải Qwen3) để đổi qua lại so sánh. Giới thiệu › Nguồn mô hình AI: thêm 4 nguồn.
 - Chưa biên dịch thử trước khi dựng; chưa thử trên máy. Lần dựng đầu sẽ tải ~2,3 GB mô hình lên release (lâu hơn bình thường).
+- **Đã dựng bản thử** (tag `test`): run `50606033844`, commit `7c40295` (run trước `50605471693` lỗi biên dịch thừa ")" ở tên .srt nhưng bước CI đã tải xong mô hình). Đã kiểm trên release `asr-models`: qwen3-asr-*, haas-ja-*, moonshine-{ja,ko,zh,vi}-*, moonshine-LICENSE.txt, dpdfnet2.onnx đều có, đúng cỡ. Chưa thử trên máy.
 

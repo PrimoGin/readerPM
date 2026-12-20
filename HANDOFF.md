@@ -11,7 +11,7 @@ Tài liệu bàn giao cho phiên làm việc sau. Viết ngày 16/12/2026, cập
 ### ▶ Trạng thái mới nhất (20/12/2026 14:25) – đọc cái này trước
 - **20/12 14:48 Sơn: "ý anh là làm luôn cả phần VLC đọc luồng HLS rồi build bản 4.8"** – 4.8 đã lỡ phát hành không có phần này → làm xong rồi phát hành **4.8.1** (versionCode 54). Mục 15ak.
 - **20/12 14:39 Sơn: "build luôn thành bản 4.8"** → versionCode 53, versionName "4.8", dựng thử rồi gộp `main` để phát hành `latest` (gồm 15v–15aj). Danh sách gom (dưới) chưa làm, để bản sau.
-- **Bản chính (tag `latest`):** **4.8.1** (versionCode 54), phát hành 20/12/2026 ~15:05: bản thử run `50598450639`, `main` = `e2c6fbe`, run `50598718979` thành công (có 15ak: VLC đọc HLS đầu giả + tự sang ExoPlayer). Trước đó 4.8/53 (`9da9d0c`, ~14:50). Chưa thử trên máy.
+- **Bản chính (tag `latest`):** **4.8.2** (versionCode 55), phát hành 20/12/2026 ~15:45: bản thử run `50602787781`, `main` = `dfb98d8`, run `50603058937` thành công (sửa OutOfMemory của HlsProxy, 15al). Trước đó 4.8.1/54 (`e2c6fbe`), 4.8/53 (`9da9d0c`). Chưa thử trên máy.
 - **Bản thử mới nhất (tag `test`):** run `50592...` (lần 2 sau khi sửa biên dịch), commit `36064ee`, 20/12 ~13:45. Có: 15v–15ai (HLS đọc trước, Chờ phụ đề, Groq, Xem ngay, TorBox + mở web khi không có khoá + công tắc ẩn, bảng chọn file torrent, dọn dung lượng, báo đã có trong PikPak, sửa ANR menu Nguồn, tải tiếp/tạm dừng torrent, tìm chỉ mục MP4, viên báo tải, số seed/leech, Groq chọn được).
 - **Đã commit, CHƯA dựng:** 15aj (viên báo torrent thu nhỏ góc trên phải, bấm nở ra 4 s).
 - **Sơn dặn 14:23: "note lại vào handoff để sau sửa luôn 1 lần"** → gom các việc dưới đây, làm một đợt, rồi dựng một lần:
@@ -876,7 +876,7 @@ Sơn báo: xem phim web bằng trình phát của app, phụ đề dịch không
 - Không sửa VLC/ffmpeg. PlayerM dùng y hệt (PlayerM HANDOFF mục 15a).
 - 20/12 15:13 Sơn xác nhận: **VLC đã đọc được** luồng HLS đầu giả (4.8.1), chỉ chậm hơn ExoPlayer. Em đề xuất làm nhanh (nhớ máy chủ cần làm sạch, tải trước 3 đoạn, đưa dữ liệu dần, giảm đệm VLC) → Sơn 15:23: "thôi ko cần, muốn nhanh thì dùng exo, như vậy là ổn" → KHÔNG làm.
 
-### 15al. Sửa tràn bộ nhớ (OutOfMemoryError) của HlsProxy (20/12/2026 15:35; log Sơn gửi, bản 4.8.1; CHƯA dựng)
+### 15al. Sửa tràn bộ nhớ (OutOfMemoryError) của HlsProxy (20/12/2026 15:35; log Sơn gửi, bản 4.8.1; phát hành 4.8.2)
 - Log: `OutOfMemoryError … 14893072 byte` trong `HlsGrab.readAll` ← `HlsProxy.load` (luồng tải trước). Nguyên nhân: mỗi `Piece` giữ mảng `data` mãi (mọi đoạn đã xem nằm trong RAM, đoạn 4K ~15 MB) + 8 đoạn trong bộ nhớ đệm + tải trước trùng nhau + `ByteArrayOutputStream` nhân đôi khi lớn dần → chạm trần 512 MB.
 - Sửa: đoạn ghi ra file `cache/hls-proxy/<phim>/p<n>.bin`, giữ 10 file mới nhất (cũ thì xoá), mỗi lần `wrap` xoá thư mục phim trước; `Piece` không giữ dữ liệu, mở file khi đọc; khoá theo đoạn (`busy`) để VLC và luồng tải trước không tải trùng; `HlsGrab.readAll(in, Content-Length)` cấp sẵn đủ chỗ. `HlsProxy.wrap(ctx, …)` thêm Context.
 

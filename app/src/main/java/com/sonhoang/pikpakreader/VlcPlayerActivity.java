@@ -69,6 +69,7 @@ public class VlcPlayerActivity extends AppCompatActivity {
         getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
         rotate = new PlayerRotate(this);
         setContentView(R.layout.activity_vlc);
+        TorrentHint.attach(this);   // torrent being watched: what the player waits for
         videoLayout = findViewById(R.id.video);
         controls = findViewById(R.id.controls);
         loading = findViewById(R.id.loading);

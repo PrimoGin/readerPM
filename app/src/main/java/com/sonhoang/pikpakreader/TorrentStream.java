@@ -52,6 +52,14 @@ public final class TorrentStream {
          * once nothing has been read for a while (the player closed), unless Sơn chose to keep it.
          */
         public volatile boolean watchOnly;
+        /** A player read waits for this piece since {@link #waitSince} (-1: nobody waits); shown on the player. */
+        volatile int waitPiece = -1;
+        volatile long waitSince;
+        /** Pieces a player needs before the first picture: the start of the video and its MP4 index. */
+        volatile int[] startNeed;
+        /** From this piece on the end of the file stays wanted in "Xem ngay" (MP4 index at the end). */
+        volatile int keepTailFrom = Integer.MAX_VALUE;
+
         /** Paused by Sơn: nothing is fetched or shared until he resumes it. */
         public volatile boolean paused;
         /** Files Sơn ticked in the list (index in the torrent); null = the biggest video only. */
@@ -144,7 +152,8 @@ public final class TorrentStream {
             j.keep = false;
             int pl = j.ti.pieceLength();
             int first = (int) (j.fileOffset / pl), last = (int) ((j.fileOffset + j.fileSize - 1) / pl);
-            edges(j.th, pl, first, last);
+            edges(j, j.th, pl, first, last);
+            locateIndex(j);
         } catch (Exception ignored) { }
     }
 
@@ -286,8 +295,9 @@ public final class TorrentStream {
             // first pieces (header) and last pieces (MP4 index) before anything else
             int pl = ti.pieceLength();
             int first = (int) (j.fileOffset / pl), last = (int) ((j.fileOffset + j.fileSize - 1) / pl);
-            edges(th, pl, first, last);
+            edges(j, th, pl, first, last);
             j.state = "Đang tải";
+            locateIndex(j);
         } catch (Exception e) {
             j.failed = true;
             j.state = "Lỗi: " + App.errorText(e);
@@ -352,11 +362,10 @@ public final class TorrentStream {
             int n = j.ti.numPieces();
             int first = (int) (j.fileOffset / pl), last = (int) ((j.fileOffset + j.fileSize - 1) / pl);
             int ahead = (int) Math.max(16, WINDOW_BYTES / pl);
-            int tail = (int) Math.max(2, 16L * 1024 * 1024 / pl);
             Priority[] pr = new Priority[n];
             for (int p = 0; p < n; p++) {
                 boolean want = p >= first && p <= last
-                        && (p >= piece && p <= piece + ahead || p >= last - tail || p <= first + 1);
+                        && (p >= piece && p <= piece + ahead || p >= Math.min(last - 1, j.keepTailFrom) || p <= first + 1);
                 pr[p] = !want ? Priority.IGNORE : p <= piece + 6 ? Priority.TOP_PRIORITY : Priority.DEFAULT;
             }
             th.prioritizePieces(pr);
@@ -418,11 +427,138 @@ public final class TorrentStream {
      * long 4K film) at the end, and a player shows nothing until it has read it (Sơn 20/12: stuck at 0:00).
      * At least 16 MB of each end, not just 2 pieces.
      */
-    private static void edges(TorrentHandle th, int pl, int first, int last) {
-        int n = (int) Math.max(4, (16L * 1024 * 1024 + pl - 1) / pl);
-        for (int p = first; p <= Math.min(last, first + n); p++) th.piecePriority(p, Priority.TOP_PRIORITY);
-        for (int p = Math.max(first, last - n); p <= last; p++) th.piecePriority(p, Priority.TOP_PRIORITY);
+    private static void edges(Job j, TorrentHandle th, int pl, int first, int last) {
+        int head = (int) Math.max(2, (4L * 1024 * 1024 + pl - 1) / pl);
+        int tail = (int) Math.max(2, (16L * 1024 * 1024 + pl - 1) / pl);
+        java.util.List<Integer> need = new java.util.ArrayList<>();
+        for (int p = first; p <= Math.min(last, first + head); p++) { th.piecePriority(p, Priority.TOP_PRIORITY); need.add(p); }
+        for (int p = Math.max(first + head + 1, last - tail); p <= last; p++) { th.piecePriority(p, Priority.TOP_PRIORITY); need.add(p); }
+        j.startNeed = toArray(need);
+        j.keepTailFrom = Math.max(first, last - tail);
     }
+
+    private static int[] toArray(java.util.List<Integer> l) {
+        int[] a = new int[l.size()];
+        for (int i = 0; i < a.length; i++) a[i] = l.get(i);
+        return a;
+    }
+
+    /**
+     * Finds where an MP4's index ("moov") is by reading the top-level boxes from the start (Sơn 20/12, faster
+     * start): then only those pieces are fetched first, instead of 16 MB of the end. MKV and the rest keep
+     * the 16 MB guess. Runs on its own thread; gives up quietly.
+     */
+    private static void locateIndex(Job j) {
+        String n = j.fileName().toLowerCase(Locale.ROOT);
+        if (!n.matches(".*\\.(mp4|m4v|mov)$")) return;
+        new Thread(() -> {
+            try {
+                TorrentHandle th = j.th;
+                TorrentInfo ti = j.ti;
+                if (th == null || ti == null) return;
+                int pl = ti.pieceLength();
+                int first = (int) (j.fileOffset / pl), last = (int) ((j.fileOffset + j.fileSize - 1) / pl);
+                long pos = 0, moovAt = -1, moovSize = 0;
+                for (int k = 0; k < 40 && pos + 8 <= j.fileSize; k++) {
+                    byte[] h = readAt(j, pos, (int) Math.min(16, j.fileSize - pos));
+                    if (h == null || h.length < 8) return;
+                    long size = ((h[0] & 0xffL) << 24) | ((h[1] & 0xffL) << 16) | ((h[2] & 0xffL) << 8) | (h[3] & 0xffL);
+                    String type = new String(h, 4, 4, java.nio.charset.StandardCharsets.ISO_8859_1);
+                    if (size == 1 && h.length >= 16) {
+                        size = 0;
+                        for (int b = 8; b < 16; b++) size = (size << 8) | (h[b] & 0xffL);
+                    } else if (size == 0) size = j.fileSize - pos;
+                    if (size < 8) return;
+                    if ("moov".equals(type)) { moovAt = pos; moovSize = size; break; }
+                    pos += size;
+                }
+                if (moovAt < 0 || j.th != th) return;
+                int mFirst = (int) ((j.fileOffset + moovAt) / pl);
+                int mLast = (int) Math.min(last, (j.fileOffset + moovAt + moovSize - 1) / pl);
+                int head = (int) Math.max(2, (4L * 1024 * 1024 + pl - 1) / pl);
+                java.util.List<Integer> need = new java.util.ArrayList<>();
+                for (int p = first; p <= Math.min(last, first + head); p++) need.add(p);
+                for (int p = mFirst; p <= mLast; p++) if (!need.contains(p)) need.add(p);
+                // the guessed end goes back to normal; only the index stays first
+                int tail = (int) Math.max(2, (16L * 1024 * 1024 + pl - 1) / pl);
+                for (int p = Math.max(first + head + 1, last - tail); p <= last; p++) {
+                    if (p < mFirst || p > mLast) th.piecePriority(p, j.watchOnly && !j.keep ? Priority.IGNORE : Priority.DEFAULT);
+                }
+                for (int p = mFirst; p <= mLast; p++) th.piecePriority(p, Priority.TOP_PRIORITY);
+                j.startNeed = toArray(need);
+                j.keepTailFrom = mFirst > first + head ? mFirst : Integer.MAX_VALUE;
+                if (j.watchOnly && !j.keep) { j.winAt = -1000; }
+            } catch (Throwable ignored) { }
+        }, "torrent-index").start();
+    }
+
+    /** Bytes of the video at {@code pos}, waiting (up to a minute) for the pieces that hold them. */
+    private static byte[] readAt(Job j, long pos, int len) throws Exception {
+        TorrentHandle th = j.th;
+        if (th == null || len <= 0) return null;
+        int pl = j.ti.pieceLength();
+        int a = (int) ((j.fileOffset + pos) / pl), b = (int) ((j.fileOffset + pos + len - 1) / pl);
+        for (int p = a; p <= b; p++) {
+            th.piecePriority(p, Priority.TOP_PRIORITY);
+            for (int w = 0; w < 600 && !th.havePiece(p); w++) {
+                if (j.stopped || j.th != th) return null;
+                Thread.sleep(100);
+            }
+            if (!th.havePiece(p)) return null;
+        }
+        File f = new File(j.dir, j.ti.files().filePath(j.file));
+        try (RandomAccessFile raf = new RandomAccessFile(f, "r")) {
+            raf.seek(pos);
+            byte[] out = new byte[len];
+            raf.readFully(out);
+            return out;
+        }
+    }
+
+    /**
+     * What the player waits for, when a read of a torrent has waited more than a moment (Sơn 20/12):
+     * {text, done 0–1000 or -1}; null when nothing waits.
+     */
+    public static Object[] waitHint() {
+        long now = System.currentTimeMillis();
+        for (Job j : JOBS) {
+            if (j.waitPiece < 0 || now - j.waitSince < 700 || j.stopped) continue;
+            TorrentHandle th = j.th;
+            if (th == null) continue;
+            if (j.paused) return new Object[]{"Torrent đang tạm dừng · bấm Tải tiếp trong mục Torrent", -1};
+            String speed;
+            int peers;
+            try {
+                TorrentStatus st = th.status();
+                speed = App.humanSize(st.downloadRate()) + "/s";
+                peers = st.numPeers();
+            } catch (Exception e) {
+                speed = "";
+                peers = -1;
+            }
+            if (peers == 0) return new Object[]{"Chưa có nguồn nào chia sẻ, đang tìm…", -1};
+            String tail = (speed.isEmpty() ? "" : " · " + speed) + (peers > 0 ? " · " + peers + " nguồn" : "");
+            int[] need = j.startNeed;
+            if (need != null && need.length > 0) {
+                int have = 0;
+                for (int p : need) if (th.havePiece(p)) have++;
+                if (have < need.length) {
+                    long pl = j.ti.pieceLength();
+                    return new Object[]{"Đang tải đầu phim " + mb(have * pl) + "/" + mb(need.length * pl) + " MB" + tail,
+                            (int) (have * 1000L / need.length)};
+                }
+            }
+            return new Object[]{"Đang tải đoạn phim tiếp theo" + tail, -1};
+        }
+        return null;
+    }
+
+    private static String mb(long b) {
+        double m = b / 1048576.0;
+        return m < 10 ? String.format(Locale.ROOT, "%.1f", m).replace('.', ',') : String.valueOf(Math.round(m));
+    }
+
+    /** A finished file of the torrent
 
     /** A finished file of the torrent, read as it is (the other ticked files when saving). */
     static LocalServer.Source doneFile(File f, String name) {
@@ -486,6 +622,7 @@ public final class TorrentStream {
                         if (j.watchOnly && !j.keep) window(j, piece);
                         TorrentHandle th = j.th;
                         long waited = 0;
+                        if (th != null && !th.havePiece(piece)) { j.waitSince = System.currentTimeMillis(); j.waitPiece = piece; }
                         while (!j.stopped && th != null && !th.havePiece(piece)) {
                             j.lastRead = System.currentTimeMillis();
                             if (waited % 2000 == 0) {
@@ -496,6 +633,7 @@ public final class TorrentStream {
                             waited += 200;
                             th = j.th;
                         }
+                        if (j.waitPiece == piece) j.waitPiece = -1;
                         if (j.stopped || th == null) return -1;
                         long pieceEnd = (long) (piece + 1) * pl - j.fileOffset;   // don't read past the finished piece
                         int n = (int) Math.min(len, Math.min(pieceEnd, j.fileSize) - pos);

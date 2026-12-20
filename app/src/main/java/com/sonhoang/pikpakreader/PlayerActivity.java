@@ -188,6 +188,7 @@ public class PlayerActivity extends AppCompatActivity {
             if (linkRef != null) linkRef.setVisibility(vis);
         });
         setContentView(root);
+        TorrentHint.attach(this);   // torrent being watched: what the player waits for
         pipReceiver = Pip.listen(this, () -> {
             if (player == null) return;
             if (player.isPlaying()) player.pause(); else player.play();

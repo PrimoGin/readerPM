@@ -835,3 +835,10 @@ Sơn báo: xem phim web bằng trình phát của app, phụ đề dịch không
 - Video 13:11 (web HLS, VLC báo không phát được; ExoPlayer phát được): đoạn HLS ngụy trang ảnh → VLC không đọc. Sơn: "có exo rồi thì cũng ko là vấn đề". Không làm proxy riêng cho trang đó.
 - Lưu ý: video 12:58 (torrent đứng 0:00) là ExoPlayer (thanh có 1x, hẹn giờ), không phải VLC.
 
+### 15ah. Torrent: vào phim nhanh hơn (tìm chỉ mục MP4) + thẻ "Đang tải đầu phim" trên trình phát (20/12/2026 13:30; Sơn: "làm cả 2, thông báo không chiếm chỗ mà dễ nhìn"; CHƯA dựng)
+- Video 13:22: lần 1 bấm Xem lúc 42 %, 2,1 MB/s → đứng 00:00 ~15 s (đang tải 32 MB hai đầu); lần 2 lúc 75 %, 8 MB/s → chạy ngay.
+- `TorrentStream.edges(j, …)`: đầu 4 MB + đoán cuối 16 MB (TOP), ghi `Job.startNeed` (mảnh cần trước khi có hình) và `keepTailFrom`.
+- `locateIndex(j)` (luồng "torrent-index", chỉ .mp4/.m4v/.mov; gọi sau khi bắt đầu và sau `choose`): đọc tiêu đề các hộp cấp 1 từ đầu file (`readAt` chờ đúng mảnh, tối đa 60 s/mảnh, size 64-bit, size 0) tới khi gặp "moov" → TOP đúng các mảnh moov, trả 16 MB đoán ở cuối về DEFAULT (Xem ngay: IGNORE), `startNeed` = đầu 4 MB + moov; moov ở đầu thì không giữ đuôi. `window()` giữ từ `keepTailFrom`.
+- Đợi trong `source().read`: `Job.waitPiece/waitSince`. `TorrentStream.waitHint()` (đợi >0,7 s): "Đang tải đầu phim x/y MB · tốc độ · n nguồn" + tiến độ (khi `startNeed` chưa đủ), "Đang tải đoạn phim tiếp theo · …", "Chưa có nguồn nào chia sẻ, đang tìm…", "Torrent đang tạm dừng…".
+- `TorrentHint.attach(activity)` (gọi trong onCreate của PlayerActivity và VlcPlayerActivity, sau setContentView): viên thuốc đen mờ 70 %, chữ trắng 12,5sp đậm một dòng, vạch tiến độ 2 dp màu accent, ở giữa màn hình dịch xuống 64 dp (dưới nút phát/vòng quay), hiện/ẩn mờ dần, làm mới 0,5 s, không bắt chạm.
+

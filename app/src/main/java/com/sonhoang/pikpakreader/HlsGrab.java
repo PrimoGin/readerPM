@@ -87,9 +87,12 @@ final class HlsGrab {
         throw new IOException("Chuyển hướng quá nhiều lần");
     }
 
-    static byte[] readAll(InputStream in) throws IOException {
+    static byte[] readAll(InputStream in) throws IOException { return readAll(in, -1); }
+
+    /** {@code hint}: the expected length (Content-Length), so a big piece is not copied over and over as it grows. */
+    static byte[] readAll(InputStream in, long hint) throws IOException {
         try (InputStream i = in) {
-            ByteArrayOutputStream o = new ByteArrayOutputStream();
+            ByteArrayOutputStream o = new ByteArrayOutputStream(hint > 0 && hint < 256L * 1024 * 1024 ? (int) hint + 1024 : 64 * 1024);
             byte[] b = new byte[64 * 1024];
             int n;
             while ((n = i.read(b)) > 0) o.write(b, 0, n);
@@ -439,7 +442,7 @@ final class HlsGrab {
                 c = net.open(s.url, s.rangeStart, s.rangeLen);
                 int code = c.getResponseCode();
                 if (code >= 400) throw new IOException("Máy chủ trả lỗi " + code);
-                byte[] data = readAll(c.getInputStream());
+                byte[] data = readAll(c.getInputStream(), c.getContentLengthLong());
                 if (s.keyUrl != null) {
                     byte[] key = keys.get(s.keyUrl);
                     if (key == null) {

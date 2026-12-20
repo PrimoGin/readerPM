@@ -26,22 +26,37 @@ final class HlsProxy {
 
     private static final ExecutorService AHEAD = Executors.newFixedThreadPool(3);
 
-    /** One film: its headers, AES keys, the local address of each piece, the pieces kept in memory. */
+    /** One film: its headers, AES keys, the local address of each piece, its pieces on disk. */
     private static final class Film {
         HlsGrab.Net net;
         final Map<String, byte[]> keys = new ConcurrentHashMap<>();
         final Map<String, String> local = new ConcurrentHashMap<>();
-        final Map<String, byte[]> kept = new LinkedHashMap<String, byte[]>(16, 0.75f, true) {
-            @Override protected boolean removeEldestEntry(Map.Entry<String, byte[]> e) { return size() > 8; }
+        /** Pieces on disk (cache/hls-proxy/<film>), the newest few kept; a piece is never held in memory. */
+        java.io.File dir;
+        final Map<String, java.io.File> kept = new LinkedHashMap<String, java.io.File>(16, 0.75f, true) {
+            @Override protected boolean removeEldestEntry(Map.Entry<String, java.io.File> e) {
+                if (size() <= 10) return false;
+                //noinspection ResultOfMethodCallIgnored
+                e.getValue().delete();
+                return true;
+            }
         };
+        /** Pieces being fetched now, so two readers (VLC, the read-ahead) never fetch the same one twice. */
+        final Map<String, Object> busy = new ConcurrentHashMap<>();
+        int n;
     }
 
     /**
      * The local address that serves {@code url} cleaned for VLC, or null when it is not HLS.
      * Network work: call off the main thread.
      */
-    static String wrap(String url, String referer, String ua, String cookie) throws IOException {
+    static String wrap(android.content.Context ctx, String url, String referer, String ua, String cookie) throws IOException {
         Film f = new Film();
+        java.io.File root = new java.io.File(ctx.getCacheDir(), "hls-proxy");
+        SettingsDialog.wipe(root);            // one film at a time: what an earlier one left goes
+        f.dir = new java.io.File(root, Long.toString(System.currentTimeMillis(), 36));
+        //noinspection ResultOfMethodCallIgnored
+        f.dir.mkdirs();
         f.net = (addr, from, len) -> {
             java.net.HttpURLConnection c = (java.net.HttpURLConnection) new java.net.URL(addr).openConnection();
             c.setConnectTimeout(15_000);
@@ -163,20 +178,31 @@ final class HlsProxy {
         return u;
     }
 
-    /** Fetches, decrypts and cleans a piece, keeping it in the film's small memory. */
-    private static byte[] load(Film f, HlsGrab.Seg s, boolean raw) throws Exception {
+    /** Fetches, decrypts and cleans a piece into a file of the film's folder (once, even when asked twice at once). */
+    private static java.io.File load(Film f, HlsGrab.Seg s, boolean raw) throws Exception {
         String k = key(s);
         synchronized (f.kept) {
-            byte[] b = f.kept.get(k);
-            if (b != null) return b;
+            java.io.File have = f.kept.get(k);
+            if (have != null && have.isFile()) return have;
         }
-        byte[] d = HlsGrab.bytes(f.net, s, f.keys);
-        if (!raw) {
-            int o = HlsGrab.tsStart(d);
-            if (o > 0) d = java.util.Arrays.copyOfRange(d, o, d.length);
+        Object lock = f.busy.computeIfAbsent(k, x -> new Object());
+        synchronized (lock) {
+            synchronized (f.kept) {
+                java.io.File have = f.kept.get(k);
+                if (have != null && have.isFile()) return have;
+            }
+            try {
+                byte[] d = HlsGrab.bytes(f.net, s, f.keys);
+                int o = raw ? 0 : HlsGrab.tsStart(d);
+                java.io.File out;
+                synchronized (f.kept) { out = new java.io.File(f.dir, "p" + (f.n++) + ".bin"); }
+                try (java.io.FileOutputStream fo = new java.io.FileOutputStream(out)) { fo.write(d, o, d.length - o); }
+                synchronized (f.kept) { f.kept.put(k, out); }
+                return out;
+            } finally {
+                f.busy.remove(k);
+            }
         }
-        synchronized (f.kept) { f.kept.put(k, d); }
-        return d;
     }
 
     private static final class Piece implements LocalServer.Source {
@@ -186,32 +212,41 @@ final class HlsProxy {
         final int index;
         final boolean raw;
         final String name;
-        volatile byte[] data;
 
         Piece(Film f, HlsGrab.Seg s, List<HlsGrab.Seg> all, int index, boolean raw, String name) {
             this.f = f; this.s = s; this.all = all; this.index = index; this.raw = raw; this.name = name;
         }
 
-        @Override public long size() throws IOException {
+        private java.io.File file() throws IOException {
             try {
-                data = load(f, s, raw);
+                return load(f, s, raw);
             } catch (IOException e) {
                 throw e;
             } catch (Exception e) {
                 throw new IOException(e);
             }
+        }
+
+        @Override public long size() throws IOException {
+            java.io.File file = file();
             // the next two pieces, so the film does not stop between them
             if (all != null) for (int n = index + 1; n <= index + 2 && n < all.size(); n++) {
                 HlsGrab.Seg next = all.get(n);
-                AHEAD.execute(() -> { try { load(f, next, raw); } catch (Exception ignored) { } });
+                if (f.busy.containsKey(key(next))) continue;
+                AHEAD.execute(() -> { try { load(f, next, raw); } catch (Throwable ignored) { } });
             }
-            return data.length;
+            return file.length();
         }
 
         @Override public InputStream open(long offset) throws IOException {
-            byte[] d = data;
-            if (d == null) { size(); d = data; }
-            return new ByteArrayInputStream(d, (int) Math.min(offset, d.length), d.length);
+            java.io.FileInputStream in = new java.io.FileInputStream(file());
+            long left = offset;
+            while (left > 0) {
+                long k = in.skip(left);
+                if (k <= 0) break;
+                left -= k;
+            }
+            return in;
         }
 
         @Override public String name() { return name; }

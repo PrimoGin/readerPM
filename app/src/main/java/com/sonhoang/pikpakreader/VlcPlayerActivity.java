@@ -512,7 +512,7 @@ public class VlcPlayerActivity extends AppCompatActivity {
                     long at = mp.getTime() > 0 ? mp.getTime() : resumeAt;
                     String ref = getIntent().getStringExtra("referer"), ua = getIntent().getStringExtra("ua"),
                             ck = getIntent().getStringExtra("cookie");
-                    App.bg(() -> HlsProxy.wrap(webUrl, ref, ua, ck), local -> {
+                    App.bg(() -> HlsProxy.wrap(this, webUrl, ref, ua, ck), local -> {
                         if (isFinishing() || isDestroyed()) return;
                         if (local == null) { toExo(at); return; }
                         url = local;

@@ -28,61 +28,54 @@ final class WaitCard {
     private int dp(float v) { return Math.round(v * parent.getResources().getDisplayMetrics().density); }
 
     private void build() {
+        // a small pill near the top, not a card over the picture (Sơn 20/12: "khung chuẩn bị phụ đề hơi to")
         Context c = parent.getContext();
         int accent = c.getColor(R.color.accent);
         card = new LinearLayout(c);
         card.setOrientation(LinearLayout.VERTICAL);
-        card.setPadding(dp(16), dp(14), dp(16), dp(12));
         GradientDrawable bg = new GradientDrawable();
-        bg.setColor(0xD8241E48);
-        bg.setStroke(Math.max(1, dp(1)), 0x24FFFFFF);
+        bg.setColor(0xB3151228);
+        bg.setStroke(Math.max(1, dp(1)), 0x1FFFFFFF);
         bg.setCornerRadius(dp(18));
         card.setBackground(bg);
-        card.setElevation(dp(8));
-        card.setClickable(true);   // taps on the card don't reach the player's controls
+        card.setClipToOutline(true);
+        card.setClickable(true);   // taps on the pill don't reach the player's controls
         LinearLayout row = new LinearLayout(c);
         row.setGravity(Gravity.CENTER_VERTICAL);
+        row.setPadding(dp(12), dp(6), dp(6), dp(5));
         ProgressBar spin = new ProgressBar(c);
         spin.setIndeterminate(true);
         spin.setIndeterminateTintList(ColorStateList.valueOf(accent));
-        row.addView(spin, new LinearLayout.LayoutParams(dp(24), dp(24)));
-        LinearLayout texts = new LinearLayout(c);
-        texts.setOrientation(LinearLayout.VERTICAL);
-        texts.setPadding(dp(12), 0, 0, 0);
+        row.addView(spin, new LinearLayout.LayoutParams(dp(15), dp(15)));
         title = new TextView(c);
         title.setTextColor(0xFFFFFFFF);
-        title.setTextSize(16);
+        title.setTextSize(13);
         title.setTypeface(null, Typeface.BOLD);
+        title.setPadding(dp(8), 0, 0, 0);
+        title.setSingleLine(true);
+        row.addView(title);
         sub = new TextView(c);
         sub.setTextColor(0xFFC9C0E3);
         sub.setTextSize(12.5f);
-        texts.addView(title);
-        texts.addView(sub);
-        row.addView(texts, new LinearLayout.LayoutParams(0, -2, 1));
+        sub.setPadding(dp(6), 0, dp(4), 0);
+        sub.setSingleLine(true);
+        row.addView(sub);
+        TextView go = new TextView(c);
+        go.setText("Xem luôn");
+        go.setTextColor(accent);
+        go.setTextSize(13);
+        go.setTypeface(null, Typeface.BOLD);
+        go.setPadding(dp(10), dp(5), dp(10), dp(5));
+        go.setOnClickListener(v -> { if (skip != null) skip.run(); });
+        row.addView(go);
         card.addView(row);
         bar = new ProgressBar(c, null, android.R.attr.progressBarStyleHorizontal);
         bar.setMax(1000);
         bar.setProgressTintList(ColorStateList.valueOf(accent));
-        bar.setProgressBackgroundTintList(ColorStateList.valueOf(0x30FFFFFF));
-        LinearLayout.LayoutParams bl = new LinearLayout.LayoutParams(-1, dp(6));
-        bl.setMargins(0, dp(12), 0, dp(10));
-        card.addView(bar, bl);
-        TextView go = new TextView(c);
-        go.setText("Xem luôn");
-        go.setTextColor(0xFFFFFFFF);
-        go.setTextSize(14);
-        go.setTypeface(null, Typeface.BOLD);
-        go.setPadding(dp(16), dp(7), dp(16), dp(7));
-        GradientDrawable gb = new GradientDrawable();
-        gb.setColor(0x1FFFFFFF);
-        gb.setCornerRadius(dp(20));
-        go.setBackground(gb);
-        go.setOnClickListener(v -> { if (skip != null) skip.run(); });
-        LinearLayout.LayoutParams gl = new LinearLayout.LayoutParams(-2, -2);
-        gl.gravity = Gravity.END;
-        card.addView(go, gl);
-        int w = Math.min(dp(420), Math.round(parent.getWidth() * 0.64f));
-        FrameLayout.LayoutParams lp = new FrameLayout.LayoutParams(w > 0 ? w : dp(360), -2, Gravity.CENTER);
+        bar.setProgressBackgroundTintList(ColorStateList.valueOf(0x22FFFFFF));
+        card.addView(bar, new LinearLayout.LayoutParams(-1, dp(2)));
+        FrameLayout.LayoutParams lp = new FrameLayout.LayoutParams(-2, -2, Gravity.TOP | Gravity.CENTER_HORIZONTAL);
+        lp.topMargin = dp(64);   // under the player's top bar
         parent.addView(card, lp);
     }
 

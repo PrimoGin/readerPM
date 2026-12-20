@@ -1201,8 +1201,8 @@ final class AutoSub implements SubEngine {
         if (layer == null) return;
         if (card == null) card = new WaitCard(layer);
         int lines = readyLines(p, p + ready);
-        card.show("Đang chuẩn bị phụ đề",
-                "có sẵn " + ready / 1000 + " / " + need / 1000 + " giây" + (lines > 0 ? " · " + lines + " câu" + (lang.isEmpty() ? "" : " đã dịch") : ""),
+        card.show("Chuẩn bị phụ đề",
+                ready / 1000 + "/" + need / 1000 + " giây" + (lines > 0 ? " · " + lines + " câu" : ""),
                 need <= 0 ? 1f : (float) ready / need,
                 () -> releaseWait(true));
     }

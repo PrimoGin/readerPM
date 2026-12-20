@@ -76,7 +76,8 @@ public final class CrashLog {
         if (seen == 0 || info.getTimestamp() <= seen) return;   // first run of this version: no old news
         String why = exitReason(info);
         if (why == null) return;
-        if (file(c).exists()) return;   // a Java crash already wrote the log
+        // a Java crash from this same exit already wrote the log; an older log (Sơn still saw a 4.6.6 one on 20/12) gives way
+        if (file(c).exists() && file(c).lastModified() >= info.getTimestamp() - 5000) return;
         StringBuilder sb = new StringBuilder();
         sb.append("readerPM ").append(version(c)).append(" · Android ").append(Build.VERSION.RELEASE)
                 .append(" (API ").append(Build.VERSION.SDK_INT).append(") · ").append(Build.MANUFACTURER).append(' ').append(Build.MODEL).append('\n');

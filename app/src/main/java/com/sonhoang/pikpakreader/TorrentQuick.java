@@ -90,8 +90,8 @@ final class TorrentQuick {
 
     static void torbox(Activity a, String magnet) {
         if (!TorBox.hasKey(a)) {
-            Ui.snack(a, "Chưa có khoá TorBox: dán khoá trong mục Torrent → TorBox", "Mở", () ->
-                    a.startActivity(new Intent(a, TorrentActivity.class).putExtra("magnet", magnet).putExtra("target", "torbox")));
+            Ui.snack(a, "Chưa có khoá TorBox", "Nhập khoá", () ->
+                    a.startActivity(new Intent(a, TorBoxActivity.class).putExtra("magnet", magnet)));
             return;
         }
         Wait w = new Wait(a, "Xem trên TorBox");
@@ -107,7 +107,7 @@ final class TorrentQuick {
             int fails;
             @Override public void run() {
                 if (a.isFinishing() || a.isDestroyed()) return;
-                if (w.cancelled) { Ui.snack(a, "TorBox vẫn tải tiếp, xem sau trong mục Torrent → TorBox"); return; }
+                if (w.cancelled) { Ui.snack(a, "TorBox vẫn tải tiếp, xem sau ở Thư viện → nguồn TorBox"); return; }
                 App.bg(() -> TorBox.get(a, id), it -> {
                     if (w.cancelled) return;
                     if (!it.ready) {
@@ -139,5 +139,31 @@ final class TorrentQuick {
         App.bg(() -> TorBox.link(a, it.id, f.id),
                 url -> Stream.playUrl(a, url, f.name, "torbox:" + it.id + ":" + f.id, null),
                 e -> Ui.snack(a, App.errorText(e)));
+    }
+
+    /** Paste the TorBox API key (encrypted on the phone); empty removes it. {@code after} runs once saved. */
+    static void keyDialog(Activity a, Runnable after) {
+        android.widget.EditText e = new android.widget.EditText(a);
+        e.setSingleLine(true);
+        e.setHint("Khoá API TorBox");
+        e.setInputType(android.text.InputType.TYPE_CLASS_TEXT | android.text.InputType.TYPE_TEXT_VARIATION_PASSWORD);
+        android.widget.FrameLayout fl = new android.widget.FrameLayout(a);
+        int pad = Ui.dp(a, 20);
+        fl.setPadding(pad, pad / 2, pad, 0);
+        fl.addView(e);
+        new androidx.appcompat.app.AlertDialog.Builder(a)
+                .setTitle("Khoá TorBox")
+                .setMessage("Vào torbox.app → Settings → API Key, sao chép rồi dán vào đây. Khoá được mã hoá, chỉ lưu trên máy này. "
+                        + "Để trống rồi Lưu để xoá khoá.")
+                .setView(fl)
+                .setPositiveButton("Lưu", (d, w) -> {
+                    TorBox.setKey(a, e.getText().toString());
+                    if (!TorBox.hasKey(a)) { after.run(); return; }
+                    App.bg(() -> TorBox.checkPlan(a),
+                            p -> { Ui.snack(a, "Đã lưu khoá TorBox" + (p.isEmpty() ? "" : " · gói " + p)); after.run(); },
+                            err -> { Ui.snack(a, "Khoá chưa dùng được: " + App.errorText(err)); after.run(); });
+                })
+                .setNegativeButton("Thôi", null)
+                .show();
     }
 }

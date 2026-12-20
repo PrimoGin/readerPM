@@ -737,6 +737,9 @@ public class MainActivity extends BaseActivity implements BrowseAdapter.Listener
                         if (nas != null) finish();
                     });
         }
+        pm.item(R.drawable.ic_cloud, 0xFF04BF8A, "TorBox", TorBox.hasKey(this) ? "Torrent trong tài khoản TorBox, xem online"
+                : "Nhập khoá để xem torrent qua TorBox", false, false,
+                () -> startActivity(new Intent(this, TorBoxActivity.class)));
         pm.item(R.drawable.ic_send, 0xFF2AABEE, "Telegram", Tg.hasKeys(this) && Tg.everLoggedIn(this) ? "Kênh, nhóm, kho file"
                 : "Đăng nhập để xem video, file Telegram", false, false,
                 () -> NavBar.go(this, R.id.nav_telegram));

@@ -152,6 +152,10 @@
             android:theme="@style/Theme.PikPakReader.NoBar"
             android:windowSoftInputMode="adjustResize" />
         <activity
+            android:name=".TorBoxActivity"
+            android:theme="@style/Theme.PikPakReader.NoBar"
+            android:windowSoftInputMode="adjustResize" />
+        <activity
             android:name=".TorrentActivity"
             android:exported="true"
             android:label="Torrent"

@@ -214,13 +214,20 @@ public class TorrentActivity extends BaseActivity {
             case T_NAS: {
                 Nas q = Nas.withQb(this);
                 if (q == null) { startActivity(new Intent(this, NasEditActivity.class)); return; }
-                add.busy();
-                App.bg(() -> { QBit.add(q, m); return true; }, ok -> add.ok(() -> {
-                    add.idle();
-                    toast("Đã gửi về qBittorrent trên " + q.name);
-                    magnet.setText("");
-                    refresh();
-                }), e -> { add.idle(); Fx.shake(magnet); toast("Chưa gửi được: " + App.errorText(e)); });
+                withFiles(m, picked -> {
+                    add.busy();
+                    App.bg(() -> {
+                        if (picked == null) QBit.add(q, m);
+                        else QBit.addPicked(q, picked.data, picked.hash, picked.skip);
+                        return true;
+                    }, ok -> add.ok(() -> {
+                        add.idle();
+                        toast("Đã gửi về qBittorrent trên " + q.name
+                                + (picked != null && !picked.skip.isEmpty() ? " (" + picked.want.size() + " file đã chọn)" : ""));
+                        magnet.setText("");
+                        refresh();
+                    }), e -> { add.idle(); Fx.shake(magnet); toast("Chưa gửi được: " + App.errorText(e)); });
+                });
                 break;
             }
             case T_TORBOX:
@@ -248,10 +255,57 @@ public class TorrentActivity extends BaseActivity {
                     toast("Đang dùng 4G: bật wifi, hoặc tắt \"Chỉ khi có wifi\" ở cuối trang");
                     return;
                 }
-                TorrentStream.start(this, m);
-                magnet.setText("");
-                refresh();
+                withFiles(m, picked -> {
+                    if (picked == null) TorrentStream.start(this, m);
+                    else {
+                        try {
+                            java.io.File f = new java.io.File(AppDirs.sub(this, "torrent-files"), picked.hash + ".torrent");
+                            java.nio.file.Files.write(f.toPath(), picked.data);
+                            TorrentStream.startFile(this, f, picked.name, picked.want);
+                        } catch (java.io.IOException e) {
+                            TorrentStream.start(this, m);
+                        }
+                    }
+                    magnet.setText("");
+                    refresh();
+                });
         }
+    }
+
+    /** What was ticked in the file list; null when the list could not be fetched (then the whole torrent goes). */
+    private static final class Picked {
+        byte[] data;
+        String hash, name;
+        java.util.Set<Integer> want, skip;
+    }
+
+    private interface OnPicked { void go(Picked p); }
+
+    /**
+     * Fetches the torrent's file list on the phone (a few seconds, up to a minute) and shows it to tick
+     * what to download (Sơn 20/12). When nobody answers, the whole torrent goes as before.
+     */
+    private void withFiles(String m, OnPicked go) {
+        if (m.startsWith("ed2k://")) { go.go(null); return; }
+        add.busy();
+        toast("Đang lấy danh sách file trong torrent…");
+        App.bg(() -> TorrentStream.meta(this, m), data -> {
+            add.idle();
+            if (isFinishing()) return;
+            TorrentPick.show(this, data, (want, skip, hash, name) -> {
+                Picked p = new Picked();
+                p.data = data;
+                p.hash = hash;
+                p.name = name;
+                p.want = want;
+                p.skip = skip;
+                go.go(p);
+            });
+        }, e -> {
+            add.idle();
+            toast(App.errorText(e) + " · gửi cả torrent");
+            go.go(null);
+        });
     }
 
     // ------------------------------------------------------------------ lists
@@ -333,31 +387,13 @@ public class TorrentActivity extends BaseActivity {
     }
 
     private void torboxKeyDialog() {
-        EditText e = new EditText(this);
-        e.setSingleLine(true);
-        e.setHint("Khoá API TorBox");
-        e.setInputType(android.text.InputType.TYPE_CLASS_TEXT | android.text.InputType.TYPE_TEXT_VARIATION_PASSWORD);
-        android.widget.FrameLayout fl = new android.widget.FrameLayout(this);
-        int pad = Ui.dp(this, 20);
-        fl.setPadding(pad, pad / 2, pad, 0);
-        fl.addView(e);
-        new androidx.appcompat.app.AlertDialog.Builder(this)
-                .setTitle("Khoá TorBox")
-                .setMessage("Vào torbox.app → Settings → API Key, sao chép rồi dán vào đây. Khoá được mã hoá, chỉ lưu trên máy này. "
-                        + "Để trống rồi Lưu để xoá khoá.")
-                .setView(fl)
-                .setPositiveButton("Lưu", (d, w) -> {
-                    TorBox.setKey(this, e.getText().toString());
-                    tbList = null;
-                    tbError = null;
-                    setTarget(target);
-                    if (!TorBox.hasKey(this)) { renderTorbox(); return; }
-                    App.bg(() -> TorBox.checkPlan(this),
-                            p -> { toast("Đã lưu khoá TorBox" + (p.isEmpty() ? "" : " · gói " + p)); refresh(); },
-                            err -> { toast("Khoá chưa dùng được: " + App.errorText(err)); refresh(); });
-                })
-                .setNegativeButton("Thôi", null)
-                .show();
+        TorrentQuick.keyDialog(this, () -> {
+            tbList = null;
+            tbError = null;
+            setTarget(target);
+            refresh();
+            renderTorbox();
+        });
     }
 
     private void header(LinearLayout box, String text) {
@@ -592,13 +628,13 @@ public class TorrentActivity extends BaseActivity {
                 int n;
                 while ((n = in.read(b)) > 0) out.write(b, 0, n);
             }
-            TorrentStream.startFile(this, f, name.replaceAll("\\.torrent$", ""));
-            return name;
-        }, name -> {
+            return new Object[]{f, java.nio.file.Files.readAllBytes(f.toPath())};
+        }, r -> TorrentPick.show(this, (byte[]) r[1], (want, skip, hash, name) -> {
+            TorrentStream.startFile(this, (java.io.File) r[0], name, want);
             setTarget(T_PHONE);
             toast("Đang tải " + name + " trên máy");
             refresh();
-        }, e -> toast("Không mở được file torrent: " + App.errorText(e)));
+        }), e -> toast("Không mở được file torrent: " + App.errorText(e)));
     }
 
     /** A torrent with several videos: pick which one to download and watch. */

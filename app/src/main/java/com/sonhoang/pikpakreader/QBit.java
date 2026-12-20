@@ -118,6 +118,48 @@ public final class QBit {
         if (r.startsWith("Fails")) throw new IOException("qBittorrent không nhận magnet này (có thể đã có sẵn)");
     }
 
+    /**
+     * Adds the torrent's info (fetched on the phone) with only the ticked files: added stopped, the
+     * other files set to "do not download", then started. {@code skip} are file indexes in the torrent.
+     */
+    public static void addPicked(Nas n, byte[] torrent, String hash, java.util.Set<Integer> skip) throws IOException {
+        boolean hold = skip != null && !skip.isEmpty();
+        MultipartBody.Builder b = new MultipartBody.Builder().setType(MultipartBody.FORM)
+                .addFormDataPart("torrents", "readerPM.torrent",
+                        RequestBody.create(torrent, okhttp3.MediaType.get("application/x-bittorrent")))
+                .addFormDataPart("sequentialDownload", "true")
+                .addFormDataPart("firstLastPiecePrio", "true");
+        // qBittorrent 4 says "paused", 5 says "stopped"
+        if (hold) b.addFormDataPart("paused", "true").addFormDataPart("stopped", "true");
+        String r = call(n, "/api/v2/torrents/add", b.build()).trim();
+        if (r.startsWith("Fails")) throw new IOException("qBittorrent không nhận torrent này (có thể đã có sẵn)");
+        if (!hold) return;
+        StringBuilder ids = new StringBuilder();
+        for (int i : skip) ids.append(ids.length() == 0 ? "" : "|").append(i);
+        IOException last = null;
+        for (int k = 0; k < 10; k++) {
+            try {
+                call(n, "/api/v2/torrents/filePrio", new FormBody.Builder().add("hash", hash)
+                        .add("id", ids.toString()).add("priority", "0").build());
+                last = null;
+                break;
+            } catch (IOException e) {
+                last = e;   // just added: qBittorrent may not list it yet
+                try { Thread.sleep(500); } catch (InterruptedException ie) { throw new IOException(ie); }
+            }
+        }
+        boolean started = false;
+        for (String p : new String[]{"/api/v2/torrents/start", "/api/v2/torrents/resume"}) {
+            try {
+                call(n, p, new FormBody.Builder().add("hashes", hash).build());
+                started = true;
+                break;
+            } catch (IOException ignored) { }
+        }
+        if (last != null) throw new IOException("Đã gửi torrent nhưng chưa bỏ được file không chọn: " + last.getMessage());
+        if (!started) throw new IOException("Đã gửi torrent đang dừng, bấm chạy trong qBittorrent");
+    }
+
     public static void delete(Nas n, String hash, boolean files) throws IOException {
         call(n, "/api/v2/torrents/delete", new FormBody.Builder().add("hashes", hash)
                 .add("deleteFiles", files ? "true" : "false").build());

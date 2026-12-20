@@ -808,3 +808,9 @@ Sơn báo: xem phim web bằng trình phát của app, phụ đề dịch không
 - Đã có sẵn từ trước, không làm lại: bắt magnet khi trang bấm Copy (`WebBrowserActivity.clipWatch`), dấu trang (ngôi sao trên thanh địa chỉ, ghim ở trang đầu, `Prefs.bookmarks`).
 - Mới: `PikPakApi.findOffline(magnet)` đọc 100 việc "Tải ngoại tuyến" gần nhất (đang chạy/chờ/xong), so info hash (`params.url` của việc, `TorrentStream.btih()` đổi cả base32 sang hex), không có thì so tên `dn`. `OfflineTask.url` mới. Bảng magnet (khi đã đăng nhập PikPak) có dòng chữ trên nút PikPak: "Đang xem…" → "✓ Đã có trong PikPak của anh (đang tải x%): tên" (xanh) hoặc "Chưa có trong PikPak của anh". Lời nhắc khoá TorBox trong bảng đổi thành "Thư viện → nguồn TorBox".
 
+### 15ac. TorBox gói free: mở trang web; công tắc ẩn TorBox (20/12/2026 12:41; CHƯA dựng)
+- Sơn kiểm tra: gói free TorBox không có API key (trang Settings hiện "Upgrade to Access API"). Sơn hỏi đăng nhập thay khoá → từ chối (dùng phiên web để gọi API là lách giới hạn gói). Sơn chọn: chưa có khoá thì mở trang web TorBox + công tắc ẩn.
+- `TorrentQuick.web(a, magnet)`: chép magnet (trong trình duyệt dùng `copyQuiet` để bảng magnet không bật lại), mở `https://torbox.app/dashboard` trong trình duyệt của app (đang ở trình duyệt thì `openTab`, tab mới). `TorrentQuick.torbox` không khoá → `web`.
+- Bảng magnet: có khoá → "Xem trên TorBox"; không khoá → "Mở TorBox trên web". Nguồn Thư viện "TorBox": không khoá → mở web. Tab TorBox ở trang Torrent: không khoá, Thêm torrent → web; lời giải thích mới.
+- `Prefs.torboxOn` (pref `torbox_on`, mặc định bật), công tắc "TorBox" ở Cài đặt → Mạng. Tắt: ẩn dòng trong bảng magnet, nguồn Thư viện, tab TorBox (3 tab như cũ, `TARGETS` thành trường thường; target đã lưu là torbox → Trên máy), mục danh sách TorBox.
+

@@ -152,6 +152,10 @@ public final class Prefs {
     public static boolean doneNotify(Context c) { return sp(c).getBoolean("done_notify", true); }
     public static void setDoneNotify(Context c, boolean v) { sp(c).edit().putBoolean("done_notify", v).apply(); }
 
+    /** Sơn 20/12: TorBox rows in the magnet sheet, the Torrent page and the library's sources; off hides them all. */
+    public static boolean torboxOn(Context c) { return sp(c).getBoolean("torbox_on", true); }
+    public static void setTorboxOn(Context c, boolean v) { sp(c).edit().putBoolean("torbox_on", v).apply(); }
+
     public static boolean torrentWifiOnly(Context c) { return sp(c).getBoolean("torrent_wifi", true); }
     public static void setTorrentWifiOnly(Context c, boolean v) { sp(c).edit().putBoolean("torrent_wifi", v).apply(); }
 

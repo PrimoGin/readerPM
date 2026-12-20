@@ -207,6 +207,9 @@ public class SettingsActivity extends AppCompatActivity {
 
         section("Mạng");
         g = group();
+        Ui.addRow(this, g, Ui.switchRow(this, R.drawable.ic_cloud, "TorBox",
+                "Hiện TorBox trong bảng magnet, mục Torrent và nguồn của Thư viện. Tắt nếu không dùng", Prefs.torboxOn(this),
+                v -> Prefs.setTorboxOn(this, v)));
         Ui.addRow(this, g, Ui.row(this, R.drawable.ic_gauge, "Đo tốc độ",
                 "PikPak, NAS, Telegram: xem trực tiếp được 720p, 1080p hay 4K", null, false,
                 () -> startActivity(new android.content.Intent(this, SpeedTestActivity.class))));

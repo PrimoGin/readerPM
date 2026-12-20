@@ -1646,8 +1646,12 @@ public class WebBrowserActivity extends AppCompatActivity {
         if (!ed2k) {
             sh.add(R.drawable.ic_play, "Xem ngay (stream trên máy)", "Vừa tải vừa xem, chỉ tải phần sắp chiếu · thoát ra là xoá file tạm",
                     null, false, () -> TorrentQuick.watchNow(this, m));
-            sh.add(R.drawable.ic_cloud, "Xem trên TorBox", TorBox.hasKey(this) ? "TorBox tải trên mây rồi phát, máy không phải tải torrent"
-                    : "Cần khoá TorBox (Thư viện → nguồn TorBox)", null, false, () -> TorrentQuick.torbox(this, m));
+            if (Prefs.torboxOn(this)) {
+                if (TorBox.hasKey(this)) sh.add(R.drawable.ic_cloud, "Xem trên TorBox", "TorBox tải trên mây rồi phát, máy không phải tải torrent",
+                        null, false, () -> TorrentQuick.torbox(this, m));
+                else sh.add(R.drawable.ic_cloud, "Mở TorBox trên web", "Chép sẵn magnet, mở trang TorBox để dán (gói free không có API)",
+                        null, false, () -> TorrentQuick.web(this, m));
+            }
             sh.group();
         }
         if (App.api(this).isLoggedIn()) {
@@ -1932,6 +1936,16 @@ public class WebBrowserActivity extends AppCompatActivity {
     private void ytdlp(String page) {
         if (page == null || !page.startsWith("http")) return;
         Ytdl.offer(this, page, CookieManager.getInstance().getCookie(page), currentUrl, userAgent);
+    }
+
+    /** Opens a page in a new tab of this browser (TorBox's site from the magnet sheet). */
+    void openTab(String url) { newTab(url, true); }
+
+    /** Puts text on the clipboard without the magnet sheet popping up for it. */
+    void copyQuiet(String text) {
+        ownCopy = text;
+        android.content.ClipboardManager cm = (android.content.ClipboardManager) getSystemService(CLIPBOARD_SERVICE);
+        cm.setPrimaryClip(android.content.ClipData.newPlainText("link", text));
     }
 
     private void copy(String text) {

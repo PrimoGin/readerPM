@@ -89,14 +89,29 @@ final class TorrentQuick {
     // ------------------------------------------------------------------ TorBox
 
     static void torbox(Activity a, String magnet) {
-        if (!TorBox.hasKey(a)) {
-            Ui.snack(a, "Chưa có khoá TorBox", "Nhập khoá", () ->
-                    a.startActivity(new Intent(a, TorBoxActivity.class).putExtra("magnet", magnet)));
-            return;
-        }
+        if (!TorBox.hasKey(a)) { web(a, magnet); return; }
         Wait w = new Wait(a, "Xem trên TorBox");
         w.set("Đang gửi lên TorBox…");
         App.bg(() -> TorBox.add(a, magnet), id -> follow(a, w, id), e -> { w.close(); Ui.snack(a, App.errorText(e)); });
+    }
+
+    static final String WEB = "https://torbox.app/dashboard";
+
+    /**
+     * Without an API key (the free plan has none): the magnet goes on the clipboard and TorBox's own
+     * site opens in the app's browser, where Sơn pastes it; signed in once, the browser keeps him in.
+     */
+    static void web(Activity a, String magnet) {
+        if (magnet != null && !magnet.isEmpty()) {
+            if (a instanceof WebBrowserActivity) ((WebBrowserActivity) a).copyQuiet(magnet);
+            else {
+                android.content.ClipboardManager cm = a.getSystemService(android.content.ClipboardManager.class);
+                if (cm != null) cm.setPrimaryClip(android.content.ClipData.newPlainText("magnet", magnet));
+            }
+            Ui.snack(a, "Đã chép magnet: dán vào ô thêm torrent trên trang TorBox");
+        }
+        if (a instanceof WebBrowserActivity) ((WebBrowserActivity) a).openTab(WEB);
+        else a.startActivity(new Intent(a, WebBrowserActivity.class).putExtra("url", WEB));
     }
 
     /** Waits for TorBox to have the torrent, then plays it. */

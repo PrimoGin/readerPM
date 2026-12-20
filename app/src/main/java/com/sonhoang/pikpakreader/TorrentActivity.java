@@ -26,7 +26,7 @@ import java.util.List;
 public class TorrentActivity extends BaseActivity {
 
     private static final String T_NAS = "nas", T_PIKPAK = "pikpak", T_PHONE = "phone", T_TORBOX = "torbox";
-    private static final String[] TARGETS = {T_NAS, T_PIKPAK, T_TORBOX, T_PHONE};
+    private String[] TARGETS = {T_NAS, T_PIKPAK, T_TORBOX, T_PHONE};
 
     private EditText magnet;
     private MorphButton add;
@@ -78,7 +78,10 @@ public class TorrentActivity extends BaseActivity {
         ml.setMargins(Ui.dp(this, 14), Ui.dp(this, 4), Ui.dp(this, 14), Ui.dp(this, 12));
         box.addView(magnet, ml);
 
-        seg = new PillTabs(this, new String[]{"NAS", "PikPak", "TorBox", "Trên máy"}, getColor(R.color.accent));
+        boolean tb = Prefs.torboxOn(this);
+        if (!tb) TARGETS = new String[]{T_NAS, T_PIKPAK, T_PHONE};
+        seg = new PillTabs(this, tb ? new String[]{"NAS", "PikPak", "TorBox", "Trên máy"}
+                : new String[]{"NAS qBittorrent", "PikPak", "Trên máy"}, getColor(R.color.accent));
         seg.setOnPick(i -> setTarget(TARGETS[i]));
         LinearLayout.LayoutParams sl = new LinearLayout.LayoutParams(-1, -2);
         sl.setMargins(Ui.dp(this, 14), 0, Ui.dp(this, 14), Ui.dp(this, 6));
@@ -115,7 +118,7 @@ public class TorrentActivity extends BaseActivity {
         String asked = getIntent().getStringExtra("target");
         setTarget(m != null && m.startsWith("ed2k://") ? T_PIKPAK : asked != null ? asked : Nas.withQb(this) != null ? T_NAS
                 : getSharedPreferences("settings", MODE_PRIVATE).getString("torrent_target", T_PIKPAK));
-        if (T_TORBOX.equals(asked) && !TorBox.hasKey(this)) torboxKeyDialog();
+
     }
 
     @Override
@@ -171,10 +174,11 @@ public class TorrentActivity extends BaseActivity {
     }
 
     private void setTarget(String t) {
+        if (!java.util.Arrays.asList(TARGETS).contains(t)) t = T_PHONE;
         target = t;
         getSharedPreferences("settings", MODE_PRIVATE).edit().putString("torrent_target", t).apply();
         int at = java.util.Arrays.asList(TARGETS).indexOf(t);
-        seg.select(at < 0 ? 3 : at, false);
+        seg.select(at < 0 ? TARGETS.length - 1 : at, false);
         Nas q = Nas.withQb(this);
         switch (t) {
             case T_NAS:
@@ -188,7 +192,8 @@ public class TorrentActivity extends BaseActivity {
                 targetHint.setText(TorBox.hasKey(this)
                         ? "TorBox tải trên máy chủ của họ rồi phát qua HTTPS, máy không tải torrent. Gói miễn phí: 10 lượt/tháng, "
                         + "mỗi torrent tối đa 10 GB, file không mở trong 30 ngày thì bị xoá."
-                        : "Chưa có khoá TorBox: tạo tài khoản ở torbox.app, lấy khoá API ở Settings rồi bấm \"Khoá TorBox\" bên dưới.");
+                        : "Gói free của TorBox không có API: bấm Thêm torrent để chép magnet và mở trang TorBox, dán vào đó. "
+                        + "Có gói trả phí thì dán khoá API ở dòng \"Khoá TorBox\" bên dưới để xem ngay trong app.");
                 break;
             default:
                 targetHint.setText("Tải ngay trên điện thoại và xem trong lúc tải. Trong lúc xem, máy chia sẻ lại cho người khác "
@@ -231,7 +236,7 @@ public class TorrentActivity extends BaseActivity {
                 break;
             }
             case T_TORBOX:
-                if (!TorBox.hasKey(this)) { torboxKeyDialog(); return; }
+                if (!TorBox.hasKey(this)) { TorrentQuick.web(this, m); return; }
                 add.busy();
                 App.bg(() -> TorBox.add(this, m), id -> add.ok(() -> {
                     add.idle();
@@ -336,6 +341,7 @@ public class TorrentActivity extends BaseActivity {
 
     private void renderTorbox() {
         torboxBox.removeAllViews();
+        if (!Prefs.torboxOn(this)) return;
         boolean key = TorBox.hasKey(this);
         if (!T_TORBOX.equals(target) && (!key || tbList == null || tbList.isEmpty())) return;
         String plan = TorBox.plan(this);

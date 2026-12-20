@@ -11,7 +11,7 @@ Tài liệu bàn giao cho phiên làm việc sau. Viết ngày 16/12/2026, cập
 ### ▶ Trạng thái mới nhất (20/12/2026 14:25) – đọc cái này trước
 - **20/12 14:48 Sơn: "ý anh là làm luôn cả phần VLC đọc luồng HLS rồi build bản 4.8"** – 4.8 đã lỡ phát hành không có phần này → làm xong rồi phát hành **4.8.1** (versionCode 54). Mục 15ak.
 - **20/12 14:39 Sơn: "build luôn thành bản 4.8"** → versionCode 53, versionName "4.8", dựng thử rồi gộp `main` để phát hành `latest` (gồm 15v–15aj). Danh sách gom (dưới) chưa làm, để bản sau.
-- **Bản chính (tag `latest`):** **4.8** (versionCode 53), phát hành 20/12/2026 ~14:50: bản thử run `50597553148` rồi `main` = `9da9d0c`, run `50597828345` thành công. Bản kế: 4.8.1/54 hoặc 4.9 (Sơn chọn).
+- **Bản chính (tag `latest`):** **4.8.1** (versionCode 54), phát hành 20/12/2026 ~15:05: bản thử run `50598450639`, `main` = `e2c6fbe`, run `50598718979` thành công (có 15ak: VLC đọc HLS đầu giả + tự sang ExoPlayer). Trước đó 4.8/53 (`9da9d0c`, ~14:50). Chưa thử trên máy.
 - **Bản thử mới nhất (tag `test`):** run `50592...` (lần 2 sau khi sửa biên dịch), commit `36064ee`, 20/12 ~13:45. Có: 15v–15ai (HLS đọc trước, Chờ phụ đề, Groq, Xem ngay, TorBox + mở web khi không có khoá + công tắc ẩn, bảng chọn file torrent, dọn dung lượng, báo đã có trong PikPak, sửa ANR menu Nguồn, tải tiếp/tạm dừng torrent, tìm chỉ mục MP4, viên báo tải, số seed/leech, Groq chọn được).
 - **Đã commit, CHƯA dựng:** 15aj (viên báo torrent thu nhỏ góc trên phải, bấm nở ra 4 s).
 - **Sơn dặn 14:23: "note lại vào handoff để sau sửa luôn 1 lần"** → gom các việc dưới đây, làm một đợt, rồi dựng một lần:
@@ -23,7 +23,7 @@ Tài liệu bàn giao cho phiên làm việc sau. Viết ngày 16/12/2026, cập
 - **Ranh giới đã chốt với Sơn hôm nay:** không gắn Torrentio/kho Stremio/bộ tìm torrent (kể cả "tự thêm link nguồn rồi hiện bảng kết quả" kiểu Ext.to-PikPak-Assistant); không đăng nhập TorBox bằng phiên web để lách API trả phí (gói free không có API, chỉ mở trang web).
 - **Đổi ý 14:32 (Sơn giải thích: chỉ cần player tự dùng xem được, phụ đề AI chạy):** đoạn .ts có "đầu giả" (ảnh) trước byte đồng bộ 0x47 chỉ là chuyện định dạng; ExoPlayer vốn tự dò 0x47. Làm việc tương tự cho VLC là tính năng chịu lỗi chung, không lách bảo vệ nào, không mở thêm nội dung Sơn chưa xem được → **làm được**, làm chung cho mọi luồng HLS (không viết riêng cho một trang): proxy HLS nội bộ (`LocalServer`) đọc playlist, đoạn nào không bắt đầu bằng 0x47 thì cắt tới chỗ có 0x47 lặp mỗi 188 byte (dùng lại `HlsGrab.tsStart`), giải AES-128 nếu có. Việc này vào danh sách gom (mục 6 dưới); PlayerM (lõi VLC) cần y hệt → ghi sang HANDOFF của repo PlayerM khi làm.
   - **Bản chất (Sơn hỏi 14:38 "vẫn là sửa ffmpeg đúng ko"):** KHÔNG sửa ffmpeg hay VLC (giữ nguyên bản gốc, lên bản mới vẫn dùng được). App đứng giữa làm sạch dữ liệu đầu vào: tải đoạn → giải AES-128 nếu có → cắt "đầu giả" tới byte 0x47 → đưa cho ffmpeg (phụ đề AI) hoặc VLC (phát hình). ExoPlayer có sẵn bước dò 0x47 nên không cần. Dùng chung cho readerPM và PlayerM (PlayerM HANDOFF mục 15).
-  6. VLC phát HLS có đầu giả: proxy chung như trên (chỉ dùng khi VLC báo lỗi, hoặc luôn dùng cho HLS trên VLC) + VLC lỗi thì tự sang ExoPlayer.
+  6. ~~VLC phát HLS có đầu giả + tự sang ExoPlayer~~ → ĐÃ LÀM ở 4.8.1 (15ak), chỉ bật khi VLC báo lỗi.
 
 Mục này viết để một chat Claude mới (claude.ai, không có bộ nhớ của kênh) làm tiếp được một mình. Đọc mục 0 → 1 → 14, rồi mục 15 (từ 15j trở đi là phần phụ đề AI; phát hành 4.6.7 → 4.7: mục 17; sau đó 15v, 15w, 15x ở bản thử tag test; 15y chưa dựng). Dự án trình phát máy tính PlayerM: mục 16.
 

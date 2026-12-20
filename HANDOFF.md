@@ -10,7 +10,7 @@ Tài liệu bàn giao cho phiên làm việc sau. Viết ngày 16/12/2026, cập
 
 ### ▶ Trạng thái mới nhất (20/12/2026 14:25) – đọc cái này trước
 - **20/12 14:39 Sơn: "build luôn thành bản 4.8"** → versionCode 53, versionName "4.8", dựng thử rồi gộp `main` để phát hành `latest` (gồm 15v–15aj). Danh sách gom (dưới) chưa làm, để bản sau.
-- **Bản chính (tag `latest`):** vẫn **4.7** (versionCode 52). Bản kế dự kiến **4.7.1/53**: chờ Sơn nói "build 4.7.1".
+- **Bản chính (tag `latest`):** **4.8** (versionCode 53), phát hành 20/12/2026 ~14:50: bản thử run `50597553148` rồi `main` = `9da9d0c`, run `50597828345` thành công. Bản kế: 4.8.1/54 hoặc 4.9 (Sơn chọn).
 - **Bản thử mới nhất (tag `test`):** run `50592...` (lần 2 sau khi sửa biên dịch), commit `36064ee`, 20/12 ~13:45. Có: 15v–15ai (HLS đọc trước, Chờ phụ đề, Groq, Xem ngay, TorBox + mở web khi không có khoá + công tắc ẩn, bảng chọn file torrent, dọn dung lượng, báo đã có trong PikPak, sửa ANR menu Nguồn, tải tiếp/tạm dừng torrent, tìm chỉ mục MP4, viên báo tải, số seed/leech, Groq chọn được).
 - **Đã commit, CHƯA dựng:** 15aj (viên báo torrent thu nhỏ góc trên phải, bấm nở ra 4 s).
 - **Sơn dặn 14:23: "note lại vào handoff để sau sửa luôn 1 lần"** → gom các việc dưới đây, làm một đợt, rồi dựng một lần:

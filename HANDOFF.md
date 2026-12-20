@@ -8,6 +8,18 @@ Tài liệu bàn giao cho phiên làm việc sau. Viết ngày 16/12/2026, cập
 
 ## 0. Bắt đầu ở đây (cập nhật 19/12/2026 12:30) – đọc trước nhất
 
+### ▶ Trạng thái mới nhất (20/12/2026 14:25) – đọc cái này trước
+- **Bản chính (tag `latest`):** vẫn **4.7** (versionCode 52). Bản kế dự kiến **4.7.1/53**: chờ Sơn nói "build 4.7.1".
+- **Bản thử mới nhất (tag `test`):** run `50592...` (lần 2 sau khi sửa biên dịch), commit `36064ee`, 20/12 ~13:45. Có: 15v–15ai (HLS đọc trước, Chờ phụ đề, Groq, Xem ngay, TorBox + mở web khi không có khoá + công tắc ẩn, bảng chọn file torrent, dọn dung lượng, báo đã có trong PikPak, sửa ANR menu Nguồn, tải tiếp/tạm dừng torrent, tìm chỉ mục MP4, viên báo tải, số seed/leech, Groq chọn được).
+- **Đã commit, CHƯA dựng:** 15aj (viên báo torrent thu nhỏ góc trên phải, bấm nở ra 4 s).
+- **Sơn dặn 14:23: "note lại vào handoff để sau sửa luôn 1 lần"** → gom các việc dưới đây, làm một đợt, rồi dựng một lần:
+  1. Viên báo torrent: Sơn thấy bản giữa màn hình "hơi chiếm chỗ, che nhiều" (ảnh 14:09). 15aj đã đổi thành viên nhỏ góc phải, bấm nở ra, 4 s thu lại → cần Sơn xem trên máy; nếu vẫn vướng thì cân nhắc chỉ hiện chữ ngắn, bỏ vòng quay, hoặc dời xuống góc dưới cạnh thanh thời gian.
+  2. Kiểm tra viên báo khi trình phát ẩn/hiện thanh điều khiển (không đè nút "Link/AI" của VLC ở hàng trên; hàng nút trên cao ~56 dp, viên đặt top 64 dp).
+  3. Vào phim torrent nhanh hơn (15ah, tìm "moov"): chưa có phản hồi trên máy. Nếu vẫn lâu: xem log, có thể giảm phần đầu 4 MB xuống 2 MB.
+  4. Số seed/leech (15ai): chưa có phản hồi; magnet không có `tr=` thì không đếm được (chỉ DHT) – có thể lấy thêm danh sách tracker công khai… (KHÔNG thêm nguồn tìm phim).
+  5. Đề xuất còn để ngỏ (Sơn chưa trả lời): VLC lỗi với link web thì tự chuyển sang ExoPlayer; trình phát mặc định riêng cho video web; Groq/Gemini có nên tắt "dự phòng chéo" (hiện bộ được chọn hết lượt thì sang bộ kia).
+- **Ranh giới đã chốt với Sơn hôm nay:** không gắn Torrentio/kho Stremio/bộ tìm torrent (kể cả "tự thêm link nguồn rồi hiện bảng kết quả" kiểu Ext.to-PikPak-Assistant); không đăng nhập TorBox bằng phiên web để lách API trả phí (gói free không có API, chỉ mở trang web); không viết proxy riêng để VLC đọc HLS ngụy trang ảnh của trang web (dùng ExoPlayer).
+
 Mục này viết để một chat Claude mới (claude.ai, không có bộ nhớ của kênh) làm tiếp được một mình. Đọc mục 0 → 1 → 14, rồi mục 15 (từ 15j trở đi là phần phụ đề AI; phát hành 4.6.7 → 4.7: mục 17; sau đó 15v, 15w, 15x ở bản thử tag test; 15y chưa dựng). Dự án trình phát máy tính PlayerM: mục 16.
 
 **Câu mở đầu Sơn dán vào chat mới:** "Anh đang làm app Android readerPM. Repo private PrimoGin/readerPM, nhánh claude/project-thread-4u05yu. Em đọc HANDOFF.md ở gốc nhánh đó (mục 0, 1, 14 và 15j–15p) rồi làm tiếp với anh. Nhớ: viết tiếng Việt, bàn với anh trước, chỉ dựng bản khi anh nói build; commit chưa dựng thì thêm [skip ci]; bản chính vẫn 4.6.6, chưa gộp main." Nếu chat không đọc được repo thì Sơn tải `HANDOFF.md` từ nhánh này rồi gửi kèm.

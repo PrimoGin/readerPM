@@ -1647,10 +1647,20 @@ public class WebBrowserActivity extends AppCompatActivity {
             sh.add(R.drawable.ic_play, "Xem ngay (stream trên máy)", "Vừa tải vừa xem, chỉ tải phần sắp chiếu · thoát ra là xoá file tạm",
                     null, false, () -> TorrentQuick.watchNow(this, m));
             sh.add(R.drawable.ic_cloud, "Xem trên TorBox", TorBox.hasKey(this) ? "TorBox tải trên mây rồi phát, máy không phải tải torrent"
-                    : "Cần khoá TorBox (dán trong mục Torrent → TorBox)", null, false, () -> TorrentQuick.torbox(this, m));
+                    : "Cần khoá TorBox (Thư viện → nguồn TorBox)", null, false, () -> TorrentQuick.torbox(this, m));
             sh.group();
         }
         if (App.api(this).isLoggedIn()) {
+            // Sơn 20/12: say at once whether this torrent is already in his PikPak, so it is not added twice
+            TextView have = Ui.text(this, "Đang xem PikPak đã có torrent này chưa…", 13, getColor(R.color.text2));
+            have.setPadding(Ui.dp(this, 22), Ui.dp(this, 6), Ui.dp(this, 22), Ui.dp(this, 2));
+            sh.view(have);
+            App.bg(() -> ed2k ? null : App.api(this).findOffline(m), t -> {
+                if (t == null) { have.setText(ed2k ? "" : "Chưa có trong PikPak của anh"); return; }
+                have.setTextColor(getColor(R.color.green));
+                have.setText("✓ Đã có trong PikPak của anh" + (t.done() ? "" : " (đang tải " + t.progress + "%)")
+                        + (t.name == null || t.name.isEmpty() ? "" : ": " + t.name));
+            }, e -> have.setText(""));
             sh.add(R.drawable.ic_cloud, "Gửi lên PikPak (tải trên mây)", "Vào thư mục My Pack khi xong", null, false,
                     () -> App.bg(() -> { App.api(this).addOffline(m); return true; },
                             ok -> Ui.snack(this, "PikPak đã nhận link", "Xem", () ->

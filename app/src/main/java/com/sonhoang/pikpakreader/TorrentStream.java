@@ -168,6 +168,31 @@ public final class TorrentStream {
         return j;
     }
 
+    /** The magnet's BitTorrent info hash in lower-case hex (base32 ones converted); null when there is none. */
+    static String btih(String magnet) {
+        if (magnet == null) return null;
+        java.util.regex.Matcher m = java.util.regex.Pattern.compile("(?i)urn:btih:([a-z0-9]+)").matcher(magnet);
+        if (!m.find()) return null;
+        String h = m.group(1);
+        if (h.length() == 40) return h.toLowerCase(Locale.ROOT);
+        if (h.length() != 32) return null;
+        String abc = "ABCDEFGHIJKLMNOPQRSTUVWXYZ234567";
+        StringBuilder out = new StringBuilder();
+        long buf = 0;
+        int bits = 0;
+        for (char ch : h.toUpperCase(Locale.ROOT).toCharArray()) {
+            int v = abc.indexOf(ch);
+            if (v < 0) return null;
+            buf = (buf << 5) | v;
+            bits += 5;
+            while (bits >= 8) {
+                bits -= 8;
+                out.append(String.format(Locale.ROOT, "%02x", (buf >> bits) & 0xff));
+            }
+        }
+        return out.toString();
+    }
+
     static String nameOf(String magnet) {
         if (magnet.startsWith("file:")) return new File(magnet).getName().replaceAll("\\.torrent$", "");
         if (magnet.startsWith("ed2k://")) {

@@ -620,7 +620,7 @@ public class PikPakApi {
     // ------------------------------------------------------------------ cloud download (magnet / link -> PikPak)
 
     public static class OfflineTask {
-        public String id, name, phase, fileId, message;
+        public String id, name, phase, fileId, message, url = "";
         public int progress;
         public long size;
         public boolean done() { return "PHASE_TYPE_COMPLETE".equals(phase); }
@@ -662,9 +662,53 @@ public class PikPakApi {
             o.message = t.optString("message");
             o.progress = t.optInt("progress");
             o.size = t.optLong("file_size");
+            JSONObject pa = t.optJSONObject("params");
+            if (pa != null) o.url = pa.optString("url", "");
             out.add(o);
         }
         return out;
+    }
+
+    /**
+     * The task in Sơn's "Tải ngoại tuyến" that already took this magnet (same info hash, or the same
+     * name when PikPak does not echo the link), among the last 100; null when none.
+     */
+    public OfflineTask findOffline(String magnet) throws IOException {
+        String hash = TorrentStream.btih(magnet);
+        String dn = TorrentStream.nameOf(magnet);
+        Map<String, String> q = new java.util.LinkedHashMap<>();
+        q.put("type", "offline");
+        q.put("limit", "100");
+        q.put("filters", "{\"phase\":{\"in\":\"PHASE_TYPE_RUNNING,PHASE_TYPE_COMPLETE,PHASE_TYPE_PENDING\"}}");
+        JSONObject j = drive("GET", "/drive/v1/tasks", q);
+        JSONArray a = j.optJSONArray("tasks");
+        if (a == null) return null;
+        OfflineTask byName = null;
+        for (int i = 0; i < a.length(); i++) {
+            JSONObject t = a.optJSONObject(i);
+            if (t == null) continue;
+            JSONObject pa = t.optJSONObject("params");
+            String url = pa == null ? "" : pa.optString("url", "");
+            String name = t.optString("name", t.optString("file_name"));
+            boolean same = hash != null && hash.equals(TorrentStream.btih(url));
+            if (!same && byName == null && !"Torrent".equals(dn) && dn.equalsIgnoreCase(name)) {
+                byName = task(t);
+                continue;
+            }
+            if (same) return task(t);
+        }
+        return byName;
+    }
+
+    private static OfflineTask task(JSONObject t) {
+        OfflineTask o = new OfflineTask();
+        o.id = t.optString("id");
+        o.name = t.optString("name", t.optString("file_name"));
+        o.phase = t.optString("phase");
+        o.fileId = t.optString("file_id");
+        o.progress = t.optInt("progress");
+        o.size = t.optLong("file_size");
+        return o;
     }
 
     public void deleteOfflineTask(String taskId) throws IOException {

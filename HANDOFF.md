@@ -803,3 +803,8 @@ Sơn báo: xem phim web bằng trình phát của app, phụ đề dịch không
 - Sơn hỏi gắn Torrentio/kho tìm của Stremio: đã từ chối (giữ đúng mục "không tích hợp nguồn tìm phim lậu"), chỉ dùng magnet Sơn tự dán/bấm.
 - Chưa biên dịch. API dùng thêm: `FileStorage.totalSize()`, `filePath(i)`, `Sha1Hash.toHex()`, okhttp `RequestBody.create(byte[], MediaType)`.
 
+### 15ab. Bảng magnet báo "Đã có trong PikPak" (20/12/2026 12:35; CHƯA dựng)
+- Sơn gửi repo tuanvhit/Ext.to-PikPak-Assistant (extension Chrome tìm phim trên ext.to + kiểm tra PikPak) và xin làm "chỗ tự thêm link nguồn, hiện bảng kết quả". Đã từ chối phần tìm/gom kết quả (vẫn là bộ tìm torrent lậu, giống Torrentio); chỉ làm phần quy trình chung.
+- Đã có sẵn từ trước, không làm lại: bắt magnet khi trang bấm Copy (`WebBrowserActivity.clipWatch`), dấu trang (ngôi sao trên thanh địa chỉ, ghim ở trang đầu, `Prefs.bookmarks`).
+- Mới: `PikPakApi.findOffline(magnet)` đọc 100 việc "Tải ngoại tuyến" gần nhất (đang chạy/chờ/xong), so info hash (`params.url` của việc, `TorrentStream.btih()` đổi cả base32 sang hex), không có thì so tên `dn`. `OfflineTask.url` mới. Bảng magnet (khi đã đăng nhập PikPak) có dòng chữ trên nút PikPak: "Đang xem…" → "✓ Đã có trong PikPak của anh (đang tải x%): tên" (xanh) hoặc "Chưa có trong PikPak của anh". Lời nhắc khoá TorBox trong bảng đổi thành "Thư viện → nguồn TorBox".
+

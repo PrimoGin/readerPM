@@ -874,4 +874,5 @@ Sơn báo: xem phim web bằng trình phát của app, phụ đề dịch không
   - `LocalServer.mime`: `.m3u8` → application/vnd.apple.mpegurl, `.m4s` → video/iso.segment.
 - `VlcPlayerActivity`, sự kiện `EncounteredError` (khi không có pipe AI, sau fallback cũ): link http (không phải 127.0.0.1) → thử một lần qua `HlsProxy` ở đúng vị trí; không phải HLS hoặc vẫn lỗi → `toExo(at)`: mở `PlayerActivity` với cùng extras, url gốc, `resume` = vị trí, toast "VLC không đọc được, chuyển sang ExoPlayer", đóng VLC.
 - Không sửa VLC/ffmpeg. PlayerM dùng y hệt (PlayerM HANDOFF mục 15a).
+- 20/12 15:13 Sơn xác nhận: **VLC đã đọc được** luồng HLS đầu giả (4.8.1), chỉ chậm hơn ExoPlayer. Em đề xuất làm nhanh (nhớ máy chủ cần làm sạch, tải trước 3 đoạn, đưa dữ liệu dần, giảm đệm VLC) → Sơn 15:23: "thôi ko cần, muốn nhanh thì dùng exo, như vậy là ổn" → KHÔNG làm.
 

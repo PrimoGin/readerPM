@@ -1583,7 +1583,7 @@ final class AutoSub implements SubEngine {
             // the model is in the name, so the subtitle list tells SenseVoice's file from Parakeet's and Zipformer's
             // (files from before 19/12/2026 have no model in the name: their label names no model)
             name = base.replaceAll("[\\\\/:*?\"<>|]", "_") + (cues ? ".dich." : ".ai.")
-                    + engineName().toLowerCase(Locale.ROOT).replaceAll("[^a-z0-9]", "") + ".")
+                    + engineName().toLowerCase(Locale.ROOT).replaceAll("[^a-z0-9]", "") + "."
                     + (viet ? "vi" : lang.isEmpty() ? "goc" : lang) + ".srt";
         }
         String where = writeSrt(name, srt.getBytes(StandardCharsets.UTF_8));

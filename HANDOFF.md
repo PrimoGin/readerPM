@@ -814,3 +814,7 @@ Sơn báo: xem phim web bằng trình phát của app, phụ đề dịch không
 - Bảng magnet: có khoá → "Xem trên TorBox"; không khoá → "Mở TorBox trên web". Nguồn Thư viện "TorBox": không khoá → mở web. Tab TorBox ở trang Torrent: không khoá, Thêm torrent → web; lời giải thích mới.
 - `Prefs.torboxOn` (pref `torbox_on`, mặc định bật), công tắc "TorBox" ở Cài đặt → Mạng. Tắt: ẩn dòng trong bảng magnet, nguồn Thư viện, tab TorBox (3 tab như cũ, `TARGETS` thành trường thường; target đã lưu là torbox → Trên máy), mục danh sách TorBox.
 
+### 15ad. Sửa treo (ANR) khi bấm tiêu đề Thư viện (20/12/2026 12:55; log Sơn gửi, bản thử 4.7)
+- Log: "bg anr: Input dispatching timed out", main kẹt ở `Nas.route()` (MainActivity.sourceSheet:732) chờ khoá của đối tượng Nas đang bị luồng khác giữ trong `host()` (dò wifi nhà 1,5 s rồi Tailscale tới 6 s, khi ở ngoài và Tailscale tắt).
+- Sửa `Nas`: `chosen/chosenAt/viaTs` volatile; `route()` và `resetRoute()` bỏ `synchronized`; `host()` trả ngay khi có đường còn hạn, còn dò thì dưới khoá riêng `probe` (`probeHost`), gán `chosen` sau cùng bằng biến cục bộ.
+

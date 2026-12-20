@@ -26,9 +26,9 @@ public class Nas implements java.io.Serializable {
     public String qbUser = "", qbPass = "";
 
     /** Host chosen by {@link #host()} and when, plus which route. */
-    private transient String chosen;
-    private transient long chosenAt;
-    private transient boolean viaTs;
+    private transient volatile String chosen;
+    private transient volatile long chosenAt;
+    private transient volatile boolean viaTs;
 
     public int port() {
         if (port > 0) return port;
@@ -56,11 +56,25 @@ public class Nas implements java.io.Serializable {
     }
 
     /** The address to use now (blocking, call off the UI thread). Cached for two minutes. */
-    public synchronized String host() throws java.io.IOException {
-        if (chosen != null && System.currentTimeMillis() - chosenAt < 120_000) return chosen;
+    /**
+     * Probing takes seconds (Tailscale up to 6 s). It runs under its own lock, so that {@link #route()} and
+     * {@link #resetRoute()}, called on the main thread (the source menu), never wait for it (ANR 20/12).
+     */
+    private final Object probe = new Object();
+
+    public String host() throws java.io.IOException {
+        String c0 = chosen;
+        if (c0 != null && System.currentTimeMillis() - chosenAt < 120_000) return c0;
+        synchronized (probe) { return probeHost(); }
+    }
+
+    private String probeHost() throws java.io.IOException {
+        String c0 = chosen;
+        if (c0 != null && System.currentTimeMillis() - chosenAt < 120_000) return c0;
         int p = port();
-        if (reachable(lan, p, 1500)) { chosen = lan.trim(); viaTs = false; }
-        else if (reachable(ts, p, 6000)) { chosen = ts.trim(); viaTs = true; }
+        String got;
+        if (reachable(lan, p, 1500)) { got = lan.trim(); viaTs = false; }
+        else if (reachable(ts, p, 6000)) { got = ts.trim(); viaTs = true; }
         else {
             chosen = null;
             throw new java.io.IOException(ts.trim().isEmpty()
@@ -68,13 +82,14 @@ public class Nas implements java.io.Serializable {
                     : "Không vào được " + name + " qua wifi nhà lẫn Tailscale. Kiểm tra Tailscale trên điện thoại đã bật chưa.");
         }
         chosenAt = System.currentTimeMillis();
-        return chosen;
+        chosen = got;
+        return got;
     }
 
     /** Forget the route (network changed or a call failed). */
-    public synchronized void resetRoute() { chosen = null; }
+    public void resetRoute() { chosen = null; }
 
-    public synchronized String route() {
+    public String route() {
         if (chosen == null) return "";
         return viaTs ? "qua Tailscale" : "qua wifi nhà";
     }

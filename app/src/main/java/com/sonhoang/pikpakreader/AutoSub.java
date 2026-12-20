@@ -263,9 +263,9 @@ final class AutoSub implements SubEngine {
             trOn = ModelPack.HYMT.ready(ctx);
             if (!trOn) trNote = "chưa tải Hy-MT3, hiện tiếng gốc";
         } else {
-            trOn = !lang.isEmpty() && Gemini.hasKey(ctx) && !Gemini.outToday(ctx);
-            if (!lang.isEmpty() && !Gemini.hasKey(ctx)) trNote = "chưa có khoá Gemini, hiện tiếng gốc";
-            else if (!lang.isEmpty() && Gemini.outToday(ctx)) trNote = "hết lượt Gemini hôm nay, hiện tiếng gốc";
+            trOn = !lang.isEmpty() && cloudReady(ctx);
+            if (!lang.isEmpty() && !Gemini.hasKey(ctx) && !Groq.hasKey(ctx)) trNote = "chưa có khoá Gemini hay Groq, hiện tiếng gốc";
+            else if (!lang.isEmpty() && !trOn) trNote = "hết lượt Gemini" + (Groq.hasKey(ctx) ? " và Groq" : "") + " hôm nay, hiện tiếng gốc";
         }
         if (!cues) {
             asrThread = new Thread(this::asrLoop, "autosub-asr");
@@ -396,7 +396,12 @@ final class AutoSub implements SubEngine {
             if (!trNote.isEmpty()) sb.append(" (").append(trNote).append(")");
             if (localTr) sb.append("\nDịch trên máy bằng Hy-MT3 · ").append(LocalMt.speedText())
                     .append(" · dịch trước tối đa ").append(LOCAL_AHEAD_MS / 60_000).append(" phút");
-            else sb.append("\nGemini hôm nay: ").append(Gemini.usedToday(ctx)).append("/").append(Gemini.perDayTotal(ctx)).append(" lần · ").append(Gemini.model(ctx));
+            else {
+                if (onGroq) sb.append("\nĐang dịch bằng Groq · ").append(Groq.model(ctx)).append(" (Gemini hết lượt hoặc không dùng được)");
+                if (Gemini.hasKey(ctx)) sb.append("\nGemini hôm nay: ").append(Gemini.usedToday(ctx)).append("/").append(Gemini.perDayTotal(ctx)).append(" lần · ").append(Gemini.model(ctx));
+                if (Groq.hasKey(ctx)) sb.append(Gemini.hasKey(ctx) ? " · " : "\n").append("Groq hôm nay: ").append(Groq.usedToday(ctx)).append(" lần")
+                        .append(Groq.outToday(ctx) ? " (hết lượt)" : "");
+            }
         }
         return sb.toString();
     }
@@ -989,6 +994,34 @@ final class AutoSub implements SubEngine {
 
     // ------------------------------------------------------------------ translating (its own thread)
 
+    /** The last online translation came from Groq (Gemini out of calls or refused). */
+    private volatile boolean onGroq;
+
+    /** Gemini or Groq can translate now. */
+    static boolean cloudReady(Context c) {
+        return Gemini.hasKey(c) && !Gemini.outToday(c) || Groq.ready(c);
+    }
+
+    /** Online translation: Gemini first, Groq when Gemini has no calls left today or refuses the key (Sơn 20/12). */
+    private String[] cloud(List<Gemini.Item> context, List<String> texts) throws java.io.IOException {
+        String src = "auto".equals(heardLang) || heardLang == null ? "" : heardLang;
+        if (Gemini.hasKey(ctx) && !Gemini.outToday(ctx)) {
+            try {
+                String[] r = Gemini.translate(ctx, context, texts, lang, src);
+                onGroq = false;
+                return r;
+            } catch (Gemini.Refused e) {
+                if (!(e.daily || e.badKey) || !Groq.ready(ctx)) throw e;
+            }
+        }
+        if (Groq.hasKey(ctx)) {
+            String[] r = Groq.translate(ctx, context, texts, lang, src);
+            onGroq = true;
+            return r;
+        }
+        throw new Gemini.Refused(Gemini.hasKey(ctx) ? "Đã hết lượt gọi Gemini hôm nay" : "Chưa có khoá Gemini", Gemini.hasKey(ctx), !Gemini.hasKey(ctx), 0);
+    }
+
     private void trLoop() {
         int fails = 0;
         while (!closed && trOn) {
@@ -1006,7 +1039,7 @@ final class AutoSub implements SubEngine {
             try {
                 boolean local = localTr;
                 String[] out = local ? LocalMt.translate(ctx, context, texts, spoken, lang, () -> closed || !localTr)
-                        : Gemini.translate(ctx, context, texts, lang);
+                        : cloud(context, texts);
                 synchronized (this) {
                     for (int i = 0; i < batch.size(); i++) batch.get(i).setTr(lang, out[i]);
                     dirty = true;
@@ -1025,7 +1058,7 @@ final class AutoSub implements SubEngine {
                 if (closed) return;
                 if (e.daily || e.badKey) {
                     trOn = false;
-                    trNote = e.daily ? "hết lượt Gemini hôm nay, hiện tiếng gốc" : e.getMessage();
+                    trNote = e.daily ? "hết lượt Gemini" + (Groq.hasKey(ctx) ? " và Groq" : "") + " hôm nay, hiện tiếng gốc" : e.getMessage();
                     final String m = e.getMessage();
                     main.post(() -> ui.note(m + " · phụ đề hiện tiếng gốc"));
                     return;
@@ -1119,12 +1152,12 @@ final class AutoSub implements SubEngine {
             if (now - lagSince < LAG_SWITCH_MS) return;
             lagSince = 0;
         }
-        if (!Gemini.hasKey(ctx) || Gemini.outToday(ctx)) return;
+        if (!cloudReady(ctx)) return;
         localTr = false;
         batchSize = BATCH;
         LocalMt.stop();
         trNote = "";
-        ui.note("Hy-MT3 dịch chậm hơn phim, phần còn lại chuyển sang Gemini");
+        ui.note("Hy-MT3 dịch chậm hơn phim, phần còn lại chuyển sang " + (Gemini.hasKey(ctx) && !Gemini.outToday(ctx) ? "Gemini" : "Groq"));
         synchronized (this) { notifyAll(); }
     }
 

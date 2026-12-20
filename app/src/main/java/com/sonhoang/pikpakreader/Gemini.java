@@ -295,10 +295,15 @@ final class Gemini {
      * for its turn so calls stay within the model's calls a minute; moves to the next model when one runs out.
      */
     static String[] translate(Context c, List<Item> context, List<String> lines, String target) throws IOException {
+        return translate(c, context, lines, target, "");
+    }
+
+    /** {@code src}: the film's language as heard ("zh", "yue", "ja", "ko", "en", "" unknown) for how to write names. */
+    static String[] translate(Context c, List<Item> context, List<String> lines, String target, String src) throws IOException {
         String key = key(c);
         if (key.isEmpty()) throw new Refused("Chưa có khoá Gemini", false, true, 0);
         if (chain(c).isEmpty()) pickModel(c);
-        JSONObject body = request(context, lines, target);
+        JSONObject body = request(context, lines, target, src);
         boolean picked = false;
         synchronized (TURN) {
             while (true) {
@@ -329,6 +334,54 @@ final class Gemini {
     }
 
     private static String call(Context c, String key, Model model, JSONObject body) throws IOException {
+        String out = call1(c, key, model, withThinking(body, model.id));
+        return out;
+    }
+
+    /** Models that took no thinking setting (a 400 about it): sent without one from then on. */
+    private static final java.util.Set<String> NO_THINK = java.util.Collections.synchronizedSet(new java.util.HashSet<>());
+
+    /**
+     * Subtitles need no thinking, and thinking costs time and calls (Tamkun, 20/12): 2.x Flash models get a
+     * budget of 0 (Pro the least it takes), 3.x and later the lowest level.
+     */
+    private static JSONObject withThinking(JSONObject body, String id) {
+        if (NO_THINK.contains(id)) return body;
+        try {
+            String m = id.toLowerCase(Locale.ROOT);
+            boolean pro = m.contains("pro");
+            JSONObject think = new JSONObject();
+            if (m.contains("gemini-2.")) think.put("thinkingBudget", pro ? 128 : 0);
+            else if (m.matches(".*gemini-[3-9].*")) think.put("thinkingLevel", pro ? "low" : "minimal");
+            else return body;
+            JSONObject b = new JSONObject(body.toString());
+            b.getJSONObject("generationConfig").put("thinkingConfig", think);
+            return b;
+        } catch (Exception e) {
+            return body;
+        }
+    }
+
+    private static String call1(Context c, String key, Model model, JSONObject sent) throws IOException {
+        try {
+            return post(c, key, model, sent);
+        } catch (Refused e) {
+            String m = e.getMessage() == null ? "" : e.getMessage().toLowerCase(Locale.ROOT);
+            if (m.contains("thinking") && sent.optJSONObject("generationConfig") != null
+                    && sent.optJSONObject("generationConfig").has("thinkingConfig")) {
+                NO_THINK.add(model.id);
+                JSONObject plain;
+                try {
+                    plain = new JSONObject(sent.toString());
+                    plain.getJSONObject("generationConfig").remove("thinkingConfig");
+                } catch (Exception x) { throw e; }
+                return post(c, key, model, plain);
+            }
+            throw e;
+        }
+    }
+
+    private static String post(Context c, String key, Model model, JSONObject body) throws IOException {
         Request req = new Request.Builder()
                 .url(API + "models/" + model.id + ":generateContent")
                 .header("x-goog-api-key", key)
@@ -363,29 +416,51 @@ final class Gemini {
         }
     }
 
-    private static JSONObject request(List<Item> context, List<String> lines, String target) throws IOException {
+    /** The instructions for any model: shared by Gemini and Groq. */
+    static String system(String target, String src) {
+        String lang = "en".equals(target) ? "English" : "Vietnamese";
+        boolean vi = !"en".equals(target);
+        String s = src == null ? "" : src;
+        String names;
+        if (vi && ("zh".equals(s) || "yue".equals(s)))
+            // Tamkun's rule: Chinese names read in Sino-Vietnamese, as Vietnamese viewers know them
+            names = "write Chinese names of people, places, sects, martial arts moves and treasures in their Sino-Vietnamese "
+                    + "(Hán-Việt) reading with capitals, e.g. 李逍遥 -> Lý Tiêu Dao, 峨眉派 -> phái Nga Mi, never in Pinyin; "
+                    + "translate idioms and lines of poetry by their meaning (a well-known Hán-Việt idiom may stay as it is)";
+        else if ("ja".equals(s))
+            names = "write Japanese names in romaji (e.g. Tanaka Yuki), never translate their meaning, and leave out "
+                    + "honorifics like -san or -chan unless they matter";
+        else names = "keep names as they are";
+        return "You translate film subtitles into natural, spoken " + lang + ". "
+                + "The input is JSON: \"context\" holds earlier lines with their translations (for reference only, "
+                + "do not return them) and \"lines\" holds the lines to translate, each with an index i. "
+                + "The lines come from automatic speech recognition and may contain mistakes or cut sentences: "
+                + "use the context to guess what was meant. Keep each translation short like a subtitle, "
+                + names
+                + (vi ? ", and pick Vietnamese pronouns that fit the speakers when the context shows them" : "")
+                + ". Return a JSON array with exactly one object {\"i\": index, \"t\": translation} for every input line, "
+                + "in the same order, and nothing else.";
+    }
+
+    /** The context and lines as the JSON the instructions describe. */
+    static String input(List<Item> context, List<String> lines) throws Exception {
+        JSONObject in = new JSONObject();
+        JSONArray ctx = new JSONArray();
+        for (Item it : context) {
+            JSONObject o = new JSONObject();
+            o.put("text", it.text);
+            if (it.done != null) o.put("translation", it.done);
+            ctx.put(o);
+        }
+        JSONArray ls = new JSONArray();
+        for (int i = 0; i < lines.size(); i++) ls.put(new JSONObject().put("i", i).put("text", lines.get(i)));
+        return in.put("context", ctx).put("lines", ls).toString();
+    }
+
+    private static JSONObject request(List<Item> context, List<String> lines, String target, String src) throws IOException {
         try {
-            String lang = "en".equals(target) ? "English" : "Vietnamese";
-            String sys = "You translate film subtitles into natural, spoken " + lang + ". "
-                    + "The input is JSON: \"context\" holds earlier lines with their translations (for reference only, "
-                    + "do not return them) and \"lines\" holds the lines to translate, each with an index i. "
-                    + "The lines come from automatic speech recognition and may contain mistakes or cut sentences: "
-                    + "use the context to guess what was meant. Keep each translation short like a subtitle, "
-                    + "keep names as they are"
-                    + ("vi".equals(target) ? ", and pick Vietnamese pronouns that fit the speakers when the context shows them" : "")
-                    + ". Return a JSON array with exactly one object {\"i\": index, \"t\": translation} for every input line, "
-                    + "in the same order, and nothing else.";
-            JSONObject in = new JSONObject();
-            JSONArray ctx = new JSONArray();
-            for (Item it : context) {
-                JSONObject o = new JSONObject();
-                o.put("text", it.text);
-                if (it.done != null) o.put("translation", it.done);
-                ctx.put(o);
-            }
-            JSONArray ls = new JSONArray();
-            for (int i = 0; i < lines.size(); i++) ls.put(new JSONObject().put("i", i).put("text", lines.get(i)));
-            in.put("context", ctx).put("lines", ls);
+            String sys = system(target, src);
+            String in = input(context, lines);
 
             JSONObject item = new JSONObject().put("type", "OBJECT")
                     .put("properties", new JSONObject()
@@ -393,20 +468,20 @@ final class Gemini {
                             .put("t", new JSONObject().put("type", "STRING")))
                     .put("required", new JSONArray().put("i").put("t"));
             JSONObject gen = new JSONObject()
-                    .put("temperature", 0.3)
+                    .put("temperature", 0.15)
                     .put("responseMimeType", "application/json")
                     .put("responseSchema", new JSONObject().put("type", "ARRAY").put("items", item));
             return new JSONObject()
                     .put("systemInstruction", new JSONObject().put("parts", new JSONArray().put(new JSONObject().put("text", sys))))
                     .put("contents", new JSONArray().put(new JSONObject().put("role", "user")
-                            .put("parts", new JSONArray().put(new JSONObject().put("text", in.toString())))))
+                            .put("parts", new JSONArray().put(new JSONObject().put("text", in)))))
                     .put("generationConfig", gen);
         } catch (Exception e) {
             throw new IOException("Không tạo được yêu cầu dịch");
         }
     }
 
-    private static String[] parse(String out, int n) throws IOException {
+    static String[] parse(String out, int n) throws IOException {
         String[] res = new String[n];
         for (int i = 0; i < n; i++) res[i] = "";
         try {
@@ -425,8 +500,32 @@ final class Gemini {
             if (!loose.isEmpty() && loose.size() == n) for (int i = 0; i < n; i++) if (res[i].isEmpty()) res[i] = loose.get(i);
             return res;
         } catch (Exception e) {
-            throw new IOException("Gemini trả bản dịch không đọc được");
+            String[] part = salvage(out, n);
+            if (part != null) return part;
+            throw new IOException("Bản dịch trả về không đọc được");
         }
+    }
+
+    private static final Pattern PAIR = Pattern.compile("\\{\\s*\"i\"\\s*:\\s*(\\d+)\\s*,\\s*\"t\"\\s*:\\s*\"((?:[^\"\\\\]|\\\\.)*)\"");
+
+    /**
+     * A reply cut short (or with junk around it): keep the {"i", "t"} pairs that are whole (Tamkun, 20/12). Lines
+     * missing from it stay null, so they are asked for again; null when nothing could be read.
+     */
+    static String[] salvage(String out, int n) {
+        if (out == null) return null;
+        String[] res = new String[n];
+        int got = 0;
+        Matcher m = PAIR.matcher(out);
+        while (m.find()) {
+            try {
+                int i = Integer.parseInt(m.group(1));
+                if (i < 0 || i >= n || res[i] != null) continue;
+                res[i] = new JSONObject("{\"t\":\"" + m.group(2) + "\"}").getString("t").trim();
+                got++;
+            } catch (Exception ignored) { }
+        }
+        return got == 0 ? null : res;
     }
 
     private static Refused refused(int code, String body, String retryAfter) {

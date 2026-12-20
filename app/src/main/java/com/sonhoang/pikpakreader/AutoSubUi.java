@@ -72,8 +72,10 @@ final class AutoSubUi {
 
         m.section("Bộ dịch");
         android.content.Context c = m.context();
-        m.item(R.drawable.ic_translate, 0, "Gemini", Gemini.hasKey(c) ? "Khoá AI Studio của anh · dịch 50 câu mỗi lần"
-                : "Chưa có khoá Gemini", !local, false, () -> choose(c, false, current, restart));
+        m.item(R.drawable.ic_translate, 0, "Gemini" + (Groq.hasKey(c) ? " · Groq" : ""),
+                Gemini.hasKey(c) ? "Khoá AI Studio của anh · dịch 50 câu mỗi lần" + (Groq.hasKey(c) ? " · hết lượt thì sang Groq" : "")
+                        : Groq.hasKey(c) ? "Chưa có khoá Gemini · dịch bằng Groq" : "Chưa có khoá Gemini",
+                !local, false, () -> choose(c, false, current, restart));
         m.item(R.drawable.ic_translate, 0, "Hy-MT3 trên máy", ModelPack.HYMT.ready(c) ? "Không cần mạng · chậm hơn Gemini"
                 : "Chưa tải (" + ModelPack.HYMT.downloadSize + ")", local, false, () -> choose(c, true, current, restart));
     }
@@ -88,7 +90,7 @@ final class AutoSubUi {
                             + " (nên dùng Wi-Fi). Tải xong thì chọn lại Hy-MT3 ở đây.");
             return;
         }
-        if (!local && !Gemini.hasKey(c)) {
+        if (!local && !Gemini.hasKey(c) && !Groq.hasKey(c)) {
             if (a != null) noKey(a);
             return;
         }
@@ -129,7 +131,7 @@ final class AutoSubUi {
                                     + " (nên dùng Wi-Fi). Hoặc chọn Gemini ở mục Bộ dịch trong menu này.");
                     return false;
                 }
-            } else if (!Gemini.hasKey(a)) {
+            } else if (!Gemini.hasKey(a) && !Groq.hasKey(a)) {
                 noKey(a);
                 return false;
             }

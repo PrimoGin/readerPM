@@ -365,7 +365,8 @@ public class SettingsActivity extends AppCompatActivity {
                 "Máy tự nghe tiếng phim, không cần PikPak · " + asr, null, false, () -> openPage("sub_local")));
         String tr = LocalMt.chosen(this)
                 ? "Dịch trên máy bằng Hy-MT3 · " + (ModelPack.HYMT.ready(this) ? "đã tải" : "chưa tải")
-                : "Dịch bằng Gemini · " + (Gemini.hasKey(this) ? "có khoá" : "chưa có khoá");
+                : "Dịch bằng Gemini · " + (Gemini.hasKey(this) ? "có khoá" : "chưa có khoá")
+                        + (Groq.hasKey(this) ? " · Groq dự phòng" : "");
         Ui.addRow(this, g, Ui.row(this, R.drawable.ic_translate, "Dịch phụ đề", tr, null, false,
                 () -> openPage("sub_translate")));
         Ui.addRow(this, g, Ui.row(this, R.drawable.ic_folder, "Thư mục mô hình",
@@ -481,6 +482,45 @@ public class SettingsActivity extends AppCompatActivity {
         Ui.addRow(this, g, Ui.row(this, R.drawable.ic_info, "Lượt gọi hôm nay (tổng " + Gemini.perDayTotal(this) + " lượt)",
                 Gemini.usageText(this) + " Phim trên máy dịch mỗi lần 50 câu; phim xem qua mạng dịch theo từng đoạn vài giây nên tốn lượt hơn.",
                 null, false, null));
+
+        section("Dự phòng: Groq");
+        g = group();
+        Ui.addRow(this, g, Ui.row(this, R.drawable.ic_key, "Khoá API Groq",
+                Groq.hasKey(this) ? "Đã lưu " + Groq.keyHint(this) + " · hôm nay " + Groq.usedToday(this) + " lần"
+                        + (Groq.outToday(this) ? " (hết lượt)" : "")
+                        : "Chưa có · lấy miễn phí ở console.groq.com/keys", null, false, this::groqKeyDialog));
+        Ui.addRow(this, g, Ui.row(this, R.drawable.ic_translate, "Mô hình Groq", Groq.model(this), null, false, () -> {
+            String[] ms = {Groq.DEFAULT_MODEL, "llama-3.3-70b-versatile", "qwen/qwen3-32b", "moonshotai/kimi-k2-instruct"};
+            String[] labels = {"openai/gpt-oss-120b (mặc định)", "llama-3.3-70b-versatile (nhanh)", "qwen/qwen3-32b", "moonshotai/kimi-k2-instruct"};
+            int cur = java.util.Arrays.asList(ms).indexOf(Groq.model(this));
+            new androidx.appcompat.app.AlertDialog.Builder(this).setTitle("Mô hình Groq")
+                    .setSingleChoiceItems(labels, cur, (d, w) -> { Groq.setModel(this, ms[w]); d.dismiss(); build(); })
+                    .setNegativeButton("Thôi", null).show();
+        }));
+        note("Gemini hết lượt trong ngày (hoặc từ chối khoá) thì tự dịch tiếp bằng Groq; Groq cũng hết thì hiện tiếng gốc. "
+                + "Không cần chạy lệnh curl trên trang Groq, chỉ cần dán khoá vào đây.");
+    }
+
+    private void groqKeyDialog() {
+        android.widget.EditText e = new android.widget.EditText(this);
+        e.setSingleLine(true);
+        e.setHint("gsk_…");
+        e.setInputType(android.text.InputType.TYPE_CLASS_TEXT | android.text.InputType.TYPE_TEXT_VARIATION_PASSWORD);
+        android.widget.FrameLayout f = new android.widget.FrameLayout(this);
+        int pad = Math.round(20 * getResources().getDisplayMetrics().density);
+        f.setPadding(pad, pad / 2, pad, 0);
+        f.addView(e);
+        new androidx.appcompat.app.AlertDialog.Builder(this)
+                .setTitle("Khoá API Groq")
+                .setMessage("Dán khoá tạo ở console.groq.com. Khoá được mã hoá và chỉ lưu trên máy này. Để trống rồi Lưu để xoá khoá.")
+                .setView(f)
+                .setPositiveButton("Lưu", (d, w) -> {
+                    Groq.setKey(this, e.getText().toString().trim());
+                    build();
+                    if (Groq.hasKey(this)) Toasts.show(this, "Đã lưu khoá Groq");
+                })
+                .setNegativeButton("Thôi", null)
+                .show();
     }
 
     private void subModelsPage() {

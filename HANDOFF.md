@@ -818,3 +818,7 @@ Sơn báo: xem phim web bằng trình phát của app, phụ đề dịch không
 - Log: "bg anr: Input dispatching timed out", main kẹt ở `Nas.route()` (MainActivity.sourceSheet:732) chờ khoá của đối tượng Nas đang bị luồng khác giữ trong `host()` (dò wifi nhà 1,5 s rồi Tailscale tới 6 s, khi ở ngoài và Tailscale tắt).
 - Sửa `Nas`: `chosen/chosenAt/viaTs` volatile; `route()` và `resetRoute()` bỏ `synchronized`; `host()` trả ngay khi có đường còn hạn, còn dò thì dưới khoá riêng `probe` (`probeHost`), gán `chosen` sau cùng bằng biến cục bộ.
 
+### 15ae. Torrent trên máy: phim đứng 0:00 khi bấm Xem (20/12/2026 13:00; video màn hình Sơn gửi)
+- Torrent "Trên máy" 71 %, 2 MB/s, ~100 nguồn; bấm Xem → trình phát quay vòng, 0:00/0:00 (chưa đọc được chỉ mục). Nghi: MP4 để "moov" ở cuối file, dài hơn 2 mảnh cuối đã ưu tiên → trình phát chờ đọc dần từng mảnh.
+- Sửa: `TorrentStream.edges()` ưu tiên TOP ≥16 MB mỗi đầu file (thay 5 mảnh đầu + 2 mảnh cuối), dùng ở `run()` và `choose()`; `window()` (Xem ngay) giữ 16 MB cuối thay 2 mảnh. Chưa xác nhận trên máy; nếu vẫn đứng: thử VLC, xin log.
+

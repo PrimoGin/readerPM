@@ -141,8 +141,7 @@ public final class TorrentStream {
             j.keep = false;
             int pl = j.ti.pieceLength();
             int first = (int) (j.fileOffset / pl), last = (int) ((j.fileOffset + j.fileSize - 1) / pl);
-            for (int p = first; p <= Math.min(last, first + 4); p++) j.th.piecePriority(p, Priority.TOP_PRIORITY);
-            for (int p = Math.max(first, last - 1); p <= last; p++) j.th.piecePriority(p, Priority.TOP_PRIORITY);
+            edges(j.th, pl, first, last);
         } catch (Exception ignored) { }
     }
 
@@ -264,8 +263,7 @@ public final class TorrentStream {
             // first pieces (header) and last pieces (MP4 index) before anything else
             int pl = ti.pieceLength();
             int first = (int) (j.fileOffset / pl), last = (int) ((j.fileOffset + j.fileSize - 1) / pl);
-            for (int p = first; p <= Math.min(last, first + 4); p++) th.piecePriority(p, Priority.TOP_PRIORITY);
-            for (int p = Math.max(first, last - 1); p <= last; p++) th.piecePriority(p, Priority.TOP_PRIORITY);
+            edges(th, pl, first, last);
             j.state = "Đang tải";
         } catch (Exception e) {
             j.failed = true;
@@ -331,10 +329,11 @@ public final class TorrentStream {
             int n = j.ti.numPieces();
             int first = (int) (j.fileOffset / pl), last = (int) ((j.fileOffset + j.fileSize - 1) / pl);
             int ahead = (int) Math.max(16, WINDOW_BYTES / pl);
+            int tail = (int) Math.max(2, 16L * 1024 * 1024 / pl);
             Priority[] pr = new Priority[n];
             for (int p = 0; p < n; p++) {
                 boolean want = p >= first && p <= last
-                        && (p >= piece && p <= piece + ahead || p >= last - 1 || p <= first + 1);
+                        && (p >= piece && p <= piece + ahead || p >= last - tail || p <= first + 1);
                 pr[p] = !want ? Priority.IGNORE : p <= piece + 6 ? Priority.TOP_PRIORITY : Priority.DEFAULT;
             }
             th.prioritizePieces(pr);
@@ -389,6 +388,17 @@ public final class TorrentStream {
             d.delete();
         }).start();
         JOBS.remove(j);
+    }
+
+    /**
+     * The start of the video (header) and its end first: many MP4 keep their index ("moov", several MB for a
+     * long 4K film) at the end, and a player shows nothing until it has read it (Sơn 20/12: stuck at 0:00).
+     * At least 16 MB of each end, not just 2 pieces.
+     */
+    private static void edges(TorrentHandle th, int pl, int first, int last) {
+        int n = (int) Math.max(4, (16L * 1024 * 1024 + pl - 1) / pl);
+        for (int p = first; p <= Math.min(last, first + n); p++) th.piecePriority(p, Priority.TOP_PRIORITY);
+        for (int p = Math.max(first, last - n); p <= last; p++) th.piecePriority(p, Priority.TOP_PRIORITY);
     }
 
     /** A finished file of the torrent, read as it is (the other ticked files when saving). */

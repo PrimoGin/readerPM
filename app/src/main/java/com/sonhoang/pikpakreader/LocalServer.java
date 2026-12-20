@@ -83,6 +83,8 @@ public final class LocalServer {
         if (n.endsWith(".avi")) return "video/x-msvideo";
         if (n.endsWith(".mov")) return "video/quicktime";
         if (n.endsWith(".ts") || n.endsWith(".m2ts")) return "video/mp2t";
+        if (n.endsWith(".m3u8")) return "application/vnd.apple.mpegurl";
+        if (n.endsWith(".m4s")) return "video/iso.segment";
         if (n.endsWith(".mp3")) return "audio/mpeg";
         if (n.endsWith(".flac")) return "audio/flac";
         if (n.endsWith(".jpg") || n.endsWith(".jpeg")) return "image/jpeg";

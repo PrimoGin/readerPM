@@ -9,6 +9,7 @@ Tài liệu bàn giao cho phiên làm việc sau. Viết ngày 16/12/2026, cập
 ## 0. Bắt đầu ở đây (cập nhật 19/12/2026 12:30) – đọc trước nhất
 
 ### ▶ Trạng thái mới nhất (20/12/2026 14:25) – đọc cái này trước
+- **20/12 14:48 Sơn: "ý anh là làm luôn cả phần VLC đọc luồng HLS rồi build bản 4.8"** – 4.8 đã lỡ phát hành không có phần này → làm xong rồi phát hành **4.8.1** (versionCode 54). Mục 15ak.
 - **20/12 14:39 Sơn: "build luôn thành bản 4.8"** → versionCode 53, versionName "4.8", dựng thử rồi gộp `main` để phát hành `latest` (gồm 15v–15aj). Danh sách gom (dưới) chưa làm, để bản sau.
 - **Bản chính (tag `latest`):** **4.8** (versionCode 53), phát hành 20/12/2026 ~14:50: bản thử run `50597553148` rồi `main` = `9da9d0c`, run `50597828345` thành công. Bản kế: 4.8.1/54 hoặc 4.9 (Sơn chọn).
 - **Bản thử mới nhất (tag `test`):** run `50592...` (lần 2 sau khi sửa biên dịch), commit `36064ee`, 20/12 ~13:45. Có: 15v–15ai (HLS đọc trước, Chờ phụ đề, Groq, Xem ngay, TorBox + mở web khi không có khoá + công tắc ẩn, bảng chọn file torrent, dọn dung lượng, báo đã có trong PikPak, sửa ANR menu Nguồn, tải tiếp/tạm dừng torrent, tìm chỉ mục MP4, viên báo tải, số seed/leech, Groq chọn được).
@@ -864,4 +865,13 @@ Sơn báo: xem phim web bằng trình phát của app, phụ đề dịch không
 
 ### 15aj. Viên báo torrent thu nhỏ ở góc (20/12/2026 14:09; Sơn: "hơi chiếm chỗ… 1 viên nhỏ nhấn vào thì nở ra rồi mấy giây thu nhỏ"; CHƯA dựng)
 - `TorrentHint` viết lại: viên nhỏ góc trên phải (dưới hàng nút trên 64 dp, cách lề phải 12 dp), nền đen 60 %, vòng quay 12 dp + chữ ngắn 11,5sp ("62%" khi tải đầu phim, "2.3 MB/s" khi chờ đoạn tiếp, "0 nguồn", "Tạm dừng"). Bấm → nở ra câu đầy đủ + vạch tiến độ, 4 s sau tự thu lại (bấm lần nữa cũng thu). `waitHint()` trả thêm phần tử thứ 3 là chữ ngắn.
+
+### 15ak. VLC đọc HLS có "đầu giả" + tự chuyển ExoPlayer (20/12/2026 14:50; phát hành 4.8.1)
+- `HlsProxy.java` mới: `wrap(url, referer, ua, cookie)` (gọi ngoài luồng chính) đọc playlist bằng header của trang; không phải HLS → null. Trả địa chỉ `LocalServer` của playlist đã viết lại:
+  - master: mỗi biến thể / `#EXT-X-MEDIA` / `#EXT-X-I-FRAME-STREAM-INF` URI → playlist con của proxy (đọc lười, mỗi lần đọc lại tải lại → live chạy được).
+  - media: bỏ `#EXT-X-KEY` AES-128 (proxy giải mã), giữ SAMPLE-AES nguyên; bỏ `#EXT-X-BYTERANGE` (proxy tự tải đúng đoạn); `#EXT-X-MAP` → init của proxy; mỗi đoạn → `s<k>.ts` (hoặc `.m4s` khi fMP4).
+  - Mỗi đoạn: `HlsGrab.bytes` (giải AES-128) → `HlsGrab.tsStart` cắt đầu giả (không cắt với fMP4) → giữ 8 đoạn gần nhất trong bộ nhớ, tải trước 2 đoạn kế (3 luồng).
+  - `LocalServer.mime`: `.m3u8` → application/vnd.apple.mpegurl, `.m4s` → video/iso.segment.
+- `VlcPlayerActivity`, sự kiện `EncounteredError` (khi không có pipe AI, sau fallback cũ): link http (không phải 127.0.0.1) → thử một lần qua `HlsProxy` ở đúng vị trí; không phải HLS hoặc vẫn lỗi → `toExo(at)`: mở `PlayerActivity` với cùng extras, url gốc, `resume` = vị trí, toast "VLC không đọc được, chuyển sang ExoPlayer", đóng VLC.
+- Không sửa VLC/ffmpeg. PlayerM dùng y hệt (PlayerM HANDOFF mục 15a).
 

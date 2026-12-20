@@ -52,6 +52,9 @@ public class VlcPlayerActivity extends AppCompatActivity {
     private ArrayList<String> subUrls;
     private long resumeAt;
     private boolean triedFallback, dragging, seekedToResume;
+    /** Sơn 20/12: a web link VLC cannot read is tried once through {@link HlsProxy}, then handed to ExoPlayer. */
+    private boolean triedProxy;
+    private String webUrl;
     private int scaleIndex = 0, speedIndex = 0;
     private SpeedRing speedRing;
     private long length = 0;
@@ -502,15 +505,46 @@ public class VlcPlayerActivity extends AppCompatActivity {
                     resumeAt = mp.getTime();
                     url = fallback;
                     handler.post(() -> { release(); start(); });
+                } else if (!triedProxy && url != null && url.startsWith("http") && !url.startsWith("http://127.0.0.1")) {
+                    // an HLS film with pieces VLC cannot read (a picture's header in front, AES…): clean it on the way
+                    triedProxy = true;
+                    webUrl = url;
+                    long at = mp.getTime() > 0 ? mp.getTime() : resumeAt;
+                    String ref = getIntent().getStringExtra("referer"), ua = getIntent().getStringExtra("ua"),
+                            ck = getIntent().getStringExtra("cookie");
+                    App.bg(() -> HlsProxy.wrap(webUrl, ref, ua, ck), local -> {
+                        if (isFinishing() || isDestroyed()) return;
+                        if (local == null) { toExo(at); return; }
+                        url = local;
+                        resumeAt = at;
+                        release();
+                        start();
+                    }, e -> toExo(at));
                 } else {
-                    loading.setVisibility(View.GONE);
-                    Toast.makeText(this, "VLC không phát được link này. Thử ExoPlayer hoặc app khác.",
-                            Toast.LENGTH_LONG).show();
+                    toExo(mp.getTime() > 0 ? mp.getTime() : resumeAt);
                 }
                 break;
             default:
                 break;
         }
+    }
+
+    /** VLC could not play this web film: ExoPlayer takes it over at the same place (Sơn 20/12). */
+    private void toExo(long at) {
+        String u = webUrl != null ? webUrl : url;
+        if (isFinishing() || isDestroyed()) return;
+        if (u == null || !u.startsWith("http") || u.startsWith("http://127.0.0.1")) {
+            loading.setVisibility(View.GONE);
+            Toast.makeText(this, "VLC không phát được link này. Thử ExoPlayer hoặc app khác.", Toast.LENGTH_LONG).show();
+            return;
+        }
+        android.content.Intent i = new android.content.Intent(getIntent());
+        i.setClass(this, PlayerActivity.class);
+        i.putExtra("url", u);
+        i.putExtra("resume", at);
+        Toast.makeText(this, "VLC không đọc được, chuyển sang ExoPlayer", Toast.LENGTH_SHORT).show();
+        startActivity(i);
+        finish();
     }
 
     private void release() {

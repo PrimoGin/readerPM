@@ -57,19 +57,26 @@ final class TorrentQuick {
         TorrentStream.Job j = TorrentStream.watch(a, magnet);
         Wait w = new Wait(a, "Xem ngay");
         Handler h = new Handler(Looper.getMainLooper());
+        // seeders and leechers from the trackers, so a dead torrent shows at once (Sơn 20/12)
+        final String[] swarm = {"Đang hỏi tracker số seed…"};
+        java.util.List<String> trs = TrackerScrape.trackers(magnet, null);
+        if (trs.isEmpty()) swarm[0] = TrackerScrape.text(new TrackerScrape.Count(), false);
+        else App.bg(() -> TrackerScrape.ask(TorrentStream.btih(magnet), trs), c -> swarm[0] = TrackerScrape.text(c, true),
+                e -> swarm[0] = "");
         h.post(new Runnable() {
             @Override public void run() {
                 if (a.isFinishing() || a.isDestroyed()) return;
                 if (w.cancelled) { TorrentStream.stop(j); return; }
                 if (j.failed) { w.close(); Ui.snack(a, j.state); return; }
                 if (!j.ready()) {
-                    w.set(j.state + (j.name.isEmpty() ? "" : "\n" + j.name));
+                    w.set(j.state + (j.name.isEmpty() ? "" : "\n" + j.name) + (swarm[0].isEmpty() ? "" : "\n" + swarm[0]));
                     h.postDelayed(this, 500);
                     return;
                 }
                 w.close();
                 if (j.videos.size() > 1) {
                     Ui.Sheet sh = new Ui.Sheet(a).title("Chọn video trong torrent");
+                    if (!swarm[0].isEmpty()) sh.view(swarmLine(a, swarm[0]));
                     for (int idx : j.videos)
                         sh.add(R.drawable.ic_play, j.videoName(idx), App.humanSize(j.videoSize(idx)), null, false, () -> {
                             if (idx != j.file) TorrentStream.choose(j, idx);
@@ -79,6 +86,25 @@ final class TorrentQuick {
                 } else play(a, j);
             }
         });
+    }
+
+    /** A line under a sheet's title with the torrent's seed and leech counts. */
+    static android.widget.TextView swarmLine(Activity a, String text) {
+        android.widget.TextView t = Ui.text(a, text, 13, a.getColor(R.color.text2));
+        t.setPadding(Ui.dp(a, 22), 0, Ui.dp(a, 22), Ui.dp(a, 8));
+        return t;
+    }
+
+    /** Fills {@code t} with the counts, asked in the background. */
+    static void swarmInto(android.widget.TextView t, String magnet, byte[] torrent, String hash) {
+        java.util.List<String> trs = TrackerScrape.trackers(magnet, torrent);
+        if (trs.isEmpty()) { t.setText(TrackerScrape.text(new TrackerScrape.Count(), false)); return; }
+        t.setText("Đang hỏi tracker số seed…");
+        String h = hash != null ? hash : TorrentStream.btih(magnet);
+        App.bg(() -> TrackerScrape.ask(h, trs), c -> {
+            t.setText(TrackerScrape.text(c, true));
+            if (c.known() && c.seeders < 5) t.setTextColor(0xFFFFB547);
+        }, e -> t.setText(""));
     }
 
     private static void play(Activity a, TorrentStream.Job j) {

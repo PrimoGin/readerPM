@@ -297,7 +297,7 @@ public class TorrentActivity extends BaseActivity {
         App.bg(() -> TorrentStream.meta(this, m), data -> {
             add.idle();
             if (isFinishing()) return;
-            TorrentPick.show(this, data, (want, skip, hash, name) -> {
+            TorrentPick.show(this, m, data, (want, skip, hash, name) -> {
                 Picked p = new Picked();
                 p.data = data;
                 p.hash = hash;

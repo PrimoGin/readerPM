@@ -1644,6 +1644,9 @@ public class WebBrowserActivity extends AppCompatActivity {
         Nas q = ed2k ? null : Nas.withQb(this);
         Ui.Sheet sh = new Ui.Sheet(this).header(TorrentStream.nameOf(m), ed2k ? "Link ed2k (eMule)" : "Link magnet", null, 0);
         if (!ed2k) {
+            android.widget.TextView swarm = TorrentQuick.swarmLine(this, "");
+            sh.view(swarm);
+            TorrentQuick.swarmInto(swarm, m, null, null);
             sh.add(R.drawable.ic_play, "Xem ngay (stream trên máy)", "Vừa tải vừa xem, chỉ tải phần sắp chiếu · thoát ra là xoá file tạm",
                     null, false, () -> TorrentQuick.watchNow(this, m));
             if (Prefs.torboxOn(this)) {

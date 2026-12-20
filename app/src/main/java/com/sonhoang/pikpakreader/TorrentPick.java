@@ -35,7 +35,10 @@ final class TorrentPick {
     }
 
     /** Shows the list; a torrent of one file goes straight on. */
-    static void show(Activity a, byte[] data, Picked picked) {
+    static void show(Activity a, byte[] data, Picked picked) { show(a, null, data, picked); }
+
+    /** {@code magnet}: its trackers are asked for seeders and leechers, shown under the count. */
+    static void show(Activity a, String magnet, byte[] data, Picked picked) {
         TorrentInfo ti;
         try { ti = TorrentInfo.bdecode(data); }
         catch (Exception e) { Ui.snack(a, "Thông tin torrent hỏng: " + App.errorText(e)); return; }
@@ -57,6 +60,10 @@ final class TorrentPick {
         TextView head = Ui.text(a, "", 13, a.getColor(R.color.text2));
         head.setPadding(0, 0, 0, pad / 3);
         box.addView(head);
+        TextView swarm = Ui.text(a, "", 13, a.getColor(R.color.text2));
+        swarm.setPadding(0, 0, 0, pad / 3);
+        box.addView(swarm);
+        TorrentQuick.swarmInto(swarm, magnet, data, hash);
         CheckMark.Row[] rows = new CheckMark.Row[n];
         String root = ti.name() + "/";
         for (int i : order) {

@@ -842,3 +842,7 @@ Sơn báo: xem phim web bằng trình phát của app, phụ đề dịch không
 - Đợi trong `source().read`: `Job.waitPiece/waitSince`. `TorrentStream.waitHint()` (đợi >0,7 s): "Đang tải đầu phim x/y MB · tốc độ · n nguồn" + tiến độ (khi `startNeed` chưa đủ), "Đang tải đoạn phim tiếp theo · …", "Chưa có nguồn nào chia sẻ, đang tìm…", "Torrent đang tạm dừng…".
 - `TorrentHint.attach(activity)` (gọi trong onCreate của PlayerActivity và VlcPlayerActivity, sau setContentView): viên thuốc đen mờ 70 %, chữ trắng 12,5sp đậm một dòng, vạch tiến độ 2 dp màu accent, ở giữa màn hình dịch xuống 64 dp (dưới nút phát/vòng quay), hiện/ẩn mờ dần, làm mới 0,5 s, không bắt chạm.
 
+### 15ai. Số seed / leech của torrent (20/12/2026 13:36; Sơn: "cho thêm seeder và leecher để biết chọn nguồn khác"; CHƯA dựng)
+- `TrackerScrape.java` mới: tracker lấy từ `tr=` của magnet và danh sách announce của .torrent (`TorrentInfo.trackers()`); hỏi tối đa 8 tracker song song, chờ ≤6 s: UDP (BEP 15: connect 0x41727101980 → scrape action 2) và HTTP (đổi "announce" → "scrape", đọc `8:completei…e`, `10:incompletei…e`); lấy số lớn nhất. `text()`: "120 seed · 35 leech", 0 seed → "không ai giữ đủ file…", <5 → "ít người chia sẻ, có thể chậm" (chữ cam), không tracker → "chỉ tìm nguồn qua DHT".
+- Hiện ở: bảng magnet trong trình duyệt (dòng dưới tiêu đề), hộp chờ Xem ngay (dòng thứ 3), bảng "Chọn video trong torrent" (Xem ngay), bảng chọn file (`TorrentPick.show(a, magnet, data, …)`, dưới dòng đếm file). Helper `TorrentQuick.swarmLine/swarmInto`.
+

@@ -149,20 +149,26 @@ public final class StorageDialog {
             long img = SettingsDialog.size(new java.io.File(base, "img"));
             long other = SettingsDialog.size(AppDirs.metaDir(a)) + SettingsDialog.size(new java.io.File(base, "subs"));
             long web = SettingsDialog.size(a.getCacheDir()) + SettingsDialog.size(SettingsDialog.webDataDir(a));
+            long ai = SettingsDialog.size(AppDirs.keep(a, "models")) + SettingsDialog.size(AppDirs.keep(a, "autosub"));
+            long rest = SettingsDialog.size(AppDirs.sub(a, "torrent")) + SettingsDialog.size(AppDirs.sub(a, "torrent-files"))
+                    + SettingsDialog.sizeAll(DownloadService.orphanTmp(a)) + SettingsDialog.sizeAll(SettingsDialog.tgFiles(a));
             base.mkdirs();
-            return new long[]{media, img, other, web, base.getUsableSpace()};
+            return new long[]{media, img, other, web, base.getUsableSpace(), ai, rest};
         }, s -> {
             if (!dlg.isShowing()) return;
-            long total = s[0] + s[1] + s[2] + s[3];
+            long total = s[0] + s[1] + s[2] + s[3] + s[5] + s[6];
             phone.value.setText("app dùng " + App.humanSize(total));
             phone.value.setTextColor(a.getColor(R.color.text));
-            int[] colors = {a.getColor(R.color.accent), a.getColor(R.color.green), a.getColor(R.color.blue), 0xFFFFB547};
-            phone.meter(a, total, new long[]{s[0], s[1], s[2], s[3]}, colors);
+            int[] colors = {a.getColor(R.color.accent), a.getColor(R.color.green), a.getColor(R.color.blue), 0xFFFFB547,
+                    0xFFB388FF, 0xFF4DD0E1};
+            phone.meter(a, total, new long[]{s[0], s[1], s[2], s[3], s[5], s[6]}, colors);
             phone.note(android.text.Html.fromHtml(
                     dot(colors[0]) + " Video tạm " + App.humanSize(s[0])
                             + "   " + dot(colors[1]) + " Ảnh bìa " + App.humanSize(s[1])
                             + "<br>" + dot(colors[2]) + " Metadata, phụ đề " + App.humanSize(s[2])
                             + "   " + dot(colors[3]) + " Duyệt web " + App.humanSize(s[3])
+                            + "<br>" + dot(colors[4]) + " AI (mô hình, phụ đề đã nghe) " + App.humanSize(s[5])
+                            + "<br>" + dot(colors[5]) + " Torrent, tải dở, Telegram " + App.humanSize(s[6])
                             + "<br>Máy còn trống " + App.humanSize(s[4])
                             + " · giới hạn video tạm " + (Prefs.diskCacheGb(a) == 0 ? "tắt" : Prefs.diskCacheGb(a) + " GB"),
                     android.text.Html.FROM_HTML_MODE_LEGACY), a.getColor(R.color.text2));

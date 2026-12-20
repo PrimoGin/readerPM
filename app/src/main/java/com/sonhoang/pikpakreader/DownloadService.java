@@ -419,6 +419,32 @@ public class DownloadService extends Service {
         return new int[]{run, wait, pause};
     }
 
+    /** Every job the list knows (running, paused, saved for later), so cleaning leaves their pieces alone. */
+    static java.util.Set<String> knownUids(Context c) {
+        java.util.Set<String> u = new java.util.HashSet<>();
+        for (Job j : ALL) u.add(j.uid);
+        try {
+            JSONArray a = new JSONArray(c.getSharedPreferences(SP, Context.MODE_PRIVATE).getString("queue", "[]"));
+            for (int i = 0; i < a.length(); i++) {
+                JSONObject o = a.optJSONObject(i);
+                if (o != null) u.add(o.optString("uid", ""));
+            }
+        } catch (Exception ignored) { }
+        return u;
+    }
+
+    /** Pieces left by downloads no longer in the list. */
+    static List<File> orphanTmp(Context c) {
+        File base = c.getExternalFilesDir(null);
+        if (base == null) base = c.getFilesDir();
+        List<File> out = new ArrayList<>();
+        File[] fs = new File(base, "dl-tmp").listFiles();
+        if (fs == null) return out;
+        java.util.Set<String> keep = knownUids(c);
+        for (File d : fs) if (!keep.contains(d.getName())) out.add(d);
+        return out;
+    }
+
     /** A temporary folder of the app for a job's pieces (HLS, picture and sound before joining). */
     static File tmpDir(Context c, Job j) {
         File base = c.getExternalFilesDir(null);

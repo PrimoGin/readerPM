@@ -43,18 +43,24 @@ public final class SettingsDialog {
         final java.io.File webCache = a.getCacheDir();
         final java.io.File webData = webDataDir(a);
         App.bg(() -> new long[]{MediaCache.totalBytes(a), size(img), size(meta), size(subs),
-                size(webCache), size(webCache) + size(webData)}, s -> {
+                size(webCache), size(webCache) + size(webData),
+                size(AppDirs.keep(a, "autosub")), sizeAll(TorrentStream.leftovers(a)), sizeAll(DownloadService.orphanTmp(a)),
+                sizeAll(tgFiles(a)), size(new java.io.File(webCache, "updates"))}, s -> {
             String[] names = {"Video tạm (Ngoại tuyến)", "Ảnh bìa và ảnh thu nhỏ", "Metadata phim",
                     "Phụ đề đã tải", "Cache duyệt web (giữ đăng nhập các trang)",
-                    "Toàn bộ dữ liệu duyệt web (cache, cookie, đăng nhập)"};
-            long total = s[0] + s[1] + s[2] + s[3];
+                    "Toàn bộ dữ liệu duyệt web (cache, cookie, đăng nhập)",
+                    "Phụ đề AI đã nghe", "Torrent còn sót (không thuộc torrent đang chạy)",
+                    "File tải dở bị bỏ lại (không còn trong danh sách tải)",
+                    "Video, ảnh, file Telegram đã tải", "Bản cập nhật app đã tải (APK)"};
+            long total = s[0] + s[1] + s[2] + s[3] + s[5] + s[6] + s[7] + s[8] + s[9];
             int pad = Math.round(20 * a.getResources().getDisplayMetrics().density);
             android.widget.LinearLayout box = new android.widget.LinearLayout(a);
             box.setOrientation(android.widget.LinearLayout.VERTICAL);
             box.setPadding(pad, pad / 2, pad, 0);
             android.widget.TextView path = new android.widget.TextView(a);
             path.setText("Thư mục: " + AppDirs.display(a) + "\nTổng: " + App.humanSize(total)
-                    + "\n\nĐệm lúc xem video chỉ nằm trong RAM, thoát trình phát là mất.");
+                    + "\n\nĐệm lúc xem video chỉ nằm trong RAM, thoát trình phát là mất. "
+                    + "Mô hình AI (nghe, dịch) xoá riêng ở Cài đặt → Phụ đề → Phụ đề AI trên máy.");
             path.setTextColor(a.getColor(R.color.text2));
             path.setTextSize(13);
             path.setTextIsSelectable(true);
@@ -90,6 +96,8 @@ public final class SettingsDialog {
                 StringBuilder warn = new StringBuilder();
                 if (pick.contains(2)) warn.append("\n\nThông tin phim sẽ phải tải lại từ web, phim không còn tìm thấy sẽ mất thông tin.");
                 if (pick.contains(3)) warn.append("\n\nPhụ đề đã tải sẽ phải tìm lại.");
+                if (pick.contains(6)) warn.append("\n\nPhim đã nghe sẽ phải nghe lại từ đầu khi bật phụ đề AI.");
+                if (pick.contains(9)) warn.append("\n\nTelegram vẫn đăng nhập; video, ảnh sẽ tải lại khi mở.");
                 if (pick.contains(5)) warn.append("\n\nCác trang web sẽ bị đăng xuất.");
                 else if (pick.contains(4)) warn.append("\n\nCác trang vẫn giữ đăng nhập, chỉ tải lại chậm hơn lần đầu.");
                 confirm(a, "các mục sau", what + warn.toString(), () -> {
@@ -116,6 +124,11 @@ public final class SettingsDialog {
             case 1: wipe(img); break;
             case 2: MetaFetcher.clearCache(a); break;
             case 3: wipe(subs); break;
+            case 6: wipe(AppDirs.keep(a, "autosub")); break;
+            case 7: for (java.io.File f : TorrentStream.leftovers(a)) { wipe(f); f.delete(); } break;
+            case 8: for (java.io.File f : DownloadService.orphanTmp(a)) { wipe(f); f.delete(); } break;
+            case 9: for (java.io.File f : tgFiles(a)) { wipe(f); f.delete(); } break;
+            case 10: wipe(new java.io.File(a.getCacheDir(), "updates")); break;
             case 4:
                 clearWebCache(a);
                 wipe(a.getCacheDir());
@@ -131,6 +144,23 @@ public final class SettingsDialog {
                 } catch (Throwable ignored) { }
                 wipe(new java.io.File(a.getCacheDir(), "WebView"));
         }
+    }
+
+    static long sizeAll(List<java.io.File> fs) {
+        long n = 0;
+        for (java.io.File f : fs) n += size(f);
+        return n;
+    }
+
+    /**
+     * What Telegram downloaded (videos, photos, documents, thumbnails…): TDLib keeps them in folders
+     * beside its database files, which stay, so the account stays signed in.
+     */
+    static List<java.io.File> tgFiles(android.content.Context c) {
+        List<java.io.File> out = new ArrayList<>();
+        java.io.File[] fs = new java.io.File(c.getFilesDir(), "tdlib").listFiles();
+        if (fs != null) for (java.io.File f : fs) if (f.isDirectory()) out.add(f);
+        return out;
     }
 
     /** The WebView's own data folder (cookies, site storage, its disk cache index). */

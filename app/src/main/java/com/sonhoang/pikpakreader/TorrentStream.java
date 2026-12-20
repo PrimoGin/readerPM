@@ -303,6 +303,18 @@ public final class TorrentStream {
         return j;
     }
 
+    /** Folders under torrent/ that no running torrent uses (left when the app was closed mid-way), and saved .torrent files. */
+    static List<File> leftovers(Context c) {
+        List<File> out = new java.util.ArrayList<>();
+        java.util.Set<String> busy = new java.util.HashSet<>();
+        for (Job j : JOBS) if (j.dir != null) busy.add(j.dir.getAbsolutePath());
+        File[] fs = AppDirs.sub(c, "torrent").listFiles();
+        if (fs != null) for (File d : fs) if (!busy.contains(d.getAbsolutePath())) out.add(d);
+        File[] tf = AppDirs.sub(c, "torrent-files").listFiles();
+        if (tf != null) java.util.Collections.addAll(out, tf);
+        return out;
+    }
+
     public static void stop(Job j) {
         j.stopped = true;
         j.state = "Đã dừng";

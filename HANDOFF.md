@@ -846,3 +846,6 @@ Sơn báo: xem phim web bằng trình phát của app, phụ đề dịch không
 - `TrackerScrape.java` mới: tracker lấy từ `tr=` của magnet và danh sách announce của .torrent (`TorrentInfo.trackers()`); hỏi tối đa 8 tracker song song, chờ ≤6 s: UDP (BEP 15: connect 0x41727101980 → scrape action 2) và HTTP (đổi "announce" → "scrape", đọc `8:completei…e`, `10:incompletei…e`); lấy số lớn nhất. `text()`: "120 seed · 35 leech", 0 seed → "không ai giữ đủ file…", <5 → "ít người chia sẻ, có thể chậm" (chữ cam), không tracker → "chỉ tìm nguồn qua DHT".
 - Hiện ở: bảng magnet trong trình duyệt (dòng dưới tiêu đề), hộp chờ Xem ngay (dòng thứ 3), bảng "Chọn video trong torrent" (Xem ngay), bảng chọn file (`TorrentPick.show(a, magnet, data, …)`, dưới dòng đếm file). Helper `TorrentQuick.swarmLine/swarmInto`.
 
+### 15aj. Viên báo torrent thu nhỏ ở góc (20/12/2026 14:09; Sơn: "hơi chiếm chỗ… 1 viên nhỏ nhấn vào thì nở ra rồi mấy giây thu nhỏ"; CHƯA dựng)
+- `TorrentHint` viết lại: viên nhỏ góc trên phải (dưới hàng nút trên 64 dp, cách lề phải 12 dp), nền đen 60 %, vòng quay 12 dp + chữ ngắn 11,5sp ("62%" khi tải đầu phim, "2.3 MB/s" khi chờ đoạn tiếp, "0 nguồn", "Tạm dừng"). Bấm → nở ra câu đầy đủ + vạch tiến độ, 4 s sau tự thu lại (bấm lần nữa cũng thu). `waitHint()` trả thêm phần tử thứ 3 là chữ ngắn.
+

@@ -517,7 +517,7 @@ public final class TorrentStream {
 
     /**
      * What the player waits for, when a read of a torrent has waited more than a moment (Sơn 20/12):
-     * {text, done 0–1000 or -1}; null when nothing waits.
+     * {text, done 0–1000 or -1, short text for the small pill}; null when nothing waits.
      */
     public static Object[] waitHint() {
         long now = System.currentTimeMillis();
@@ -525,7 +525,7 @@ public final class TorrentStream {
             if (j.waitPiece < 0 || now - j.waitSince < 700 || j.stopped) continue;
             TorrentHandle th = j.th;
             if (th == null) continue;
-            if (j.paused) return new Object[]{"Torrent đang tạm dừng · bấm Tải tiếp trong mục Torrent", -1};
+            if (j.paused) return new Object[]{"Torrent đang tạm dừng · bấm Tải tiếp trong mục Torrent", -1, "Tạm dừng"};
             String speed;
             int peers;
             try {
@@ -536,7 +536,7 @@ public final class TorrentStream {
                 speed = "";
                 peers = -1;
             }
-            if (peers == 0) return new Object[]{"Chưa có nguồn nào chia sẻ, đang tìm…", -1};
+            if (peers == 0) return new Object[]{"Chưa có nguồn nào chia sẻ, đang tìm…", -1, "0 nguồn"};
             String tail = (speed.isEmpty() ? "" : " · " + speed) + (peers > 0 ? " · " + peers + " nguồn" : "");
             int[] need = j.startNeed;
             if (need != null && need.length > 0) {
@@ -544,11 +544,12 @@ public final class TorrentStream {
                 for (int p : need) if (th.havePiece(p)) have++;
                 if (have < need.length) {
                     long pl = j.ti.pieceLength();
+                    int pc = (int) (have * 100L / need.length);
                     return new Object[]{"Đang tải đầu phim " + mb(have * pl) + "/" + mb(need.length * pl) + " MB" + tail,
-                            (int) (have * 1000L / need.length)};
+                            (int) (have * 1000L / need.length), pc + "%"};
                 }
             }
-            return new Object[]{"Đang tải đoạn phim tiếp theo" + tail, -1};
+            return new Object[]{"Đang tải đoạn phim tiếp theo" + tail, -1, speed.isEmpty() ? "Đang tải" : speed};
         }
         return null;
     }

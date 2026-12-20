@@ -8,7 +8,7 @@ Tài liệu bàn giao cho phiên làm việc sau. Viết ngày 16/12/2026, cập
 
 ## 0. Bắt đầu ở đây (cập nhật 19/12/2026 12:30) – đọc trước nhất
 
-Mục này viết để một chat Claude mới (claude.ai, không có bộ nhớ của kênh) làm tiếp được một mình. Đọc mục 0 → 1 → 14, rồi mục 15 (từ 15j trở đi là phần phụ đề AI; phát hành 4.6.7 → 4.7: mục 17; sau đó 15v, 15w ở bản thử tag test; 15x chưa dựng). Dự án trình phát máy tính PlayerM: mục 16.
+Mục này viết để một chat Claude mới (claude.ai, không có bộ nhớ của kênh) làm tiếp được một mình. Đọc mục 0 → 1 → 14, rồi mục 15 (từ 15j trở đi là phần phụ đề AI; phát hành 4.6.7 → 4.7: mục 17; sau đó 15v, 15w, 15x ở bản thử tag test). Dự án trình phát máy tính PlayerM: mục 16.
 
 **Câu mở đầu Sơn dán vào chat mới:** "Anh đang làm app Android readerPM. Repo private PrimoGin/readerPM, nhánh claude/project-thread-4u05yu. Em đọc HANDOFF.md ở gốc nhánh đó (mục 0, 1, 14 và 15j–15p) rồi làm tiếp với anh. Nhớ: viết tiếng Việt, bàn với anh trước, chỉ dựng bản khi anh nói build; commit chưa dựng thì thêm [skip ci]; bản chính vẫn 4.6.6, chưa gộp main." Nếu chat không đọc được repo thì Sơn tải `HANDOFF.md` từ nhánh này rồi gửi kèm.
 
@@ -779,4 +779,5 @@ Sơn báo: xem phim web bằng trình phát của app, phụ đề dịch không
 3. **Tên riêng** (`Gemini.system(target, src)`, dùng chung Gemini + Groq; `src` = `heardLang` của AutoSub): dịch sang Việt + phim Trung/Quảng Đông → tên người, nơi, môn phái, chiêu, bảo vật viết **Hán-Việt** (李逍遥 → Lý Tiêu Dao, 峨眉派 → phái Nga Mi), không Pinyin; thành ngữ, thơ dịch theo nghĩa. Phim Nhật → tên **romaji**, không dịch nghĩa, bỏ -san/-chan nếu không quan trọng. Còn lại: giữ tên.
 4. **Cứu JSON cụt** (`Gemini.salvage`, `parse` gọi khi đọc không được): lấy các cặp {"i","t"} còn nguyên bằng regex (đã thử: chuỗi bị cắt giữa câu thứ 3 → lấy được câu 0, 1, kể cả dấu " thoát). Câu thiếu để null → được dịch lại sau.
 - Hy-MT3 (`LocalMt`) chưa đổi lời dặn tên.
+- **Đã dựng bản thử (20/12/2026 ~11:25, Sơn 11:17 "build"):** commit `86f59c3`, run 50579961132 thành công (biên dịch qua lần đầu), tag `test` (versionName vẫn "4.7"). Gồm 15v + 15w + 15x. Chưa thử trên máy; Sơn cần dán khoá Groq ở Cài đặt → Phụ đề → Dịch phụ đề → Dự phòng: Groq.
 

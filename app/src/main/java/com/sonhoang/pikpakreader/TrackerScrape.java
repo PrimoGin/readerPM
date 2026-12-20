@@ -46,10 +46,13 @@ final class TrackerScrape {
             }
         }
         if (torrent != null) {
-            try {
-                org.libtorrent4j.TorrentInfo ti = org.libtorrent4j.TorrentInfo.bdecode(torrent);
-                for (org.libtorrent4j.AnnounceEntry e : ti.trackers()) out.add(e.url());
-            } catch (Throwable ignored) { }
+            // tracker links are bencoded strings "<length>:<url>" in "announce" / "announce-list"
+            String b = new String(torrent, StandardCharsets.ISO_8859_1);
+            Matcher m = Pattern.compile("(\\d{1,4}):(?=(?:udp|https?)://)").matcher(b);
+            while (m.find()) {
+                int len = Integer.parseInt(m.group(1));
+                if (m.end() + len <= b.length()) out.add(b.substring(m.end(), m.end() + len));
+            }
         }
         return new ArrayList<>(out);
     }

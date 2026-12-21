@@ -280,8 +280,9 @@ public class SettingsActivity extends AppCompatActivity {
                 final int style = i + 1;
                 Ui.addRow(this, g, Ui.row(this, Fragma.tabPick(this) == style ? R.drawable.ic_check_circle : R.drawable.ic_check_circle_outline,
                         FRAGMA_TABS[i], why[i], null, false, () -> {
+                            // no bar on this sub-page: the new look shows when going back (calling NavBar here
+                            // put the bar over the page's rows)
                             Fragma.setTabPick(this, style);
-                            NavBar.attach(this, R.id.nav_settings, true);
                             build();
                         }));
             }

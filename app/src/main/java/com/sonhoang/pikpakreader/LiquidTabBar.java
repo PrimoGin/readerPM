@@ -434,21 +434,26 @@ public class LiquidTabBar extends FrameLayout {
             float cy = barCenterY();
             float slot = (barRight() - barLeft() - 12 * d) / Math.max(1, ids.length);
             float ss = Math.max(0f, Math.min(1f, s));
-            float w = slot * 1.18f * (1 + 0.09f * ss), h = 70 * d * (1 + 0.1f * ss);
-            r.set(x - w / 2, cy - h / 2, x + w / 2, cy + h / 2);
+            // the bubble stays inside the glass bar (on the web it overflows the dock; on the phone that read as
+            // broken, cut by the bar's ends): a little narrower than a slot, 6 dp shorter than the bar, and held
+            // back from the rounded ends while it springs past them
+            float w = Math.min(slot * 1.04f, slot - 2 * d) * (1 + 0.06f * ss), h = (54 * d) * (1 + 0.04f * ss);
+            float lo = barLeft() + 3 * d + w / 2, hi = barRight() - 3 * d - w / 2;
+            float bx = Math.max(lo, Math.min(hi, x));
+            r.set(bx - w / 2, cy - h / 2, bx + w / 2, cy + h / 2);
             int accent = getContext().getColor(R.color.accent);
             fill.setColor(0xFFFFFFFF);
             fill.setShader(new android.graphics.LinearGradient(r.left, r.top, r.right, r.bottom,
-                    new int[]{argb(dark ? 0.30f : 0.55f, 0xFFFFFF), argb(dark ? 0.20f : 0.16f, accent), argb(dark ? 0.16f : 0.32f, 0xFFFFFF)},
+                    new int[]{argb(dark ? 0.22f : 0.55f, 0xFFFFFF), argb(dark ? 0.10f : 0.10f, accent), argb(dark ? 0.12f : 0.32f, 0xFFFFFF)},
                     new float[]{0f, 0.5f, 1f}, android.graphics.Shader.TileMode.CLAMP));
-            fill.setShadowLayer(8 * d, 0, 3 * d, argb(dark ? 0.55f : 0.28f, 0x02094C));
+            fill.setShadowLayer(5 * d, 0, 2 * d, argb(dark ? 0.45f : 0.22f, 0x02094C));
             c.drawRoundRect(r, h / 2, h / 2, fill);
             fill.clearShadowLayer();
             fill.setShader(null);
             // bright inner edge, fading from the top-left (the inset highlights of the web piece)
             rim.setColor(0xFFFFFFFF);
             rim.setShader(new android.graphics.LinearGradient(r.left, r.top, r.right, r.bottom,
-                    new int[]{argb(0.9f, 0xFFFFFF), argb(0f, 0xFFFFFF), argb(0f, 0xFFFFFF), argb(0.6f, blend(0xFFFFFF, accent, 0.35f))},
+                    new int[]{argb(0.8f, 0xFFFFFF), argb(0f, 0xFFFFFF), argb(0f, 0xFFFFFF), argb(0.6f, blend(0xFFFFFF, accent, 0.35f))},
                     new float[]{0f, 0.28f, 0.68f, 1f}, android.graphics.Shader.TileMode.CLAMP));
             rim.setStrokeWidth(1.3f * d);
             RectF in = new RectF(r);
@@ -458,7 +463,7 @@ public class LiquidTabBar extends FrameLayout {
             int plain = getContext().getColor(R.color.icon2);
             for (int i = 0; i < ids.length; i++) {
                 float p = lit(i), cx = center(i);
-                float m = 1f + 0.22f * p;
+                float m = 1f + 0.12f * p;
                 int col = blend(plain, accent, p);
                 int sz = (int) (23 * d * m);
                 float iy = cy - 8 * d;
@@ -467,7 +472,8 @@ public class LiquidTabBar extends FrameLayout {
                 ic.setBounds((int) (cx - sz / 2f), (int) (iy - sz / 2f), (int) (cx + sz / 2f), (int) (iy + sz / 2f));
                 ic.draw(c);
                 dot(c, i, cx, iy, sz);
-                text.setColor(col);
+                // the name of the current tab in the page's own text colour: accent on the tinted bubble was hard to read
+                text.setColor(blend(plain, getContext().getColor(R.color.text), p));
                 text.setTextSize(10.5f * getResources().getDisplayMetrics().scaledDensity);
                 c.drawText(labels[i], cx, cy + 19 * d, text);
             }

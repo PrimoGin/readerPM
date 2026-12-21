@@ -37,6 +37,7 @@ public final class AboutSheet {
             {"AndroidX, Material Components", "Apache 2.0", "https://github.com/material-components/material-components-android"},
             {"Uicons (icon)", "Flaticon, ghi nguồn", "https://www.flaticon.com/uicons"},
             {"Lucian UX/UI Prompt (giao diện)", "MIT", "https://lucianlabs.dev/uxui-prompt/"},
+            {"Fragma UI (Giao diện Fragma, làm lại kiểu dáng)", "MIT", "https://github.com/minh-kendo25/Fragma-UI"},
             {"sherpa-onnx (k2-fsa, Next-gen Kaldi)", "Apache 2.0", "https://github.com/k2-fsa/sherpa-onnx"},
             {"llama.cpp (ggml-org)", "MIT", "https://github.com/ggml-org/llama.cpp"},
     };
@@ -123,7 +124,7 @@ public final class AboutSheet {
                 () -> models(a)));
         blocks.addView(block(a, "Giấy phép", "Giấy phép các thư viện mã nguồn mở", () -> licences(a)));
         blocks.addView(rule(a));
-        TextView foot = Ui.text(a, "Icon: Uicons by Flaticon. Thành phần giao diện: Lucian UX/UI.", 13,
+        TextView foot = Ui.text(a, "Icon: Uicons by Flaticon. Thành phần giao diện: Lucian UX/UI, Fragma UI.", 13,
                 a.getColor(R.color.text2));
         foot.setLineSpacing(0, 1.3f);
         foot.setPadding(0, Ui.dp(a, 14), 0, 0);

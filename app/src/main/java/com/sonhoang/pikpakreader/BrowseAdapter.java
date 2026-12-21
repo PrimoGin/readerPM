@@ -319,13 +319,17 @@ public class BrowseAdapter extends RecyclerView.Adapter<RecyclerView.ViewHolder>
     }
 
     private void bindShelf(View v, Shelf s) {
-        ((TextView) v.findViewById(R.id.shelfTitle)).setText(s.title);
+        TextView title = v.findViewById(R.id.shelfTitle);
+        title.setText(s.title);
         RecyclerView rv = v.findViewById(R.id.shelfList);
+        // Giao diện Fragma: the row becomes a reel of overlapping posters (ReelDeck)
+        boolean reel = Fragma.part(ctx, Fragma.LIBRARY);
+        int cardW = reel ? ReelDeck.cardWidth(rv) : dp(124);
         rv.setAdapter(new RecyclerView.Adapter<MovieVH>() {
             @NonNull @Override
             public MovieVH onCreateViewHolder(@NonNull ViewGroup parent, int t) {
                 View card = LayoutInflater.from(parent.getContext()).inflate(R.layout.item_movie, parent, false);
-                card.setLayoutParams(new RecyclerView.LayoutParams(dp(124), -2));
+                card.setLayoutParams(new RecyclerView.LayoutParams(cardW, -2));
                 return new MovieVH(card);
             }
             @Override public void onBindViewHolder(@NonNull MovieVH h, int p) {
@@ -336,9 +340,11 @@ public class BrowseAdapter extends RecyclerView.Adapter<RecyclerView.ViewHolder>
             }
             @Override public int getItemCount() { return s.items.size(); }
         });
+        ReelDeck.apply(rv, reel, cardW, title, s.title, s.items.size());
     }
 
     private void bindRow(RowVH h, Library.Entry e) {
+        fragmaRow(h, e.type == Library.FOLDER || (e.file != null && e.file.isFolder()));
         if (e.type == Library.LINK || e.type == Library.LINKS) {
             h.name.setText(e.linkTitle);
             h.info.setText(e.type == Library.LINKS ? e.sharePass
@@ -464,6 +470,49 @@ public class BrowseAdapter extends RecyclerView.Adapter<RecyclerView.ViewHolder>
 
     static class Simple extends RecyclerView.ViewHolder {
         Simple(View v) { super(v); }
+    }
+
+    /**
+     * Giao diện Fragma for folder and file rows (Folder Tree / Crystal Files, Fragma UI, MIT): frosted rounded rows,
+     * the folder icon in a soft tile of the set's colour and an arrow into the folder. Off: the row as before.
+     */
+    private void fragmaRow(RowVH h, boolean folder) {
+        View v = h.itemView;
+        boolean on = Fragma.part(ctx, Fragma.FILES);
+        Object was = v.getTag(R.id.name);
+        if (!on && was == null) return;   // never styled: nothing to undo
+        View chev = v.findViewWithTag("fragmaChevron");
+        if (!on) {
+            v.setTag(R.id.name, null);
+            v.setBackgroundResource(R.drawable.bg_row);
+            if (h.icon != null) h.icon.setBackground(null);
+            if (chev != null) chev.setVisibility(View.GONE);
+            v.setOnTouchListener(null);
+            return;
+        }
+        v.setTag(R.id.name, Boolean.TRUE);
+        v.setBackground(Fragma.frost(ctx, 16));
+        if (h.icon != null) {
+            if (folder) {
+                android.graphics.drawable.GradientDrawable g = new android.graphics.drawable.GradientDrawable();
+                g.setCornerRadius(dp(12));
+                g.setColor(Fragma.alpha(Fragma.accent(ctx), 0.16f));
+                h.icon.setBackground(g);
+            } else {
+                h.icon.setBackground(null);
+            }
+        }
+        if (chev == null && v instanceof android.widget.LinearLayout
+                && ((android.widget.LinearLayout) v).getOrientation() == android.widget.LinearLayout.HORIZONTAL) {
+            ImageView c = new ImageView(ctx);
+            c.setTag("fragmaChevron");
+            c.setImageResource(R.drawable.ic_chevron_right);
+            c.setImageTintList(android.content.res.ColorStateList.valueOf(Fragma.accent(ctx)));
+            ((android.widget.LinearLayout) v).addView(c, new android.widget.LinearLayout.LayoutParams(dp(20), dp(20)));
+            chev = c;
+        }
+        if (chev != null) chev.setVisibility(folder ? View.VISIBLE : View.GONE);
+        Fragma.press(v);
     }
 
     static class RowVH extends RecyclerView.ViewHolder {

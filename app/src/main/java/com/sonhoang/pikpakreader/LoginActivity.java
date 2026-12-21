@@ -60,6 +60,13 @@ public class LoginActivity extends AppCompatActivity {
         fromFile.setOnClickListener(v -> startActivity(new Intent(this, CredActivity.class)));
         android.view.ViewGroup parent = (android.view.ViewGroup) switchMode.getParent();
         parent.addView(fromFile, parent.indexOfChild(switchMode) + 1);
+        if (Fragma.part(this, Fragma.LOGIN)) {
+            // Giao diện Fragma: night sky, frosted card (the form itself is unchanged)
+            View root = ((android.view.ViewGroup) findViewById(android.R.id.content)).getChildAt(0);
+            View scroll = root instanceof android.view.ViewGroup ? ((android.view.ViewGroup) root).getChildAt(0) : null;
+            View form = scroll instanceof android.view.ViewGroup ? ((android.view.ViewGroup) scroll).getChildAt(0) : null;
+            if (form instanceof android.widget.LinearLayout) FragmaLogin.style(this, root, (android.widget.LinearLayout) form);
+        }
 
         button.setOnClickListener(v -> doLogin(null));
         switchMode.setOnClickListener(v -> {

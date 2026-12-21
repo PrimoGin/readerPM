@@ -52,6 +52,7 @@ public class PlayerActivity extends AppCompatActivity {
         view = new PlayerView(this);
         view.setBackgroundColor(0xFF000000);
         view.setShowSubtitleButton(true);
+        if (Fragma.part(this, Fragma.PLAYER)) fragmaControls();
         android.widget.FrameLayout root = new android.widget.FrameLayout(this);
         // brightness / volume drags and the speed ring
         PlayerGestures gestures = new PlayerGestures(this, () -> player, view);
@@ -769,5 +770,33 @@ public class PlayerActivity extends AppCompatActivity {
     public void onWindowFocusChanged(boolean hasFocus) {
         super.onWindowFocusChanged(hasFocus);
         if (hasFocus) hideBars();
+    }
+
+    /**
+     * Giao diện Fragma (Mist Player): the controller's play button becomes a solid circle in the set's colour,
+     * previous/next round glass buttons, the time bar in the set's colour. ExoPlayer gives no chapter list, so the
+     * chapter strip is VLC only.
+     */
+    private void fragmaControls() {
+        try {
+            android.widget.ImageView play = view.findViewById(androidx.media3.ui.R.id.exo_play_pause);
+            View prev = view.findViewById(androidx.media3.ui.R.id.exo_prev);
+            View next = view.findViewById(androidx.media3.ui.R.id.exo_next);
+            FragmaPlayer.style(this, prev, play, next, null);
+            for (int id : new int[]{androidx.media3.ui.R.id.exo_rew_with_amount, androidx.media3.ui.R.id.exo_ffwd_with_amount}) {
+                View b = view.findViewById(id);
+                if (b != null) Fragma.press(b);
+            }
+            View bar = view.findViewById(androidx.media3.ui.R.id.exo_progress);
+            if (bar instanceof androidx.media3.ui.DefaultTimeBar) {
+                androidx.media3.ui.DefaultTimeBar tb = (androidx.media3.ui.DefaultTimeBar) bar;
+                tb.setPlayedColor(Fragma.accent(this));
+                tb.setScrubberColor(Fragma.accent(this));
+                tb.setBufferedColor(0x88FFFFFF);
+                tb.setUnplayedColor(0x44FFFFFF);
+            }
+        } catch (Throwable ignored) {
+            // a controller without these views: keep its own look
+        }
     }
 }

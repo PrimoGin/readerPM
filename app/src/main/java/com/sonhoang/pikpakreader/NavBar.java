@@ -43,6 +43,7 @@ public final class NavBar {
             android.view.ViewGroup.MarginLayoutParams m = (android.view.ViewGroup.MarginLayoutParams) v.getLayoutParams();
             if (m.topMargin != 0) { m.topMargin = 0; v.setLayoutParams(m); }   // glass was turned off
         }
+        nav.setStyle(Fragma.tabStyle(a));   // Giao diện Fragma: takes effect as soon as a screen comes back
         nav.setTabs(new int[]{R.id.nav_library, R.id.nav_telegram, R.id.nav_web, R.id.nav_offline, R.id.nav_settings},
                 new int[]{R.drawable.ic_library, R.drawable.ic_send, R.drawable.ic_globe, R.drawable.ic_download, R.drawable.ic_settings},
                 new String[]{"Thư viện", "Telegram", "Duyệt web", "Tải xuống", "Cài đặt"});

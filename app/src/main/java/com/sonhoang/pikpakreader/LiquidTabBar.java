@@ -60,6 +60,8 @@ public class LiquidTabBar extends FrameLayout {
     private boolean running, dragging, downOnPill;
     private float downX, dragFrom;
     private RuntimeShader shader;
+    /** Look of the bar ({@link Fragma}): 0 this bar's own liquid glass, 1 Orbit, 2 Liquid, 3 Bubble. */
+    private int style;
 
     public LiquidTabBar(Context c) { this(c, null); }
 
@@ -78,6 +80,17 @@ public class LiquidTabBar extends FrameLayout {
             try { shader = new RuntimeShader(LENS_SHADER); } catch (Throwable t) { shader = null; }
         }
         setContentDescription("Thanh điều hướng");
+        style = Fragma.tabStyle(c);
+    }
+
+    /** Changes the look at once (Settings › Giao diện › Giao diện Fragma); the tabs and their state stay. */
+    public void setStyle(int st) {
+        if (style == st) return;
+        style = st;
+        s = ts = vs = 0;
+        if (current >= 0) { x = tx = center(current); vx = 0; }
+        if (Build.VERSION.SDK_INT >= 31) layer.setRenderEffect(null);
+        layer.invalidate();
     }
 
     public void setTabs(int[] ids, int[] iconRes, String[] labels) {
@@ -154,7 +167,16 @@ public class LiquidTabBar extends FrameLayout {
     private void go(int i) {
         current = i;
         tx = center(i);
-        ts = 1;
+        if (Fx.reduced(getContext())) {
+            // motion turned down in the system: jump straight to the tab
+            x = tx;
+            vx = 0;
+            s = ts = vs = 0;
+            bendUnderLens();
+            layer.invalidate();
+            return;
+        }
+        ts = style == Fragma.TAB_OLD ? 1 : 0;
         holdUntil = System.currentTimeMillis() + 260;
         run();
     }
@@ -170,7 +192,9 @@ public class LiquidTabBar extends FrameLayout {
         float dt = lastFrame == 0 ? 1 / 60f : Math.min(0.033f, (nanos - lastFrame) / 1e9f);
         lastFrame = nanos;
         if (!dragging) {
-            vx += (220 * (tx - x) - 24 * vx) * dt;
+            // Liquid Dock's bubble overshoots a little and settles (its cubic-bezier(.25,1.45,.32,1))
+            if (style == Fragma.TAB_LIQUID) vx += (230 * (tx - x) - 15 * vx) * dt;
+            else vx += (220 * (tx - x) - 24 * vx) * dt;
             x += vx * dt;
             if (System.currentTimeMillis() > holdUntil) ts = 0;
         }
@@ -189,6 +213,7 @@ public class LiquidTabBar extends FrameLayout {
     /** Android 13+: the lens magnifies and bends the icons under it (a shader on the icon layer). */
     private void bendUnderLens() {
         if (Build.VERSION.SDK_INT < 33 || shader == null) return;
+        if (style != Fragma.TAB_OLD) { layer.setRenderEffect(null); return; }
         float ss = Math.max(0f, Math.min(1f, s));
         if (ss > 0.01f) {
             float w = 62 * d + (86 * d - 62 * d) * ss, h = 50 * d + (74 * d - 50 * d) * ss;
@@ -215,7 +240,9 @@ public class LiquidTabBar extends FrameLayout {
             case MotionEvent.ACTION_DOWN:
                 if (e.getY() < top) return false;
                 downX = e.getX();
-                downOnPill = current >= 0 && Math.abs(e.getX() - center(current)) < 36 * d;
+                // the pill / bubble can be dragged in the glass and Liquid looks; Orbit and Bubble take taps
+                downOnPill = (style == Fragma.TAB_OLD || style == Fragma.TAB_LIQUID)
+                        && current >= 0 && Math.abs(e.getX() - center(current)) < 36 * d;
                 dragFrom = x;
                 return true;
             case MotionEvent.ACTION_MOVE:
@@ -231,7 +258,7 @@ public class LiquidTabBar extends FrameLayout {
                 }
                 return true;
             case MotionEvent.ACTION_UP: {
-                int target = dragging ? nearest(x) : nearest(e.getX());
+                int target = dragging ? nearest(x) : style == Fragma.TAB_ORBIT ? layer.orbitAt(e.getX()) : nearest(e.getX());
                 dragging = false;
                 performHapticFeedback(HapticFeedbackConstants.VIRTUAL_KEY);
                 int was = current;
@@ -270,6 +297,9 @@ public class LiquidTabBar extends FrameLayout {
         @Override
         protected void onDraw(Canvas c) {
             if (ids.length == 0) return;
+            if (style == Fragma.TAB_ORBIT) { drawOrbit(c); return; }
+            if (style == Fragma.TAB_LIQUID) { drawLiquid(c); return; }
+            if (style == Fragma.TAB_BUBBLE) { drawBubble(c); return; }
             boolean dark = Glass.dark(getContext());
             float cy = barCenterY();
             float ss = Math.max(0f, Math.min(1f, s));
@@ -321,6 +351,173 @@ public class LiquidTabBar extends FrameLayout {
                 text.setTextSize(10.5f * getResources().getDisplayMetrics().scaledDensity * m);
                 c.drawText(labels[i], cx, cy + 17 * d * m, text);
             }
+        }
+
+        // ---- Fragma looks (Fragma UI, MIT: OrbitDock, LiquidDock, BubbleNav; redrawn here) ----------------
+
+        /** How much tab i is the current one (1 on it, 0 one slot away), from where the spring is now. */
+        private float lit(int i) {
+            float slot = (barRight() - barLeft() - 12 * d) / Math.max(1, ids.length);
+            return Math.max(0f, 1f - Math.abs(x - center(i)) / slot);
+        }
+
+        private final float[] oLeft = new float[8], oWidth = new float[8];
+
+        /** Orbit: the current tab is a wide pill with its name, the others share what is left. */
+        private void orbitLayout() {
+            int n = ids.length;
+            float pad = 6 * d, left = barLeft() + pad, w = barRight() - barLeft() - 2 * pad;
+            text.setTextSize(12.5f * getResources().getDisplayMetrics().scaledDensity);
+            float sum = 0, label = current >= 0 && current < n ? text.measureText(labels[current]) : 0;
+            float pill = Math.min(w * 0.46f, 22 * d + 7 * d + label + 30 * d);
+            float base = n > 1 ? (w - pill) / (n - 1) : w;
+            pill = Math.max(pill, base);
+            for (int i = 0; i < Math.min(n, oWidth.length); i++) {
+                oWidth[i] = base + (pill - base) * lit(i);
+                sum += oWidth[i];
+            }
+            float k = sum > 0 ? w / sum : 1;
+            for (int i = 0; i < Math.min(n, oWidth.length); i++) {
+                oWidth[i] *= k;
+                oLeft[i] = left;
+                left += oWidth[i];
+            }
+        }
+
+        int orbitAt(float px) {
+            orbitLayout();
+            for (int i = 0; i < ids.length && i < oWidth.length; i++)
+                if (px < oLeft[i] + oWidth[i]) return i;
+            return ids.length - 1;
+        }
+
+        private void drawOrbit(Canvas c) {
+            orbitLayout();
+            float cy = barCenterY();
+            int accent = getContext().getColor(R.color.accent), on = getContext().getColor(R.color.on_accent);
+            int plain = getContext().getColor(R.color.icon2);
+            text.setTextSize(12.5f * getResources().getDisplayMetrics().scaledDensity);
+            text.setTextAlign(Paint.Align.LEFT);
+            for (int i = 0; i < ids.length && i < oWidth.length; i++) {
+                float p = lit(i);
+                float l = oLeft[i] + 3 * d, rgt = oLeft[i] + oWidth[i] - 3 * d;
+                if (p > 0.01f) {
+                    fill.setShader(null);
+                    fill.setColor(argb(p, accent));
+                    r.set(l, cy - 22 * d, rgt, cy + 22 * d);
+                    c.drawRoundRect(r, 22 * d, 22 * d, fill);
+                }
+                float lw = text.measureText(labels[i]);
+                float content = 22 * d + (7 * d + lw) * p;
+                float ix = oLeft[i] + (oWidth[i] - content) / 2;
+                int col = blend(plain, on, p);
+                Drawable ic = p > 0.5f && i < filled.length ? filled[i] : icons[i];
+                ic.setTint(col);
+                int sz = (int) (22 * d);
+                ic.setBounds((int) ix, (int) (cy - sz / 2f), (int) ix + sz, (int) (cy + sz / 2f));
+                ic.draw(c);
+                dot(c, i, ix + sz / 2f, cy, sz);
+                if (p > 0.02f) {
+                    c.save();
+                    c.clipRect(ix + sz, cy - 20 * d, Math.min(rgt - 8 * d, ix + sz + (7 * d + lw) * p), cy + 20 * d);
+                    text.setColor(argb(p, on));
+                    c.drawText(labels[i], ix + sz + 7 * d, cy + text.getTextSize() * 0.36f, text);
+                    c.restore();
+                }
+            }
+            text.setTextAlign(Paint.Align.CENTER);
+        }
+
+        /** Liquid: a glass bubble a little taller than the bar slides (and springs) under the current tab. */
+        private void drawLiquid(Canvas c) {
+            boolean dark = Glass.dark(getContext());
+            float cy = barCenterY();
+            float slot = (barRight() - barLeft() - 12 * d) / Math.max(1, ids.length);
+            float ss = Math.max(0f, Math.min(1f, s));
+            float w = slot * 1.18f * (1 + 0.09f * ss), h = 70 * d * (1 + 0.1f * ss);
+            r.set(x - w / 2, cy - h / 2, x + w / 2, cy + h / 2);
+            int accent = getContext().getColor(R.color.accent);
+            fill.setColor(0xFFFFFFFF);
+            fill.setShader(new android.graphics.LinearGradient(r.left, r.top, r.right, r.bottom,
+                    new int[]{argb(dark ? 0.30f : 0.55f, 0xFFFFFF), argb(dark ? 0.20f : 0.16f, accent), argb(dark ? 0.16f : 0.32f, 0xFFFFFF)},
+                    new float[]{0f, 0.5f, 1f}, android.graphics.Shader.TileMode.CLAMP));
+            fill.setShadowLayer(8 * d, 0, 3 * d, argb(dark ? 0.55f : 0.28f, 0x02094C));
+            c.drawRoundRect(r, h / 2, h / 2, fill);
+            fill.clearShadowLayer();
+            fill.setShader(null);
+            // bright inner edge, fading from the top-left (the inset highlights of the web piece)
+            rim.setColor(0xFFFFFFFF);
+            rim.setShader(new android.graphics.LinearGradient(r.left, r.top, r.right, r.bottom,
+                    new int[]{argb(0.9f, 0xFFFFFF), argb(0f, 0xFFFFFF), argb(0f, 0xFFFFFF), argb(0.6f, blend(0xFFFFFF, accent, 0.35f))},
+                    new float[]{0f, 0.28f, 0.68f, 1f}, android.graphics.Shader.TileMode.CLAMP));
+            rim.setStrokeWidth(1.3f * d);
+            RectF in = new RectF(r);
+            in.inset(2.5f * d, 2.5f * d);
+            c.drawRoundRect(in, in.height() / 2, in.height() / 2, rim);
+            rim.setShader(null);
+            int plain = getContext().getColor(R.color.icon2);
+            for (int i = 0; i < ids.length; i++) {
+                float p = lit(i), cx = center(i);
+                float m = 1f + 0.22f * p;
+                int col = blend(plain, accent, p);
+                int sz = (int) (23 * d * m);
+                float iy = cy - 8 * d;
+                Drawable ic = p > 0.5f && i < filled.length ? filled[i] : icons[i];
+                ic.setTint(col);
+                ic.setBounds((int) (cx - sz / 2f), (int) (iy - sz / 2f), (int) (cx + sz / 2f), (int) (iy + sz / 2f));
+                ic.draw(c);
+                dot(c, i, cx, iy, sz);
+                text.setColor(col);
+                text.setTextSize(10.5f * getResources().getDisplayMetrics().scaledDensity);
+                c.drawText(labels[i], cx, cy + 19 * d, text);
+            }
+        }
+
+        /** Bubble: the current tab rises out of the bar as a coloured tile; its name shows under it. */
+        private void drawBubble(Canvas c) {
+            float cy = barCenterY();
+            int accent = getContext().getColor(R.color.accent), on = getContext().getColor(R.color.on_accent);
+            int plain = getContext().getColor(R.color.icon2);
+            for (int i = 0; i < ids.length; i++) {
+                float p = lit(i), cx = center(i);
+                float lift = 16 * d * p, ty = cy - lift - 4 * d * p;
+                if (p > 0.01f) {
+                    fill.setShader(null);
+                    fill.setColor(argb(p, accent));
+                    fill.setShadowLayer(9 * d, 0, 4 * d, argb(0.35f * p, accent));
+                    r.set(cx - 24 * d, ty - 24 * d, cx + 24 * d, ty + 24 * d);
+                    c.drawRoundRect(r, 19 * d, 19 * d, fill);
+                    fill.clearShadowLayer();
+                }
+                int col = blend(plain, on, p);
+                int sz = (int) (23 * d);
+                Drawable ic = p > 0.5f && i < filled.length ? filled[i] : icons[i];
+                ic.setTint(col);
+                ic.setBounds((int) (cx - sz / 2f), (int) (ty - sz / 2f), (int) (cx + sz / 2f), (int) (ty + sz / 2f));
+                ic.draw(c);
+                dot(c, i, cx, ty, sz);
+                if (p > 0.02f) {
+                    text.setColor(argb(p, accent));
+                    text.setTextSize(10.5f * getResources().getDisplayMetrics().scaledDensity);
+                    c.drawText(labels[i], cx, cy + 25 * d - 6 * d * (1 - p), text);
+                }
+            }
+        }
+
+        private void dot(Canvas c, int i, float cx, float iy, int size) {
+            if (!dots.contains(ids[i])) return;
+            Paint p = new Paint(Paint.ANTI_ALIAS_FLAG);
+            p.setColor(getContext().getColor(R.color.bg));
+            c.drawCircle(cx + size * 0.42f, iy - size * 0.38f, 5.2f * d, p);
+            p.setColor(getContext().getColor(R.color.danger));
+            c.drawCircle(cx + size * 0.42f, iy - size * 0.38f, 3.8f * d, p);
+        }
+
+        private int blend(int a, int b, float t) {
+            t = Math.max(0f, Math.min(1f, t));
+            int ar = (a >> 16) & 0xFF, ag = (a >> 8) & 0xFF, ab = a & 0xFF;
+            int br = (b >> 16) & 0xFF, bg = (b >> 8) & 0xFF, bb = b & 0xFF;
+            return 0xFF000000 | ((int) (ar + (br - ar) * t) << 16) | ((int) (ag + (bg - ag) * t) << 8) | (int) (ab + (bb - ab) * t);
         }
 
         private float mix(float a, float b, float t) { return a + (b - a) * t; }

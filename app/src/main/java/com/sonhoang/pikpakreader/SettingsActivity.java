@@ -66,6 +66,7 @@ public class SettingsActivity extends AppCompatActivity {
     private void build() {
         box.removeAllViews();
         if (page().equals("adblock")) { adblockPage(); return; }
+        if (page().equals("fragma")) { fragmaPage(); return; }
         if (page().equals("net")) { netPage(); return; }
         if (page().equals("subs")) { subsPage(); return; }
         if (page().equals("sub_pikpak")) { subPikpakPage(); return; }
@@ -180,6 +181,9 @@ public class SettingsActivity extends AppCompatActivity {
         Ui.addRow(this, g, Ui.row(this, R.drawable.ic_pip, "Độ trong của kính", levels[Glass.level(this)]
                         + " · thanh dưới, menu, bảng chọn", null, false,
                 () -> choose("Độ trong của kính", levels, Glass.level(this), i -> { Glass.setLevel(this, i); recreate(); })));
+        Ui.addRow(this, g, Ui.row(this, R.drawable.ic_image, "Giao diện Fragma",
+                Fragma.on(this) ? "Đang bật · " + fragmaParts() : "Đang tắt · giao diện cũ. Bấm để xem và bật",
+                null, false, () -> openPage("fragma")));
         Ui.addRow(this, g, Ui.switchRow(this, R.drawable.ic_speed, "Làm mờ trực tiếp",
                 "Tắt nếu máy bị giật: kính thành mờ đục, không thấy nội dung phía sau", Glass.enabled(this),
                 v -> { Glass.setEnabled(this, v); recreate(); }));
@@ -220,6 +224,70 @@ public class SettingsActivity extends AppCompatActivity {
                 "Phiên bản, người build, mã nguồn mở", null, false, () -> AboutSheet.show(this)));
         Ui.addRow(this, g, Ui.row(this, R.drawable.ic_bug, "Log lỗi gần nhất", null, null, false,
                 () -> SettingsDialog.lastCrash(this)));
+    }
+
+    private static final String[] FRAGMA_TABS = {"Orbit", "Liquid", "Bubble"};
+
+    /** The parts of "Giao diện Fragma" that are on, in a few words. */
+    private String fragmaParts() {
+        String[] names = {"thanh tab " + FRAGMA_TABS[Fragma.tabPick(this) - 1], "trình phát", "thư viện", "duyệt tệp", "đăng nhập"};
+        StringBuilder b = new StringBuilder();
+        for (int i = 0; i < names.length; i++) {
+            if (!Fragma.partPref(this, i)) continue;
+            if (b.length() > 0) b.append(", ");
+            b.append(names[i]);
+        }
+        return b.length() == 0 ? "chưa chọn phần nào" : b.toString();
+    }
+
+    /**
+     * "Giao diện > Giao diện Fragma": one switch for the whole look, then each part on its own. Off is the app as
+     * before; nothing is lost either way, and each screen takes the new look the next time it is shown.
+     */
+    private void fragmaPage() {
+        LinearLayout g = group();
+        Ui.addRow(this, g, Ui.switchRow(this, R.drawable.ic_image, "Bật giao diện Fragma",
+                "Tắt là giao diện cũ, y như trước. Đổi qua lại lúc nào cũng được, không mất gì",
+                Fragma.on(this), v -> { Fragma.setOn(this, v); build(); }));
+        if (!Fragma.on(this)) {
+            note("Lấy kiểu dáng và chuyển động từ bộ mẫu Fragma UI (mã nguồn mở, giấy phép MIT), làm lại cho Android: "
+                    + "thanh tab, nút trình phát và thanh tua có mốc chương, kệ phim xoay như cuộn phim, "
+                    + "danh sách tệp kiểu cây thư mục, màn đăng nhập PikPak và ô nhập mã Telegram. Màu theo bộ màu đang dùng.");
+            return;
+        }
+        section("Từng phần");
+        g = group();
+        String[] subs = {
+                "Kiểu đang chọn: " + FRAGMA_TABS[Fragma.tabPick(this) - 1],
+                "Nút điều khiển tròn trên nền kính, nút phát nổi bật; thanh chương phía trên thanh tua (VLC, phim có chương)",
+                "Hàng Tiếp tục xem, Danh sách của tôi thành kệ phim xoay như cuộn phim, vuốt để lướt",
+                "Thư mục PikPak, NAS: hàng kính bo tròn, icon thư mục trong ô màu, mũi tên vào thư mục",
+                "Màn đăng nhập PikPak kiểu bầu trời đêm; ô nhập mã đăng nhập Telegram phát sáng"};
+        String[] titles = {"Thanh tab", "Trình phát", "Thư viện phim", "Duyệt tệp", "Đăng nhập"};
+        int[] icons = {R.drawable.ic_library, R.drawable.ic_play_circle, R.drawable.ic_star, R.drawable.ic_folder, R.drawable.ic_key};
+        for (int i = 0; i < titles.length; i++) {
+            final int part = i;
+            Ui.addRow(this, g, Ui.switchRow(this, icons[i], titles[i], subs[i], Fragma.partPref(this, i),
+                    v -> { Fragma.setPart(this, part, v); build(); }));
+        }
+        if (Fragma.partPref(this, Fragma.TABS)) {
+            section("Kiểu thanh tab");
+            g = group();
+            String[] why = {"Tab đang chọn nở thành viên màu có chữ, tab khác chỉ có icon",
+                    "Bong bóng kính trượt theo tab, nảy nhẹ, chữ luôn hiện",
+                    "Tab đang chọn nổi lên thành ô màu, chữ hiện bên dưới"};
+            for (int i = 0; i < FRAGMA_TABS.length; i++) {
+                final int style = i + 1;
+                Ui.addRow(this, g, Ui.row(this, Fragma.tabPick(this) == style ? R.drawable.ic_check_circle : R.drawable.ic_check_circle_outline,
+                        FRAGMA_TABS[i], why[i], null, false, () -> {
+                            Fragma.setTabPick(this, style);
+                            NavBar.attach(this, R.id.nav_settings, true);
+                            build();
+                        }));
+            }
+        }
+        note("Màu lấy theo bộ màu đang dùng (kỳ lân, phượng hoàng, rồng biển; sáng hoặc tối). Máy tắt hiệu ứng "
+                + "chuyển động thì các phần này cũng đứng yên. Nguồn: Fragma UI (MIT), ghi trong Giới thiệu.");
     }
 
     /** "Duyệt web > Chặn quảng cáo": lists, rules, AdGuard DNS. */
@@ -321,6 +389,7 @@ public class SettingsActivity extends AppCompatActivity {
     private static String pageTitle(String p) {
         switch (p) {
             case "adblock": return "Chặn quảng cáo";
+            case "fragma": return "Giao diện Fragma";
             case "net": return "Mạng và DNS";
             case "subs": return "Phụ đề";
             case "sub_pikpak": return "Phụ đề AI của PikPak";

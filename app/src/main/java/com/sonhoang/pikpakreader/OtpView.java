@@ -31,6 +31,8 @@ public class OtpView extends FrameLayout {
     private final LinearLayout row;
     private final List<TextView> cells = new ArrayList<>();
     private final int accent;
+    /** Giao diện Fragma, sign-in part: the Fusion OTP look. */
+    private final boolean fusion;
     private OnFull onFull;
     private String prev = "";
     private boolean blinkOn = true;
@@ -46,6 +48,7 @@ public class OtpView extends FrameLayout {
         super(c);
         this.n = digits;
         this.accent = accent;
+        this.fusion = Fragma.part(c, Fragma.LOGIN);
         float d = getResources().getDisplayMetrics().density;
         row = new LinearLayout(c);
         row.setGravity(Gravity.CENTER);
@@ -140,12 +143,24 @@ public class OtpView extends FrameLayout {
             }
             t.setText(ch.isEmpty() && cur && blinkOn ? "│" : ch);
             t.setTextColor(st == 1 ? 0xFF2EBD6B : st == 2 ? getContext().getColor(R.color.danger) : ch.isEmpty() ? accent : getContext().getColor(R.color.text));
-            GradientDrawable g = new GradientDrawable();
-            g.setCornerRadius(14 * d);
-            g.setColor(st == 1 ? 0x242EBD6B : getContext().getColor(R.color.surface));
             int stroke = st == 1 ? 0xFF2EBD6B : st == 2 ? getContext().getColor(R.color.danger) : cur ? accent : getContext().getColor(R.color.stroke);
-            g.setStroke((int) ((cur || st != 0 ? 2f : 1.5f) * d), stroke);
-            t.setBackground(g);
+            if (fusion) {
+                // Giao diện Fragma (Fusion OTP): glassy cells, a glow around the filled ones
+                GradientDrawable g = new GradientDrawable(GradientDrawable.Orientation.TL_BR, new int[]{
+                        Fragma.alpha(0xFFFFFF, 0.14f), Fragma.alpha(accent, 0.05f), Fragma.alpha(accent, 0.15f)});
+                g.setCornerRadius(16 * d);
+                boolean filled = !ch.isEmpty();
+                g.setStroke((int) ((cur || st != 0 || filled ? 2f : 1f) * d),
+                        st != 0 || cur ? stroke : filled ? Fragma.alpha(accent, 0.85f) : Fragma.alpha(0xFFFFFF, 0.33f));
+                t.setBackground(g);
+                t.setShadowLayer(filled && st == 0 ? 10 * d : 0, 0, 0, accent);
+            } else {
+                GradientDrawable g = new GradientDrawable();
+                g.setCornerRadius(14 * d);
+                g.setColor(st == 1 ? 0x242EBD6B : getContext().getColor(R.color.surface));
+                g.setStroke((int) ((cur || st != 0 ? 2f : 1.5f) * d), stroke);
+                t.setBackground(g);
+            }
         }
         prev = v;
     }

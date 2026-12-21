@@ -58,6 +58,10 @@ public class VlcPlayerActivity extends AppCompatActivity {
     private int scaleIndex = 0, speedIndex = 0;
     private SpeedRing speedRing;
     private long length = 0;
+    /** Giao diện Fragma for the player: Mist-style controls and, for films with chapters, the chapter strip. */
+    private boolean fragma;
+    private FragmaPlayer.ChapterTrack chapters;
+    private boolean chaptersRead;
 
     private final Handler handler = new Handler(Looper.getMainLooper());
     private final Runnable hideControls = () -> {
@@ -124,6 +128,11 @@ public class VlcPlayerActivity extends AppCompatActivity {
         playPause.setOnClickListener(v -> togglePlay());
         findViewById(R.id.rew).setOnClickListener(v -> seekBy(-10_000));
         findViewById(R.id.fwd).setOnClickListener(v -> seekBy(10_000));
+        fragma = Fragma.part(this, Fragma.PLAYER);
+        if (fragma) {
+            FragmaPlayer.style(this, findViewById(R.id.rew), playPause, findViewById(R.id.fwd), seek);
+            FragmaPlayer.glassRow(this, (View) playPause.getParent());
+        }
         findViewById(R.id.btnSub).setOnClickListener(v -> chooseSpu());
         View linkBtn = findViewById(R.id.btnLink);
         if (getIntent().getBooleanExtra("web", false)) {
@@ -487,6 +496,8 @@ public class VlcPlayerActivity extends AppCompatActivity {
                     length = mp.getLength();
                     if (length > 0) dur.setText(MovieActivity.time(length));
                 }
+                if (fragma && !chaptersRead && length > 0) { chaptersRead = true; showChapters(); }
+                if (chapters != null) chapters.update(t);
                 if (!dragging) {
                     pos.setText(MovieActivity.time(t));
                     if (length > 0) seek.setProgress((int) (t * 1000 / length));
@@ -588,7 +599,7 @@ public class VlcPlayerActivity extends AppCompatActivity {
 
     private void morph(int icon) {
         if (playIcon == null) {
-            playIcon = new PlayPauseDrawable(this, 0xFFFFFFFF);
+            playIcon = new PlayPauseDrawable(this, fragma ? Fragma.onAccent(this) : 0xFFFFFFFF);
             playPause.setImageTintList(null);
             playPause.setImageDrawable(playIcon);
         }
@@ -604,6 +615,30 @@ public class VlcPlayerActivity extends AppCompatActivity {
 
     private boolean holding2x;
     private long lastSeekAt, seekSum;
+
+    /** Chapter Track (Giao diện Fragma): the film's own chapters, if it has two or more, over the seek bar. */
+    private void showChapters() {
+        try {
+            MediaPlayer.Chapter[] ch = mp.getChapters(-1);
+            if (ch == null || ch.length < 2) return;
+            long[] starts = new long[ch.length];
+            String[] names = new String[ch.length];
+            for (int i = 0; i < ch.length; i++) {
+                starts[i] = ch[i].timeOffset;
+                names[i] = ch[i].name == null || ch[i].name.trim().isEmpty() ? "Chương " + (i + 1) : ch[i].name.trim();
+            }
+            chapters = new FragmaPlayer.ChapterTrack(this);
+            chapters.set(starts, names, length, this::jumpTo);
+            float d = getResources().getDisplayMetrics().density;
+            android.widget.FrameLayout.LayoutParams lp = new android.widget.FrameLayout.LayoutParams(-1, -2,
+                    android.view.Gravity.BOTTOM);
+            lp.bottomMargin = Math.round(58 * d);
+            lp.leftMargin = lp.rightMargin = Math.round(10 * d);
+            ((android.view.ViewGroup) controls).addView(chapters, lp);
+        } catch (Throwable ignored) {
+            // no chapter list from this file or this libVLC: the player stays as it is
+        }
+    }
 
     private void seekBy(long d) {
         if (mp == null) return;

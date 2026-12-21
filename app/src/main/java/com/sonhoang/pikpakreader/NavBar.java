@@ -37,7 +37,10 @@ public final class NavBar {
         // the bar floats over the screen so its glass shows the content scrolling under it; the
         // web page (a video-like surface) cannot be seen through, so there it keeps its own strip
         if (!floatOver) { /* placed by the screen */ }
-        else if (!(a instanceof WebBrowserActivity) || Glass.webFloat(a)) Glass.floatUnder(a, v);
+        else if (!(a instanceof WebBrowserActivity) || Glass.webFloat(a)) {
+            Glass.floatUnder(a, v);
+            Glass.reveal(v);   // a screen opened or came back: never keep the bar slid away from before
+        }
         else {
             v.setBackgroundColor(a.getColor(R.color.bg));
             android.view.ViewGroup.MarginLayoutParams m = (android.view.ViewGroup.MarginLayoutParams) v.getLayoutParams();

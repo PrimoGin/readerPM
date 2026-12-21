@@ -11,4 +11,5 @@
     <item name="toast_host" type="id" />
     <item name="back_top" type="id" />
     <item name="nav_autohide" type="id" />
+    <item name="nav_list" type="id" />
 </resources>

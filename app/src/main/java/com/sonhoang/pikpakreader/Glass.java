@@ -105,6 +105,7 @@ public final class Glass {
             col.getViewTreeObserver().addOnGlobalLayoutListener(() -> {
                 overlap(col, navBox, h);
                 padLists(col, h, navBox);
+                unstick(navBox);
             });
         }
     }
@@ -144,6 +145,7 @@ public final class Glass {
      * Ported from Lucian UX/UI Prompt #212 · MIT License (c) 2026 Seokwoooo · https://lucianlabs.dev/uxui-prompt/
      */
     static void scrolled(View list, View nav, int dy) {
+        nav.setTag(R.id.nav_list, new java.lang.ref.WeakReference<>(list));
         boolean atTop = !list.canScrollVertically(-1);
         boolean hide = !atTop && dy > 0;
         if (Math.abs(dy) < 4 && !atTop) return;
@@ -152,6 +154,31 @@ public final class Glass {
         nav.setTag(R.id.nav_autohide, hide);
         nav.animate().translationY(hide ? nav.getHeight() : 0).setDuration(hide ? 260 : 420)
                 .setInterpolator(hide ? Fx.inOut() : Fx.spring()).start();
+    }
+
+    /**
+     * Brings the slid-away bar back at once (a screen opened or came back): the bar is never left hidden
+     * with nothing to scroll that could bring it back.
+     */
+    static void reveal(View nav) {
+        if (nav == null) return;
+        nav.setTag(R.id.nav_autohide, false);
+        nav.animate().cancel();
+        nav.setTranslationY(0);
+    }
+
+    /**
+     * After a layout (a new folder, a shorter list): if the list that slid the bar away is back at its top,
+     * can no longer scroll or is gone, the bar comes back, since no scroll could bring it back any more.
+     */
+    private static void unstick(View nav) {
+        if (!Boolean.TRUE.equals(nav.getTag(R.id.nav_autohide))) return;
+        Object ref = nav.getTag(R.id.nav_list);
+        View list = ref instanceof java.lang.ref.WeakReference ? (View) ((java.lang.ref.WeakReference<?>) ref).get() : null;
+        if (list == null || !list.isShown() || !list.canScrollVertically(-1)) {
+            nav.setTag(R.id.nav_autohide, false);
+            nav.animate().translationY(0).setDuration(Fx.reduced(nav.getContext()) ? 0 : 420).setInterpolator(Fx.spring()).start();
+        }
     }
 
     private static void padLists(View v, int h, View nav) {

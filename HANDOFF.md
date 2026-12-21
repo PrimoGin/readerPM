@@ -1,21 +1,27 @@
 # HANDOFF – readerPM
 
-Tài liệu bàn giao cho phiên làm việc sau. Viết ngày 16/12/2026, cập nhật lần cuối **19/12/2026 12:30 trên nhánh `claude/project-thread-4u05yu`** (đọc mục 0 trước). Ban đầu viết đối chiếu giữa phiên build cũ trên claude.ai ("Ứng dụng APK đọc file PikPak", 266 lượt, đọc hết từ lượt 0 đến 265) và mã nguồn trong repo lúc này.
+Tài liệu bàn giao cho phiên làm việc sau. Viết ngày 16/12/2026, cập nhật lần cuối **22/12/2026 06:10 trên nhánh `claude/project-thread-4u05yu`** (đọc mục 0 trước). Ban đầu viết đối chiếu giữa phiên build cũ trên claude.ai ("Ứng dụng APK đọc file PikPak", 266 lượt, đọc hết từ lượt 0 đến 265) và mã nguồn trong repo lúc này.
 
 > Không có token, mật khẩu hay khoá nào trong file này. Chỉ ghi **tên** secret.
 
 ---
 
-## 0. Bắt đầu ở đây (cập nhật 19/12/2026 12:30) – đọc trước nhất
+## 0. Bắt đầu ở đây (cập nhật 22/12/2026 06:10) – đọc trước nhất
 
-### ▶ Trạng thái mới nhất (20/12/2026 14:25) – đọc cái này trước
+### ▶ Trạng thái mới nhất (22/12/2026 06:10) – đọc cái này trước
+- **Bản chính (tag `latest`):** **4.8.2** (versionCode 55), `main` = `dfb98d8`, phát hành 20/12/2026 ~15:45.
+- **Bản thử (tag `test`):** run `50825822768`, commit `bc59ab3` (21/12/2026 21:49), `readerPM-arm64-v8a.apk` 93.675.328 byte, cùng chứng chỉ. = 4.8.2 + 15am (Qwen3-ASR, Haas-ja, Moonshine, DPDFNet) + 15an (log khi app tự thoát) + 15ao (Giao diện Fragma, đã sửa 3 lỗi thanh tab). Chưa ai thử trên máy.
+- **Nhánh `claude/project-thread-4u05yu`** hơn `main` 15 commit (chính là 15am, 15an, 15ao + ghi chép). Chưa gộp; gộp/phát hành chỉ khi Sơn nói.
+- **Chờ Sơn:** thử bản test (mô hình nghe mới; Giao diện Fragma: thanh tab, trình phát, thư viện, duyệt tệp, đăng nhập); nếu đổi Groq → Hy-MT3 vẫn thoát app thì gửi "Log lỗi gần nhất". Các việc gom và đề xuất còn để ngỏ ở dưới.
+- Các dòng dưới đây (tới hết danh sách gom) viết ngày 20–21/12; dòng nào đã cũ có ghi chú "[đã cũ]".
+
 - **21/12 21:07–21:11 Sơn (quay lại Claude Duet):** xem mẫu Fragma UI (github minh-kendo25/Fragma-UI, MIT, React web) → "em làm luôn cả 5 mục đi, gom lại 1 dòng \"Giao diện Fragma\"" và "thay đổi qua lại với giao diện cũ". Đã code trên nhánh; 21:26 Sơn nói "Build" → dựng lên tag `test` (kết quả cuối mục **15ao**).
 - **Bản thử trên tag `test` hiện là** run `50825822768`, commit `bc59ab3` (21/12 21:49, 93.675.328 B): có 15am + 15an + 15ao (Giao diện Fragma, đã sửa 3 lỗi thanh tab). Mục 15an ghi "CHƯA dựng" là lúc viết; nó đã có từ run `50611021644`. Chưa ai thử trên máy.
 - **20/12 14:48 Sơn: "ý anh là làm luôn cả phần VLC đọc luồng HLS rồi build bản 4.8"** – 4.8 đã lỡ phát hành không có phần này → làm xong rồi phát hành **4.8.1** (versionCode 54). Mục 15ak.
 - **20/12 14:39 Sơn: "build luôn thành bản 4.8"** → versionCode 53, versionName "4.8", dựng thử rồi gộp `main` để phát hành `latest` (gồm 15v–15aj). Danh sách gom (dưới) chưa làm, để bản sau.
 - **Bản chính (tag `latest`):** **4.8.2** (versionCode 55), phát hành 20/12/2026 ~15:45: bản thử run `50602787781`, `main` = `dfb98d8`, run `50603058937` thành công (sửa OutOfMemory của HlsProxy, 15al). Trước đó 4.8.1/54 (`e2c6fbe`), 4.8/53 (`9da9d0c`). Chưa thử trên máy.
-- **Bản thử mới nhất (tag `test`):** run `50592...` (lần 2 sau khi sửa biên dịch), commit `36064ee`, 20/12 ~13:45. Có: 15v–15ai (HLS đọc trước, Chờ phụ đề, Groq, Xem ngay, TorBox + mở web khi không có khoá + công tắc ẩn, bảng chọn file torrent, dọn dung lượng, báo đã có trong PikPak, sửa ANR menu Nguồn, tải tiếp/tạm dừng torrent, tìm chỉ mục MP4, viên báo tải, số seed/leech, Groq chọn được).
-- **Đã commit, CHƯA dựng:** 15aj (viên báo torrent thu nhỏ góc trên phải, bấm nở ra 4 s).
+- [đã cũ: bản thử hiện là `bc59ab3`, xem đầu mục] **Bản thử lúc đó (tag `test`):** run `50592684378` (lần 2 sau khi sửa biên dịch), commit `36064ee`, 20/12 ~13:45. Có: 15v–15ai (HLS đọc trước, Chờ phụ đề, Groq, Xem ngay, TorBox + mở web khi không có khoá + công tắc ẩn, bảng chọn file torrent, dọn dung lượng, báo đã có trong PikPak, sửa ANR menu Nguồn, tải tiếp/tạm dừng torrent, tìm chỉ mục MP4, viên báo tải, số seed/leech, Groq chọn được).
+- [đã cũ] 15aj (viên báo torrent thu nhỏ góc trên phải, bấm nở ra 4 s) lúc đó chưa dựng; nay đã có trong 4.8 (`9da9d0c`) trở đi.
 - **Sơn dặn 14:23: "note lại vào handoff để sau sửa luôn 1 lần"** → gom các việc dưới đây, làm một đợt, rồi dựng một lần:
   1. Viên báo torrent: Sơn thấy bản giữa màn hình "hơi chiếm chỗ, che nhiều" (ảnh 14:09). 15aj đã đổi thành viên nhỏ góc phải, bấm nở ra, 4 s thu lại → cần Sơn xem trên máy; nếu vẫn vướng thì cân nhắc chỉ hiện chữ ngắn, bỏ vòng quay, hoặc dời xuống góc dưới cạnh thanh thời gian.
   2. Kiểm tra viên báo khi trình phát ẩn/hiện thanh điều khiển (không đè nút "Link/AI" của VLC ở hàng trên; hàng nút trên cao ~56 dp, viên đặt top 64 dp).
@@ -27,15 +33,15 @@ Tài liệu bàn giao cho phiên làm việc sau. Viết ngày 16/12/2026, cập
   - **Bản chất (Sơn hỏi 14:38 "vẫn là sửa ffmpeg đúng ko"):** KHÔNG sửa ffmpeg hay VLC (giữ nguyên bản gốc, lên bản mới vẫn dùng được). App đứng giữa làm sạch dữ liệu đầu vào: tải đoạn → giải AES-128 nếu có → cắt "đầu giả" tới byte 0x47 → đưa cho ffmpeg (phụ đề AI) hoặc VLC (phát hình). ExoPlayer có sẵn bước dò 0x47 nên không cần. Dùng chung cho readerPM và PlayerM (PlayerM HANDOFF mục 15).
   6. ~~VLC phát HLS có đầu giả + tự sang ExoPlayer~~ → ĐÃ LÀM ở 4.8.1 (15ak), chỉ bật khi VLC báo lỗi.
 
-Mục này viết để một chat Claude mới (claude.ai, không có bộ nhớ của kênh) làm tiếp được một mình. Đọc mục 0 → 1 → 14, rồi mục 15 (từ 15j trở đi là phần phụ đề AI; phát hành 4.6.7 → 4.7: mục 17; sau đó 15v, 15w, 15x ở bản thử tag test; 15y chưa dựng). Dự án trình phát máy tính PlayerM: mục 16.
+Mục này viết để một chat Claude mới (claude.ai, không có bộ nhớ của kênh) làm tiếp được một mình. Đọc mục 0 → 1 → 14, rồi mục 15 (từ 15j trở đi là phần phụ đề AI; phát hành 4.6.7 → 4.7: mục 17; 15v → 15al đã vào 4.8 → 4.8.2; 15am, 15an, 15ao chỉ ở bản thử). Chữ "CHƯA dựng" trong tiêu đề các mục cũ là lúc viết; bảng các lần dựng dưới đây ghi mục nào vào bản nào. Dự án trình phát máy tính PlayerM: mục 16 (repo riêng `PrimoGin/PlayerM`).
 
-**Câu mở đầu Sơn dán vào chat mới:** "Anh đang làm app Android readerPM. Repo private PrimoGin/readerPM, nhánh claude/project-thread-4u05yu. Em đọc HANDOFF.md ở gốc nhánh đó (mục 0, 1, 14 và 15j–15p) rồi làm tiếp với anh. Nhớ: viết tiếng Việt, bàn với anh trước, chỉ dựng bản khi anh nói build; commit chưa dựng thì thêm [skip ci]; bản chính vẫn 4.6.6, chưa gộp main." Nếu chat không đọc được repo thì Sơn tải `HANDOFF.md` từ nhánh này rồi gửi kèm.
+**Câu mở đầu Sơn dán vào chat mới:** "Anh đang làm app Android readerPM. Repo private PrimoGin/readerPM, nhánh claude/project-thread-4u05yu. Em đọc HANDOFF.md ở gốc nhánh đó (mục 0, 1, 14 và 15j–15ao) rồi làm tiếp với anh. Nhớ: viết tiếng Việt, bàn với anh trước, chỉ dựng bản khi anh nói build; commit chưa dựng thì thêm [skip ci]; bản chính là 4.8.2, phần 15am–15ao chưa gộp main." Nếu chat không đọc được repo thì Sơn tải `HANDOFF.md` từ nhánh này rồi gửi kèm.
 
 **Đang ở đâu**
-- **Nhánh làm việc:** `claude/project-thread-4u05yu` trên repo private `PrimoGin/readerPM`. Tách từ `main` (4.6.6, `ed0bb4b`), hiện hơn `main` 67 commit. Mọi việc từ 17/12 chiều tới nay nằm ở đây. Các mục 0b, 3, 13 nhắc nhánh `claude/project-thread-28civd` là chuyện cũ: nhánh đó đã gộp vào `main` khi phát hành 4.6.6.
-- **Bản chính thức (tag `latest`, app tự cập nhật từ đây):** **4.7** (versionCode 52), phát hành 19/12/2026 ~23:00, `main` = nhánh 4u05yu tại `f30a613` (mục 17). Bản kế: Sơn chọn số (sau 4.7 có thể 4.7.1/53). Trước đó 4.6.9/51 (19/12 ~19:05), 4.6.8/50, 4.6.7/49 (19/12), 4.6.6/48 (17/12).
-- **Bản thử mới nhất (tag `test`, pre-release trên repo public `PrimoGin/readerPM-Public-APK`):** run `50450347383`, commit `bfcc566` (19/12/2026 12:46, có 15q), `readerPM-arm64-v8a.apk` 93.084.924 byte. Trước đó: run `50347872024`, commit `6692302` (19/12/2026 00:21), 93.084.896 byte, ký cùng chứng chỉ với bản latest (SHA-256 `c7506ac4b341d6f2e858e56e09cdb2d4c0b76cc1335640d8775efb762896a676`). Có đủ mọi mục 15 → 15p. Trong release `test` còn sót file `readerPM-armeabi-v7a.apk` cũ ngày 17/12 (không dùng, bản v7a đã bỏ).
-- **Mọi mục 15a → 15p đều đã dựng thành bản thử** (chữ "chưa build" ở tiêu đề các mục cũ là lúc viết; dòng "Build thử…/Đã dựng…" trong từng mục ghi run). Commit cuối của nhánh chỉ thêm HANDOFF, có `[skip ci]`.
+- **Nhánh làm việc:** `claude/project-thread-4u05yu` trên repo private `PrimoGin/readerPM`. Tách từ `main` 4.6.6 (`ed0bb4b`) ngày 17/12; mỗi lần phát hành (4.6.7 → 4.8.2) đã đẩy nhánh vào `main`, nên nay chỉ hơn `main` 15 commit (15am, 15an, 15ao). Mọi việc từ 17/12 chiều tới nay nằm ở đây. Các mục 0b, 3, 13 nhắc nhánh `claude/project-thread-28civd` là chuyện cũ: nhánh đó đã gộp vào `main` khi phát hành 4.6.6.
+- **Bản chính thức (tag `latest`, app tự cập nhật từ đây):** **4.8.2** (versionCode 55), phát hành 20/12/2026 ~15:45, `main` = `dfb98d8`. Bản kế: Sơn chọn số (có thể 4.8.3/56). Các lần phát hành: 4.8.1/54 (`e2c6fbe`, 20/12, 15ak), 4.8/53 (`9da9d0c`, 20/12, 15v–15aj), 4.7/52 (`f30a613`, 19/12 ~23:00, 15u), 4.6.9/51 (`09d41d0`, 15t), 4.6.8/50 (`728dd12`, 15s), 4.6.7/49 (`505157d`, 19/12, 15 → 15r; mục 17), 4.6.6/48 (17/12).
+- **Bản thử mới nhất (tag `test`, pre-release trên repo public `PrimoGin/readerPM-Public-APK`):** run `50825822768`, commit `bc59ab3` (21/12/2026 21:49), `readerPM-arm64-v8a.apk` 93.675.328 byte, ký cùng chứng chỉ với bản latest (SHA-256 `c7506ac4b341d6f2e858e56e09cdb2d4c0b76cc1335640d8775efb762896a676`). Trong release `test` còn sót file `readerPM-armeabi-v7a.apk` cũ ngày 17/12 (không dùng, bản v7a đã bỏ).
+- **Mọi mục 15a → 15ao đều đã dựng** (bản thử hoặc phát hành). Commit cuối của nhánh chỉ thêm HANDOFF, có `[skip ci]`.
 
 **Các lần dựng bản thử trên nhánh này** (đều lên tag `test`, cùng chứng chỉ):
 
@@ -52,10 +58,27 @@ Mục này viết để một chat Claude mới (claude.ai, không có bộ nh�
 | 50330095953 | cc8ccca | Parakeet Ultra (15o) | 93.083.652 B |
 | 50347872024 | 6692302 | Nghe lại bằng Parakeet để so với SenseVoice (15p) | 93.084.896 B |
 | 50450347383 | bfcc566 | Nhãn mô hình, ẩn Parakeet cho phim châu Á (15q) | 93.084.924 B |
+| 50452066906 (+ main 50452310016) | 505157d | **Phát hành 4.6.7** (15 → 15r) | |
+| 50456243943 (+ main 50456516463) | 728dd12 | **Phát hành 4.6.8** (15s, menu AI vuốt được) | |
+| 50483042947 | 8b6f861 | Ghi lý do app tự thoát (15t) | |
+| 50484023397 (+ main 50484254877) | 09d41d0 | **Phát hành 4.6.9** (15t) | |
+| 50507076734 (+ main 50507338409) | f30a613 | **Phát hành 4.7** (15u, nghe trước phim web) | |
+| 50509146399, 50511854734 | f85460f, b3ed421 | 15v: đọc trước phim web, tự tải mảnh HLS | |
+| 50553595305, 50563340746 | 841d4b3, 907e1b5 | 15w: Chờ phụ đề | |
+| 50579961132 | 86f59c3 | 15x: Groq dự phòng, tên Hán-Việt/Romaji | |
+| 50585323812, 50587584983, 50589072014 | e78f653, 0aea25a, a72ee0d | 15y–15af: Xem ngay, TorBox, chọn file torrent, dọn dung lượng, sửa ANR, tải tiếp torrent | |
+| 50592684378 | 36064ee | 15ag–15ai: Groq chọn được, vào phim torrent nhanh, seed/leech | |
+| 50597553148 (+ main 50597828345) | 9da9d0c | **Phát hành 4.8** (15v–15aj) | |
+| 50598450639 (+ main 50598718979) | e2c6fbe | **Phát hành 4.8.1** (15ak, VLC đọc HLS có đầu giả) | |
+| 50602787781 (+ main 50603058937) | dfb98d8 | **Phát hành 4.8.2** (15al, sửa OutOfMemory HlsProxy) | 93.136.496 B |
+| 50606033844 | 7c40295 | 15am: Qwen3-ASR, Haas-ja, Moonshine, DPDFNet; đưa mô hình lên asr-models | |
+| 50611021644 | 0f8f435 | 15an: log khi app tự thoát | 93.665.808 B |
+| 50822099582 | dad29ef | 15ao: Giao diện Fragma | 93.675.816 B |
+| 50825822768 | bc59ab3 | 15ao: sửa 3 lỗi thanh tab (bản thử hiện tại) | 93.675.328 B |
 
-(Run `50141845962` lỗi biên dịch, đã sửa ở `fbfe3a5`.)
+(Các run lỗi biên dịch, đã sửa ngay ở run sau: `50141845962`, `50450154415`, `50511689443`, `50592492747`, `50605471693`. Cột APK để trống là chưa ghi cỡ lúc đó.)
 
-**Sơn đã thử và xác nhận chạy:** tải về và YouTube; Phụ đề AI của PikPak ở cả ExoPlayer và VLC; phụ đề AI trên máy với phim PikPak và phim trên máy; dịch bắt kịp phim (bản 15m). Ngày 19/12 lúc 12:20 Sơn báo đã thử Parakeet: **nghe tiếng Anh ổn hơn SenseVoice nhiều**. Chưa báo riêng kết quả 15n và mục "Nghe lại bằng Parakeet" (15p).
+**Sơn đã thử và xác nhận chạy:** tải về và YouTube; Phụ đề AI của PikPak ở cả ExoPlayer và VLC; phụ đề AI trên máy với phim PikPak và phim trên máy; dịch bắt kịp phim (bản 15m). Ngày 19/12 lúc 12:20 Sơn báo đã thử Parakeet: **nghe tiếng Anh ổn hơn SenseVoice nhiều**. Chưa báo riêng kết quả 15n và mục "Nghe lại bằng Parakeet" (15p). Ngày 21/12 Sơn thử Giao diện Fragma (`dad29ef`) bằng video màn hình: báo thanh tab "bị lỗi" → 3 lỗi đã sửa ở `bc59ab3` (mục 15ao), chưa thử lại. Chưa có phản hồi trên máy cho 4.8.2, 15am, 15an.
 
 **Mô hình AI tải riêng (app chỉ tải từ repo public của Sơn, không tải từ nơi khác)**
 
@@ -65,10 +88,14 @@ Mục này viết để một chat Claude mới (claude.ai, không có bộ nh�
 | VietASR Zipformer tiếng Việt | `asr-models` | `vi-zipformer-*` + LICENSE + README (~78 MB) | Tệp LICENSE là của sherpa-onnx; giấy phép riêng của mô hình chưa xác minh. Sơn bảo để nguyên, chỉ ghi nguồn trong Giới thiệu (15l). |
 | Parakeet Ultra (Moondream, dựa trên NVIDIA Parakeet TDT 0.6B v3) | `asr-models` | `parakeet-ultra-*` 6 tệp (~485 MB tải, ~670 MB trên máy) | CC BY 4.0 (+ NVIDIA Open Model License cho mô hình gốc), có `parakeet-ultra-LICENSE.txt` |
 | Hy-MT3 1.8B Q4_K_M (Tencent) | `mt-models` | `Hy-MT3-1.8B-Q4_K_M.gguf` (~1,35 GB) + LICENSE | Apache-2.0 |
+| Qwen3-ASR 0.6B int8 (15am) | `asr-models` | `qwen3-asr-*` (decoder 756 MB) + LICENSE | Apache-2.0 |
+| Haas-ja-v1.0 int8, tiếng Nhật (15am) | `asr-models` | `haas-ja-*` (encoder 652 MB) + LICENSE | Apache-2.0 |
+| Moonshine ja/ko (tiny), zh/vi (base) (15am) | `asr-models` | `moonshine-{ja,ko,zh,vi}-*` + `moonshine-LICENSE.txt` | Moonshine Community License, không thương mại (Sơn dùng riêng) |
+| DPDFNet2 16 kHz, lọc tiếng (15am) | `asr-models` | `dpdfnet2.onnx` + LICENSE | Apache-2.0 |
 
 CI (bước "Mô hình nhận giọng lên release asr-models" và "Bộ dịch Hy-MT3 lên release mt-models" trong `build.yml`) chỉ chạy khi dựng (push không có `[skip ci]`), tải từ nguồn gốc, kiểm sha256 rồi đưa lên phần còn thiếu bằng secret `PUBLIC_REPO_TOKEN`. Các release này không phải `latest`. Trên máy, mô hình nằm ở `Android/data/com.sonhoang.pikpakreader/files/models/<sensevoice|vi|parakeet|mt>` (Sơn chọn giữ trong thư mục riêng của app).
 
-**Phụ đề AI hiện có gì (tóm tắt, chi tiết ở 15j–15o)**
+**Phụ đề AI hiện có gì (tóm tắt, chi tiết ở 15j–15am; sau 15q còn có: phim web đọc trước qua ffmpeg (15u, 15v), Chờ phụ đề (15w), Groq là bộ dịch chọn được (15ag); bản thử có thêm Qwen3-ASR, Haas-ja, Moonshine, lọc tiếng DPDFNet (15am))**
 - Cài đặt → Xem phim → **Phụ đề**: 4 trang con: Phụ đề AI của PikPak; Phụ đề AI trên máy (tải/xoá SenseVoice, Zipformer, Parakeet Ultra); Dịch phụ đề (chọn Gemini hoặc Hy-MT3 trên máy, khoá Gemini, thử khoá, lượt gọi); Thư mục mô hình.
 - Nút **AI** trong trình phát (ExoPlayer và VLC): Tắt; Phụ đề AI của PikPak (chỉ file PikPak, cần Premium); "Trên máy": phim tiếng Việt (Zipformer), tiếng gốc, dịch sang Việt/Anh, dịch phụ đề có sẵn sang Việt/Anh; chọn bộ dịch.
 - **Nghe lại bằng Parakeet (15p):** mục trong menu AI, nhớ theo từng phim. Nghe lại cả phim bằng Parakeet vào cache riêng, lưu `<phim>.ai.parakeet.vi.srt`; file SenseVoice `<phim>.ai.vi.srt` giữ nguyên. So bằng cách chọn file trong danh sách phụ đề của trình phát, nhãn "Phụ đề AI · SenseVoice/Parakeet/Zipformer · …". Sơn nói không cần nút đổi nhanh trên màn hình phim (18/12 23:58).
@@ -76,15 +103,17 @@ CI (bước "Mô hình nhận giọng lên release asr-models" và "Bộ dịch 
 - **Dịch:** Gemini bằng khoá AI Studio của Sơn, tự đổi mô hình khi hết lượt (`Gemini.PLAN`, tổng khoảng 1.100 lượt/ngày); hoặc Hy-MT3 trên máy (dịch trước tối đa 10 phút, chậm hơn phim 30 s thì tạm chuyển Gemini nếu có khoá). Câu chưa kịp dịch hiện tiếng gốc (Sơn chọn).
 - **Khoá Gemini:** Sơn tự nhập trong app, lưu mã hoá bằng Android Keystore (`Secret`, prefs "gemini"). Không có trong repo hay file này. Không bao giờ hỏi Sơn gửi khoá vào chat.
 
-**Việc còn mở**
-1. Parakeet Ultra: Sơn đã thử, nghe tiếng Anh tốt hơn SenseVoice nhiều (19/12 12:20).
-2. **15q:** hai lỗi của 15p đã sửa; Sơn nói "build" lúc 12:40 ngày 19/12, dựng lên tag `test` (run ghi ở cuối mục 15q).
-3. **Để sau:** lọc nhạc nền trước khi nghe (GTCRN của sherpa-onnx, dưới 1 MB), chỉ làm nếu vẫn nghe kém. Không thêm Dolphin (Zipformer nghe tiếng Việt tốt hơn), không cần Zipformer Nhật/Hàn.
-4. Gộp nhánh vào `main` và phát hành bản mới: **chỉ khi Sơn nói rõ** (cách làm ở mục 14).
-5. Dọn tên nội bộ cũ (`Theme.PikPakReader`, giao diện JS "PikPakReader", `rootProject.name`): Sơn chưa chọn, để nguyên. Package id không bao giờ đổi.
-6. Việc của Sơn: bật xác thực 2 lớp GitHub trước **29/01/2027**.
+**Việc còn mở (22/12/2026)**
+1. Chờ Sơn thử bản thử `bc59ab3`: Giao diện Fragma (15ao), mô hình nghe mới (15am), log khi app tự thoát (15an; nếu đổi Groq → Hy-MT3 vẫn thoát thì xin "Log lỗi gần nhất").
+2. Chờ phản hồi trên máy: 4.8.2 (phim web trên VLC), viên báo torrent, vào phim torrent nhanh, số seed/leech (danh sách gom ở đầu mục).
+3. Sơn chưa trả lời: trình phát mặc định riêng cho video web; Groq/Gemini có tắt "dự phòng chéo" không.
+4. Thanh tab tự ẩn khi cuộn: Sơn chọn "Giữ như cũ" (21/12 21:41), không thêm công tắc.
+5. **Để sau:** lọc nhạc nền GTCRN (nay đã có DPDFNet ở 15am, chỉ làm nếu vẫn nghe kém). Không thêm Dolphin, không cần Zipformer Nhật/Hàn.
+6. Gộp nhánh vào `main` và phát hành bản mới (15am–15ao): **chỉ khi Sơn nói rõ** (cách làm ở mục 14).
+7. Dọn tên nội bộ cũ (`Theme.PikPakReader`, giao diện JS "PikPakReader", `rootProject.name`): Sơn chưa chọn, để nguyên. Package id không bao giờ đổi.
+8. Việc của Sơn: bật xác thực 2 lớp GitHub trước **29/01/2027**.
 
-**Quy tắc của Sơn (nhắc lại, chi tiết mục 1):** viết tiếng Việt; bàn trước mọi câu hỏi, **chỉ dựng khi Sơn nói "build"**; mọi commit chưa muốn dựng phải có `[skip ci]` (push không có nó là dựng và đăng lên tag `test`); `latest` giữ 4.6.6 và không đụng `main` cho tới khi Sơn bảo gộp/phát hành; không đổi package id `com.sonhoang.pikpakreader` hay khoá ký `app/pikpak-reader.jks`; không ghi token, mật khẩu, khoá API vào file; ghi mỗi đợt việc vào HANDOFF này kèm commit và run.
+**Quy tắc của Sơn (nhắc lại, chi tiết mục 1):** viết tiếng Việt; bàn trước mọi câu hỏi, **chỉ dựng khi Sơn nói "build"**; mọi commit chưa muốn dựng phải có `[skip ci]` (push không có nó là dựng và đăng lên tag `test`); `latest` giữ bản đang phát hành (nay 4.8.2) và không đụng `main` cho tới khi Sơn bảo gộp/phát hành; không đổi package id `com.sonhoang.pikpakreader` hay khoá ký `app/pikpak-reader.jks`; không ghi token, mật khẩu, khoá API vào file; ghi mỗi đợt việc vào HANDOFF này kèm commit và run.
 
 ---
 
@@ -131,16 +160,16 @@ readerPM (tên cũ: PikPak Reader) là app Android xem phim từ nhiều nguồn
 
 - **Repo mã nguồn (private):** `PrimoGin/readerPM` (tên cũ `PrimoGin/PikPak-Reader`).
 - **Repo phát hành (public, chỉ chứa APK):** `PrimoGin/readerPM-Public-APK` (tên cũ `PrimoGin/Public-Pikpak-apk`).
-- **Bản trên `main`:** 4.6.6, versionCode 48 (commit `ed0bb4b`), phát hành 17/12/2026 (mục 9). Trước đó 4.6.4/46 (`7f73394`).
+- **Bản trên `main`:** 4.8.2, versionCode 55 (commit `dfb98d8`), phát hành 20/12/2026 (các bản 4.6.7 → 4.8.2: mục 0). Trước đó 4.6.6/48 (`ed0bb4b`, 17/12, mục 9), 4.6.4/46 (`7f73394`).
 - **Package id:** `com.sonhoang.pikpakreader`. **Giữ nguyên**: đổi id thì không cài đè được, Sơn mất đăng nhập và dữ liệu.
 - **Nhánh khác trên remote:**
-  - `claude/project-thread-4u05yu`: **nhánh làm việc hiện tại** (18/12/2026), tách từ `main` 4.6.6: trình tải về, yt-dlp, ffmpeg, phụ đề AI… (mục 0, 15). Chưa gộp.
-  - `claude/project-thread-28civd`: giống `main` (đã gộp khi phát hành 4.6.6), không làm tiếp ở đây.
+  - `claude/project-thread-4u05yu`: **nhánh làm việc hiện tại** (từ 17/12/2026): trình tải về, yt-dlp, ffmpeg, phụ đề AI, torrent, Giao diện Fragma… (mục 0, 15). Đã đẩy vào `main` ở mỗi lần phát hành tới 4.8.2; phần 15am–15ao chưa gộp.
+  - `claude/project-thread-28civd`: dừng ở 4.6.6 (`ed0bb4b`), không làm tiếp ở đây.
   - `claude/project-thread-n7mggk`: đã xoá (nằm trọn trong `main`).
   - `tdlib-build`: dùng để kích hoạt workflow dựng TDLib.
   - `ffmpeg-build`: nhánh mồ côi, dùng để dựng ffmpeg rút gọn theo công thức MDM vào release `ffmpeg` (mục 15). Giữ lại.
   - `gecko-162`, `probe`, `pikpak-probe`: Sơn đã xoá ngày 17–18/12/2026.
-- **Thông số build** (`app/build.gradle`): minSdk 26, targetSdk 34, compileSdk 37, split APK `arm64-v8a` và `armeabi-v7a` (4.6.6 dự định bỏ `armeabi-v7a`). Nhánh 28civd không còn GeckoView; thêm `io.github.mlm-games:adblock:0.1.3`, `androidx.webkit:webkit:1.12.1`, `okhttp-dnsoverhttps:4.12.0`. CI dùng **JDK 21** (thư viện adblock cần).
+- **Thông số build** (`app/build.gradle`): minSdk 26, targetSdk 34, compileSdk 37, chỉ dựng `arm64-v8a` (bỏ `armeabi-v7a` từ 4.6.6). Nhánh 28civd không còn GeckoView; thêm `io.github.mlm-games:adblock:0.1.3`, `androidx.webkit:webkit:1.12.1`, `okhttp-dnsoverhttps:4.12.0`. CI dùng **JDK 21** (thư viện adblock cần).
 - **Khoá ký APK:** `app/pikpak-reader.jks` nằm trong repo, mật khẩu nằm trong `build.gradle`. Repo private nên chấp nhận được, nhưng **không được làm mất hoặc đổi khoá**: đổi khoá thì Sơn phải gỡ app mới cài được.
 
 ## 4. Kiến trúc và các file chính
@@ -513,7 +542,7 @@ Sơn nhờ rà soát cả app ("Rà soát lại xem cần làm gì và thêm gì
 2. **Lấy mã:** repo private `PrimoGin/readerPM`, nhánh **`claude/project-thread-4u05yu`** (từ 18/12/2026; trước đó là `28civd`, nay đã nằm trong `main`). Chat thường có thể không có quyền repo; khi đó Sơn tải zip nhánh này từ GitHub và gửi file cần sửa, hoặc dùng Claude Code gắn repo.
 3. **Sửa mã:** mọi commit thêm `[skip ci]` nếu chưa muốn build (mỗi push đều kích hoạt build).
 4. **Build thử (khi Sơn nói "build"):** push lên nhánh `claude/…` không có `[skip ci]`, hoặc chạy tay workflow "Build APK" (Actions > Build APK > Run workflow, chọn nhánh). Bản thử lên **tag `test`** (pre-release) của `readerPM-Public-APK`; app không tự mời cập nhật lên bản thử, Sơn tải APK trong trang release đó và cài đè.
-5. **Phát hành chính thức (bản kế tiếp, chỉ khi Sơn bảo gộp/phát hành):** tăng versionCode/versionName trong `app/build.gradle` (đang 48/"4.6.6", bản kế là 49/"4.6.7"), gộp nhánh `claude/project-thread-4u05yu` vào `main` rồi push: workflow xoá APK cũ trong `latest`, đăng release `latest` ở cả hai repo bằng secret `PUBLIC_REPO_TOKEN`, app trên máy Sơn sẽ mời cập nhật. Ghi chú phát hành viết dạng gạch đầu dòng.
+5. **Phát hành chính thức (bản kế tiếp, chỉ khi Sơn bảo gộp/phát hành):** tăng versionCode/versionName trong `app/build.gradle` (đang 55/"4.8.2", bản kế có thể 56/"4.8.3", Sơn chọn số), gộp nhánh `claude/project-thread-4u05yu` vào `main` rồi push: workflow xoá APK cũ trong `latest`, đăng release `latest` ở cả hai repo bằng secret `PUBLIC_REPO_TOKEN`, app trên máy Sơn sẽ mời cập nhật. Ghi chú phát hành viết dạng gạch đầu dòng.
 6. **Soát lỗi không cần build:** đã quen dùng `javac` với jar `android-all` (Robolectric) cộng vài lớp androidx giả lập; JS chạy `node --check` và thử trong jsdom. Lỗi ở các file khác do thiếu stub là bình thường. Từ phụ đề AI: thêm `classes.jar` của sherpa-onnx 2.0.3 (lấy trong file `.aar` ở release GitHub của k2-fsa), jar OkHttp, và lớp `TdApi`/`Client` của TDLib vào classpath; so số lỗi từng file với lần trước, chỉ lỗi thiếu stub (media3, libvlc, androidx) là chấp nhận được. Sau khi dựng: tải APK ở tag `test`, kiểm cỡ, chứng chỉ (đọc APK Signing Block, SHA-256 chứng chỉ đầu phải là `c7506ac4…a676`) và tìm chuỗi code mới trong `classes*.dex`.
 7. **Ghi lại** mỗi đợt việc vào HANDOFF này (mục mới dưới mục 13 hoặc mục 8), kèm commit và run id khi build.
 
@@ -735,7 +764,7 @@ Sơn báo trước đó: đã thử Parakeet, nghe tiếng Anh ổn hơn SenseVo
 - **Minh hoạ giao diện (12:45):** file `minh-hoa-PlayerM.html` đã gửi Sơn trong chat (không nằm trong repo): cửa sổ chính (thư viện trái 3 tab Trên máy/PikPak/NAS, phim phải, thanh điều khiển có tốc độ, bản tiếng, CC, AI, danh sách phát, toàn màn), menu Sửa (Tài khoản PikPak, Thêm NAS SMB, Thư mục trên máy, Phụ đề AI và mô hình, Khoá Gemini, Cài đặt), hộp thoại Đăng nhập PikPak, hộp thoại Thêm NAS (địa chỉ nhà + Tailscale, Tự chọn/Wifi nhà/Tailscale, Thử kết nối), menu AI giống bản điện thoại. Màu bộ Kỳ lân, icon Uicons.
 - **Đã chuyển sang repo riêng (19/12 12:37):** Sơn tạo repo private `PrimoGin/PlayerM`. Mọi việc PlayerM từ nay ghi ở `HANDOFF.md` trong repo đó (nhánh `main`). Mục này chỉ để trỏ sang.
 
-### 15r. Nút AI không hiện trong trình phát VLC (19/12/2026 13:00; Sơn gửi ảnh: ExoPlayer có nút AI, VLC không có; CHƯA dựng, chờ Sơn nói build)
+### 15r. Nút AI không hiện trong trình phát VLC (19/12/2026 13:00; Sơn gửi ảnh: ExoPlayer có nút AI, VLC không có; lúc viết CHƯA dựng [nay: đã vào 4.6.7], chờ Sơn nói build)
 - Nguyên nhân: trong `res/layout/activity_vlc.xml` nút `btnAi` có `android:visibility="gone"` và `VlcPlayerActivity` không chỗ nào bật lại (chỉ gắn `setOnClickListener` → `aiMenu`). Menu AI, `AutoSub`, `VlcAiPipe` của VLC vẫn có đủ, chỉ là không có nút để mở. (Mục 0 ghi Sơn từng xác nhận Phụ đề AI của PikPak chạy trên VLC; có thể lần đó mở qua ExoPlayer, hoặc nút bị ẩn ở một bản sau; clone nông nên không tra được lịch sử.)
 - Sửa: bỏ `visibility="gone"` của `btnAi` (luôn hiện, như ExoPlayer: nút AI hiện cho mọi nguồn từ 15j); icon đổi `ic_translate` → `ic_subtitles` cho giống nút AI của ExoPlayer.
 - Chưa dựng, chưa thử trên máy.
@@ -771,7 +800,7 @@ Sơn báo: xem phim web bằng trình phát của app, phụ đề dịch không
 - Giới hạn: khi đọc trước đã đi xa 20 phút, AutoSub chặn đọc → ffmpeg đứng chờ; kết nối mảnh đang tải có thể bị máy chủ đóng → ffmpeg có thể bỏ qua một mảnh (một khoảng không có câu) hoặc dừng (app mở lại). Chưa biên dịch thử (sandbox không có android.jar), chưa dựng, chưa thử trên máy.
 - **4.7 (19/12/2026 ~23:00, Sơn 22:48 "Build nhưng là bản 4.7"):** 15u. versionCode 52, versionName "4.7". Commit `f30a613`; bản thử run 50507076734 thành công (biên dịch qua, phần 15u chưa từng biên dịch trước đó), `main` fast-forward `7ad4045..f30a613`, run 50507338409 thành công, `latest` ở cả hai repo body `versionCode=52 versionName=4.7`. Chưa thử trên máy.
 
-### 15v. 4.7 vẫn "Nghe khi phát" với phim web (19/12/2026 22:59, Sơn gửi ảnh menu AI: "Nghe khi phát · đã nghe 1:15 · 4 câu", Hy-MT3; CHƯA dựng)
+### 15v. 4.7 vẫn "Nghe khi phát" với phim web (19/12/2026 22:59, Sơn gửi ảnh menu AI: "Nghe khi phát · đã nghe 1:15 · 4 câu", Hy-MT3; lúc viết CHƯA dựng [nay: đã dựng b3ed421, vào 4.8])
 - Không rõ Sơn đã lên 4.7 chưa (4.7 xong ~22:58), và 4.7 chỉ báo lý do hỏng bằng một dòng thoáng qua.
 - **Phát hiện lỗi thật trong 15u:** thử ffmpeg (6.1, máy em) với HLS tự tạo: `-ss` đặt trước `-i` **không tua** với đầu vào HLS (ra đủ 30 s thay vì 18 s), dù với file .ts thì tua được. Bản 4.7 vì vậy có thể đưa tiếng từ đầu phim mà gắn mốc giờ ở chỗ đang xem (sai giờ câu).
 - **Sửa:** không dùng `-ss` nữa. `HlsGrab.Seg.dur` (mới, từ #EXTINF). `AudioAhead.pipeFrom(m, fromMs)` tìm mảnh chứa `fromMs`, `HlsGrab.from(m, k)` (mới) viết playlist từ mảnh đó (địa chỉ tuyệt đối, cùng KEY/IV, MEDIA-SEQUENCE = seq mảnh đầu để IV suy từ số thứ tự vẫn đúng, BYTERANGE ghi rõ vị trí, EXT-X-MAP), ghi ra cache `autosub-hls-<nano>.m3u8`, ffmpeg đọc file đó với `-protocol_whitelist file,http,https,tcp,tls,crypto,data`; mốc giờ = đầu mảnh + số mẫu; xoá file sau. Đã thử trên máy em (ffmpeg 6.1 + Java): HLS mã hoá AES-128, 8 mảnh 4 s, từ mảnh 3 → ra đúng 18,0 s.
@@ -791,7 +820,7 @@ Sơn báo: xem phim web bằng trình phát của app, phụ đề dịch không
 - Sơn cũng gửi "Log lỗi gần nhất": lỗi cũ của **4.6.6 ngày 18/12** (LocalFilesActivity `setSupportActionBar` khi theme có sẵn action bar), **đã sửa từ 18/12** (theme NoBar, xem mục 15 phần "Sửa lỗi sau build 18:00"). Log cũ còn nằm đó vì file chỉ thay khi có lỗi mới; mà `CrashLog.checkExit` (15t) lại bỏ qua khi đã có file → sửa: chỉ bỏ qua khi file mới hơn lần thoát (cùng lần lỗi Java), log cũ hơn thì ghi đè.
 - **Đã dựng bản thử (20/12/2026 ~08:20, Sơn 08:09 "build"):** commit `907e1b5`, run 50563340746 thành công, tag `test` (versionName vẫn "4.7"). Gồm 15v + 15w (viên nhỏ) + sửa log. Chưa thử trên máy. Phát hành khi Sơn nói (gợi ý 4.7.1/53).
 
-### 15x. Học từ Tamkun: Groq dự phòng, tắt "suy nghĩ" Gemini, tên Hán-Việt/Romaji, cứu JSON cụt (20/12/2026 10:11–10:20; Sơn: "ok nhé làm đi em"; CHƯA dựng)
+### 15x. Học từ Tamkun: Groq dự phòng, tắt "suy nghĩ" Gemini, tên Hán-Việt/Romaji, cứu JSON cụt (20/12/2026 10:11–10:20; Sơn: "ok nhé làm đi em"; lúc viết CHƯA dựng [nay: đã dựng 86f59c3, vào 4.8])
 - Sơn gửi repo `github.com/congtam88/Tamkun` (MIT, app dịch truyện tranh Nhật/Trung → Việt trên Windows bằng Gemini Vision, dự phòng Groq → OpenRouter). Lấy 4 ý cho phần dịch phụ đề. OpenRouter: Sơn hỏi, em khuyên **chưa cần** (gói miễn phí ~50 lượt/ngày, mô hình hay đổi); Groq làm theo API kiểu OpenAI nên thêm OpenRouter sau chỉ cần đổi địa chỉ + khoá. Sơn đã tạo khoá Groq (không gửi vào chat; hỏi lệnh curl mẫu của Groq: không cần chạy).
 1. **Groq dự phòng** (`Groq.java` mới): `https://api.groq.com/openai/v1/chat/completions`, mô hình mặc định `openai/gpt-oss-120b` (`reasoning_effort: low`; qwen3 `none`), temperature 0,2, `response_format: json_object` (lời dặn thêm "bọc mảng trong {\"items\": [...]}"; mô hình từ chối JSON/reasoning thì gửi lại không có), cách nhau ≥2,5 s mỗi lần. Khoá mã hoá bằng `Secret`, prefs "groq" (không vào bản sao lưu .pkcred, như khoá Gemini). 429 có "per day"/RPD/TPD hoặc chờ >15 phút → hết lượt hôm nay (`out` = ngày UTC). `AutoSub.cloud()`: Gemini trước; Gemini hết lượt (`daily`) hoặc từ chối khoá (`badKey`) và Groq còn dùng được → Groq. `AutoSub.cloudReady()` thay mọi chỗ `Gemini.hasKey && !outToday`. Status menu AI: "Đang dịch bằng Groq · model", "Gemini hôm nay x/y · Groq hôm nay n lần". Menu AI mục Bộ dịch: "Gemini · Groq" khi có khoá Groq. Cài đặt → Phụ đề → Dịch phụ đề: mục mới "Dự phòng: Groq" (Khoá API Groq, Mô hình Groq: gpt-oss-120b / llama-3.3-70b-versatile / qwen/qwen3-32b / moonshotai/kimi-k2-instruct, ghi chú không cần chạy curl).
 2. **Gemini không "suy nghĩ"** (`Gemini.withThinking`): mô hình `gemini-2.x` → `thinkingBudget` 0 (Pro: 128), `gemini-3+` → `thinkingLevel` "minimal" (Pro: "low"); Google trả 400 nhắc "thinking" thì nhớ mô hình đó (`NO_THINK`) và gửi lại không có. temperature 0,3 → **0,15**.
@@ -800,7 +829,7 @@ Sơn báo: xem phim web bằng trình phát của app, phụ đề dịch không
 - Hy-MT3 (`LocalMt`) chưa đổi lời dặn tên.
 - **Đã dựng bản thử (20/12/2026 ~11:25, Sơn 11:17 "build"):** commit `86f59c3`, run 50579961132 thành công (biên dịch qua lần đầu), tag `test` (versionName vẫn "4.7"). Gồm 15v + 15w + 15x. Chưa thử trên máy; Sơn cần dán khoá Groq ở Cài đặt → Phụ đề → Dịch phụ đề → Dự phòng: Groq.
 
-### 15y. Magnet: "Xem ngay" (stream chỉ phần sắp chiếu), TorBox, sửa bảng magnet bị lặp (20/12/2026 11:22–11:43; Sơn: "thêm dòng xem ngay, thêm torbox để a xem online thử trên torbox luôn, sửa lỗi lặp ở dưới"; CHƯA dựng)
+### 15y. Magnet: "Xem ngay" (stream chỉ phần sắp chiếu), TorBox, sửa bảng magnet bị lặp (20/12/2026 11:22–11:43; Sơn: "thêm dòng xem ngay, thêm torbox để a xem online thử trên torbox luôn, sửa lỗi lặp ở dưới"; lúc viết CHƯA dựng [nay: đã dựng e78f653, vào 4.8])
 - Bối cảnh: Sơn hỏi về TorBox / WebTorrent / VLC magnet / Offcloud / Premiumize. Kết luận đã báo: WebTorrent, VLC magnet không cần (readerPM đã có libtorrent; VLC desktop cần plugin vlc-bittorrent, Android không có); Offcloud/Premiumize/TorBox cùng loại PikPak; làm TorBox vì PikPak 10 TB đã đầy. Gói Free TorBox (tin 2024): 1 lượt cùng lúc, 10 lượt/tháng, ≤10 GB mỗi torrent, file 30 ngày không mở bị xoá; Essential ~3 USD/tháng. Chỉ nối tài khoản của Sơn, **không** gắn addon tìm phim (Torrentio…).
 1. **Bảng magnet** (`WebBrowserActivity.magnetMenu`): đầu bảng thêm "Xem ngay (stream trên máy)" và "Xem trên TorBox" (không cho ed2k). Bấm link magnet trên trang giờ mở bảng này (trước mở thẳng trang Torrent). **Lặp:** bảng thứ hai chồng lên (trang/clipboard gọi 2 lần) → giữ `magnetSheet` (Dialog), đang mở thì bỏ qua lần gọi sau.
 2. **Xem ngay** (`TorrentQuick.watchNow`, `TorrentStream.watch`): job `watchOnly`; mỗi lần đọc, `window()` đặt ưu tiên mảnh: từ mảnh đang đọc tới +256 MB (≥16 mảnh), 6 mảnh đầu TOP, giữ 2 mảnh đầu/cuối file (đầu file, chỉ mục MP4), còn lại IGNORE (chỉ đặt lại khi lệch ≥8 mảnh). `lastRead` cập nhật khi đọc/chờ mảnh; luồng `torrent-watch` 10 s một lần: 2 phút không ai đọc (đã thoát trình phát) và không "Lưu" → `stop()` (xoá file tạm) + Island "Đã dừng torrent xem ngay và xoá file tạm". "Lưu vào máy" trong mục Torrent (`keep`) → `wholeFile()` trả ưu tiên cả file. Hộp chờ "Xem ngay" (trạng thái, Huỷ); nhiều video → chọn; phát bằng `Stream.play` (máy chủ nội bộ).
@@ -808,12 +837,12 @@ Sơn báo: xem phim web bằng trình phát của app, phụ đề dịch không
 4. **Trang Torrent** (`TorrentActivity`): thanh chọn 4 nơi "NAS / PikPak / TorBox / Trên máy" (`TARGETS`); TorBox: lời giải thích gói, "Thêm torrent" gửi lên TorBox; mục "Trên TorBox · gói X · n" (dòng Khoá TorBox, danh sách, bấm Xem khi xong / chờ khi đang tải; giữ: Xem, Tải về máy qua `DownloadService.enqueueUrl`, Xoá khỏi TorBox). Danh sách làm mới cùng nhịp 2,5 s.
 - Chưa biên dịch thử (không có android.jar), chưa dựng, chưa thử trên máy. API libtorrent4j dùng thêm: `TorrentHandle.prioritizePieces(Priority[])`, `TorrentInfo.numPieces()`.
 
-### 15z. Dọn dung lượng: thêm các chỗ app chiếm bộ nhớ (20/12/2026 12:00; Sơn: "kiểm tra mục dung lượng có chỗ nào dùng dung lượng của máy có thể xóa thì thêm vào"; CHƯA dựng)
+### 15z. Dọn dung lượng: thêm các chỗ app chiếm bộ nhớ (20/12/2026 12:00; Sơn: "kiểm tra mục dung lượng có chỗ nào dùng dung lượng của máy có thể xóa thì thêm vào"; lúc viết CHƯA dựng [nay: đã dựng e78f653, vào 4.8])
 - `SettingsDialog.cacheDialog` ("Bộ nhớ đệm", mở từ nút dọn trong "Dung lượng"): thêm 5 mục (chỉ số 6–10): Phụ đề AI đã nghe (`files/autosub`, cảnh báo phải nghe lại); Torrent còn sót (`TorrentStream.leftovers`: thư mục `torrent/*` không thuộc job đang chạy + `torrent-files/`); File tải dở bị bỏ lại (`DownloadService.orphanTmp`: `files/dl-tmp/<uid>` mà uid không có trong `ALL` hoặc hàng đợi đã lưu "queue" → không đụng việc tải đang dừng/chờ); Video, ảnh, file Telegram (`SettingsDialog.tgFiles`: các thư mục con của `filesDir/tdlib`, giữ file database ở gốc nên không đăng xuất); Bản cập nhật APK (`cache/updates`). Tổng tính thêm các mục này. Lời nhắc: mô hình AI xoá ở Cài đặt → Phụ đề → Phụ đề AI trên máy.
 - `StorageDialog` (thước "Trên máy"): thêm 2 phần: "AI (mô hình, phụ đề đã nghe)" (tím B388FF) và "Torrent, tải dở, Telegram" (xanh ngọc 4DD0E1); trước đây "app dùng" bỏ sót các thứ này (mô hình AI có thể vài GB).
 - Câu hỏi của Sơn về chọn file trong torrent: hiện tab "Trên máy" tự chọn video lớn nhất, sau khi có thông tin thì bấm giữ torrent → "Chọn video khác" (chỉ video, một file). Chưa có danh sách mọi file / chọn nhiều file cho NAS, PikPak, Trên máy → đề xuất bảng chọn file, chờ Sơn duyệt + minh hoạ.
 
-### 15aa. Chọn file trong torrent + TorBox thành nguồn trong Thư viện (20/12/2026 12:05–12:30; Sơn: "có làm luôn", "với Torbox làm một mục chọn nguồn trong Thư viện giống NAS"; CHƯA dựng)
+### 15aa. Chọn file trong torrent + TorBox thành nguồn trong Thư viện (20/12/2026 12:05–12:30; Sơn: "có làm luôn", "với Torbox làm một mục chọn nguồn trong Thư viện giống NAS"; lúc viết CHƯA dựng [nay: đã dựng e78f653, vào 4.8])
 - **Bảng chọn file** (`TorrentPick.java` mới): hộp thoại danh sách mọi file (tên, dung lượng, thư mục con), tick sẵn video (trừ tên có "sample") và phụ đề (srt/ass/ssa/vtt/sub/idx/sup); không có video/phụ đề thì tick hết. Dòng đầu "n file · đã chọn k · X / tổng"; nút "Tải X GB", "Chọn hết/Bỏ hết", "Huỷ". Torrent 1 file thì bỏ qua bảng.
 - `TorrentActivity.withFiles`: với tab **Trên máy** và **NAS**, bấm Thêm torrent → `TorrentStream.meta()` (`fetchMagnet` 60 s trên điện thoại, thư mục tạm `torrent/meta-*` xoá ngay) → bảng chọn. Không lấy được (không ai trả lời) → gửi cả torrent như cũ + toast. Mở file .torrent cũng hiện bảng. ed2k/PikPak/TorBox: vẫn cả torrent (API PikPak, TorBox chưa kiểm cách chọn file).
 - Trên máy: `Job.want` (Set chỉ số file); `start/startFile(..., want)` (magnet đã lấy thông tin ghi thành `torrent-files/<hash>.torrent`); `run()` ưu tiên file đã tick, phát video lớn nhất trong số đã tick; `complete()` = mọi file tick xong; "Lưu vào máy" lưu thêm các file tick khác (`doneFile` → `DownloadService.enqueueUrl`); `choose()`/`wholeFile()` giữ các file tick.
@@ -822,12 +851,12 @@ Sơn báo: xem phim web bằng trình phát của app, phụ đề dịch không
 - Sơn hỏi gắn Torrentio/kho tìm của Stremio: đã từ chối (giữ đúng mục "không tích hợp nguồn tìm phim lậu"), chỉ dùng magnet Sơn tự dán/bấm.
 - Chưa biên dịch. API dùng thêm: `FileStorage.totalSize()`, `filePath(i)`, `Sha1Hash.toHex()`, okhttp `RequestBody.create(byte[], MediaType)`.
 
-### 15ab. Bảng magnet báo "Đã có trong PikPak" (20/12/2026 12:35; CHƯA dựng)
+### 15ab. Bảng magnet báo "Đã có trong PikPak" (20/12/2026 12:35; lúc viết CHƯA dựng [nay: đã dựng 0aea25a, vào 4.8])
 - Sơn gửi repo tuanvhit/Ext.to-PikPak-Assistant (extension Chrome tìm phim trên ext.to + kiểm tra PikPak) và xin làm "chỗ tự thêm link nguồn, hiện bảng kết quả". Đã từ chối phần tìm/gom kết quả (vẫn là bộ tìm torrent lậu, giống Torrentio); chỉ làm phần quy trình chung.
 - Đã có sẵn từ trước, không làm lại: bắt magnet khi trang bấm Copy (`WebBrowserActivity.clipWatch`), dấu trang (ngôi sao trên thanh địa chỉ, ghim ở trang đầu, `Prefs.bookmarks`).
 - Mới: `PikPakApi.findOffline(magnet)` đọc 100 việc "Tải ngoại tuyến" gần nhất (đang chạy/chờ/xong), so info hash (`params.url` của việc, `TorrentStream.btih()` đổi cả base32 sang hex), không có thì so tên `dn`. `OfflineTask.url` mới. Bảng magnet (khi đã đăng nhập PikPak) có dòng chữ trên nút PikPak: "Đang xem…" → "✓ Đã có trong PikPak của anh (đang tải x%): tên" (xanh) hoặc "Chưa có trong PikPak của anh". Lời nhắc khoá TorBox trong bảng đổi thành "Thư viện → nguồn TorBox".
 
-### 15ac. TorBox gói free: mở trang web; công tắc ẩn TorBox (20/12/2026 12:41; CHƯA dựng)
+### 15ac. TorBox gói free: mở trang web; công tắc ẩn TorBox (20/12/2026 12:41; lúc viết CHƯA dựng [nay: đã dựng 0aea25a, vào 4.8])
 - Sơn kiểm tra: gói free TorBox không có API key (trang Settings hiện "Upgrade to Access API"). Sơn hỏi đăng nhập thay khoá → từ chối (dùng phiên web để gọi API là lách giới hạn gói). Sơn chọn: chưa có khoá thì mở trang web TorBox + công tắc ẩn.
 - `TorrentQuick.web(a, magnet)`: chép magnet (trong trình duyệt dùng `copyQuiet` để bảng magnet không bật lại), mở `https://torbox.app/dashboard` trong trình duyệt của app (đang ở trình duyệt thì `openTab`, tab mới). `TorrentQuick.torbox` không khoá → `web`.
 - Bảng magnet: có khoá → "Xem trên TorBox"; không khoá → "Mở TorBox trên web". Nguồn Thư viện "TorBox": không khoá → mở web. Tab TorBox ở trang Torrent: không khoá, Thêm torrent → web; lời giải thích mới.
@@ -846,7 +875,7 @@ Sơn báo: xem phim web bằng trình phát của app, phụ đề dịch không
 - Sửa: thư mục theo info hash `torrent/<btih hex>` (magnet: `btih()`; file .torrent: `fileHash()` qua `TorrentInfo`); thêm lại cùng torrent → libtorrent kiểm tra file sẵn có rồi tải tiếp. `start()` cũng trả job đang chạy cùng hash (magnet và .torrent của cùng torrent không thành 2 job). Chưa khôi phục tự động danh sách khi mở lại app (phải bấm Thêm lại).
 - Bảng giữ torrent: dòng "Tạm dừng" / "Tải tiếp" (`TorrentStream.pause` → `TorrentHandle.pause()/resume()`, `Job.paused`, info "x% · Tạm dừng").
 
-### 15ag. Groq thành bộ dịch chọn được (20/12/2026 13:17; Sơn: "là lựa chọn chứ ko phải dùng xong cái này mới đến cái kia"; CHƯA dựng)
+### 15ag. Groq thành bộ dịch chọn được (20/12/2026 13:17; Sơn: "là lựa chọn chứ ko phải dùng xong cái này mới đến cái kia"; lúc viết CHƯA dựng [nay: đã dựng 36064ee, vào 4.8])
 - Pref `mt_engine` (prefs "settings") có 3 giá trị: "gemini" | "groq" | "local". `LocalMt.engine/setEngine/groqChosen/cloudName` (giữ `chosen()` = local).
 - `AutoSub.cloud()`: chọn Groq → Groq trước; Groq hết lượt/khoá hỏng mà Gemini còn → Gemini. Chọn Gemini → như cũ (Gemini trước, Groq dự phòng). Dòng trạng thái không ghi "(Gemini hết lượt…)" khi Groq là bộ đã chọn.
 - Menu AI (`AutoSubUi`) mục Bộ dịch: 3 dòng Gemini / Groq / Hy-MT3; `choose(c, engine, …)`; thiếu khoá → `noKey(a, "Groq"|"Gemini")`. Chữ mô tả các mục dịch dùng tên bộ đang chọn.
@@ -854,18 +883,18 @@ Sơn báo: xem phim web bằng trình phát của app, phụ đề dịch không
 - Video 13:11 (web HLS, VLC báo không phát được; ExoPlayer phát được): đoạn HLS ngụy trang ảnh → VLC không đọc. Sơn: "có exo rồi thì cũng ko là vấn đề". Không làm proxy riêng cho trang đó.
 - Lưu ý: video 12:58 (torrent đứng 0:00) là ExoPlayer (thanh có 1x, hẹn giờ), không phải VLC.
 
-### 15ah. Torrent: vào phim nhanh hơn (tìm chỉ mục MP4) + thẻ "Đang tải đầu phim" trên trình phát (20/12/2026 13:30; Sơn: "làm cả 2, thông báo không chiếm chỗ mà dễ nhìn"; CHƯA dựng)
+### 15ah. Torrent: vào phim nhanh hơn (tìm chỉ mục MP4) + thẻ "Đang tải đầu phim" trên trình phát (20/12/2026 13:30; Sơn: "làm cả 2, thông báo không chiếm chỗ mà dễ nhìn"; lúc viết CHƯA dựng [nay: đã dựng 36064ee, vào 4.8])
 - Video 13:22: lần 1 bấm Xem lúc 42 %, 2,1 MB/s → đứng 00:00 ~15 s (đang tải 32 MB hai đầu); lần 2 lúc 75 %, 8 MB/s → chạy ngay.
 - `TorrentStream.edges(j, …)`: đầu 4 MB + đoán cuối 16 MB (TOP), ghi `Job.startNeed` (mảnh cần trước khi có hình) và `keepTailFrom`.
 - `locateIndex(j)` (luồng "torrent-index", chỉ .mp4/.m4v/.mov; gọi sau khi bắt đầu và sau `choose`): đọc tiêu đề các hộp cấp 1 từ đầu file (`readAt` chờ đúng mảnh, tối đa 60 s/mảnh, size 64-bit, size 0) tới khi gặp "moov" → TOP đúng các mảnh moov, trả 16 MB đoán ở cuối về DEFAULT (Xem ngay: IGNORE), `startNeed` = đầu 4 MB + moov; moov ở đầu thì không giữ đuôi. `window()` giữ từ `keepTailFrom`.
 - Đợi trong `source().read`: `Job.waitPiece/waitSince`. `TorrentStream.waitHint()` (đợi >0,7 s): "Đang tải đầu phim x/y MB · tốc độ · n nguồn" + tiến độ (khi `startNeed` chưa đủ), "Đang tải đoạn phim tiếp theo · …", "Chưa có nguồn nào chia sẻ, đang tìm…", "Torrent đang tạm dừng…".
 - `TorrentHint.attach(activity)` (gọi trong onCreate của PlayerActivity và VlcPlayerActivity, sau setContentView): viên thuốc đen mờ 70 %, chữ trắng 12,5sp đậm một dòng, vạch tiến độ 2 dp màu accent, ở giữa màn hình dịch xuống 64 dp (dưới nút phát/vòng quay), hiện/ẩn mờ dần, làm mới 0,5 s, không bắt chạm.
 
-### 15ai. Số seed / leech của torrent (20/12/2026 13:36; Sơn: "cho thêm seeder và leecher để biết chọn nguồn khác"; CHƯA dựng)
+### 15ai. Số seed / leech của torrent (20/12/2026 13:36; Sơn: "cho thêm seeder và leecher để biết chọn nguồn khác"; lúc viết CHƯA dựng [nay: đã dựng 36064ee, vào 4.8])
 - `TrackerScrape.java` mới: tracker lấy từ `tr=` của magnet và danh sách announce của .torrent (`TorrentInfo.trackers()`); hỏi tối đa 8 tracker song song, chờ ≤6 s: UDP (BEP 15: connect 0x41727101980 → scrape action 2) và HTTP (đổi "announce" → "scrape", đọc `8:completei…e`, `10:incompletei…e`); lấy số lớn nhất. `text()`: "120 seed · 35 leech", 0 seed → "không ai giữ đủ file…", <5 → "ít người chia sẻ, có thể chậm" (chữ cam), không tracker → "chỉ tìm nguồn qua DHT".
 - Hiện ở: bảng magnet trong trình duyệt (dòng dưới tiêu đề), hộp chờ Xem ngay (dòng thứ 3), bảng "Chọn video trong torrent" (Xem ngay), bảng chọn file (`TorrentPick.show(a, magnet, data, …)`, dưới dòng đếm file). Helper `TorrentQuick.swarmLine/swarmInto`.
 
-### 15aj. Viên báo torrent thu nhỏ ở góc (20/12/2026 14:09; Sơn: "hơi chiếm chỗ… 1 viên nhỏ nhấn vào thì nở ra rồi mấy giây thu nhỏ"; CHƯA dựng)
+### 15aj. Viên báo torrent thu nhỏ ở góc (20/12/2026 14:09; Sơn: "hơi chiếm chỗ… 1 viên nhỏ nhấn vào thì nở ra rồi mấy giây thu nhỏ"; lúc viết CHƯA dựng [nay: vào 4.8])
 - `TorrentHint` viết lại: viên nhỏ góc trên phải (dưới hàng nút trên 64 dp, cách lề phải 12 dp), nền đen 60 %, vòng quay 12 dp + chữ ngắn 11,5sp ("62%" khi tải đầu phim, "2.3 MB/s" khi chờ đoạn tiếp, "0 nguồn", "Tạm dừng"). Bấm → nở ra câu đầy đủ + vạch tiến độ, 4 s sau tự thu lại (bấm lần nữa cũng thu). `waitHint()` trả thêm phần tử thứ 3 là chữ ngắn.
 
 ### 15ak. VLC đọc HLS có "đầu giả" + tự chuyển ExoPlayer (20/12/2026 14:50; phát hành 4.8.1)
@@ -903,7 +932,7 @@ Sơn báo: xem phim web bằng trình phát của app, phụ đề dịch không
 - Chưa biên dịch thử trước khi dựng; chưa thử trên máy. Lần dựng đầu sẽ tải ~2,3 GB mô hình lên release (lâu hơn bình thường).
 - **Đã dựng bản thử** (tag `test`): run `50606033844`, commit `7c40295` (run trước `50605471693` lỗi biên dịch thừa ")" ở tên .srt nhưng bước CI đã tải xong mô hình). Đã kiểm trên release `asr-models`: qwen3-asr-*, haas-ja-*, moonshine-{ja,ko,zh,vi}-*, moonshine-LICENSE.txt, dpdfnet2.onnx đều có, đúng cỡ. Chưa thử trên máy.
 
-### 15an. App thoát khi đổi Groq → Hy-MT3 mà không có log (20/12/2026 17:00; CHƯA dựng)
+### 15an. App thoát khi đổi Groq → Hy-MT3 mà không có log (20/12/2026 17:00; lúc viết CHƯA dựng [nay: đã dựng 0f8f435, chỉ ở bản thử])
 - Sơn: đang xem (VLC, phim Nhật) đổi bộ dịch Groq → Hy-MT3 thì app thoát; "Log lỗi gần nhất" không có gì. Nghi: mở Hy-MT3 (GGUF 1,35 GB, llama.cpp) cùng lúc VLC + mô hình nghe (có thể Haas 652 MB) → hệ thống Huawei giết vì bộ nhớ mà không gắn lý do quen (reason khác/0) hoặc lỗi native; `exitReason` cũ bỏ qua lý do lạ.
 - `CrashLog`: `mark(ctx, việc)` (ghi việc đang làm + RAM máy trống/tổng, Java, native heap, `commit()` ngay) và `done(ctx)`; gọi quanh `LocalMt.open` (nInit) và `AutoSub.ensureModel`. Lần mở app sau, `checkExit` đọc dấu này: lần thoát xảy ra sau dấu → luôn ghi log (kể cả lý do không tên) kèm dòng "Lúc đó app đang: …". `exitReason`: lý do không có trong danh sách mà app đang trên màn hình → ghi "Hệ thống đóng app lúc đang mở (reason=N)"; bỏ qua EXIT_SELF, USER_REQUESTED, PACKAGE_UPDATED.
 - Sơn hỏi vì sao Hy-MT3 chậm hơn Gemini/Groq: đã giải thích (CPU điện thoại sinh từng chữ ~vài chục token/giây; Gemini/Groq chạy trên máy chủ chuyên dụng hàng trăm–nghìn token/giây; mạng chỉ thêm ~0,5 s mỗi lô 50 câu).

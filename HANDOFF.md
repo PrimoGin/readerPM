@@ -12,7 +12,7 @@ Tài liệu bàn giao cho phiên làm việc sau. Viết ngày 16/12/2026, cập
 - **Bản chính (tag `latest`):** **4.8.2** (versionCode 55), `main` = `dfb98d8`, phát hành 20/12/2026 ~15:45.
 - **Bản thử (tag `test`):** run `50825822768`, commit `bc59ab3` (21/12/2026 21:49), `readerPM-arm64-v8a.apk` 93.675.328 byte, cùng chứng chỉ. = 4.8.2 + 15am (Qwen3-ASR, Haas-ja, Moonshine, DPDFNet) + 15an (log khi app tự thoát) + 15ao (Giao diện Fragma, đã sửa 3 lỗi thanh tab). Chưa ai thử trên máy.
 - **Nhánh `claude/project-thread-4u05yu`** hơn `main` 15 commit (chính là 15am, 15an, 15ao + ghi chép). Chưa gộp; gộp/phát hành chỉ khi Sơn nói.
-- **22/12 11:08 VIỆC MỚI: readerPM cho iPhone** (đang bàn, chưa có mã app, chưa có repo) → mục **18**. Chờ Sơn: duyệt minh hoạ, tạo repo private, cho biết đời iPhone + iOS.
+- **22/12 11:30 readerPM cho iPhone: ĐÃ TÁCH sang repo private `PrimoGin/readerPM-iOS` và phiên khác** (minh hoạ đã duyệt, máy iPhone 15 Pro). Đọc và ghi tiếp ở HANDOFF của repo đó; phiên này chỉ làm Android. Mục 18 giữ làm lịch sử.
 - **Chờ Sơn:** thử bản test (mô hình nghe mới; Giao diện Fragma: thanh tab, trình phát, thư viện, duyệt tệp, đăng nhập); nếu đổi Groq → Hy-MT3 vẫn thoát app thì gửi "Log lỗi gần nhất". Các việc gom và đề xuất còn để ngỏ ở dưới.
 - Các dòng dưới đây (tới hết danh sách gom) viết ngày 20–21/12; dòng nào đã cũ có ghi chú "[đã cũ]".
 
@@ -955,7 +955,7 @@ Sơn báo: xem phim web bằng trình phát của app, phụ đề dịch không
 - **21:46 Sơn nói "build"** cho 3 chỗ sửa thanh tab: dựng lên tag `test` (kết quả dòng dưới).
 - **Đã dựng (21/12/2026 21:49):** commit `bc59ab3`, run `50825822768` thành công. Tag test: `readerPM-arm64-v8a.apk` 93.675.328 byte, chứng chỉ SHA-256 c7506ac4…a676, dex có code mới (`unstick`, `nav_list`). Gồm Giao diện Fragma + 3 chỗ sửa thanh tab + 15am/15an. Không gộp main; latest vẫn 4.8.2. Chưa thử trên máy.
 
-## 18. readerPM cho iPhone (22/12/2026 11:08–11:30, đang bàn, CHƯA có mã app)
+## 18. readerPM cho iPhone (22/12/2026, ĐÃ CHUYỂN sang repo `PrimoGin/readerPM-iOS`, mục này chỉ là lịch sử)
 **Sơn chốt (11:18):** làm PikPak, NAS, lõi VLC, phụ đề, dịch Gemini/Groq; làm Telegram; phụ đề AI chỉ mô hình nhẹ; trình duyệt bắt link (nghiên cứu); tải video: cách 1 (bắt link) + thử cách 2 (gắn Python + yt-dlp). **BỎ:** torrent, tải nền, tự cập nhật trong app, dịch trên máy (Hy-MT3), mô hình nặng (Qwen3, Haas, Parakeet).
 - Viết lại bằng Swift/SwiftUI, repo private riêng (Sơn tạo); dựng .ipa bằng GitHub Actions máy macOS (phút tính đắt hơn Linux → gom việc rồi mới dựng). Cài như readestPM: Apple ID miễn phí, 7 ngày, tối đa 3 app/máy.
 - **Minh hoạ:** https://claude.ai/artifact/UnrRBgVAYFknGXtbrC4Tty (Thư viện, Trình duyệt, Tải về, Phụ đề AI, Trình phát; màu bộ Kỳ lân tối). Chờ Sơn duyệt.

@@ -1,17 +1,18 @@
 # HANDOFF – readerPM
 
-Tài liệu bàn giao cho phiên làm việc sau. Viết ngày 16/12/2026, cập nhật lần cuối **22/12/2026 06:10 trên nhánh `claude/project-thread-4u05yu`** (đọc mục 0 trước). Ban đầu viết đối chiếu giữa phiên build cũ trên claude.ai ("Ứng dụng APK đọc file PikPak", 266 lượt, đọc hết từ lượt 0 đến 265) và mã nguồn trong repo lúc này.
+Tài liệu bàn giao cho phiên làm việc sau. Viết ngày 16/12/2026, cập nhật lần cuối **22/12/2026 11:30 trên nhánh `claude/project-thread-4u05yu`** (đọc mục 0 trước). Ban đầu viết đối chiếu giữa phiên build cũ trên claude.ai ("Ứng dụng APK đọc file PikPak", 266 lượt, đọc hết từ lượt 0 đến 265) và mã nguồn trong repo lúc này.
 
 > Không có token, mật khẩu hay khoá nào trong file này. Chỉ ghi **tên** secret.
 
 ---
 
-## 0. Bắt đầu ở đây (cập nhật 22/12/2026 06:10) – đọc trước nhất
+## 0. Bắt đầu ở đây (cập nhật 22/12/2026 11:30) – đọc trước nhất
 
-### ▶ Trạng thái mới nhất (22/12/2026 06:10) – đọc cái này trước
+### ▶ Trạng thái mới nhất (22/12/2026 11:30) – đọc cái này trước
 - **Bản chính (tag `latest`):** **4.8.2** (versionCode 55), `main` = `dfb98d8`, phát hành 20/12/2026 ~15:45.
 - **Bản thử (tag `test`):** run `50825822768`, commit `bc59ab3` (21/12/2026 21:49), `readerPM-arm64-v8a.apk` 93.675.328 byte, cùng chứng chỉ. = 4.8.2 + 15am (Qwen3-ASR, Haas-ja, Moonshine, DPDFNet) + 15an (log khi app tự thoát) + 15ao (Giao diện Fragma, đã sửa 3 lỗi thanh tab). Chưa ai thử trên máy.
 - **Nhánh `claude/project-thread-4u05yu`** hơn `main` 15 commit (chính là 15am, 15an, 15ao + ghi chép). Chưa gộp; gộp/phát hành chỉ khi Sơn nói.
+- **22/12 11:08 VIỆC MỚI: readerPM cho iPhone** (đang bàn, chưa có mã app, chưa có repo) → mục **18**. Chờ Sơn: duyệt minh hoạ, tạo repo private, cho biết đời iPhone + iOS.
 - **Chờ Sơn:** thử bản test (mô hình nghe mới; Giao diện Fragma: thanh tab, trình phát, thư viện, duyệt tệp, đăng nhập); nếu đổi Groq → Hy-MT3 vẫn thoát app thì gửi "Log lỗi gần nhất". Các việc gom và đề xuất còn để ngỏ ở dưới.
 - Các dòng dưới đây (tới hết danh sách gom) viết ngày 20–21/12; dòng nào đã cũ có ghi chú "[đã cũ]".
 
@@ -953,3 +954,12 @@ Sơn báo: xem phim web bằng trình phát của app, phụ đề dịch không
 - **21:41 Sơn hỏi "có bị lại lỗi mất thanh tab không" → 21:43 "Sửa luôn":** thanh có thể kẹt ẩn khi (a) cuộn xuống cho thanh ẩn rồi sang tab khác, quay về vẫn ẩn; (b) thanh đang ẩn mà danh sách ngắn lại, không cuộn được. Sửa: `NavBar.attach` (mỗi lần mở/quay về màn) gọi `Glass.reveal` hiện thanh ngay; `Glass.scrolled` nhớ danh sách vừa làm thanh ẩn (tag `nav_list`, WeakReference), sau mỗi lần dàn trang (`unstick`) nếu danh sách đó đã về đầu, không cuộn được nữa hay không còn hiện thì thanh trượt lên lại. Vẫn giữ trượt khi cuộn như Sơn chọn. Thanh của khung chat Telegram (tự đặt, `floatOver=false`) không đổi. `[skip ci]`, chưa dựng; gom chung với 2 chỗ sửa trên.
 - **21:46 Sơn nói "build"** cho 3 chỗ sửa thanh tab: dựng lên tag `test` (kết quả dòng dưới).
 - **Đã dựng (21/12/2026 21:49):** commit `bc59ab3`, run `50825822768` thành công. Tag test: `readerPM-arm64-v8a.apk` 93.675.328 byte, chứng chỉ SHA-256 c7506ac4…a676, dex có code mới (`unstick`, `nav_list`). Gồm Giao diện Fragma + 3 chỗ sửa thanh tab + 15am/15an. Không gộp main; latest vẫn 4.8.2. Chưa thử trên máy.
+
+## 18. readerPM cho iPhone (22/12/2026 11:08–11:30, đang bàn, CHƯA có mã app)
+**Sơn chốt (11:18):** làm PikPak, NAS, lõi VLC, phụ đề, dịch Gemini/Groq; làm Telegram; phụ đề AI chỉ mô hình nhẹ; trình duyệt bắt link (nghiên cứu); tải video: cách 1 (bắt link) + thử cách 2 (gắn Python + yt-dlp). **BỎ:** torrent, tải nền, tự cập nhật trong app, dịch trên máy (Hy-MT3), mô hình nặng (Qwen3, Haas, Parakeet).
+- Viết lại bằng Swift/SwiftUI, repo private riêng (Sơn tạo); dựng .ipa bằng GitHub Actions máy macOS (phút tính đắt hơn Linux → gom việc rồi mới dựng). Cài như readestPM: Apple ID miễn phí, 7 ngày, tối đa 3 app/máy.
+- **Minh hoạ:** https://claude.ai/artifact/UnrRBgVAYFknGXtbrC4Tty (Thư viện, Trình duyệt, Tải về, Phụ đề AI, Trình phát; màu bộ Kỳ lân tối). Chờ Sơn duyệt.
+- **Bắt link (cách 1):** WKWebView không có shouldInterceptRequest. `ios/capture.js` chèn bằng WKUserScript (atDocumentStart, forMainFrameOnly=false, content world = page): hook fetch/XHR (đuôi + Content-Type), HTMLMediaElement.src, loadstart/play, PerformanceObserver, Worker dạng blob → `webkit.messageHandlers.media`. Lấy cookie bằng WKHTTPCookieStore. Thử `ios/capture_test.py` trên CHROMIUM (chưa phải WebKit): 7/7 ca bắt được (m3u8 gốc, thẻ source, XHR kiểu hls.js, link không đuôi, iframe khác tên miền, worker, worker không đuôi). Không bắt được: worker không phải blob, trang chống hook, DRM (không làm).
+- **yt-dlp (cách 2), số đo thật:** Python 3.13-b20 iOS (BeeWare Python-Apple-support) rút gọn (bỏ test, idlelib, tkinter, unittest, ensurepip…) + yt-dlp 2026.12.12 = **11,4 MB nén** (~34 MB sau cài). yt-dlp vẫn nạp được khi chặn các gói đã bỏ (thử Python 3.13 trên Linux). YouTube cần bộ chạy JS: thử plugin yt-dlp-apple-webkit-jsi. yt-dlp để trong Documents để tự tải bản mới. Tải và ghép làm trong app (URLSession + ffmpeg dạng thư viện, không chạy được chương trình con).
+- **Cỡ các phần khác (arm64, nén):** MobileVLCKit 3.6.0 14,5 MB; TDLibFramework 1.8.71 22,7 MB; sherpa-onnx + onnxruntime ước ~11 MB (theo bản Android). Cả .ipa ước 65–75 MB, chưa kể mô hình tải riêng.
+- Thứ tự: (1) PikPak, NAS, VLC, phụ đề, Gemini/Groq; (2) trình duyệt + tải + thử yt-dlp; (3) phụ đề AI SenseVoice/Moonshine; (4) Telegram.

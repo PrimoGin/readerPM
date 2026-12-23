@@ -9,6 +9,7 @@ Tài liệu bàn giao cho phiên làm việc sau. Viết ngày 16/12/2026, cập
 ## 0. Bắt đầu ở đây (cập nhật 24/12/2026 00:05) – đọc trước nhất
 
 ### ▶ Trạng thái mới nhất (24/12/2026 00:05) – đọc cái này trước
+- **BẢN THỬ HIỆN TẠI (tag `test`): run `51392337048`, commit `13adf80`, 24/12/2026 00:22**, 93.676.256 byte, cùng khoá ký với bản 4.8.2. = bản thử 21/12 + Cohere Nano (15ap) + sửa bộ dịch (15aq). Ba file `cohere-nano-*` đã có trên `asr-models`, tải về đúng sha256. Chưa thử trên máy. Các dòng "CHƯA dựng" và "bản thử `bc59ab3`" ở dưới là cũ.
 - **24/12 Rà bộ dịch** (mục **15aq**): ưu tiên Gemini 3.8 Flash cho đoạn dài, Lite cho câu lẻ; sửa nhịp gọi và danh sách mô hình Groq. Đã viết; Sơn nói "Build" 00:16, đang dựng bản thử cùng Cohere Nano.
 - **23/12 23:30 Dò mô hình nghe mới** (mục **15ap**, chưa có mã): Cohere Transcribe 2.0 Nano đã chạy được với sherpa-onnx 2.0.4 nhờ `tools/wrap_cohere_nano.py`, đã viết vào app thành một lựa chọn "Bộ nghe phim", **CHƯA dựng, chờ Sơn nói build**. Lần dựng đầu sẽ lâu hơn vì đưa mô hình lên kho.
 - **23/12 23:42 Sơn chuyển repo sang công khai** (GitHub Actions trên repo riêng tư đang bị chặn). HANDOFF này ai cũng đọc được: đừng ghi thêm chuyện riêng của Sơn.

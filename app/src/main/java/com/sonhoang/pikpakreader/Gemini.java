@@ -39,15 +39,16 @@ final class Gemini {
      * The free-tier models to use, in order, with their limits (calls a minute, calls a day) as AI Studio shows
      * them for Sơn's key on 18/12/2026 (about 1,100 calls a day together). Matched by name against Google's own
      * model list, so the exact ids come from Google. When one model's calls for the day run out, the next one is
-     * used. Models with no free calls (3.1 Pro, 2 Flash, 2 Flash Lite, 4 Neon, 4 Carbon) are left out on purpose.
+     * used. Best translators first (Sơn 24/12/2026); they have only 20 calls a day each, so they get the full
+     * batches and the Lite models the small ones (see {@link #translate}). Models with no free calls (3.1 Pro, 2 Flash, 2 Flash Lite, 4 Neon, 4 Carbon) are left out on purpose.
      */
     private static final Object[][] PLAN = {
-            {"3 5 flash lite", 15, 500},
-            {"3 1 flash lite", 15, 500},
             {"3 8 flash", 5, 20},
+            {"4 hydrogen", 5, 20},
             {"3 6 flash", 5, 20},
             {"3 flash", 5, 20},
-            {"4 hydrogen", 5, 20},
+            {"3 5 flash lite", 15, 500},
+            {"3 1 flash lite", 15, 500},
             {"2 5 flash lite", 10, 20},
     };
 
@@ -69,6 +70,11 @@ final class Gemini {
             this.badKey = badKey;
             this.retryMs = retryMs;
         }
+    }
+
+    /** The model answered without a translation (refused the lines, or nothing). */
+    private static final class NoAnswer extends IOException {
+        NoAnswer(String m) { super(m); }
     }
 
     private static SharedPreferences sp(Context c) {
@@ -116,11 +122,45 @@ final class Gemini {
                         o.optInt("rpm", 5), o.optInt("rpd", 20)));
             }
         } catch (Exception ignored) { }
+        // a chain saved by an older version has the old order
+        java.util.Collections.sort(out, (a, b) -> rank(a) - rank(b));
         return out;
     }
 
+    /** Place in {@link #PLAN}; last when it is not there. */
+    private static int rank(Model m) {
+        String a = core(m.id), b = core("gemini " + m.label.replaceFirst("(?i)^gemini\\s*", ""));
+        for (int i = 0; i < PLAN.length; i++) if (PLAN[i][0].equals(a) || PLAN[i][0].equals(b)) return i;
+        return PLAN.length;
+    }
+
+    private static boolean lite(Model m) { return m.id.toLowerCase(Locale.ROOT).contains("lite"); }
+
+    /** From this many lines on, a call is worth one of the 20 a day a strong model has. */
+    private static final int STRONG_LINES = 20;
+    /** Models that were overloaded or gave no translation: left alone until then. */
+    private static final java.util.Map<String, Long> COOL = new java.util.concurrent.ConcurrentHashMap<>();
+
+    /** The model for a call of {@code n} lines: strong ones first for a full batch, Lite first for a small one; null: none left. */
+    private static Model pick(Context c, int n) {
+        Model any = null, other = null;
+        long now = System.currentTimeMillis();
+        for (Model m : chain(c)) {
+            if (left(c, m) <= 0) continue;
+            if (any == null) any = m;
+            Long until = COOL.get(m.id);
+            if (until != null && until > now) continue;
+            if (n >= STRONG_LINES || lite(m)) return m;
+            if (other == null) other = m;
+        }
+        return other != null ? other : any;
+    }
+
+    private static volatile String lastLabel = "";
+
     /** The model in use now (the first one with calls left today), or "". */
     static String model(Context c) {
+        if (!lastLabel.isEmpty()) return lastLabel;
         for (Model m : chain(c)) if (left(c, m) > 0) return m.label;
         List<Model> ch = chain(c);
         return ch.isEmpty() ? "" : ch.get(0).label;
@@ -276,7 +316,7 @@ final class Gemini {
             sb.append(m.label).append(" ").append(used(c, m)).append("/").append(m.perDay);
             if (left(c, m) == 0) sb.append(" (hết)");
         }
-        sb.append(". Hết lượt mô hình trước thì tự dùng mô hình sau.");
+        sb.append(". Đoạn dài dùng mô hình dịch tốt trước, câu lẻ dùng bản Lite; hết lượt thì tự đổi.");
         return sb.toString();
     }
 
@@ -305,10 +345,10 @@ final class Gemini {
         if (chain(c).isEmpty()) pickModel(c);
         JSONObject body = request(context, lines, target, src);
         boolean picked = false;
+        int moves = 0;
         synchronized (TURN) {
             while (true) {
-                Model use = null;
-                for (Model m : chain(c)) if (left(c, m) > 0) { use = m; break; }
+                Model use = pick(c, lines.size());
                 if (use == null) throw new Refused("Đã hết lượt gọi Gemini hôm nay (mọi mô hình)", true, false, 0);
                 // keep within this model's calls a minute
                 long wait = lastCall + use.gapMs() - System.currentTimeMillis();
@@ -321,9 +361,21 @@ final class Gemini {
                     out = call(c, key, use, body);
                 } catch (Refused e) {
                     if (e.daily) { markOut(c, use); continue; }      // this model is done for today: next one
-                    throw e;
+                    if (e.badKey) throw e;
+                    // overloaded or calling too fast: another model takes this batch
+                    COOL.put(use.id, System.currentTimeMillis() + Math.max(60_000, e.retryMs));
+                    if (++moves > 2) throw e;
+                    continue;
+                } catch (NoAnswer e) {
+                    // it would not translate these lines: asking it again would only spend its calls
+                    COOL.put(use.id, System.currentTimeMillis() + 10 * 60_000);
+                    if (++moves > 2) throw e;
+                    continue;
                 }
-                if (out != null) return parse(out, lines.size());
+                if (out != null) {
+                    lastLabel = use.label;
+                    return parse(out, lines.size());
+                }
                 // the model went away: ask Google for the list again, once
                 markOut(c, use);
                 if (picked) continue;
@@ -352,7 +404,8 @@ final class Gemini {
             boolean pro = m.contains("pro");
             JSONObject think = new JSONObject();
             if (m.contains("gemini-2.")) think.put("thinkingBudget", pro ? 128 : 0);
-            else if (m.matches(".*gemini-[3-9].*")) think.put("thinkingLevel", pro ? "low" : "minimal");
+            // Gemini 4 has no "minimal": low is its least
+            else if (m.matches(".*gemini-[3-9].*")) think.put("thinkingLevel", pro || !m.contains("gemini-3") ? "low" : "minimal");
             else return body;
             JSONObject b = new JSONObject(body.toString());
             b.getJSONObject("generationConfig").put("thinkingConfig", think);
@@ -406,7 +459,7 @@ final class Gemini {
             }
             if (sb.length() == 0) {
                 String why = first != null ? first.optString("finishReason", "") : "";
-                throw new IOException("Gemini không trả bản dịch" + (why.isEmpty() ? "" : " (" + why + ")"));
+                throw new NoAnswer("Gemini không trả bản dịch" + (why.isEmpty() ? "" : " (" + why + ")"));
             }
             return sb.toString();
         } catch (IOException e) {

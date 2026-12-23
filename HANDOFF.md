@@ -9,7 +9,7 @@ Tài liệu bàn giao cho phiên làm việc sau. Viết ngày 16/12/2026, cập
 ## 0. Bắt đầu ở đây (cập nhật 24/12/2026 00:05) – đọc trước nhất
 
 ### ▶ Trạng thái mới nhất (24/12/2026 00:05) – đọc cái này trước
-- **24/12 Rà bộ dịch** (mục **15aq**): đề xuất ưu tiên Gemini 3.8 Flash trước bản Lite, sửa nhịp gọi và danh sách mô hình Groq. Chưa sửa mã, chờ Sơn chọn.
+- **24/12 Rà bộ dịch** (mục **15aq**): ưu tiên Gemini 3.8 Flash cho đoạn dài, Lite cho câu lẻ; sửa nhịp gọi và danh sách mô hình Groq. Đã viết; Sơn nói "Build" 00:16, đang dựng bản thử cùng Cohere Nano.
 - **23/12 23:30 Dò mô hình nghe mới** (mục **15ap**, chưa có mã): Cohere Transcribe 2.0 Nano đã chạy được với sherpa-onnx 2.0.4 nhờ `tools/wrap_cohere_nano.py`, đã viết vào app thành một lựa chọn "Bộ nghe phim", **CHƯA dựng, chờ Sơn nói build**. Lần dựng đầu sẽ lâu hơn vì đưa mô hình lên kho.
 - **23/12 23:42 Sơn chuyển repo sang công khai** (GitHub Actions trên repo riêng tư đang bị chặn). HANDOFF này ai cũng đọc được: đừng ghi thêm chuyện riêng của Sơn.
 - **Bản chính (tag `latest`):** **4.8.2** (versionCode 55), `main` = `dfb98d8`, phát hành 20/12/2026 ~15:45.
@@ -786,7 +786,9 @@ Sơn: "Kiểm tra thêm các mô hình đọc giọng và xem cái nào có th�
 - **Chưa cần:** Kanaria v1.0 (Nhật, 262M, Apache-2.0): nhanh gấp đôi Haas-ja, độ đúng ngang hoặc kém; chưa có bản trong release sherpa-onnx.
 - **FireRedVAD**: master sherpa-onnx đã thêm (sau 2.0.4), xem lại cùng lúc nâng bản.
 
-### 15aq. Rà bộ dịch (24/12/2026; mới nghiên cứu, CHƯA sửa mã, chờ Sơn chọn)
+### 15aq. Rà và sửa bộ dịch (24/12/2026; Sơn "Build" lúc 00:16 sau khi em đề xuất 3 mục)
+- **Đã làm:** (1) `Gemini.PLAN` đảo thứ tự, chuỗi đã lưu tự xếp lại (`rank`); đoạn từ 20 câu trở lên dùng mô hình mạnh, dưới 20 câu dùng Lite (`pick`, `STRONG_LINES`) để không phí 20 lượt/ngày; mô hình quá tải nghỉ ít nhất 1 phút, mô hình không trả bản dịch nghỉ 10 phút, bộ kế tiếp dịch thay, tối đa đổi 2 lần mỗi đoạn. (2) Gemini 4 gửi thinkingLevel "low". (3) Groq cách nhau 6,3 s, danh sách còn gpt-oss-120b và qwen3.8-27b, mô hình cũ đã lưu tự về mặc định.
+- Dưới đây là phần nghiên cứu trước khi sửa:
 - **Gemini:** `PLAN` đang ưu tiên bản Lite (3.5 rồi 3.1 Flash Lite, 500 lượt/ngày mỗi bản), bản mạnh hơn (3.8 Flash, 4 Hydrogen, 3.6, 3 Flash: 20 lượt/ngày mỗi bản) chỉ chạy khi Lite hết. Đề xuất đảo thứ tự: 3.8 Flash → 4 Hydrogen → 3.6 → 3 → Lite. 80 lượt x 50 câu, đủ vài phim khi nghe trước; nghe khi phát tốn lượt hơn.
 - **Lỗi tiềm ẩn:** `withThinking` gửi "minimal" cho Gemini 4, trong khi Hydrogen chỉ có low/medium/high/xhigh → tốn thêm một lượt gọi lỗi rồi chạy mức mặc định cao. Cần đổi thành "low" cho Gemini 4.
 - **Groq:** từ 14/12/2026 trang hạn mức ghi 10 lượt/phút, 100 lượt/ngày (trước là 30 và 1.000). `GAP_MS` 2,5 s là quá nhanh, cần hơn 6 s. Ba mô hình trong danh sách chọn đã bị tắt (llama-3.3-70b, qwen3-32b, kimi-k2); còn gpt-oss-120b, thêm được qwen/qwen3.8-27b.

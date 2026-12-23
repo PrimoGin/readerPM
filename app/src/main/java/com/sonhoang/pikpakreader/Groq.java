@@ -40,8 +40,10 @@ final class Groq {
             .build();
     private static final Object TURN = new Object();
     private static long lastCall;
-    /** Free tier: about 30 calls a minute; a little slower keeps clear of it. */
-    private static final long GAP_MS = 2_500;
+    /** Free tier since 14/12/2026: 10 calls a minute (100 a day); a little slower keeps clear of it. */
+    private static final long GAP_MS = 6_300;
+    /** Models a free key may use (24/12/2026); Llama 3.3 70B, Qwen3 32B and Kimi K2 were shut down. */
+    static final String[] MODELS = {DEFAULT_MODEL, "qwen/qwen3.8-27b"};
 
     private static SharedPreferences sp(Context c) {
         return c.getApplicationContext().getSharedPreferences("groq", Context.MODE_PRIVATE);
@@ -66,7 +68,7 @@ final class Groq {
 
     static String model(Context c) {
         String m = sp(c).getString("model", "");
-        return m.isEmpty() ? DEFAULT_MODEL : m;
+        return java.util.Arrays.asList(MODELS).contains(m) ? m : DEFAULT_MODEL;
     }
 
     static void setModel(Context c, String m) {

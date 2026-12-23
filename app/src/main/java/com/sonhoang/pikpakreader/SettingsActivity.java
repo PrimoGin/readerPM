@@ -624,8 +624,8 @@ public class SettingsActivity extends AppCompatActivity {
                         + (Groq.outToday(this) ? " (hết lượt)" : "")
                         : "Chưa có · lấy miễn phí ở console.groq.com/keys", null, false, this::groqKeyDialog));
         Ui.addRow(this, g, Ui.row(this, R.drawable.ic_translate, "Mô hình Groq", Groq.model(this), null, false, () -> {
-            String[] ms = {Groq.DEFAULT_MODEL, "llama-3.3-70b-versatile", "qwen/qwen3-32b", "moonshotai/kimi-k2-instruct"};
-            String[] labels = {"openai/gpt-oss-120b (mặc định)", "llama-3.3-70b-versatile (nhanh)", "qwen/qwen3-32b", "moonshotai/kimi-k2-instruct"};
+            String[] ms = Groq.MODELS;
+            String[] labels = {"openai/gpt-oss-120b (mặc định)", "qwen/qwen3.8-27b"};
             int cur = java.util.Arrays.asList(ms).indexOf(Groq.model(this));
             new androidx.appcompat.app.AlertDialog.Builder(this).setTitle("Mô hình Groq")
                     .setSingleChoiceItems(labels, cur, (d, w) -> { Groq.setModel(this, ms[w]); d.dismiss(); build(); })

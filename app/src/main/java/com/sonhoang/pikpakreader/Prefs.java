@@ -82,7 +82,7 @@ public final class Prefs {
     public static boolean aiWait(Context c) { return sp(c).getBoolean("ai_wait", true); }
     public static void setAiWait(Context c, boolean v) { sp(c).edit().putBoolean("ai_wait", v).apply(); }
 
-    /** Phụ đề AI: which model hears foreign films (Sơn 20/12): "auto" (SenseVoice, then Parakeet/Haas/Moonshine) or "qwen3". */
+    /** Phụ đề AI: which model hears foreign films (Sơn 20/12): "auto" (SenseVoice, then Parakeet/Haas/Moonshine), "qwen3" or "nano" (23/12). */
     public static String aiAsr(Context c) { return sp(c).getString("ai_asr", "auto"); }
     public static void setAiAsr(Context c, String v) { sp(c).edit().putString("ai_asr", v).apply(); }
 

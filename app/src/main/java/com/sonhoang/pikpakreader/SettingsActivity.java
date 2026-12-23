@@ -509,21 +509,32 @@ public class SettingsActivity extends AppCompatActivity {
         note("Có Haas-ja thì khi SenseVoice nhận ra phim nói tiếng Nhật, app tự chuyển sang Haas-ja và nghe lại từ chỗ đang xem "
                 + "(như Parakeet với tiếng Anh). Haas-ja-v1.0 của Third Intelligence, giấy phép Apache 2.0.");
 
-        section("Nghe mọi thứ tiếng (Qwen3-ASR 0.6B, không bắt buộc)");
-        LinearLayout gq = group();
-        modelRows(gq, ModelPack.QWEN3, "Bộ nghe sẽ quay về Tự chọn. Câu Qwen3-ASR đã nghe của các phim vẫn giữ.");
-        boolean q = "qwen3".equals(Prefs.aiAsr(this));
-        Ui.addRow(this, gq, Ui.row(this, R.drawable.ic_subtitles, "Bộ nghe phim",
-                q ? "Qwen3-ASR cho mọi phim (cả phim tiếng Việt)" : "Tự chọn: SenseVoice, rồi Parakeet / Haas-ja / Moonshine theo tiếng của phim",
+        // Sơn 23/12/2026: Cohere Nano, a third choice beside Qwen3-ASR
+        section("Bộ nghe phim");
+        String one = AutoSub.picked(this);
+        Ui.addRow(this, group(), Ui.row(this, R.drawable.ic_subtitles, "Bộ nghe phim",
+                one.isEmpty() ? "Tự chọn: SenseVoice, rồi Parakeet / Haas-ja / Moonshine theo tiếng của phim"
+                        : ("nano".equals(one) ? "Cohere Nano" : "Qwen3-ASR") + " cho mọi phim (cả phim tiếng Việt)",
                 null, false, () -> new androidx.appcompat.app.AlertDialog.Builder(this).setTitle("Bộ nghe phim")
                         .setSingleChoiceItems(new String[]{"Tự chọn (SenseVoice, Parakeet, Haas-ja, Moonshine)",
-                                "Qwen3-ASR cho mọi phim"}, q ? 1 : 0, (d, w) -> {
-                            if (w == 1 && !ModelPack.QWEN3.ready(this)) Toasts.show(this, "Tải Qwen3-ASR ở trên trước");
-                            else Prefs.setAiAsr(this, w == 1 ? "qwen3" : "auto");
+                                "Cohere Nano cho mọi phim", "Qwen3-ASR cho mọi phim"},
+                                "nano".equals(one) ? 1 : "qwen3".equals(one) ? 2 : 0, (d, w) -> {
+                            if (w == 1 && !ModelPack.NANO.ready(this)) Toasts.show(this, "Tải Cohere Nano ở dưới trước");
+                            else if (w == 2 && !ModelPack.QWEN3.ready(this)) Toasts.show(this, "Tải Qwen3-ASR ở dưới trước");
+                            else Prefs.setAiAsr(this, w == 1 ? "nano" : w == 2 ? "qwen3" : "auto");
                             d.dismiss();
                             build();
                         })
                         .show()));
+
+        section("Nghe 14 thứ tiếng (Cohere Nano, không bắt buộc)");
+        modelRows(group(), ModelPack.NANO, "Bộ nghe sẽ quay về Tự chọn. Câu Cohere Nano đã nghe của các phim vẫn giữ.");
+        note("Cohere Transcribe 2.0 Nano (Cohere Labs; Apache 2.0) nghe tiếng Việt, Anh, Nhật, Hàn, Trung, Pháp, Đức, Tây Ban Nha, "
+                + "Ý, Bồ Đào Nha, Hà Lan, Ba Lan, Hy Lạp, Ả Rập, tự nhận ra tiếng và viết có dấu câu. Nhanh hơn, tốn ít bộ nhớ hơn "
+                + "Qwen3-ASR; tiếng Trung thì Qwen3-ASR nhỉnh hơn.");
+
+        section("Nghe mọi thứ tiếng (Qwen3-ASR 0.6B, không bắt buộc)");
+        modelRows(group(), ModelPack.QWEN3, "Bộ nghe sẽ quay về Tự chọn. Câu Qwen3-ASR đã nghe của các phim vẫn giữ.");
         note("Qwen3-ASR (Qwen, Alibaba; Apache 2.0) nghe 30 thứ tiếng trong một mô hình, tự nhận ra tiếng, nghe tốt cả lời có nhạc "
                 + "nền. Nặng và chậm hơn SenseVoice nên hợp với phim nghe trước (phim trên máy, NAS, PikPak); câu nghe bằng Qwen3-ASR "
                 + "lưu riêng để so với SenseVoice.");

@@ -71,15 +71,18 @@ final class AutoSubUi {
                 restart.run();
             });
 
-        if (ModelPack.QWEN3.ready(m.context())) {
+        if (ModelPack.QWEN3.ready(m.context()) || ModelPack.NANO.ready(m.context())) {
             // Sơn 20/12: switch the hearing model to compare (each keeps its own lines and .srt)
             android.content.Context mc = m.context();
-            boolean q = "qwen3".equals(Prefs.aiAsr(mc));
+            String on = AutoSub.picked(mc);
             m.section("Bộ nghe");
             m.item(R.drawable.ic_subtitles, 0, "Tự chọn", "SenseVoice, rồi Parakeet / Haas-ja / Moonshine theo tiếng của phim",
-                    !q, false, () -> { if (q) { Prefs.setAiAsr(mc, "auto"); if (restart != null && AutoSub.hears(current)) restart.run(); } });
-            m.item(R.drawable.ic_subtitles, 0, "Qwen3-ASR", "Một mô hình nghe 30 thứ tiếng, chịu nhạc nền · chậm hơn",
-                    q, false, () -> { if (!q) { Prefs.setAiAsr(mc, "qwen3"); if (restart != null && AutoSub.hears(current)) restart.run(); } });
+                    on.isEmpty(), false, () -> hearBy(mc, "auto", current, restart));
+            if (ModelPack.NANO.ready(mc)) m.item(R.drawable.ic_subtitles, 0, "Cohere Nano",
+                    "Một mô hình nghe 14 thứ tiếng, có dấu câu · nhanh hơn Qwen3-ASR",
+                    "nano".equals(on), false, () -> hearBy(mc, "nano", current, restart));
+            if (ModelPack.QWEN3.ready(mc)) m.item(R.drawable.ic_subtitles, 0, "Qwen3-ASR", "Một mô hình nghe 30 thứ tiếng, chịu nhạc nền · chậm hơn",
+                    "qwen3".equals(on), false, () -> hearBy(mc, "qwen3", current, restart));
         }
         m.section("Bộ dịch");
         android.content.Context c = m.context();
@@ -94,6 +97,13 @@ final class AutoSubUi {
                 "groq".equals(eng), false, () -> choose(c, "groq", current, restart));
         m.item(R.drawable.ic_translate, 0, "Hy-MT3 trên máy", ModelPack.HYMT.ready(c) ? "Không cần mạng · chậm hơn Gemini"
                 : "Chưa tải (" + ModelPack.HYMT.downloadSize + ")", local, false, () -> choose(c, "local", current, restart));
+    }
+
+    /** Switches the model that hears films; one that is hearing now starts again with it. */
+    private static void hearBy(android.content.Context c, String asr, String current, Runnable restart) {
+        String now = AutoSub.picked(c);
+        Prefs.setAiAsr(c, asr);
+        if (!AutoSub.picked(c).equals(now) && restart != null && AutoSub.hears(current)) restart.run();
     }
 
     /** Switches the translator; a translating target that is on starts again with it. */

@@ -205,7 +205,7 @@ jobs:
           - Silero VAD (MIT)." || true
           gh release view asr-models --repo $REPO --json assets -q '.assets[] | "\(.name) \(.size)"'
 
-      - name: Mô hình nghe thêm (Qwen3-ASR, Haas-ja, Moonshine, DPDFNet) lên release asr-models
+      - name: Mô hình nghe thêm (Qwen3-ASR, Cohere Nano, Haas-ja, Moonshine, DPDFNet) lên release asr-models
         if: (startsWith(github.ref, 'refs/heads/claude/') || github.ref == 'refs/heads/main') && env.PUBLIC_TOKEN != ''
         env:
           GH_TOKEN: ${{ secrets.PUBLIC_REPO_TOKEN }}
@@ -243,6 +243,30 @@ jobs:
               echo; curl -fsSL --retry 4 $SHL; } > qwen3-asr-LICENSE.txt
             up $QF
             rm -rf $Q qwen3-asr-*
+          fi
+
+          # Cohere Transcribe 2.0 Nano (Cohere Labs, Apache-2.0), bản int8 của sherpa-onnx, bọc lại cho runtime 2.0.4
+          # (tools/wrap_cohere_nano.py). onnx/protobuf ghim bản để file ra giống hệt, khớp sha256 trong ModelPack.
+          C=sherpa-onnx-cohere-transcribe-2.0-nano-int8
+          CF="cohere-nano-encoder.int8.onnx.gz cohere-nano-decoder.int8.onnx.gz cohere-nano-tokens.txt cohere-nano-LICENSE.txt"
+          if [ -n "$(for f in $CF; do need $f && echo $f; done)" ]; then
+            curl -fsSL --retry 4 $B/asr-models/$C.tar.bz2 | tar xj
+            chk 7625f9d004119645e2060e4838ac89eeece62b7908d69b210a4d33af56723104 $C/cohere-encoder.int8.onnx
+            chk 2cf352c3c11f894d5bee528a5adbaa66751dd541655996085e3fb0d7a52ed706 $C/cohere-decoder.int8.onnx
+            chk 21ab6cd6f8e45f78021764f2e904e66434ff3a82508463a7f0a218eada320899 $C/tokens.txt
+            python3 -m venv /tmp/onnx-env && /tmp/onnx-env/bin/pip -q install onnx==1.24.0 protobuf==7.36.1
+            mkdir -p nano && /tmp/onnx-env/bin/python $GITHUB_WORKSPACE/tools/wrap_cohere_nano.py $C nano
+            rm -rf $C
+            chk 178e6ab1e93f4e3f19fcaef52d7051c18fa948ada3546018881d6beee968d04a nano/cohere-nano-encoder.int8.onnx
+            chk 002d10a92376fc06bd10a83974fc464349eea85f693912be4432ba4f01f1ffd9 nano/cohere-nano-decoder.int8.onnx
+            mv nano/tokens.txt cohere-nano-tokens.txt
+            for x in encoder decoder; do gzip -6 -n -c nano/cohere-nano-$x.int8.onnx > cohere-nano-$x.int8.onnx.gz; rm nano/cohere-nano-$x.int8.onnx; done
+            { echo "Cohere Transcribe 2.0 Nano — Cohere Labs (https://huggingface.co/CohereLabs/cohere-transcribe-2.0-nano), Apache License 2.0."
+              echo "Files here: the int8 ONNX export by the sherpa-onnx project, release asset $C.tar.bz2, CHANGED: graph inputs and"
+              echo "outputs wrapped (tools/wrap_cohere_nano.py) so sherpa-onnx 2.0.4 can read it, then gzipped. Weights unchanged."
+              echo; curl -fsSL --retry 4 $SHL; } > cohere-nano-LICENSE.txt
+            up $CF
+            rm -rf nano cohere-nano-* /tmp/onnx-env
           fi
 
           # Haas-ja-v1.0 (Third Intelligence, Apache-2.0), bản int8 của sherpa-onnx

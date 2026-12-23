@@ -122,6 +122,22 @@ final class ModelPack {
                     "4f6885be5959ae26af3089d38ee7972c5fafbeeb1cf8d5e76eab6d8b61ca5771"));
 
     /**
+     * Cohere Transcribe 2.0 Nano (Cohere Labs, Apache-2.0; 450M), sherpa-onnx's int8 export wrapped by
+     * tools/wrap_cohere_nano.py so the 2.0.4 runtime can read it: 14 languages, writes punctuation. About three times
+     * as fast as Qwen3-ASR and half its memory (measured on a PC, 23/12/2026). Carries its own voice detector.
+     */
+    static final ModelPack NANO = new ModelPack("nano", "Cohere Nano",
+            "nghe 14 thứ tiếng (Việt, Anh, Nhật, Hàn, Trung, châu Âu), có dấu câu · nhẹ và nhanh hơn Qwen3-ASR",
+            "asr-models", "khoảng 580 MB", "khoảng 955 MB",
+            SILERO,
+            Part.plain("cohere-nano-tokens.txt", "tokens.txt", 207_432L,
+                    "21ab6cd6f8e45f78021764f2e904e66434ff3a82508463a7f0a218eada320899"),
+            new Part("cohere-nano-decoder.int8.onnx.gz", "decoder.int8.onnx", 199_824_695L,
+                    "002d10a92376fc06bd10a83974fc464349eea85f693912be4432ba4f01f1ffd9", true, 118_500_000L),
+            new Part("cohere-nano-encoder.int8.onnx.gz", "encoder.int8.onnx", 754_558_800L,
+                    "178e6ab1e93f4e3f19fcaef52d7051c18fa948ada3546018881d6beee968d04a", true, 459_800_000L));
+
+    /**
      * Haas-ja-v1.0 (Third Intelligence, Apache-2.0; Parakeet-TDT with a Kimi Delta Attention prediction network),
      * int8 export of sherpa-onnx (needs 2.0.4): the most exact open Japanese model of its makers' test. Used by
      * itself once SenseVoice has settled a film on Japanese, as Parakeet is for English.
@@ -181,7 +197,7 @@ final class ModelPack {
             Part.plain("dpdfnet2.onnx", "dpdfnet2.onnx", 10_249_356L,
                     "ce35d6025fc71df0ef10d1540e1b7916837bbfe5f6896deb744508d2cad487a9"));
 
-    static final ModelPack[] ALL = {SENSEVOICE, VIET, PARAKEET, HAAS, QWEN3, MOON_JA, MOON_KO, MOON_ZH, MOON_VI, DENOISE, HYMT};
+    static final ModelPack[] ALL = {SENSEVOICE, VIET, PARAKEET, HAAS, NANO, QWEN3, MOON_JA, MOON_KO, MOON_ZH, MOON_VI, DENOISE, HYMT};
 
     // ------------------------------------------------------------------ one pack
 

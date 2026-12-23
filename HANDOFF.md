@@ -1,15 +1,16 @@
 # HANDOFF – readerPM
 
-Tài liệu bàn giao cho phiên làm việc sau. Viết ngày 16/12/2026, cập nhật lần cuối **23/12/2026 23:30 trên nhánh `claude/project-thread-4u05yu`** (đọc mục 0 trước). Ban đầu viết đối chiếu giữa phiên build cũ trên claude.ai ("Ứng dụng APK đọc file PikPak", 266 lượt, đọc hết từ lượt 0 đến 265) và mã nguồn trong repo lúc này.
+Tài liệu bàn giao cho phiên làm việc sau. Viết ngày 16/12/2026, cập nhật lần cuối **24/12/2026 00:05 trên nhánh `claude/project-thread-4u05yu`** (đọc mục 0 trước). Ban đầu viết đối chiếu giữa phiên build cũ trên claude.ai ("Ứng dụng APK đọc file PikPak", 266 lượt, đọc hết từ lượt 0 đến 265) và mã nguồn trong repo lúc này.
 
 > Không có token, mật khẩu hay khoá nào trong file này. Chỉ ghi **tên** secret.
 
 ---
 
-## 0. Bắt đầu ở đây (cập nhật 23/12/2026 23:30) – đọc trước nhất
+## 0. Bắt đầu ở đây (cập nhật 24/12/2026 00:05) – đọc trước nhất
 
-### ▶ Trạng thái mới nhất (23/12/2026 23:30) – đọc cái này trước
-- **23/12 23:30 Dò mô hình nghe mới** (mục **15ap**, chưa có mã): Cohere Transcribe 2.0 Nano đã chạy được với sherpa-onnx 2.0.4 nhờ `tools/wrap_cohere_nano.py`, chưa gắn vào app. Chờ Sơn chọn. **GitHub Actions đang bị chặn vì thanh toán/hết phút: chưa dựng được.**
+### ▶ Trạng thái mới nhất (24/12/2026 00:05) – đọc cái này trước
+- **23/12 23:30 Dò mô hình nghe mới** (mục **15ap**, chưa có mã): Cohere Transcribe 2.0 Nano đã chạy được với sherpa-onnx 2.0.4 nhờ `tools/wrap_cohere_nano.py`, đã viết vào app thành một lựa chọn "Bộ nghe phim", **CHƯA dựng, chờ Sơn nói build**. Lần dựng đầu sẽ lâu hơn vì đưa mô hình lên kho.
+- **23/12 23:42 Sơn chuyển repo sang công khai** (GitHub Actions trên repo riêng tư đang bị chặn). HANDOFF này ai cũng đọc được: đừng ghi thêm chuyện riêng của Sơn.
 - **Bản chính (tag `latest`):** **4.8.2** (versionCode 55), `main` = `dfb98d8`, phát hành 20/12/2026 ~15:45.
 - **Bản thử (tag `test`):** run `50825822768`, commit `bc59ab3` (21/12/2026 21:49), `readerPM-arm64-v8a.apk` 93.675.328 byte, cùng chứng chỉ. = 4.8.2 + 15am (Qwen3-ASR, Haas-ja, Moonshine, DPDFNet) + 15an (log khi app tự thoát) + 15ao (Giao diện Fragma, đã sửa 3 lỗi thanh tab). Chưa ai thử trên máy.
 - **Nhánh `claude/project-thread-4u05yu`** hơn `main` 15 commit (chính là 15am, 15an, 15ao + ghi chép). Chưa gộp; gộp/phát hành chỉ khi Sơn nói.
@@ -775,7 +776,10 @@ Sơn: "Kiểm tra thêm các mô hình đọc giọng và xem cái nào có th�
 - **CẬP NHẬT 23:40: Nano CHẠY ĐƯỢC với sherpa-onnx 2.0.4**, không phải chờ bản mới. Sơn đồng ý ("Ừ") chạy thử riêng Nano. `tools/wrap_cohere_nano.py` bọc file chính chủ của k2-fsa (không dùng bản đóng gói của người ngoài): đổi 9 mã mở đầu thành 6, cache khai [4,1,8,512,128], sửa offset. Thử bằng gói Python sherpa-onnx 2.0.4 trên x86: vi/ja/zh/ko/en ra chữ đúng như chạy thẳng, câu cắt 5 s cũng nghe được, im lặng và tiếng ồn trắng không bịa chữ; RTF 0,089, RAM 1,7 GB. Chưa thử AAR Android, chưa thử tiếng phim thật.
   - `use_itn=false` nghĩa là TỰ NHẬN TIẾNG trong bản bọc (Nano không dùng itn). Biết tiếng thì đặt rõ, câu ngắn chính xác hơn.
   - 2.0.4 chỉ cho tối đa 6 mã/giây: câu nói rất nhanh có thể bị cụt; thêm im lặng vào cuối câu để nới (thử thêm 4 s, kết quả vẫn đúng).
-  - Khi gắn: CI tải tar.bz2, chạy script (cần `pip install onnx numpy`), đưa 3 file `cohere-nano-*` lên `asr-models`.
+  - **24/12 00:05 ĐÃ VIẾT vào app, CHƯA DỰNG** (Sơn: "Anh đã chuyển repo sang public rồi, em rà hết rồi làm tiếp"). `Prefs.ai_asr` thêm "nano"; `ModelPack.NANO` (tải ~580 MB gz, ~955 MB trên máy, có silero riêng); `AutoSub.picked()/pick/one` thay cờ `qwen`; câu lưu riêng `nano:` + phim, .srt tên `coherenano`. `hearNano()`: đặt tiếng theo từng câu; câu chạm trần 6 mã/giây thì nghe lại với im lặng nối sau (thử với câu tăng tốc 1,7 lần: Nhật, Hàn hết cụt). Tiếng lấy từ nhãn bản âm thanh, không có thì tự nhận, 12 câu dài đồng ý 3/4 thì giữ cố định (`scriptLang` nhận ja/ko/zh/vi theo chữ viết).
+  - Giao diện: Cài đặt › Phụ đề AI có mục "Bộ nghe phim" (Tự chọn / Cohere Nano / Qwen3-ASR) và mục tải Cohere Nano; menu AI trong trình phát thêm Cohere Nano khi đã tải; Giới thiệu thêm nguồn.
+  - CI: bước "Mô hình nghe thêm" tải bản gốc, bọc bằng `tools/wrap_cohere_nano.py` (onnx 1.24.0, protobuf 7.36.1), kiểm sha256 trước và sau, nén gzip rồi đưa lên `asr-models`. Đã chạy lại script trong môi trường sạch: ra đúng sha256.
+  - Đã kiểm: cú pháp Java, chữ ký lớp Java của AAR 2.0.4, script CI (chỉ cú pháp). CHƯA biên dịch với Android SDK, chưa thử trên máy.
 - **GitHub Actions đang bị chặn** (23/12 23:33, run `51383003750`): "recent account payments have failed or your spending limit needs to be increased". Chưa dựng được APK cho tới khi Sơn xem Billing. Nhánh `thu-cohere-nano` là nhánh thử của Claude, chỉ có bài thử, xoá được (Claude không có quyền xoá nhánh).
 - **Đề xuất 2: Gipformer 1.5 68M** (tiếng Việt, MIT, ~70 MB int8, cùng kiểu zipformer transducer nên thay được VIET). Chưa thử: chỉ có trên HuggingFace, môi trường này không vào được. Chưa có số so với Zipformer 70.000 giờ đang dùng.
 - **Chưa cần:** Kanaria v1.0 (Nhật, 262M, Apache-2.0): nhanh gấp đôi Haas-ja, độ đúng ngang hoặc kém; chưa có bản trong release sherpa-onnx.

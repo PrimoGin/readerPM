@@ -59,6 +59,8 @@ public final class AboutSheet {
                     "https://huggingface.co/moondream/parakeet-ultra"},
             {"Hy-MT3 1.8B (Tencent Hunyuan)", "Dịch trên máy · Apache 2.0 · bản GGUF Q4_K_M, chạy bằng llama.cpp",
                     "https://github.com/Tencent-Hunyuan/Hy-MT3"},
+            {"Cohere Transcribe 2.0 Nano (Cohere Labs)", "Nghe 14 thứ tiếng, có dấu câu · Apache 2.0 · bản int8 của sherpa-onnx, đã bọc lại lối vào",
+                    "https://huggingface.co/CohereLabs/cohere-transcribe-2.0-nano"},
             {"Qwen3-ASR 0.6B (Qwen, Alibaba Cloud)", "Nghe 30 thứ tiếng trong một mô hình · Apache 2.0 · bản int8 của sherpa-onnx",
                     "https://huggingface.co/Qwen/Qwen3-ASR-0.6B"},
             {"Haas-ja-v1.0 (Third Intelligence)", "Nghe tiếng Nhật · Apache 2.0 · bản int8 của sherpa-onnx",
@@ -120,7 +122,7 @@ public final class AboutSheet {
                 () -> open(a, "https://github.com/PrimoGin/readerPM-Public-APK")));
         blocks.addView(block(a, "Dựa trên", "WebView, adblock-rust, libVLC, Media3 ExoPlayer,\nTDLib, smbj, OkHttp, libtorrent4j",
                 () -> licences(a)));
-        blocks.addView(block(a, "Mô hình AI", "SenseVoice, Zipformer, Parakeet, Haas-ja, Qwen3-ASR, Moonshine, DPDFNet, Hy-MT3, Silero VAD\nchạy bằng sherpa-onnx và llama.cpp",
+        blocks.addView(block(a, "Mô hình AI", "SenseVoice, Zipformer, Parakeet, Haas-ja, Cohere Nano, Qwen3-ASR, Moonshine, DPDFNet, Hy-MT3, Silero VAD\nchạy bằng sherpa-onnx và llama.cpp",
                 () -> models(a)));
         blocks.addView(block(a, "Giấy phép", "Giấy phép các thư viện mã nguồn mở", () -> licences(a)));
         blocks.addView(rule(a));

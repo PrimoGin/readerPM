@@ -66,9 +66,16 @@ final class AutoSub implements SubEngine {
     /** The speech model a target needs: the Vietnamese Zipformer for Vietnamese films, else SenseVoice. */
     static ModelPack pack(String target) { return VIET.equals(target) ? ModelPack.VIET : ModelPack.SENSEVOICE; }
 
-    /** The model a film will need: Qwen3-ASR when Sơn chose it and it is there, else {@link #pack}. */
+    /** The one model Sơn chose to hear every film ("qwen3" or "nano"), when it is downloaded; "" for the automatic choice. */
+    static String picked(Context c) {
+        String a = Prefs.aiAsr(c);
+        return "qwen3".equals(a) && ModelPack.QWEN3.ready(c) || "nano".equals(a) && ModelPack.NANO.ready(c) ? a : "";
+    }
+
+    /** The model a film will need: the one Sơn chose for every film when it is there, else {@link #pack}. */
     static ModelPack pack(Context c, String target) {
-        return "qwen3".equals(Prefs.aiAsr(c)) && ModelPack.QWEN3.ready(c) ? ModelPack.QWEN3 : pack(target);
+        String p = picked(c);
+        return "qwen3".equals(p) ? ModelPack.QWEN3 : "nano".equals(p) ? ModelPack.NANO : pack(target);
     }
 
     /**
@@ -239,12 +246,13 @@ final class AutoSub implements SubEngine {
         // Sơn asked for this film to be heard again by Parakeet ("Nghe lại bằng Parakeet"): its own lines and .srt,
         // so what SenseVoice heard (and its .srt) stays to compare with
         // never for a film SenseVoice heard as Chinese, Japanese or Korean: Parakeet would get it all wrong
-        // Sơn chose Qwen3-ASR to hear films (Cài đặt › Phụ đề AI): it hears every language itself, kept apart
-        this.qwen = !cues && "qwen3".equals(Prefs.aiAsr(ctx)) && ModelPack.QWEN3.ready(ctx);
-        this.forcedPara = !cues && !viet && !qwen && paraFilm(ctx, k) && ModelPack.PARAKEET.ready(ctx) && asianFilm(ctx, k) == null;
+        // Sơn chose one model to hear every film (Cài đặt › Phụ đề AI): Qwen3-ASR or Cohere Nano, kept apart
+        this.pick = cues ? "" : picked(ctx);
+        this.one = !pick.isEmpty();
+        this.forcedPara = !cues && !viet && !one && paraFilm(ctx, k) && ModelPack.PARAKEET.ready(ctx) && asianFilm(ctx, k) == null;
         // what each speech model heard is kept apart (SenseVoice keeps the old name, so its saved lines stay)
         this.cacheFile = new File(AppDirs.keep(ctx, "autosub"),
-                sha1(cues ? "subs:" + k : qwen ? "qwen3:" + k : viet ? "vi-zipformer:" + k : forcedPara ? "parakeet:" + k : k) + ".json");
+                sha1(cues ? "subs:" + k : one ? pick + ":" + k : viet ? "vi-zipformer:" + k : forcedPara ? "parakeet:" + k : k) + ".json");
         this.ahead = cues || allowAhead && (link != null || AudioAhead.suits(url) || AudioAhead.webAhead(ctx, url));
         if (!ahead && !cues && u.startsWith("http")) {
             // say why a web film is only heard while it plays (shown in the AI menu's status)
@@ -512,16 +520,24 @@ final class AutoSub implements SubEngine {
     private boolean ensureModel() {
         if (rec != null) return true;
         if (loadError != null) return false;
-        CrashLog.mark(ctx, "mở mô hình nghe (" + (qwen ? "Qwen3-ASR" : viet ? "Zipformer" : "SenseVoice và mô hình theo tiếng phim") + ")");
+        CrashLog.mark(ctx, "mở mô hình nghe (" + ("nano".equals(pick) ? "Cohere Nano" : one ? "Qwen3-ASR" : viet ? "Zipformer" : "SenseVoice và mô hình theo tiếng phim") + ")");
         try {
             ModelPack m = viet ? ModelPack.VIET : ModelPack.SENSEVOICE;
             ModelPack vadPack = m;
-            if (qwen) {
-                rec = makeAlt("qwen3", null);
-                alt = "qwen3";
-                vadPack = ModelPack.QWEN3;
+            if (one) {
+                rec = makeAlt(pick, null);
+                alt = pick;
+                vadPack = "nano".equals(pick) ? ModelPack.NANO : ModelPack.QWEN3;
+                if ("nano".equals(pick) && !viet && "auto".equals(heardLang)) {
+                    // the audio track says the language: Nano is surer when told, most of all on short lines
+                    String tl = iso2(audioLang);
+                    if (NANO_LANGS.contains(tl)) {
+                        heardLang = tl;
+                        synchronized (this) { dirty = true; }
+                    }
+                }
             } else if (!m.ready(ctx)) throw new IllegalStateException("chưa tải mô hình nhận giọng " + m.title);
-            if (!viet && !qwen) {
+            if (!viet && !one) {
                 // the audio track says a European language SenseVoice doesn't know (French, German…): that is the
                 // film's language, and Parakeet hears it when it is there
                 String tl = iso2(audioLang);
@@ -531,8 +547,8 @@ final class AutoSub implements SubEngine {
                     synchronized (this) { dirty = true; }
                 }
             }
-            if (qwen) {
-                // Qwen3-ASR is already there
+            if (one) {
+                // the chosen model is already there
             } else if (viet && !ahead && ModelPack.MOON_VI.ready(ctx)) {
                 rec = makeAlt("moonshine", "vi");
                 alt = "moonshine";
@@ -653,10 +669,14 @@ final class AutoSub implements SubEngine {
     private String cacheAsr = "";
     /** Sơn chose "Nghe lại bằng Parakeet" for this film: Parakeet only, kept apart from what SenseVoice heard. */
     private final boolean forcedPara;
-    /** Qwen3-ASR hears this film (Sơn's choice in the settings), whatever its language. */
-    private final boolean qwen;
+    /** The model Sơn chose to hear every film ("qwen3", "nano"), "" for the automatic choice; {@link #one}: there is one. */
+    private final String pick;
+    private final boolean one;
+    /** Languages Cohere Nano hears. */
+    private static final java.util.Set<String> NANO_LANGS = new java.util.HashSet<>(java.util.Arrays.asList(
+            "ar", "de", "el", "en", "es", "fr", "it", "ja", "ko", "nl", "pl", "pt", "vi", "zh"));
     /**
-     * A model added 20/12/2026 hears the film now: "qwen3", "haas" (Japanese, once the film is known to be Japanese)
+     * A model added 20/12/2026 hears the film now: "qwen3", "nano", "haas" (Japanese, once the film is known to be Japanese)
      * or "moonshine" (Japanese, Korean, Chinese, Vietnamese while playing); null: SenseVoice, Parakeet or Zipformer.
      */
     private volatile String alt;
@@ -665,22 +685,22 @@ final class AutoSub implements SubEngine {
 
     /** Haas-ja is downloaded and the film is Japanese. */
     private boolean useHaas(String l) {
-        return !viet && !qwen && "ja".equals(l) && ModelPack.HAAS.ready(ctx);
+        return !viet && !one && "ja".equals(l) && ModelPack.HAAS.ready(ctx);
     }
 
     /** A Moonshine model of the film's language is there, and the film is heard while it plays (no time to spare). */
     private boolean useMoon(String l) {
         ModelPack m = ModelPack.moonFor(l);
-        return !qwen && !ahead && !cues && m != null && m.ready(ctx) && !useHaas(l);
+        return !one && !ahead && !cues && m != null && m.ready(ctx) && !useHaas(l);
     }
 
     /** The name of the model hearing now, for the status line and the .srt file. */
     private String engineName() {
-        return "qwen3".equals(alt) ? "Qwen3-ASR" : "haas".equals(alt) ? "Haas-ja" : "moonshine".equals(alt) ? "Moonshine"
+        return "qwen3".equals(alt) ? "Qwen3-ASR" : "nano".equals(alt) ? "Cohere Nano" : "haas".equals(alt) ? "Haas-ja" : "moonshine".equals(alt) ? "Moonshine"
                 : para ? "Parakeet" : viet ? "Zipformer" : "SenseVoice";
     }
 
-    /** Qwen3-ASR, Haas-ja or a Moonshine model (for {@code language}). */
+    /** Qwen3-ASR, Cohere Nano, Haas-ja or a Moonshine model (for {@code language}). */
     private OfflineRecognizer makeAlt(String kind, String language) {
         int threads = Math.max(2, Math.min(4, Runtime.getRuntime().availableProcessors() / 2));
         OfflineModelConfig mc = new OfflineModelConfig();
@@ -693,6 +713,14 @@ final class AutoSub implements SubEngine {
             q.setTokenizer(m.file(ctx, "tokenizer").getAbsolutePath());
             mc.setQwen3Asr(q);
             mc.setTokens("");
+        } else if ("nano".equals(kind)) {
+            ModelPack m = ModelPack.NANO;
+            com.k2fsa.sherpa.onnx.OfflineCohereTranscribeModelConfig q = new com.k2fsa.sherpa.onnx.OfflineCohereTranscribeModelConfig();
+            q.setEncoder(m.file(ctx, "encoder.int8.onnx").getAbsolutePath());
+            q.setDecoder(m.file(ctx, "decoder.int8.onnx").getAbsolutePath());
+            q.setLanguage("en");      // the real language is set on each line, see hearNano
+            mc.setCohereTranscribe(q);
+            mc.setTokens(m.file(ctx, "tokens.txt").getAbsolutePath());
         } else if ("haas".equals(kind)) {
             ModelPack m = ModelPack.HAAS;
             OfflineTransducerModelConfig tc = new OfflineTransducerModelConfig();
@@ -838,7 +866,7 @@ final class AutoSub implements SubEngine {
      * nonsense). Once the first longer lines mostly agree, SenseVoice is held to that language for the film.
      */
     private void voteLang(String spoken, int samples, String text) {
-        if (viet || qwen || alt != null || !"auto".equals(heardLang) || langVoteN >= LANG_GIVE_UP) return;
+        if (viet || one || alt != null || !"auto".equals(heardLang) || langVoteN >= LANG_GIVE_UP) return;
         if (samples < RATE || text == null || text.trim().length() < 2) return;
         String l = spoken == null ? "" : spoken.replaceAll("[<|>]", "").trim();
         if (!SV_LANGS.contains(l)) return;
@@ -979,6 +1007,13 @@ final class AutoSub implements SubEngine {
             float[] heard = padded(s.getStart(), smp);
             if (denoiser != null) heard = clean(heard);
             if (para || "haas".equals(alt)) heard = louder(heard);
+            if ("nano".equals(alt)) {
+                String t = hearNano(heard);
+                String g = viet ? "vi" : scriptLang(t);
+                voteNano(g, smp.length);
+                addLines(t, !g.isEmpty() ? g : "auto".equals(heardLang) ? "" : heardLang, st, en);
+                continue;
+            }
             OfflineStream os = rec.createStream();
             try {
                 os.acceptWaveform(heard, RATE);
@@ -998,6 +1033,72 @@ final class AutoSub implements SubEngine {
                 }
             } finally {
                 os.release();
+            }
+        }
+    }
+
+    /**
+     * A line heard by Cohere Nano. sherpa-onnx 2.0.4 stops it after 6 tokens a second, which cuts fast talk short
+     * (seen in Japanese and Korean): a line that reached the limit is heard once more with silence behind it.
+     */
+    private String hearNano(float[] x) {
+        String[] out = new String[1];
+        int n = nanoPass(x, out);
+        String t = out[0];
+        if (n > 0 && n >= (int) (x.length * 6L / RATE) - 1) {
+            nanoPass(java.util.Arrays.copyOf(x, x.length * 2 + 3 * RATE), out);
+            if (out[0].length() > t.length()) t = out[0];
+        }
+        return t;
+    }
+
+    /** One pass; the text goes to {@code out[0]}, returns how many tokens it took. */
+    private int nanoPass(float[] x, String[] out) {
+        OfflineStream os = rec.createStream();
+        try {
+            String l = viet ? "vi" : heardLang;
+            boolean known = NANO_LANGS.contains(l);
+            // in the wrapped decoder "use_itn" = 0 means: find the language yourself (tools/wrap_cohere_nano.py)
+            os.setOption("language", known ? l : "en");
+            os.setOption("use_itn", known ? "1" : "0");
+            os.acceptWaveform(x, RATE);
+            rec.decode(os);
+            OfflineRecognizerResult r = rec.getResult(os);
+            out[0] = r.getText() == null ? "" : r.getText();
+            return r.getTokens() == null ? 0 : r.getTokens().length;
+        } finally {
+            os.release();
+        }
+    }
+
+    /** Nano does not say which language it heard: the writing tells for ja, ko, zh and vi, "" for the others. */
+    static String scriptLang(String t) {
+        if (t == null) return "";
+        int kana = 0, han = 0, hangul = 0, viet = 0;
+        for (int i = 0; i < t.length(); i++) {
+            char c = t.charAt(i);
+            if (c >= 0x3040 && c <= 0x30FF && c != 0x30FB && c != 0x30FC) kana++;
+            else if (c >= 0x3400 && c <= 0x9FFF) han++;
+            else if (c >= 0xAC00 && c <= 0xD7A3) hangul++;
+            else if (c >= 0x1EA0 && c <= 0x1EF9 || "ăđơưĂĐƠƯ".indexOf(c) >= 0) viet++;
+        }
+        if (hangul > 0 && hangul >= kana + han) return "ko";
+        if (kana > 0) return "ja";
+        if (han > 0) return "zh";
+        return viet > 0 ? "vi" : "";
+    }
+
+    /** Once 12 longer lines agree (3 in 4) on ja, ko, zh or vi, Nano is held to that language for the film. */
+    private void voteNano(String l, int samples) {
+        if (viet || !"auto".equals(heardLang) || samples < RATE || langVoteN >= LANG_GIVE_UP) return;
+        langVoteN++;
+        if (!l.isEmpty()) langVotes.merge(l, 1, Integer::sum);
+        if (langVoteN < LANG_VOTES) return;
+        for (java.util.Map.Entry<String, Integer> e : langVotes.entrySet()) {
+            if (e.getValue() * 4 >= langVoteN * 3) {
+                heardLang = e.getKey();
+                synchronized (this) { dirty = true; }
+                return;
             }
         }
     }
@@ -1523,7 +1624,7 @@ final class AutoSub implements SubEngine {
                 }
                 srtSaved = j.optBoolean("srt_" + (lang.isEmpty() ? "orig" : lang), false);
                 String hl = j.optString("heard_lang", "");
-                if (!viet && (SV_LANGS.contains(hl) || PK_LANGS.contains(hl))) heardLang = hl;
+                if (!viet && (SV_LANGS.contains(hl) || PK_LANGS.contains(hl) || "nano".equals(pick) && NANO_LANGS.contains(hl))) heardLang = hl;
                 cacheAsr = j.optString("asr", "");
             }
         } catch (Exception ignored) {
@@ -1684,7 +1785,7 @@ final class AutoSub implements SubEngine {
     static String subLabel(String name) {
         if (name == null) return null;
         java.util.regex.Matcher m = java.util.regex.Pattern
-                .compile("(?i)^(.*)\\.(ai|dich)\\.(?:(sensevoice|parakeet|zipformer|qwen3asr|haasja|moonshine)\\.)?(vi|en|goc)\\.srt$").matcher(name);
+                .compile("(?i)^(.*)\\.(ai|dich)\\.(?:(sensevoice|parakeet|zipformer|qwen3asr|coherenano|haasja|moonshine)\\.)?(vi|en|goc)\\.srt$").matcher(name);
         if (!m.find()) return name;
         String l = m.group(4).toLowerCase(Locale.ROOT);
         String lang = l.equals("vi") ? "tiếng Việt" : l.equals("en") ? "tiếng Anh" : "tiếng gốc";
@@ -1692,7 +1793,7 @@ final class AutoSub implements SubEngine {
         // an old file (no model in its name) may be SenseVoice's or Zipformer's: name neither
         if (m.group(3) == null) return "Phụ đề AI · " + lang;
         String g = m.group(3).toLowerCase(Locale.ROOT);
-        String model = g.equals("sensevoice") ? "SenseVoice" : g.equals("parakeet") ? "Parakeet" : g.equals("qwen3asr") ? "Qwen3-ASR"
+        String model = g.equals("sensevoice") ? "SenseVoice" : g.equals("parakeet") ? "Parakeet" : g.equals("qwen3asr") ? "Qwen3-ASR" : g.equals("coherenano") ? "Cohere Nano"
                 : g.equals("haasja") ? "Haas-ja" : g.equals("moonshine") ? "Moonshine" : "Zipformer";
         return "Phụ đề AI · " + model + " · " + lang;
     }

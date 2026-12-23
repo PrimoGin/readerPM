@@ -1,14 +1,15 @@
 # HANDOFF – readerPM
 
-Tài liệu bàn giao cho phiên làm việc sau. Viết ngày 16/12/2026, cập nhật lần cuối **22/12/2026 11:30 trên nhánh `claude/project-thread-4u05yu`** (đọc mục 0 trước). Ban đầu viết đối chiếu giữa phiên build cũ trên claude.ai ("Ứng dụng APK đọc file PikPak", 266 lượt, đọc hết từ lượt 0 đến 265) và mã nguồn trong repo lúc này.
+Tài liệu bàn giao cho phiên làm việc sau. Viết ngày 16/12/2026, cập nhật lần cuối **23/12/2026 23:30 trên nhánh `claude/project-thread-4u05yu`** (đọc mục 0 trước). Ban đầu viết đối chiếu giữa phiên build cũ trên claude.ai ("Ứng dụng APK đọc file PikPak", 266 lượt, đọc hết từ lượt 0 đến 265) và mã nguồn trong repo lúc này.
 
 > Không có token, mật khẩu hay khoá nào trong file này. Chỉ ghi **tên** secret.
 
 ---
 
-## 0. Bắt đầu ở đây (cập nhật 22/12/2026 11:30) – đọc trước nhất
+## 0. Bắt đầu ở đây (cập nhật 23/12/2026 23:30) – đọc trước nhất
 
-### ▶ Trạng thái mới nhất (22/12/2026 11:30) – đọc cái này trước
+### ▶ Trạng thái mới nhất (23/12/2026 23:30) – đọc cái này trước
+- **23/12 23:30 Dò mô hình nghe mới** (mục **15ap**, chưa có mã): sáng nhất là Cohere Transcribe 2.0 Nano, phải chờ sherpa-onnx sau 2.0.4. Chờ Sơn chọn.
 - **Bản chính (tag `latest`):** **4.8.2** (versionCode 55), `main` = `dfb98d8`, phát hành 20/12/2026 ~15:45.
 - **Bản thử (tag `test`):** run `50825822768`, commit `bc59ab3` (21/12/2026 21:49), `readerPM-arm64-v8a.apk` 93.675.328 byte, cùng chứng chỉ. = 4.8.2 + 15am (Qwen3-ASR, Haas-ja, Moonshine, DPDFNet) + 15an (log khi app tự thoát) + 15ao (Giao diện Fragma, đã sửa 3 lỗi thanh tab). Chưa ai thử trên máy.
 - **Nhánh `claude/project-thread-4u05yu`** hơn `main` 15 commit (chính là 15am, 15an, 15ao + ghi chép). Chưa gộp; gộp/phát hành chỉ khi Sơn nói.
@@ -757,6 +758,23 @@ Sơn báo trước đó: đã thử Parakeet, nghe tiếng Anh ổn hơn SenseVo
 - Lần dựng đầu (run 50450154415, commit fa446a0) lỗi biên dịch: `langName` đã có sẵn trong AutoSub (private); đã bỏ bản trùng, đổi bản cũ thành package-private, chịu null.
 - Kiểm tra: thử riêng `subLabel` trên Java máy tính: `.ai.vi.srt` → "Phụ đề AI · tiếng Việt", `.ai.sensevoice.vi.srt` → "… SenseVoice …", `.ai.parakeet.en.srt`, `.ai.zipformer.vi.srt`, `.dich.vi.srt`, tên lạ giữ nguyên: đúng. Chưa chạy javac đầy đủ với stub (sandbox phiên này không có android-all), chưa dựng, chưa thử trên máy.
 - **Đã dựng (19/12/2026 12:46):** commit bfcc566, run 50450347383 thành công. Tag test: `readerPM-arm64-v8a.apk` 93.084.924 byte (log CI). Không gộp vào main; latest vẫn 4.6.6. Chưa thử trên máy.
+
+### 15ap. Dò thêm mô hình nghe (23/12/2026 23:16; mới nghiên cứu, CHƯA có mã)
+Sơn: "Kiểm tra thêm các mô hình đọc giọng và xem cái nào có thể bỏ vào app" (hiểu là mô hình NGHE cho phụ đề AI). Chờ Sơn chọn.
+- **Đề xuất 1: Cohere Transcribe 2.0 Nano** (450M, Apache-2.0, 14 tiếng: vi, ja, zh, ko, en, fr, de, es, it, pt, nl, pl, el, ar; tự nhận tiếng; có dấu câu). File `sherpa-onnx-cohere-transcribe-2.0-nano-int8.tar.bz2` ở release asr-models của k2-fsa (515.904.224 byte nén, ~955 MB giải nén). Không có mốc giờ từng từ; mỗi lần nghe tối đa ~35 s (VAD cắt câu sẵn).
+  - **sherpa-onnx 2.0.4 KHÔNG chạy được** (thử thật: báo lỗi shape, ra rỗng). Hỗ trợ đã gộp vào master 12–17/12 (#4481, #4493, #4535), bản sau 2.0.4 chưa phát hành (master vẫn ghi 2.0.4). Chờ bản mới, hoặc tự dựng AAR từ master.
+- **Đo ở đây** (x86, 2 luồng, 10 đoạn FLEURS vi/ja/zh/ko/en, sạch và ồn 5 dB; ít mẫu, FLEURS có thể nằm trong dữ liệu học; CHƯA đo trên điện thoại):
+  | Bộ | RTF | RAM đỉnh |
+  |---|---|---|
+  | SenseVoice | 0,047 | 510 MB |
+  | Haas-ja | 0,083 | 1,35 GB |
+  | Qwen3-ASR 0.6B | 0,293 | 3,25 GB |
+  | Zipformer vi | 0,016 | 594 MB |
+  | Cohere Nano (chạy thẳng onnxruntime bằng script của tác giả) | 0,084 | 1,69 GB |
+  - Nano nghe Nhật, Anh, Việt tốt hơn Qwen3 trên các đoạn này; tiếng Trung không hơn (FLEURS CER hãng ghi: Nano 8,83, Qwen3-0.6B 7,73). Qwen3 nghe tiếng Việt sai nhiều; Zipformer vi đúng nhưng ra CHỮ HOA, không dấu câu.
+- **Đề xuất 2: Gipformer 1.5 68M** (tiếng Việt, MIT, ~70 MB int8, cùng kiểu zipformer transducer nên thay được VIET). Chưa thử: chỉ có trên HuggingFace, môi trường này không vào được. Chưa có số so với Zipformer 70.000 giờ đang dùng.
+- **Chưa cần:** Kanaria v1.0 (Nhật, 262M, Apache-2.0): nhanh gấp đôi Haas-ja, độ đúng ngang hoặc kém; chưa có bản trong release sherpa-onnx.
+- **FireRedVAD**: master sherpa-onnx đã thêm (sau 2.0.4), xem lại cùng lúc nâng bản.
 
 ## 16. PlayerM: trình phát cho máy tính (Windows), dự án mới (19/12/2026, đang bàn, chưa có mã)
 - **Sơn chốt (12:29–12:32):** làm một trình phát cho máy tính có (a) phụ đề AI theo các mô hình như readerPM, (b) phát phim từ NAS SMB, (c) phát phim PikPak, đăng nhập bằng ô nhỏ trong menu **Sửa** của trình phát. Máy của Sơn chạy **Windows**. Tách **repo mới** (Sơn tạo, gợi ý tên `PrimoGin/PlayerM`, private). Tên app: **PlayerM**.

@@ -9,6 +9,7 @@ Tài liệu bàn giao cho phiên làm việc sau. Viết ngày 16/12/2026, cập
 ## 0. Bắt đầu ở đây (cập nhật 24/12/2026 00:05) – đọc trước nhất
 
 ### ▶ Trạng thái mới nhất (24/12/2026 00:05) – đọc cái này trước
+- **24/12 Rà bộ dịch** (mục **15aq**): đề xuất ưu tiên Gemini 3.8 Flash trước bản Lite, sửa nhịp gọi và danh sách mô hình Groq. Chưa sửa mã, chờ Sơn chọn.
 - **23/12 23:30 Dò mô hình nghe mới** (mục **15ap**, chưa có mã): Cohere Transcribe 2.0 Nano đã chạy được với sherpa-onnx 2.0.4 nhờ `tools/wrap_cohere_nano.py`, đã viết vào app thành một lựa chọn "Bộ nghe phim", **CHƯA dựng, chờ Sơn nói build**. Lần dựng đầu sẽ lâu hơn vì đưa mô hình lên kho.
 - **23/12 23:42 Sơn chuyển repo sang công khai** (GitHub Actions trên repo riêng tư đang bị chặn). HANDOFF này ai cũng đọc được: đừng ghi thêm chuyện riêng của Sơn.
 - **Bản chính (tag `latest`):** **4.8.2** (versionCode 55), `main` = `dfb98d8`, phát hành 20/12/2026 ~15:45.
@@ -784,6 +785,12 @@ Sơn: "Kiểm tra thêm các mô hình đọc giọng và xem cái nào có th�
 - **Đề xuất 2: Gipformer 1.5 68M** (tiếng Việt, MIT, ~70 MB int8, cùng kiểu zipformer transducer nên thay được VIET). Chưa thử: chỉ có trên HuggingFace, môi trường này không vào được. Chưa có số so với Zipformer 70.000 giờ đang dùng.
 - **Chưa cần:** Kanaria v1.0 (Nhật, 262M, Apache-2.0): nhanh gấp đôi Haas-ja, độ đúng ngang hoặc kém; chưa có bản trong release sherpa-onnx.
 - **FireRedVAD**: master sherpa-onnx đã thêm (sau 2.0.4), xem lại cùng lúc nâng bản.
+
+### 15aq. Rà bộ dịch (24/12/2026; mới nghiên cứu, CHƯA sửa mã, chờ Sơn chọn)
+- **Gemini:** `PLAN` đang ưu tiên bản Lite (3.5 rồi 3.1 Flash Lite, 500 lượt/ngày mỗi bản), bản mạnh hơn (3.8 Flash, 4 Hydrogen, 3.6, 3 Flash: 20 lượt/ngày mỗi bản) chỉ chạy khi Lite hết. Đề xuất đảo thứ tự: 3.8 Flash → 4 Hydrogen → 3.6 → 3 → Lite. 80 lượt x 50 câu, đủ vài phim khi nghe trước; nghe khi phát tốn lượt hơn.
+- **Lỗi tiềm ẩn:** `withThinking` gửi "minimal" cho Gemini 4, trong khi Hydrogen chỉ có low/medium/high/xhigh → tốn thêm một lượt gọi lỗi rồi chạy mức mặc định cao. Cần đổi thành "low" cho Gemini 4.
+- **Groq:** từ 14/12/2026 trang hạn mức ghi 10 lượt/phút, 100 lượt/ngày (trước là 30 và 1.000). `GAP_MS` 2,5 s là quá nhanh, cần hơn 6 s. Ba mô hình trong danh sách chọn đã bị tắt (llama-3.3-70b, qwen3-32b, kimi-k2); còn gpt-oss-120b, thêm được qwen/qwen3.8-27b.
+- **Chất lượng:** gpt-oss-120b kém hẳn Gemini 3 Flash ở bài dịch khứ hồi LiT (41,9 so với 87,2, arXiv 2604.12911). Điểm tiếng Việt cao nhất ở bảng lingo.dev 11/2026 là GPT-6.2 Astra 98,50; Gemini 4 Carbon 95,97 (đều trả tiền; văn bản phần mềm, AI chấm). Chưa có bài đo nào cho phụ đề phim sang tiếng Việt; chưa thử với khoá của Sơn.
 
 ## 16. PlayerM: trình phát cho máy tính (Windows), dự án mới (19/12/2026, đang bàn, chưa có mã)
 - **Sơn chốt (12:29–12:32):** làm một trình phát cho máy tính có (a) phụ đề AI theo các mô hình như readerPM, (b) phát phim từ NAS SMB, (c) phát phim PikPak, đăng nhập bằng ô nhỏ trong menu **Sửa** của trình phát. Máy của Sơn chạy **Windows**. Tách **repo mới** (Sơn tạo, gợi ý tên `PrimoGin/PlayerM`, private). Tên app: **PlayerM**.

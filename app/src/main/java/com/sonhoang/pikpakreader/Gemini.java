@@ -43,20 +43,21 @@ final class Gemini {
      * batches and the Lite models the small ones (see {@link #translate}). Models with no free calls (3.1 Pro, 2 Flash, 2 Flash Lite, 4 Neon, 4 Carbon) are left out on purpose.
      */
     private static final Object[][] PLAN = {
-            {"3 8 flash", 5, 20},
-            {"helium", 5, 20},
+            // order by the test of 24/12/2026 (88 lines ja/en/ko/zh; HANDOFF 15as): how natural, how quick, how often busy
             {"4 hydrogen", 5, 20},
-            {"3 6 flash", 5, 20},
             {"3 flash", 5, 20},
+            {"helium", 5, 20},
+            {"3 8 flash", 5, 20},
+            {"3 1 flash lite", 15, 500},
+            {"3 5 flash lite", 15, 500},
             {"gemma 4 31b", 30, 14_400},
             {"gemma 4 26b", 30, 14_400},
-            {"3 5 flash lite", 15, 500},
-            {"3 1 flash lite", 15, 500},
+            {"3 6 flash", 5, 20},
             {"2 5 flash lite", 10, 20},
     };
 
     /** Goes up when {@link #PLAN} gets new models, so a chain saved before is looked up again. */
-    private static final int PLAN_V = 2;
+    private static final int PLAN_V = 3;
     /** Gemma takes only 16,000 tokens a minute; a little less keeps clear of it. */
     private static final long GEMMA_TPM = 14_000;
 
@@ -65,12 +66,16 @@ final class Gemini {
             .connectTimeout(20, TimeUnit.SECONDS)
             .readTimeout(90, TimeUnit.SECONDS)
             .build();
+    /** Gemini answers a full batch in 2 to 9 seconds when it is well; past 40 another model is quicker. */
+    private static final OkHttpClient QUICK = HTTP.newBuilder().readTimeout(40, TimeUnit.SECONDS).build();
     private static final Object TURN = new Object();
     private static long lastCall;
 
     /** What Google said no to. {@link #daily}: no more calls until tomorrow; {@link #badKey}: the key is wrong. */
     static final class Refused extends IOException {
         final boolean daily, badKey;
+        /** Google's own trouble (5xx, "high demand"). */
+        boolean busy;
         final long retryMs;
         Refused(String m, boolean daily, boolean badKey, long retryMs) {
             super(m);
@@ -144,10 +149,9 @@ final class Gemini {
 
     private static boolean gemma(Model m) { return m.id.toLowerCase(Locale.ROOT).contains("gemma"); }
 
-    /** Who takes a small call: Lite, then Gemma 26B (the quick one), Gemma 31B, and last the models with 20 calls a day. */
+    /** Who takes a small call: Lite, then the models with 20 calls a day, and last Gemma (20 to 60 seconds a call). */
     private static int small(Model m) {
-        String id = m.id.toLowerCase(Locale.ROOT);
-        return id.contains("lite") ? 0 : !gemma(m) ? 3 : id.contains("26b") ? 1 : 2;
+        return m.id.toLowerCase(Locale.ROOT).contains("lite") ? 0 : gemma(m) ? 2 : 1;
     }
 
     /** The chain was saved before the newest models were added to {@link #PLAN}. */
@@ -308,6 +312,12 @@ final class Gemini {
         e.putInt("n_" + m.id, (d.equals(p.getString("day", "")) ? p.getInt("n_" + m.id, 0) : 0) + 1).apply();
     }
 
+    /** A call Google could not take is not one of the day's calls (a wrong guess ends in Google's own "used up"). */
+    private static void uncount(Context c, Model m) {
+        int n = used(c, m);
+        if (n > 0) sp(c).edit().putInt("n_" + m.id, n - 1).apply();
+    }
+
     private static void markOut(Context c, Model m) { sp(c).edit().putString("out_" + m.id, day()).apply(); }
 
     /** Calls made today on all models. */
@@ -342,7 +352,7 @@ final class Gemini {
             sb.append(m.label).append(" ").append(used(c, m)).append("/").append(m.perDay);
             if (left(c, m) == 0) sb.append(" (hết)");
         }
-        sb.append(". Đoạn dài dùng mô hình dịch tốt trước, câu lẻ dùng bản Lite; hết lượt thì tự đổi, sau cùng còn Gemma.");
+        sb.append(". Đoạn dài dùng mô hình dịch tốt trước, câu lẻ dùng bản Lite; hết lượt hay quá tải thì tự đổi.");
         return sb.toString();
     }
 
@@ -395,23 +405,32 @@ final class Gemini {
                     if (e.daily) { markOut(c, use); continue; }      // this model is done for today: next one
                     if (e.badKey) throw e;
                     // overloaded or calling too fast: another model takes this batch
-                    COOL.put(use.id, System.currentTimeMillis() + Math.max(60_000, e.retryMs));
-                    if (++moves > 2) throw e;
+                    COOL.put(use.id, System.currentTimeMillis() + Math.max(e.busy ? 5 * 60_000 : 60_000, e.retryMs));
+                    if (++moves > 4) throw e;
                     continue;
                 } catch (java.io.InterruptedIOException e) {
                     // no answer in time: too slow just now, the next model takes the batch
                     COOL.put(use.id, System.currentTimeMillis() + 10 * 60_000);
-                    if (++moves > 2) throw e;
+                    if (++moves > 4) throw e;
                     continue;
                 } catch (NoAnswer e) {
                     // it would not translate these lines: asking it again would only spend its calls
                     COOL.put(use.id, System.currentTimeMillis() + 10 * 60_000);
-                    if (++moves > 2) throw e;
+                    if (++moves > 4) throw e;
                     continue;
                 }
                 if (out != null) {
+                    String[] tr = parse(out, lines.size());
+                    int got = 0;
+                    for (String t : tr) if (t != null && !t.isEmpty()) got++;
+                    if (got * 2 < lines.size() && moves < 4) {
+                        // an empty list or half of it (Gemma 26B did so): the lines would be lost, the next model takes them
+                        COOL.put(use.id, System.currentTimeMillis() + 10 * 60_000);
+                        moves++;
+                        continue;
+                    }
                     lastLabel = use.label;
-                    return parse(out, lines.size());
+                    return tr;
                 }
                 // the model went away: ask Google for the list again, once
                 markOut(c, use);
@@ -465,6 +484,8 @@ final class Gemini {
             if (m.contains("gemini-2.")) think.put("thinkingBudget", pro ? 128 : 0);
             // Gemma 4 knows only on ("high") and off ("minimal"); Helium has "minimal" again
             else if (m.contains("gemma-4") || m.contains("helium")) think.put("thinkingLevel", "minimal");
+            // 3.8 Flash refuses "minimal" (seen 24/12/2026)
+            else if (m.contains("gemini-3.8")) think.put("thinkingLevel", "low");
             // Gemini 4 has no "minimal": low is its least
             else if (m.matches(".*gemini-[3-9].*")) think.put("thinkingLevel", pro || !m.contains("gemini-3") ? "low" : "minimal");
             else return body;
@@ -502,8 +523,9 @@ final class Gemini {
                 .post(RequestBody.create(body.toString(), JSON))
                 .build();
         count(c, model);
-        try (Response r = HTTP.newCall(req).execute()) {
+        try (Response r = (gemma(model) ? HTTP : QUICK).newCall(req).execute()) {
             String s = r.body() != null ? r.body().string() : "";
+            if (r.code() >= 500) uncount(c, model);
             if (r.code() == 404) return null;
             if (!r.isSuccessful()) {
                 throw refused(r.code(), s, r.header("Retry-After"));
@@ -668,6 +690,8 @@ final class Gemini {
             return new Refused(daily ? "Đã hết lượt gọi Gemini hôm nay" : "Gemini đang giới hạn tốc độ, chờ chút",
                     daily, false, retry > 0 ? retry : 30_000);
         }
-        return new Refused("Gemini báo lỗi " + code + (msg.isEmpty() ? "" : ": " + msg), false, false, 15_000);
+        Refused no = new Refused("Gemini báo lỗi " + code + (msg.isEmpty() ? "" : ": " + msg), false, false, 15_000);
+        no.busy = code >= 500;
+        return no;
     }
 }

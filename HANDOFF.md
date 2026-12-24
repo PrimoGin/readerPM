@@ -9,6 +9,7 @@ Tài liệu bàn giao cho phiên làm việc sau. Viết ngày 16/12/2026, cập
 ## 0. Bắt đầu ở đây (cập nhật 24/12/2026 00:05) – đọc trước nhất
 
 ### ▶ Trạng thái mới nhất (24/12/2026 00:05) – đọc cái này trước
+- **24/12 Đã thử dịch thật 9 mô hình** (mục **15as**), xếp lại thứ tự và sửa lỗi theo kết quả. **CHƯA dựng, chờ Sơn nói build.** Nhắc Sơn xoá khoá tạm và secret `GEMINI_TEST_KEY`.
 - **24/12 10:25 Mô hình dịch miễn phí thêm** (mục **15ar**): đã viết Gemini Helium, Gemma 4 31B và 26B, **CHƯA dựng, chờ Sơn nói build** (nên gom với lỗi Sơn gặp ở bản thử `13adf80`).
 - **BẢN THỬ HIỆN TẠI (tag `test`): run `51392337048`, commit `13adf80`, 24/12/2026 00:22**, 93.676.256 byte, cùng khoá ký với bản 4.8.2. = bản thử 21/12 + Cohere Nano (15ap) + sửa bộ dịch (15aq). Ba file `cohere-nano-*` đã có trên `asr-models`, tải về đúng sha256. Chưa thử trên máy. Các dòng "CHƯA dựng" và "bản thử `bc59ab3`" ở dưới là cũ.
 - **24/12 Rà bộ dịch** (mục **15aq**): ưu tiên Gemini 3.8 Flash cho đoạn dài, Lite cho câu lẻ; sửa nhịp gọi và danh sách mô hình Groq. Đã viết; Sơn nói "Build" 00:16, đang dựng bản thử cùng Cohere Nano.
@@ -807,6 +808,23 @@ Sơn: "Kiểm tra thêm các mô hình đọc giọng và xem cái nào có th�
 - **Gemma 4 31B** (`gemma-4-31b-it`): cùng khoá Gemini. Bài LiT (arXiv 2604.12911), chuỗi Trung-Thái-Việt-Tagalog: Gemma 92,5; Gemini 3 Flash 93,0; gpt-oss-120b 49,0. Các trang ghi 1.500 hoặc 14.400 lượt/ngày, phải xem AI Studio của Sơn. Cần thử systemInstruction, JSON và tốc độ.
 - **Cohere Command A Translate**: khoá thử 1.000 lượt/tháng, chưa thấy số đo tiếng Việt. Mistral đã bỏ API miễn phí (11/2026), GitHub Models đã đóng.
 - Đề xuất: Helium vào nhóm mạnh; Gemma 4 31B đứng sau nhóm mạnh, trước Lite cho đoạn dài.
+
+### 15as. Thử dịch thật 9 mô hình bằng khoá tạm của Sơn (24/12/2026 10:20–10:40; ĐÃ SỬA MÃ, CHƯA DỰNG)
+Chạy trên GitHub (run `51499453080`, nhánh `thu-cohere-nano`, khoá ở secret `GEMINI_TEST_KEY`), 22 câu mỗi tiếng Nhật, Anh, Hàn, Trung, đoạn 50 câu và 2 câu lẻ, đúng lời dặn và schema của app. Một lần chạy, một khung giờ; chất lượng do Claude đọc và chấm.
+| Mô hình | 22 câu | 50 câu | Ghi chú |
+|---|---|---|---|
+| 4 Hydrogen | 2–6 s | 8 s | tự nhiên nhất, 1 lần quá tải |
+| 3 Flash | 2–3 s | 5 s | tốt, nhanh, 2 lần quá tải |
+| Helium | 38–111 s | 7 s | hay ngang Hydrogen, nhưng quá tải nhiều |
+| 3.8 Flash | 9–155 s | 43 s | tốt, tiếng Nhật và Anh không xong; KHÔNG nhận thinkingLevel "minimal" |
+| 3.1 Flash Lite | 1,5–5 s | 23 s | tốt bất ngờ |
+| 3.5 Flash Lite | 1,5–3 s | 4 s | được, có câu dính chữ |
+| 3.6 Flash | 22–96 s | 31 s | nhiều câu gượng, sai ý |
+| Gemma 4 31B | 31–50 s | không xong | dịch tốt, quá tải gần như liên tục |
+| Gemma 4 26B | 13–53 s | 59 s | dịch khá, 2 lần trả danh sách RỖNG |
+- Thứ tự mới (thay thứ tự ở 15aq, 15ar), đoạn dài: 4 Hydrogen → 3 Flash → Helium → 3.8 Flash → 3.1 Lite → 3.5 Lite → Gemma 31B → Gemma 26B → 3.6 Flash. Câu lẻ: 3.1 Lite → 3.5 Lite → các bản 20 lượt → Gemma. `PLAN_V` = 3.
+- Lỗi đã sửa: 3.8 Flash gửi "low"; trả lời rỗng hoặc thiếu quá nửa thì đưa mô hình khác (trước đây các câu đó mất bản dịch); lỗi 5xx nghỉ 5 phút và không trừ lượt trong app; quá 40 s (Gemma 90 s) thì đổi, tối đa đổi 4 lần mỗi đoạn.
+- Schema JSON chạy được với mọi mô hình, kể cả Gemma.
 
 ## 16. PlayerM: trình phát cho máy tính (Windows), dự án mới (19/12/2026, đang bàn, chưa có mã)
 - **Sơn chốt (12:29–12:32):** làm một trình phát cho máy tính có (a) phụ đề AI theo các mô hình như readerPM, (b) phát phim từ NAS SMB, (c) phát phim PikPak, đăng nhập bằng ô nhỏ trong menu **Sửa** của trình phát. Máy của Sơn chạy **Windows**. Tách **repo mới** (Sơn tạo, gợi ý tên `PrimoGin/PlayerM`, private). Tên app: **PlayerM**.

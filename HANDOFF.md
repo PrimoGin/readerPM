@@ -9,7 +9,9 @@ Tài liệu bàn giao cho phiên làm việc sau. Viết ngày 16/12/2026, cập
 ## 0. Bắt đầu ở đây (cập nhật 24/12/2026 00:05) – đọc trước nhất
 
 ### ▶ Trạng thái mới nhất (24/12/2026 00:05) – đọc cái này trước
-- **24/12 Đã thử dịch thật 9 mô hình** (mục **15as**), xếp lại thứ tự và sửa lỗi theo kết quả. Sơn nói "Build" lúc 11:01, đang dựng bản thử. Nhắc Sơn xoá khoá tạm và secret `GEMINI_TEST_KEY`.
+- **BẢN THỬ HIỆN TẠI (tag `test`): run `51505503164`, commit `cb782c3`, 24/12/2026 11:04**, 93.678.148 byte, cùng khoá ký. Gồm 15ap–15as. Thay bản `13adf80`. Chưa thử trên máy.
+- **24/12 11:05** Handoff nhỏ cho bản iPhone và PlayerM: `docs/HANDOFF-dich-va-nghe-AI.md` (Sơn tự đưa qua hai phiên kia).
+- **24/12 Đã thử dịch thật 9 mô hình** (mục **15as**), xếp lại thứ tự và sửa lỗi theo kết quả. Sơn nói "Build" lúc 11:01, đã dựng. Nhắc Sơn xoá khoá tạm và secret `GEMINI_TEST_KEY`.
 - **24/12 10:25 Mô hình dịch miễn phí thêm** (mục **15ar**): đã viết Gemini Helium, Gemma 4 31B và 26B, **CHƯA dựng, chờ Sơn nói build** (nên gom với lỗi Sơn gặp ở bản thử `13adf80`).
 - **BẢN THỬ HIỆN TẠI (tag `test`): run `51392337048`, commit `13adf80`, 24/12/2026 00:22**, 93.676.256 byte, cùng khoá ký với bản 4.8.2. = bản thử 21/12 + Cohere Nano (15ap) + sửa bộ dịch (15aq). Ba file `cohere-nano-*` đã có trên `asr-models`, tải về đúng sha256. Chưa thử trên máy. Các dòng "CHƯA dựng" và "bản thử `bc59ab3`" ở dưới là cũ.
 - **24/12 Rà bộ dịch** (mục **15aq**): ưu tiên Gemini 3.8 Flash cho đoạn dài, Lite cho câu lẻ; sửa nhịp gọi và danh sách mô hình Groq. Đã viết; Sơn nói "Build" 00:16, đang dựng bản thử cùng Cohere Nano.

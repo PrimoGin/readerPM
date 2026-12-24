@@ -170,11 +170,11 @@ final class Gemini {
     private static final java.util.Map<String, Long> COOL = new java.util.concurrent.ConcurrentHashMap<>();
 
     /** The model for a call of {@code n} lines: strong ones first for a full batch, {@link #small} order for a small one; null: none left. */
-    private static Model pick(Context c, int n) {
+    private static Model pick(Context c, int n, java.util.Set<String> not) {
         Model any = null, other = null;
         long now = System.currentTimeMillis();
         for (Model m : chain(c)) {
-            if (left(c, m) <= 0) continue;
+            if (left(c, m) <= 0 || not.contains(m.id)) continue;
             if (any == null) any = m;
             Long until = COOL.get(m.id);
             if (until != null && until > now) continue;
@@ -383,12 +383,23 @@ final class Gemini {
             // the app got new models since the key was tried: look them up, or go on with the old ones
             try { pickModel(c); } catch (Refused e) { if (e.badKey) throw e; } catch (IOException ignored) { }
         }
+        synchronized (TURN) { return batch(c, key, context, lines, target, src); }
+    }
+
+    /**
+     * One batch, moved from model to model while they are busy. Lines Gemini refuses to translate are cut in half until
+     * the refused one is alone: that one keeps its own words (""), the others are translated. Null: the model left the
+     * line out, ask again. Called with {@link #TURN} held.
+     */
+    private static String[] batch(Context c, String key, List<Item> context, List<String> lines, String target, String src) throws IOException {
+        int n = lines.size();
         JSONObject body = request(context, lines, target, src);
         boolean picked = false;
         int moves = 0;
-        synchronized (TURN) {
+        java.util.Set<String> not = new java.util.HashSet<>();     // models that refused this line
+        {
             while (true) {
-                Model use = pick(c, lines.size());
+                Model use = pick(c, n, not);
                 if (use == null) throw new Refused("Đã hết lượt gọi Gemini hôm nay (mọi mô hình)", true, false, 0);
                 // keep within this model's calls a minute
                 long gap = use.gapMs();
@@ -414,9 +425,20 @@ final class Gemini {
                     if (++moves > 4) throw e;
                     continue;
                 } catch (NoAnswer e) {
-                    // it would not translate these lines: asking it again would only spend its calls
-                    COOL.put(use.id, System.currentTimeMillis() + 10 * 60_000);
-                    if (++moves > 4) throw e;
+                    if (n > 1) {
+                        int half = n / 2;
+                        String[] all = new String[n];
+                        String[] x = batch(c, key, context, lines.subList(0, half), target, src);
+                        System.arraycopy(x, 0, all, 0, half);
+                        try {
+                            x = batch(c, key, context, lines.subList(half, n), target, src);
+                            System.arraycopy(x, 0, all, half, n - half);
+                        } catch (IOException later) { /* the first half is worth keeping; the rest is asked again */ }
+                        return all;
+                    }
+                    // one line, refused: another model may take it, two refusals and it stays as it was said
+                    not.add(use.id);
+                    if (not.size() > 1) return new String[]{""};
                     continue;
                 }
                 if (out != null) {
@@ -619,7 +641,7 @@ final class Gemini {
 
     static String[] parse(String out, int n) throws IOException {
         String[] res = new String[n];
-        for (int i = 0; i < n; i++) res[i] = "";
+        // null: this line did not come back, it is asked again ("" would count as translated)
         try {
             String s = out.trim();
             if (s.startsWith("```")) s = s.replaceAll("^```[a-zA-Z]*\\s*", "").replaceAll("\\s*```$", "");
@@ -633,7 +655,7 @@ final class Gemini {
                 if (i >= 0 && i < n) res[i] = t; else loose.add(t);
             }
             // no indexes given back: take them in order
-            if (!loose.isEmpty() && loose.size() == n) for (int i = 0; i < n; i++) if (res[i].isEmpty()) res[i] = loose.get(i);
+            if (!loose.isEmpty() && loose.size() == n) for (int i = 0; i < n; i++) if (res[i] == null) res[i] = loose.get(i);
             return res;
         } catch (Exception e) {
             String[] part = salvage(out, n);

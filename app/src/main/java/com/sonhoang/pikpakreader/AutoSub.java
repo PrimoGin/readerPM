@@ -170,6 +170,8 @@ final class AutoSub implements SubEngine {
         long start, end, shownAt = -1;
         String text, spoken = "", vi, en;
         long added;
+        /** Times a translator left this line out. */
+        int asked;
         String tr(String l) { return "vi".equals(l) ? vi : "en".equals(l) ? en : null; }
         void setTr(String l, String t) { if ("vi".equals(l)) vi = t; else if ("en".equals(l)) en = t; }
     }
@@ -865,11 +867,43 @@ final class AutoSub implements SubEngine {
      * Guessing the language line by line, short lines are often taken for another (English heard as Japanese:
      * nonsense). Once the first longer lines mostly agree, SenseVoice is held to that language for the film.
      */
+    /** Words a model makes out of music or noise: "The.", or a word or two of English in a Japanese, Chinese or Korean film. */
+    static boolean isNoise(String text, String lang) {
+        StringBuilder b = new StringBuilder();
+        boolean own = false;
+        for (int i = 0; i < text.length(); i++) {
+            char c = text.charAt(i);
+            if (!Character.isLetterOrDigit(c)) continue;
+            b.append(c);
+            if (c >= 0x1100 && c <= 0x11FF || c >= 0x3000 && c <= 0x9FFF || c >= 0xAC00 && c <= 0xD7AF || c >= 0xF900 && c <= 0xFAFF
+                    || c >= 0xFF01 && c <= 0xFF9F || Character.isDigit(c)) own = true;
+        }
+        String w = b.toString().toLowerCase(java.util.Locale.ROOT);
+        if (w.equals("the") || w.equals("i")) return true;
+        if (!"ja".equals(lang) && !"zh".equals(lang) && !"ko".equals(lang) && !"yue".equals(lang)) return false;
+        if ("ja".equals(lang) && b.length() <= 1) return true;
+        return !own && text.trim().split("\\s+").length <= 2;
+    }
+
+    /** Clear enough to count as proof that the film speaks {@code lang}: music alone gives "The." or one syllable. */
+    static boolean isSure(String text, String lang) {
+        int letters = 0;
+        boolean kana = false;
+        for (int i = 0; i < text.length(); i++) {
+            char c = text.charAt(i);
+            if (Character.isLetter(c)) letters++;
+            if (c >= 0x3041 && c <= 0x30FA) kana = true;
+        }
+        if ("en".equals(lang)) return text.trim().split("\\s+").length >= 3;
+        if ("ja".equals(lang)) return kana && letters >= 3;
+        return letters >= 2;
+    }
+
     private void voteLang(String spoken, int samples, String text) {
         if (viet || one || alt != null || !"auto".equals(heardLang) || langVoteN >= LANG_GIVE_UP) return;
         if (samples < RATE || text == null || text.trim().length() < 2) return;
         String l = spoken == null ? "" : spoken.replaceAll("[<|>]", "").trim();
-        if (!SV_LANGS.contains(l)) return;
+        if (!SV_LANGS.contains(l) || !isSure(text, l)) return;
         langVotes.merge(l, 1, Integer::sum);
         langVoteN++;
         if (langVoteN < LANG_VOTES) return;
@@ -877,6 +911,11 @@ final class AutoSub implements SubEngine {
         int best = 0;
         for (java.util.Map.Entry<String, Integer> e : langVotes.entrySet())
             if (e.getValue() > best) { best = e.getValue(); top = e.getKey(); }
+        if (top != null && best * 4 >= langVoteN * 3) {
+            // words made of music before the language was known
+            final String is = top;
+            synchronized (this) { if (lines.removeIf(x -> isNoise(x.text, is))) dirty = true; }
+        }
         if (top == null || best * 4 < langVoteN * 3) return;    // under 3 in 4: keep guessing (or give up at 40)
         if (useHaas(top) || useMoon(top)) {
             try {
@@ -1139,7 +1178,7 @@ final class AutoSub implements SubEngine {
         String t = cjkJoin(text.trim());
         boolean any = false;
         for (int i = 0; i < t.length() && !any; i++) any = Character.isLetterOrDigit(t.charAt(i));
-        if (!any) return;
+        if (!any || isNoise(t, viet ? "vi" : heardLang)) return;
         String sp = spoken == null ? "" : spoken.replaceAll("[<|>]", "");
         List<String> parts = split(t);
         int total = 0;
@@ -1308,7 +1347,13 @@ final class AutoSub implements SubEngine {
                 String[] out = local ? LocalMt.translate(ctx, context, texts, spoken, lang, () -> closed || !localTr)
                         : cloud(context, texts);
                 synchronized (this) {
-                    for (int i = 0; i < batch.size(); i++) batch.get(i).setTr(lang, out[i]);
+                    for (int i = 0; i < batch.size(); i++) {
+                        Line l = batch.get(i);
+                        String t = i < out.length ? out[i] : null;
+                        // left out: asked again with the next batch, and after three times it stays as it was said
+                        if (t == null && ++l.asked >= 3) t = "";
+                        if (t != null) l.setTr(lang, t);
+                    }
                     dirty = true;
                 }
                 fails = 0;

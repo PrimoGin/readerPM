@@ -9,6 +9,7 @@ Tài liệu bàn giao cho phiên làm việc sau. Viết ngày 16/12/2026, cập
 ## 0. Bắt đầu ở đây (cập nhật 24/12/2026 00:05) – đọc trước nhất
 
 ### ▶ Trạng thái mới nhất (24/12/2026 00:05) – đọc cái này trước
+- **24/12 15:30 Đã sửa 6 lỗi** (mục **15at**), **CHƯA dựng, chờ Sơn duyệt build**.
 - **BẢN THỬ HIỆN TẠI (tag `test`): run `51505503164`, commit `cb782c3`, 24/12/2026 11:04**, 93.678.148 byte, cùng khoá ký. Gồm 15ap–15as. Thay bản `13adf80`. Chưa thử trên máy.
 - **24/12 11:05** Handoff nhỏ cho bản iPhone và PlayerM: `docs/HANDOFF-dich-va-nghe-AI.md` (Sơn tự đưa qua hai phiên kia).
 - **24/12 Đã thử dịch thật 9 mô hình** (mục **15as**), xếp lại thứ tự và sửa lỗi theo kết quả. Sơn nói "Build" lúc 11:01, đã dựng. Nhắc Sơn xoá khoá tạm và secret `GEMINI_TEST_KEY`.
@@ -827,6 +828,18 @@ Chạy trên GitHub (run `51499453080`, nhánh `thu-cohere-nano`, khoá ở secr
 - Thứ tự mới (thay thứ tự ở 15aq, 15ar), đoạn dài: 4 Hydrogen → 3 Flash → Helium → 3.8 Flash → 3.1 Lite → 3.5 Lite → Gemma 31B → Gemma 26B → 3.6 Flash. Câu lẻ: 3.1 Lite → 3.5 Lite → các bản 20 lượt → Gemma. `PLAN_V` = 3.
 - Lỗi đã sửa: 3.8 Flash gửi "low"; trả lời rỗng hoặc thiếu quá nửa thì đưa mô hình khác (trước đây các câu đó mất bản dịch); lỗi 5xx nghỉ 5 phút và không trừ lượt trong app; quá 40 s (Gemma 90 s) thì đổi, tối đa đổi 4 lần mỗi đoạn.
 - Schema JSON chạy được với mọi mô hình, kể cả Gemma.
+
+### 15at. Bù 6 lỗi theo bảng đối chiếu ba bản (24/12/2026 15:14; ĐÃ SỬA MÃ, CHƯA DỰNG)
+Sơn đưa bảng đối chiếu Android / iOS / PlayerM, bảo sửa trong lúc Sơn thử bản `cb782c3`; duyệt build thì mới dựng.
+1. Gemini / Groq trả thiếu câu: `parse` để null, câu đó được hỏi lại, quá 3 lần mới giữ tiếng gốc (`Line.asked`).
+2. Gemini từ chối: `batch` chia đôi đến khi còn đúng câu bị chặn, câu đó thử hai mô hình rồi giữ tiếng gốc; không còn cho mô hình nghỉ 10 phút vì bị từ chối.
+3. Chữ do nhạc nền ("The."): `isNoise` bỏ câu, `isSure` chỉ tính câu đủ rõ khi đoán tiếng phim (luật chép từ `SpeechText` của iOS). Phim Nhật, Trung, Hàn: bỏ câu chỉ có 1–2 từ chữ Latinh.
+4. Tải HLS: mảnh 403/404/410 hỏi 3 lần rồi bỏ qua; quá 6 mảnh liền hoặc quá 2% (ít nhất 3) thì coi link hỏng, thử lại với danh sách mới. Tải xong ghi "thiếu khoảng N giây".
+5. Tải HLS cắt "đầu ảnh" giả như lúc xem.
+6. `tsStart` tìm tới 4 MB, đòi 6 gói liền nhau để không cắt nhầm file không phải TS.
+- Đã thử trên máy tính với máy chủ và bộ dịch giả: cả 6 đúng. CHƯA biên dịch với Android SDK, chưa thử trên máy.
+- **Còn lại của lỗi 4:** link web hết hạn thì app chưa tự mở lại trang lấy link mới (iOS có `LinkFinder`); Android chưa làm.
+- Việc kế: mô phỏng chỉnh phụ đề (sớm muộn, cỡ, vị trí) và bảng tên riêng, chờ Sơn duyệt. Bảng tên: chép `Names.java` của PlayerM.
 
 ## 16. PlayerM: trình phát cho máy tính (Windows), dự án mới (19/12/2026, đang bàn, chưa có mã)
 - **Sơn chốt (12:29–12:32):** làm một trình phát cho máy tính có (a) phụ đề AI theo các mô hình như readerPM, (b) phát phim từ NAS SMB, (c) phát phim PikPak, đăng nhập bằng ô nhỏ trong menu **Sửa** của trình phát. Máy của Sơn chạy **Windows**. Tách **repo mới** (Sơn tạo, gợi ý tên `PrimoGin/PlayerM`, private). Tên app: **PlayerM**.

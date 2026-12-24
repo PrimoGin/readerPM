@@ -113,6 +113,8 @@ public class DownloadService extends Service {
         /** Connections working on it right now (1 for a plain download). */
         public volatile int conns;
         long lastAt, lastBytes;
+        /** Seconds of an HLS video the server no longer had. */
+        int missing;
         public String name() { return name; }
         public long size() { return size; }
 
@@ -772,7 +774,7 @@ public class DownloadService extends Service {
             HlsGrab.clean(tmpDir(this, j));
             j.done = done;
             j.size = Math.max(j.size, done);
-            j.note = "";
+            j.note = j.missing > 0 ? "thiếu khoảng " + j.missing + " giây máy chủ không còn" : "";
             j.conns = 0;
             j.speed = 0;
             j.state = 2;
@@ -781,7 +783,7 @@ public class DownloadService extends Service {
             nm.notify(id, new NotificationCompat.Builder(this, CHANNEL)
                     .setSmallIcon(android.R.drawable.stat_sys_download_done)
                     .setContentTitle("Đã lưu: " + j.name)
-                    .setContentText(App.humanSize(done) + " · " + folderName(this))
+                    .setContentText(App.humanSize(done) + " · " + folderName(this) + (j.note.isEmpty() ? "" : " · " + j.note))
                     .setContentIntent(panelIntent())
                     .setAutoCancel(true)
                     .build());
@@ -1020,11 +1022,12 @@ public class DownloadService extends Service {
     private void grabTo(Job j, HlsGrab.Net net, HlsGrab.Media m, File pieces, File out, int conns, String what) throws Exception {
         j.conns = Math.min(conns, m.segs.size());
         File tmp = new File(out.getPath() + ".part");
-        HlsGrab.grab(net, m, pieces, tmp, conns, (segs, total, bytes) -> {
+        int lost = HlsGrab.grab(net, m, pieces, tmp, conns, (segs, total, bytes) -> {
             j.note = (what.isEmpty() ? "" : what + " · ") + "mảnh " + segs + "/" + total;
             j.size = segs > 0 ? bytes * total / segs : 0;
             step(j, bytes);
         });
+        if (lost > 0) j.missing = Math.max(j.missing, (int) Math.ceil(lost * m.seconds / m.segs.size()));
         if (!tmp.renameTo(out)) throw new IOException("Không ghi được file tạm");
     }
 

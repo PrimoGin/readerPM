@@ -1,0 +1,12 @@
+name: Thử dịch
+on: { push: { branches: [thu-cohere-nano] } }
+permissions: { contents: read }
+jobs:
+  thu:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - name: Dịch thử
+        env: { K: "${{ secrets.GEMINI_TEST_KEY }}" }
+        run: python3 -u thu.py

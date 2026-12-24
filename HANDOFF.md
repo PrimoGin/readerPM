@@ -9,7 +9,7 @@ Tài liệu bàn giao cho phiên làm việc sau. Viết ngày 16/12/2026, cập
 ## 0. Bắt đầu ở đây (cập nhật 24/12/2026 00:05) – đọc trước nhất
 
 ### ▶ Trạng thái mới nhất (24/12/2026 00:05) – đọc cái này trước
-- **24/12 09:40 Mô hình dịch miễn phí thêm** (mục **15ar**): đề xuất Gemini Helium và Gemma 4 31B, chưa sửa mã, chờ Sơn chọn.
+- **24/12 10:25 Mô hình dịch miễn phí thêm** (mục **15ar**): đã viết Gemini Helium, Gemma 4 31B và 26B, **CHƯA dựng, chờ Sơn nói build** (nên gom với lỗi Sơn gặp ở bản thử `13adf80`).
 - **BẢN THỬ HIỆN TẠI (tag `test`): run `51392337048`, commit `13adf80`, 24/12/2026 00:22**, 93.676.256 byte, cùng khoá ký với bản 4.8.2. = bản thử 21/12 + Cohere Nano (15ap) + sửa bộ dịch (15aq). Ba file `cohere-nano-*` đã có trên `asr-models`, tải về đúng sha256. Chưa thử trên máy. Các dòng "CHƯA dựng" và "bản thử `bc59ab3`" ở dưới là cũ.
 - **24/12 Rà bộ dịch** (mục **15aq**): ưu tiên Gemini 3.8 Flash cho đoạn dài, Lite cho câu lẻ; sửa nhịp gọi và danh sách mô hình Groq. Đã viết; Sơn nói "Build" 00:16, đang dựng bản thử cùng Cohere Nano.
 - **23/12 23:30 Dò mô hình nghe mới** (mục **15ap**, chưa có mã): Cohere Transcribe 2.0 Nano đã chạy được với sherpa-onnx 2.0.4 nhờ `tools/wrap_cohere_nano.py`, đã viết vào app thành một lựa chọn "Bộ nghe phim", **CHƯA dựng, chờ Sơn nói build**. Lần dựng đầu sẽ lâu hơn vì đưa mô hình lên kho.
@@ -796,7 +796,13 @@ Sơn: "Kiểm tra thêm các mô hình đọc giọng và xem cái nào có th�
 - **Groq:** từ 14/12/2026 trang hạn mức ghi 10 lượt/phút, 100 lượt/ngày (trước là 30 và 1.000). `GAP_MS` 2,5 s là quá nhanh, cần hơn 6 s. Ba mô hình trong danh sách chọn đã bị tắt (llama-3.3-70b, qwen3-32b, kimi-k2); còn gpt-oss-120b, thêm được qwen/qwen3.8-27b.
 - **Chất lượng:** gpt-oss-120b kém hẳn Gemini 3 Flash ở bài dịch khứ hồi LiT (41,9 so với 87,2, arXiv 2604.12911). Điểm tiếng Việt cao nhất ở bảng lingo.dev 11/2026 là GPT-6.2 Astra 98,50; Gemini 4 Carbon 95,97 (đều trả tiền; văn bản phần mềm, AI chấm). Chưa có bài đo nào cho phụ đề phim sang tiếng Việt; chưa thử với khoá của Sơn.
 
-### 15ar. Mô hình dịch miễn phí khác (24/12/2026 09:40; mới nghiên cứu, CHƯA sửa mã, chờ Sơn chọn)
+### 15ar. Thêm Gemini Helium, Gemma 4 31B và 26B (24/12/2026 10:25; ĐÃ VIẾT, CHƯA DỰNG)
+- Hạn mức theo ảnh AI Studio của Sơn: Helium 5/phút, 20/ngày, 250K token/phút; Gemma 4 31B và 26B mỗi bản 30/phút, 14.400/ngày, 16K token/phút.
+- Đoạn dài (từ 20 câu): 3.8 Flash → Helium → 4 Hydrogen → 3.6 → 3 Flash → Gemma 31B → Gemma 26B → Lite. Câu lẻ: Lite → Gemma 26B → Gemma 31B → còn lại (`small`).
+- `PLAN_V` = 2: khoá đã lưu tự hỏi lại Google danh sách ở lần dịch đầu, Sơn không phải bấm Thử khoá. Thêm mô hình vào `PLAN` thì tăng số này.
+- Gemma: giữ nhịp theo ước lượng token (`tokens`, `GEMMA_TPM`), thinkingLevel "minimal" (Gemma chỉ có high/minimal), bị báo lỗi về schema thì gửi lại không kèm schema. Mọi mô hình: quá 90 giây không trả lời thì nghỉ 10 phút, mô hình sau dịch thay.
+- Đã kiểm: khớp tên mô hình (chạy thử `core`), cú pháp Java. CHƯA gọi API thật: chưa biết tốc độ Gemma và schema có chạy không.
+- Phần nghiên cứu trước khi viết:
 - **Gemini Helium** (`gemini-helium`, ra 18/12/2026, kế nhiệm 4 Hydrogen, có gói miễn phí, có mức thinking "minimal"): cùng khoá Gemini. Tên không có số nên `PLAN` và regex `gemini-[3-9]` trong `withThinking` chưa nhận. Chưa rõ số lượt/ngày, chưa có điểm dịch.
 - **Gemma 4 31B** (`gemma-4-31b-it`): cùng khoá Gemini. Bài LiT (arXiv 2604.12911), chuỗi Trung-Thái-Việt-Tagalog: Gemma 92,5; Gemini 3 Flash 93,0; gpt-oss-120b 49,0. Các trang ghi 1.500 hoặc 14.400 lượt/ngày, phải xem AI Studio của Sơn. Cần thử systemInstruction, JSON và tốc độ.
 - **Cohere Command A Translate**: khoá thử 1.000 lượt/tháng, chưa thấy số đo tiếng Việt. Mistral đã bỏ API miễn phí (11/2026), GitHub Models đã đóng.

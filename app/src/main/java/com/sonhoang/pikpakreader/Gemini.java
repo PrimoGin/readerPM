@@ -37,20 +37,28 @@ final class Gemini {
 
     /**
      * The free-tier models to use, in order, with their limits (calls a minute, calls a day) as AI Studio shows
-     * them for Sơn's key on 18/12/2026 (about 1,100 calls a day together). Matched by name against Google's own
+     * them for Sơn's key (18/12/2026; Helium and Gemma 24/12/2026). Matched by name against Google's own
      * model list, so the exact ids come from Google. When one model's calls for the day run out, the next one is
      * used. Best translators first (Sơn 24/12/2026); they have only 20 calls a day each, so they get the full
      * batches and the Lite models the small ones (see {@link #translate}). Models with no free calls (3.1 Pro, 2 Flash, 2 Flash Lite, 4 Neon, 4 Carbon) are left out on purpose.
      */
     private static final Object[][] PLAN = {
             {"3 8 flash", 5, 20},
+            {"helium", 5, 20},
             {"4 hydrogen", 5, 20},
             {"3 6 flash", 5, 20},
             {"3 flash", 5, 20},
+            {"gemma 4 31b", 30, 14_400},
+            {"gemma 4 26b", 30, 14_400},
             {"3 5 flash lite", 15, 500},
             {"3 1 flash lite", 15, 500},
             {"2 5 flash lite", 10, 20},
     };
+
+    /** Goes up when {@link #PLAN} gets new models, so a chain saved before is looked up again. */
+    private static final int PLAN_V = 2;
+    /** Gemma takes only 16,000 tokens a minute; a little less keeps clear of it. */
+    private static final long GEMMA_TPM = 14_000;
 
     private static final MediaType JSON = MediaType.get("application/json; charset=utf-8");
     private static final OkHttpClient HTTP = new OkHttpClient.Builder()
@@ -134,14 +142,30 @@ final class Gemini {
         return PLAN.length;
     }
 
-    private static boolean lite(Model m) { return m.id.toLowerCase(Locale.ROOT).contains("lite"); }
+    private static boolean gemma(Model m) { return m.id.toLowerCase(Locale.ROOT).contains("gemma"); }
+
+    /** Who takes a small call: Lite, then Gemma 26B (the quick one), Gemma 31B, and last the models with 20 calls a day. */
+    private static int small(Model m) {
+        String id = m.id.toLowerCase(Locale.ROOT);
+        return id.contains("lite") ? 0 : !gemma(m) ? 3 : id.contains("26b") ? 1 : 2;
+    }
+
+    /** The chain was saved before the newest models were added to {@link #PLAN}. */
+    private static boolean oldChain(Context c) { return sp(c).getInt("plan_v", 0) != PLAN_V; }
+
+    /** About how many tokens a request is: one for each CJK letter, a third of one for the others. */
+    static int tokens(String s) {
+        int cjk = 0;
+        for (int i = 0; i < s.length(); i++) if (s.charAt(i) >= 0x2E80) cjk++;
+        return cjk + (s.length() - cjk) / 3;
+    }
 
     /** From this many lines on, a call is worth one of the 20 a day a strong model has. */
     private static final int STRONG_LINES = 20;
     /** Models that were overloaded or gave no translation: left alone until then. */
     private static final java.util.Map<String, Long> COOL = new java.util.concurrent.ConcurrentHashMap<>();
 
-    /** The model for a call of {@code n} lines: strong ones first for a full batch, Lite first for a small one; null: none left. */
+    /** The model for a call of {@code n} lines: strong ones first for a full batch, {@link #small} order for a small one; null: none left. */
     private static Model pick(Context c, int n) {
         Model any = null, other = null;
         long now = System.currentTimeMillis();
@@ -150,8 +174,8 @@ final class Gemini {
             if (any == null) any = m;
             Long until = COOL.get(m.id);
             if (until != null && until > now) continue;
-            if (n >= STRONG_LINES || lite(m)) return m;
-            if (other == null) other = m;
+            if (n >= STRONG_LINES) return m;
+            if (other == null || small(m) < small(other)) other = m;
         }
         return other != null ? other : any;
     }
@@ -171,14 +195,16 @@ final class Gemini {
         String n = name.toLowerCase(Locale.ROOT);
         if (n.startsWith("models/")) n = n.substring(7);
         n = n.replaceAll("[^a-z0-9]+", " ").trim();
-        if (!n.startsWith("gemini ")) return "";
-        n = n.substring(7);
+        if (n.startsWith("gemini ")) n = n.substring(7);
+        else if (!n.startsWith("gemma ")) return "";
         // drop what only tells the release apart: preview, latest, exp, dates and build numbers
         String prev;
         do {
             prev = n;
             n = n.replaceAll("\\s+(preview|latest|exp|experimental|stable|\\d{2,4})$", "").trim();
         } while (!n.equals(prev));
+        // "gemma 4 26b a4b it" -> "gemma 4 26b"
+        if (n.startsWith("gemma ")) n = n.replaceAll("^(gemma \\S+ \\S+).*$", "$1");
         return n;
     }
 
@@ -245,7 +271,7 @@ final class Gemini {
             throw new IOException("Google trả dữ liệu lạ");
         }
         if (chain.length() == 0) throw new IOException("Khoá này không dùng được mô hình Gemini Flash nào trong danh sách");
-        sp(c).edit().putString("chain", chain.toString()).remove("model").apply();
+        sp(c).edit().putString("chain", chain.toString()).putInt("plan_v", PLAN_V).remove("model").apply();
         return names.toString();
     }
 
@@ -301,7 +327,7 @@ final class Gemini {
     /** True when every model's calls for today are used up. */
     static boolean outToday(Context c) {
         List<Model> ch = chain(c);
-        if (ch.isEmpty()) return false;
+        if (ch.isEmpty() || oldChain(c)) return false;
         for (Model m : ch) if (left(c, m) > 0) return false;
         return true;
     }
@@ -316,7 +342,7 @@ final class Gemini {
             sb.append(m.label).append(" ").append(used(c, m)).append("/").append(m.perDay);
             if (left(c, m) == 0) sb.append(" (hết)");
         }
-        sb.append(". Đoạn dài dùng mô hình dịch tốt trước, câu lẻ dùng bản Lite; hết lượt thì tự đổi.");
+        sb.append(". Đoạn dài dùng mô hình dịch tốt trước, câu lẻ dùng bản Lite; hết lượt thì tự đổi, sau cùng còn Gemma.");
         return sb.toString();
     }
 
@@ -343,6 +369,10 @@ final class Gemini {
         String key = key(c);
         if (key.isEmpty()) throw new Refused("Chưa có khoá Gemini", false, true, 0);
         if (chain(c).isEmpty()) pickModel(c);
+        else if (oldChain(c)) {
+            // the app got new models since the key was tried: look them up, or go on with the old ones
+            try { pickModel(c); } catch (Refused e) { if (e.badKey) throw e; } catch (IOException ignored) { }
+        }
         JSONObject body = request(context, lines, target, src);
         boolean picked = false;
         int moves = 0;
@@ -351,7 +381,9 @@ final class Gemini {
                 Model use = pick(c, lines.size());
                 if (use == null) throw new Refused("Đã hết lượt gọi Gemini hôm nay (mọi mô hình)", true, false, 0);
                 // keep within this model's calls a minute
-                long wait = lastCall + use.gapMs() - System.currentTimeMillis();
+                long gap = use.gapMs();
+                if (gemma(use)) gap = Math.max(gap, tokens(body.toString()) * 60_000L / GEMMA_TPM);
+                long wait = lastCall + gap - System.currentTimeMillis();
                 if (wait > 0) {
                     try { Thread.sleep(wait); } catch (InterruptedException e) { throw new IOException("Đã dừng"); }
                 }
@@ -364,6 +396,11 @@ final class Gemini {
                     if (e.badKey) throw e;
                     // overloaded or calling too fast: another model takes this batch
                     COOL.put(use.id, System.currentTimeMillis() + Math.max(60_000, e.retryMs));
+                    if (++moves > 2) throw e;
+                    continue;
+                } catch (java.io.InterruptedIOException e) {
+                    // no answer in time: too slow just now, the next model takes the batch
+                    COOL.put(use.id, System.currentTimeMillis() + 10 * 60_000);
                     if (++moves > 2) throw e;
                     continue;
                 } catch (NoAnswer e) {
@@ -386,8 +423,30 @@ final class Gemini {
     }
 
     private static String call(Context c, String key, Model model, JSONObject body) throws IOException {
-        String out = call1(c, key, model, withThinking(body, model.id));
-        return out;
+        JSONObject b = withThinking(body, model.id);
+        if (NO_SCHEMA.contains(model.id)) return call1(c, key, model, plain(b));
+        try {
+            return call1(c, key, model, b);
+        } catch (Refused e) {
+            String m = e.getMessage() == null ? "" : e.getMessage().toLowerCase(Locale.ROOT);
+            if (!m.contains("schema") && !m.contains("json mode") && !m.contains("mime")) throw e;
+            NO_SCHEMA.add(model.id);
+            return call1(c, key, model, plain(withThinking(body, model.id)));
+        }
+    }
+
+    /** Models that refused the JSON answer form (a 400 about it): the instructions alone ask for JSON then. */
+    private static final java.util.Set<String> NO_SCHEMA = java.util.Collections.synchronizedSet(new java.util.HashSet<>());
+
+    private static JSONObject plain(JSONObject body) {
+        try {
+            JSONObject b = new JSONObject(body.toString());
+            b.getJSONObject("generationConfig").remove("responseSchema");
+            b.getJSONObject("generationConfig").remove("responseMimeType");
+            return b;
+        } catch (Exception e) {
+            return body;
+        }
     }
 
     /** Models that took no thinking setting (a 400 about it): sent without one from then on. */
@@ -404,6 +463,8 @@ final class Gemini {
             boolean pro = m.contains("pro");
             JSONObject think = new JSONObject();
             if (m.contains("gemini-2.")) think.put("thinkingBudget", pro ? 128 : 0);
+            // Gemma 4 knows only on ("high") and off ("minimal"); Helium has "minimal" again
+            else if (m.contains("gemma-4") || m.contains("helium")) think.put("thinkingLevel", "minimal");
             // Gemini 4 has no "minimal": low is its least
             else if (m.matches(".*gemini-[3-9].*")) think.put("thinkingLevel", pro || !m.contains("gemini-3") ? "low" : "minimal");
             else return body;

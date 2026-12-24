@@ -154,7 +154,7 @@ final class Groq {
             JSONObject first = ch != null ? ch.optJSONObject(0) : null;
             JSONObject msg = first != null ? first.optJSONObject("message") : null;
             String text = msg != null ? msg.optString("content", "") : "";
-            if (text.isEmpty()) throw new IOException("Groq không trả bản dịch");
+            if (text.isEmpty()) throw new Gemini.NoAnswer("Groq không trả bản dịch", false);
             return text;
         } catch (IOException e) {
             throw e;

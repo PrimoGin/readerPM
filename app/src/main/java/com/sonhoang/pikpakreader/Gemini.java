@@ -86,9 +86,14 @@ final class Gemini {
     }
 
     /** The model answered without a translation (refused the lines, or nothing). */
-    private static final class NoAnswer extends IOException {
-        NoAnswer(String m) { super(m); }
+    static final class NoAnswer extends IOException {
+        /** Google holds the lines back for what they say: every model would, so no other one is asked. */
+        final boolean blocked;
+        NoAnswer(String m, boolean blocked) { super(m); this.blocked = blocked; }
     }
+
+    private static final java.util.Set<String> BLOCKS = new java.util.HashSet<>(java.util.Arrays.asList(
+            "SAFETY", "PROHIBITED_CONTENT", "BLOCKLIST", "RECITATION", "SPII", "OTHER"));
 
     private static SharedPreferences sp(Context c) {
         return c.getApplicationContext().getSharedPreferences("gemini", Context.MODE_PRIVATE);
@@ -367,7 +372,7 @@ final class Gemini {
 
     /**
      * Translates {@code lines} into {@code target} ("vi" or "en"); {@code context} are earlier lines with their
-     * translations. Returns one translation per line ("" where Google gave none). Background thread; waits
+     * translations. Returns one translation per line (null where Google gave none: ask again). Background thread; waits
      * for its turn so calls stay within the model's calls a minute; moves to the next model when one runs out.
      */
     static String[] translate(Context c, List<Item> context, List<String> lines, String target) throws IOException {
@@ -414,6 +419,7 @@ final class Gemini {
                     if (++moves > 4) throw e;
                     continue;
                 } catch (NoAnswer e) {
+                    if (e.blocked) throw e;
                     // it would not translate these lines: asking it again would only spend its calls
                     COOL.put(use.id, System.currentTimeMillis() + 10 * 60_000);
                     if (++moves > 4) throw e;
@@ -423,7 +429,10 @@ final class Gemini {
                     String[] tr = parse(out, lines.size());
                     int got = 0;
                     for (String t : tr) if (t != null && !t.isEmpty()) got++;
-                    if (got * 2 < lines.size() && moves < 4) {
+                    if (got * 2 < lines.size() && lines.size() < 4) {
+                        // a line or two asked again: not worth resting every model for, the caller counts the tries
+                        COOL.put(use.id, System.currentTimeMillis() + 60_000);
+                    } else if (got * 2 < lines.size() && moves < 4) {
                         // an empty list or half of it (Gemma 26B did so): the lines would be lost, the next model takes them
                         COOL.put(use.id, System.currentTimeMillis() + 10 * 60_000);
                         moves++;
@@ -542,7 +551,9 @@ final class Gemini {
             }
             if (sb.length() == 0) {
                 String why = first != null ? first.optString("finishReason", "") : "";
-                throw new NoAnswer("Gemini không trả bản dịch" + (why.isEmpty() ? "" : " (" + why + ")"));
+                JSONObject fb = j.optJSONObject("promptFeedback");
+                if (why.isEmpty() && fb != null) why = fb.optString("blockReason", "");
+                throw new NoAnswer("Gemini không trả bản dịch" + (why.isEmpty() ? "" : " (" + why + ")"), BLOCKS.contains(why));
             }
             return sb.toString();
         } catch (IOException e) {
@@ -617,9 +628,9 @@ final class Gemini {
         }
     }
 
+    /** One translation per line; null for a line the model left out or gave back empty. */
     static String[] parse(String out, int n) throws IOException {
         String[] res = new String[n];
-        for (int i = 0; i < n; i++) res[i] = "";
         try {
             String s = out.trim();
             if (s.startsWith("```")) s = s.replaceAll("^```[a-zA-Z]*\\s*", "").replaceAll("\\s*```$", "");
@@ -630,10 +641,11 @@ final class Gemini {
                 if (o == null) continue;
                 String t = o.optString("t", "").trim();
                 int i = o.optInt("i", -1);
+                if (t.isEmpty()) continue;
                 if (i >= 0 && i < n) res[i] = t; else loose.add(t);
             }
             // no indexes given back: take them in order
-            if (!loose.isEmpty() && loose.size() == n) for (int i = 0; i < n; i++) if (res[i].isEmpty()) res[i] = loose.get(i);
+            if (!loose.isEmpty() && loose.size() == n) for (int i = 0; i < n; i++) if (res[i] == null) res[i] = loose.get(i);
             return res;
         } catch (Exception e) {
             String[] part = salvage(out, n);

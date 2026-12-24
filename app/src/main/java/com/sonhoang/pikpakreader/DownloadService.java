@@ -100,6 +100,10 @@ public class DownloadService extends Service {
         int tries;
         /** "av": 0 picture, 1 sound, 2 joining. "hls": 0 picture, 1 sound, 2 joining. */
         int stage;
+        /** HLS: stopped because its link ran out; what was saved is kept for a new link to the same film. */
+        boolean expired;
+        /** HLS: the link was changed, so one saved piece is compared with it first. */
+        boolean check;
         /** Parts of a several-connection download and how far each has come. */
         List<MultiGet.Part> parts;
         long size;
@@ -134,6 +138,8 @@ public class DownloadService extends Service {
             o.put("size", size);
             o.put("tries", tries);
             o.put("stage", stage);
+            o.put("expired", expired);
+            o.put("check", check);
             o.put("parts", MultiGet.Part.toJson(parts));
             o.put("paused", paused);
             return o;
@@ -157,6 +163,8 @@ public class DownloadService extends Service {
             j.size = o.optLong("size", 0);
             j.tries = o.optInt("tries", 0);
             j.stage = o.optInt("stage", 0);
+            j.expired = o.optBoolean("expired", false);
+            j.check = o.optBoolean("check", false);
             j.parts = MultiGet.Part.fromJson(o.optJSONArray("parts"));
             j.paused = o.optBoolean("paused", false);
             j.persist = true;
@@ -232,6 +240,19 @@ public class DownloadService extends Service {
     /** An HLS video (its playlist, and the playlist of its separate sound when there is one). */
     public static void enqueueHls(Context c, String playlist, String audioPlaylist, String name, String referer,
                                   String cookie, String ua) {
+        // the same film from the same page, stopped because its link ran out: carry on with the new link
+        for (Job x : ALL) {
+            if (!x.expired || !x.paused || x.state != 0 || !KIND_HLS.equals(x.kind)
+                    || !java.util.Objects.equals(x.name, name) || !java.util.Objects.equals(x.referer, referer)
+                    || (x.url2 == null) != (audioPlaylist == null)) continue;
+            x.url = playlist;
+            x.url2 = audioPlaylist;
+            x.cookie = cookie;
+            x.ua = ua;
+            x.check = true;
+            resume(x);
+            return;
+        }
         Job j = new Job();
         j.kind = KIND_HLS;
         j.url = playlist;
@@ -347,6 +368,7 @@ public class DownloadService extends Service {
     public static void resume(Job j) {
         if (j.state >= 2 || !j.paused) return;
         j.paused = false;
+        j.expired = false;
         j.tries = 0;
         j.error = "";
         if (j.state == 0 && !QUEUE.contains(j)) QUEUE.add(j);
@@ -607,6 +629,7 @@ public class DownloadService extends Service {
 
     static String jobText(Job j) {
         int pct = j.size > 0 ? (int) Math.min(100, j.done * 100 / j.size) : -1;
+        if (j.paused && j.expired) return "Dừng, có thể link hết hạn · đã giữ " + App.humanSize(j.done) + " · mở lại trang rồi tải lại phim này để tải tiếp";
         if (j.paused) return "Đã tạm dừng · " + App.humanSize(j.done) + (j.size > 0 ? " / " + App.humanSize(j.size) : "");
         if (j.state == 0 && j.tries > 0) return "Mất kết nối, đang thử lại (lần " + j.tries + "/" + MAX_TRIES + ")";
         String note = j.note == null || j.note.isEmpty() ? "" : j.note + " · ";
@@ -811,6 +834,17 @@ public class DownloadService extends Service {
                 save(this);
                 return true;
             }
+            if (net && KIND_HLS.equals(j.kind) && holdsPieces(this, j)) {
+                // the link most likely ran out: keep what was saved (Tiếp tục tries it again, a new link carries on)
+                j.expired = true;
+                j.paused = true;
+                j.state = 0;
+                j.note = "";
+                j.error = App.errorText(e);
+                save(this);
+                Island.show("Tải dừng (" + j.error + "): " + j.name + " · phần đã tải vẫn giữ", false);
+                return false;
+            }
             deleteTarget(this, j);
             HlsGrab.clean(tmpDir(this, j));
             j.state = 3;
@@ -987,6 +1021,12 @@ public class DownloadService extends Service {
         }
     }
 
+    private static boolean holdsPieces(Context c, Job j) {
+        File dir = tmpDir(c, j);
+        String[] v = new File(dir, "v").list(), a = new File(dir, "a").list();
+        return new File(dir, "video.ts").exists() || v != null && v.length > 0 || a != null && a.length > 0;
+    }
+
     /** An HLS video: its pieces (and its sound's), then one MP4 (or the joined .ts if that fails). */
     private long runHls(Job j, Uri target) throws Exception {
         File dir = tmpDir(this, j);
@@ -1018,9 +1058,13 @@ public class DownloadService extends Service {
     }
 
     private void grabTo(Job j, HlsGrab.Net net, HlsGrab.Media m, File pieces, File out, int conns, String what) throws Exception {
+        if (j.check) {
+            if (!HlsGrab.same(net, m, pieces)) HlsGrab.clean(pieces);
+            j.check = false;
+        }
         j.conns = Math.min(conns, m.segs.size());
         File tmp = new File(out.getPath() + ".part");
-        HlsGrab.grab(net, m, pieces, tmp, conns, (segs, total, bytes) -> {
+        HlsGrab.grab(net, m, pieces, tmp, conns, j.tries >= 2, (segs, total, bytes) -> {
             j.note = (what.isEmpty() ? "" : what + " · ") + "mảnh " + segs + "/" + total;
             j.size = segs > 0 ? bytes * total / segs : 0;
             step(j, bytes);

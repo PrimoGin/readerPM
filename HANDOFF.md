@@ -828,6 +828,14 @@ Chạy trên GitHub (run `51499453080`, nhánh `thu-cohere-nano`, khoá ở secr
 - Lỗi đã sửa: 3.8 Flash gửi "low"; trả lời rỗng hoặc thiếu quá nửa thì đưa mô hình khác (trước đây các câu đó mất bản dịch); lỗi 5xx nghỉ 5 phút và không trừ lượt trong app; quá 40 s (Gemma 90 s) thì đổi, tối đa đổi 4 lần mỗi đoạn.
 - Schema JSON chạy được với mọi mô hình, kể cả Gemma.
 
+### 15at. Bù lỗi mà iOS, PlayerM đã sửa (24/12/2026; Sơn chọn "Bù lỗi trước"; ĐÃ VIẾT trên nhánh `claude/project-thread-uvudqd`, CHƯA DỰNG, chưa thử trên máy)
+- **Dịch thiếu câu:** `Gemini.parse` trả `null` cho câu thiếu hoặc rỗng; `AutoSub` hỏi lại, 3 lần vẫn thiếu thì để tiếng gốc. Cache lên `v` 2: câu dịch rỗng của bản cũ được dịch lại.
+- **Đoạn bị từ chối:** `NoAnswer.blocked` (SAFETY, `promptFeedback.blockReason`…) không bắt các mô hình khác nghỉ; `AutoSub` gửi lại nhóm 10 câu, vẫn bị chặn thì để tiếng gốc cho nhóm đó rồi dịch tiếp.
+- **Chữ bịa của SenseVoice:** `HeardText` (luật của bản iOS): bỏ câu chỉ có "The." / "I"; câu quá ngắn không được tính phiếu đoán tiếng. Phim tiếng Anh thật vẫn khoá tiếng Anh và chuyển Parakeet như cũ.
+- **Tải HLS:** mảnh cắt đầu giả lúc lưu; 403/404/410 thì đọc lại playlist, từ lần thử thứ ba bỏ qua mảnh thiếu (tối đa 2% hoặc 3 mảnh, không quá nửa phim, không 7 mảnh liền). Hết lượt thử thì giữ phần đã tải ở trạng thái tạm dừng; tải lại cùng tên, cùng trang thì đổi link và tải tiếp, có so một mảnh với phần cũ. **Chưa làm** như iOS: tự mở trang ngầm lấy link mới.
+- **`tsStart`:** đầu là ảnh thật thì tìm tới 4 MB, kiểm thêm byte 0x47 thứ tư.
+- **Đã thử (Linux, máy chủ giả):** 17/17 mục cho `HlsGrab`, `Gemini.parse`, `HeardText`. Chưa biên dịch trọn app: môi trường không tải được Android SDK.
+
 ## 16. PlayerM: trình phát cho máy tính (Windows), dự án mới (19/12/2026, đang bàn, chưa có mã)
 - **Sơn chốt (12:29–12:32):** làm một trình phát cho máy tính có (a) phụ đề AI theo các mô hình như readerPM, (b) phát phim từ NAS SMB, (c) phát phim PikPak, đăng nhập bằng ô nhỏ trong menu **Sửa** của trình phát. Máy của Sơn chạy **Windows**. Tách **repo mới** (Sơn tạo, gợi ý tên `PrimoGin/PlayerM`, private). Tên app: **PlayerM**.
 - **Hướng kỹ thuật em đề xuất (Sơn chưa phản đối):** Java/Kotlin desktop, dùng lại lõi của readerPM (`PikPakApi`, `NasFs`/smbj, `AutoSub`, `ModelPack`, `Gemini`, `LocalMt`); phát bằng libVLC qua vlcj; lấy tiếng phim cho AI bằng ffmpeg (thay MediaCodec của Android); sherpa-onnx và llama.cpp bản Windows x64; đóng gói `.exe` bằng jpackage, kèm sẵn Java và VLC (~150–200 MB); dựng bằng GitHub Actions runner Windows, đăng lên release riêng. Mô hình AI tải từ release `asr-models`/`mt-models` của readerPM-Public-APK như bản điện thoại. Mật khẩu PikPak/NAS lưu mã hoá bằng Windows DPAPI.

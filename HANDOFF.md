@@ -10,7 +10,7 @@ Tài liệu bàn giao cho phiên làm việc sau. Viết ngày 16/12/2026, cập
 
 ### ▶ Trạng thái mới nhất (25/12/2026 20:35) – đọc cái này trước
 - **Bản chính (tag `latest`):** **4.8.2** (versionCode 55), `main` = `dfb98d8`, 20/12/2026. Chưa gộp gì mới vào `main`; chỉ gộp/phát hành khi Sơn nói.
-- **Bản thử (tag `test`):** đang dựng từ commit dựng của mục **15ay** (Sơn 20:01: "Làm rồi build luôn"), gồm 15at → 15ay; kết quả ghi ở bảng các lần dựng khi xong. Bản thử trước: run `51787682415`, `43959e5` (19:52, 93.702.504 byte, 15at → 15ax).
+- **Bản thử hiện tại (tag `test`):** run `51790647257`, commit `723317b`, 25/12/2026 20:16, `readerPM-arm64-v8a.apk` 93.705.816 byte, cùng chứng chỉ (SHA-256 `c7506ac4…a676`). Gồm 15at → 15ay (Sơn 20:01: "Làm rồi build luôn"). Đã mở dex, có mã mới ("vòng hỏi lại", "máy chủ nói", "đi thẳng"). Chưa thử trên máy. Bản thử trước: run `51787682415`, `43959e5` (19:52, 93.702.504 byte).
 - **Nhật ký từ `43959e5` (Sơn 20:00):** link không hết hạn (đọc lại danh sách y như cũ), 1 luồng cũng vậy. Các mảnh nằm trên kho ảnh của một CDN lớn (đuôi .png), trả 404 kèm JSON ~250 byte lúc có lúc không: một mảnh lần đầu 404, 11 giây sau được; ba mảnh bị bỏ sau ~15 giây. Trang vẫn phát phim bình thường từ đầu. → mục **15ay**.
 - **Sơn thử `3f3f90b` (19:00–19:36):** phim không còn chết sau 8 lần, nhưng dòng tải cứ hiện "Link hết hạn, đang mở lại trang" (từ 28%, 198/701 MB), cả khi đặt 1 luồng. Link danh sách không có token hay hạn dùng; mở thẳng thì gặp trang chặn của Cloudflare. Nghi máy chủ từ chối theo tốc độ chứ không phải hết hạn: mục **15ax** thêm nhật ký tải, tự chậm lại, ghi đúng lý do.
 - **Làm hôm 25/12 (Claude Duet; phiên Claude chat hết hạn mức từ chiều 24/12):**
@@ -36,8 +36,8 @@ Mục này viết để một chat Claude mới (claude.ai, không có bộ nh�
 **Đang ở đâu**
 - **Nhánh làm việc:** `claude/project-thread-4u05yu` trên repo `PrimoGin/readerPM` (công khai từ 25/12). Tách từ `main` 4.6.6 (`ed0bb4b`) ngày 17/12; mỗi lần phát hành (4.6.7 → 4.8.2) đã đẩy nhánh vào `main`; nay có thêm 15am → 15av chưa gộp. Mọi việc từ 17/12 chiều tới nay nằm ở đây. Các mục 0b, 3, 13 nhắc nhánh `claude/project-thread-28civd` là chuyện cũ: nhánh đó đã gộp vào `main` khi phát hành 4.6.6.
 - **Bản chính thức (tag `latest`, app tự cập nhật từ đây):** **4.8.2** (versionCode 55), phát hành 20/12/2026 ~15:45, `main` = `dfb98d8`. Bản kế: Sơn chọn số (có thể 4.8.3/56). Các lần phát hành: 4.8.1/54 (`e2c6fbe`, 20/12, 15ak), 4.8/53 (`9da9d0c`, 20/12, 15v–15aj), 4.7/52 (`f30a613`, 19/12 ~23:00, 15u), 4.6.9/51 (`09d41d0`, 15t), 4.6.8/50 (`728dd12`, 15s), 4.6.7/49 (`505157d`, 19/12, 15 → 15r; mục 17), 4.6.6/48 (17/12).
-- **Bản thử mới nhất (tag `test`, pre-release trên repo public `PrimoGin/readerPM-Public-APK`):** run `51787682415`, commit `43959e5` (25/12 19:52, 93.702.504 byte, 15ap → 15ax); trước đó `3f3f90b` (25/12 18:25) và `cb782c3` (24/12 11:04). Chứng chỉ phải là SHA-256 `c7506ac4b341d6f2e858e56e09cdb2d4c0b76cc1335640d8775efb762896a676`. Trong release `test` còn sót file `readerPM-armeabi-v7a.apk` cũ ngày 17/12 (không dùng).
-- **Mọi mục 15a → 15av đã dựng** (bản thử hoặc phát hành); 15am → 15av chỉ ở bản thử. 15aw, 15ax: dựng ở `43959e5`, chỉ ở bản thử. 15ay: đang dựng.
+- **Bản thử mới nhất (tag `test`, pre-release trên repo public `PrimoGin/readerPM-Public-APK`):** run `51790647257`, commit `723317b` (25/12 20:16, 93.705.816 byte, 15ap → 15ay); trước đó `43959e5` (19:52), `3f3f90b` (18:25), `cb782c3` (24/12 11:04). Chứng chỉ phải là SHA-256 `c7506ac4b341d6f2e858e56e09cdb2d4c0b76cc1335640d8775efb762896a676`. Trong release `test` còn sót file `readerPM-armeabi-v7a.apk` cũ ngày 17/12 (không dùng).
+- **Mọi mục 15a → 15av đã dựng** (bản thử hoặc phát hành); 15am → 15av chỉ ở bản thử. 15aw, 15ax: dựng ở `43959e5`; 15ay ở `723317b`; chỉ ở bản thử.
 
 **Các lần dựng bản thử trên nhánh này** (đều lên tag `test`, cùng chứng chỉ):
 
@@ -74,7 +74,8 @@ Mục này viết để một chat Claude mới (claude.ai, không có bộ nh�
 | 51392337048 | 13adf80 | 15ap, 15aq: Cohere Nano, rà bộ dịch | 93.676.256 B |
 | 51505503164 | cb782c3 | 15ar, 15as: Helium, Gemma 4, dịch theo bài thử thật | 93.678.148 B |
 | 51776236281 (lần 2) | 3f3f90b | 15at–15av: gộp 6 lỗi, tải HLS như iOS, chỉnh phụ đề, tên riêng, song song | 93.693.032 B |
-| 51787682415 | 43959e5 | 15aw, 15ax: sửa văng viên Chuẩn bị phụ đề, nhật ký tải, tự chậm lại (bản thử hiện tại) | 93.702.504 B |
+| 51787682415 | 43959e5 | 15aw, 15ax: sửa văng viên Chuẩn bị phụ đề, nhật ký tải, tự chậm lại | 93.702.504 B |
+| 51790647257 | 723317b | 15ay: mảnh 404 hỏi lại theo vòng, hỏi như trang, đổi đường (bản thử hiện tại) | 93.705.816 B |
 
 (Các run lỗi biên dịch, đã sửa ngay ở run sau: `50141845962`, `50450154415`, `50511689443`, `50592492747`, `50605471693`. Cột APK để trống là chưa ghi cỡ lúc đó.)
 
@@ -875,7 +876,7 @@ Theo iOS Bản 12 (HANDOFF iOS mục 32, `SubtitleViews.swift`). Mở bằng **"
 - **Bài thử thêm** (`srv.py` I, J, K, M, P và nhật ký): quá 2 mảnh cùng lúc bị 403 trang Cloudflare → tự giảm còn 1 luồng, đủ phim, không bỏ mảnh, không gọi là hết hạn; 429 kèm Retry-After 1 giây → chờ rồi đủ phim; 200 mảnh mất 8 mảnh liền giữa phim → bỏ 8, phần sau đủ, đúng thứ tự; mảnh 403 mãi mà danh sách không đổi → không báo hết hạn, báo "Máy chủ từ chối (403)", giữ 30 mảnh, lần sau vẫn 1 luồng; trang "Just a moment" với mã 200 → không lưu, chờ rồi đủ phim; nhật ký không có chuỗi sau dấu ?, không quá 96 KB. Tổng 38/38 đạt (thời gian nghỉ thu nhỏ trong bài thử).
 - **Chỉ điện thoại mới thấy:** máy chủ thật trả gì (nhật ký), có hết dừng hay không khi chậm lại, bảng nhật ký và nút sao chép.
 
-### 15ay. Mảnh 404 lúc có lúc không: để dành và hỏi lại theo vòng, hỏi như trang, đổi đường (25/12/2026 20:01–20:35; Sơn: "Làm rồi build luôn")
+### 15ay. Mảnh 404 lúc có lúc không: để dành và hỏi lại theo vòng, hỏi như trang, đổi đường (25/12/2026 20:01–20:35; Sơn: "Làm rồi build luôn"; dựng ở `723317b`, run `51790647257`)
 **Nhật ký Sơn gửi (bản `43959e5`, 1 luồng):** các mảnh nằm trên kho ảnh của một CDN lớn (đuôi .png); máy chủ trả **404, `application/json`, ~250 byte**. Đọc lại danh sách: link y như cũ. Một mảnh 404 rồi 11 giây sau được; ba mảnh hỏi 2–3 lần trong ~15 giây rồi bị bỏ. Request gửi Referer, Origin, UA của trang, qua tách gói. Trang vẫn phát phim từ đầu, nên mảnh còn trên kho: app hỏi khác trang, đi đường khác, hoặc bỏ cuộc quá sớm (chưa biết chắc cái nào).
 **Đã làm:**
 1. **Để dành mảnh 404/410** (`Book.later`): không chặn luồng, các luồng tải tiếp mảnh khác. Hết lượt đầu thì hỏi lại các mảnh để dành **6 vòng, chờ 10, 20, 40, 60, 90, 120 giây** (`HlsGrab.ROUNDS`, ~6 phút), mỗi vòng đọc lại danh sách một lần (link đổi thì dùng link mới, danh sách bị từ chối thì "hết hạn"). Dòng tải hiện "Còn N mảnh máy chủ chưa trả, hỏi lại sau X giây (vòng r/6)". Hết 6 vòng mới tính là mất (luật thiếu ≤5% như 15ax). Bỏ luật "20 mảnh liền" và "quá nửa giữa chừng" của 15ax.

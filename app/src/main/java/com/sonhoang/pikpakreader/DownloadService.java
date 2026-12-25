@@ -123,6 +123,11 @@ public class DownloadService extends Service {
         /** Connections working on it right now (1 for a plain download). */
         public volatile int conns;
         long lastAt, lastBytes;
+        /** HLS: how fast the server lets it ask, kept across tries (not saved: a new start begins at full speed). */
+        transient HlsGrab.Gate gate;
+        /** Why it waits, shown on its row until {@link #saidUntil}. */
+        transient volatile String said;
+        transient volatile long saidUntil;
         public String name() { return name; }
         public long size() { return size; }
 
@@ -434,7 +439,11 @@ public class DownloadService extends Service {
 
     /** Remove finished/failed/cancelled entries from the panel. */
     public static void clearFinished() {
-        for (Job j : ALL) if (j.state >= 2) ALL.remove(j);
+        Context c = App.MAIN_CONTEXT;
+        for (Job j : ALL) if (j.state >= 2) {
+            ALL.remove(j);
+            if (c != null) DlLog.delete(DlLog.file(c.getFilesDir(), j.uid));
+        }
     }
 
     /** Where files go, for display. */
@@ -646,8 +655,11 @@ public class DownloadService extends Service {
 
     static String jobText(Job j) {
         int pct = j.size > 0 ? (int) Math.min(100, j.done * 100 / j.size) : -1;
-        if (j.paused && j.expired) return "Dừng, có thể link hết hạn · đã giữ " + App.humanSize(j.done)
-                + (j.referer != null && j.referer.startsWith("http") ? " · bấm quả địa cầu mở lại trang, tải lại phim này để tải tiếp" : " · bấm Tiếp tục để thử lại");
+        if (j.paused && j.expired) {
+            boolean ranOut = j.error == null || j.error.isEmpty() || j.error.contains("hết hạn");
+            return "Dừng: " + (ranOut ? "có thể link hết hạn" : j.error) + " · đã giữ " + App.humanSize(j.done)
+                    + (ranOut && j.referer != null && j.referer.startsWith("http") ? " · bấm quả địa cầu mở lại trang, tải lại phim này để tải tiếp" : " · bấm Tiếp tục để thử lại sau");
+        }
         if (j.paused) return "Đã tạm dừng · " + App.humanSize(j.done) + (j.size > 0 ? " / " + App.humanSize(j.size) : "");
         if (j.state == 0 && j.tries > 0) return "Mất kết nối, đang thử lại (lần " + j.tries + "/" + MAX_TRIES + ")";
         String note = j.note == null || j.note.isEmpty() ? "" : j.note + " · ";
@@ -815,7 +827,11 @@ public class DownloadService extends Service {
                 save(this);
             }
             long done;
-            if (KIND_HLS.equals(j.kind)) done = runHls(j, target);
+            if (KIND_HLS.equals(j.kind)) {
+                log(j, "lượt mới · đã có " + App.humanSize(j.done) + " · đặt " + Prefs.dlConnections(this) + " luồng · "
+                        + (online() ? "có mạng" : "mất mạng") + " · gửi " + sendsText(j, false));
+                done = runHls(j, target);
+            }
             else if (KIND_AV.equals(j.kind)) done = runAv(j, target);
             else done = runFile(j, target);
             finishPending(target);
@@ -823,6 +839,7 @@ public class DownloadService extends Service {
             j.done = done;
             j.size = Math.max(j.size, done);
             j.note = j.missing > 0 ? "thiếu khoảng " + j.missing + " giây máy chủ không còn" : "";
+            if (KIND_HLS.equals(j.kind)) log(j, "xong: " + App.humanSize(done) + (j.note.isEmpty() ? "" : " · " + j.note));
             j.conns = 0;
             j.speed = 0;
             j.state = 2;
@@ -854,6 +871,8 @@ public class DownloadService extends Service {
             }
             boolean net = e instanceof NetError || e instanceof MultiGet.Retry || e instanceof IOException;
             int next = afterFailure(j, net, j.done > before, online(), KIND_HLS.equals(j.kind) && holdsPieces(this, j));
+            if (KIND_HLS.equals(j.kind)) log(j, "lượt hỏng: " + App.errorText(e) + " · tải thêm " + App.humanSize(Math.max(0, j.done - before))
+                    + " · " + (next == RetryRule.AGAIN ? "thử lại (lượt " + j.tries + "/" + MAX_TRIES + ")" : next == RetryRule.HOLD ? "dừng, giữ phần đã tải" : "báo lỗi"));
             if (next == RetryRule.AGAIN) {
                 j.state = 0;
                 j.error = App.errorText(e);
@@ -951,6 +970,8 @@ public class DownloadService extends Service {
                 new java.net.InetSocketAddress("127.0.0.1", frag)));
         else con = (HttpURLConnection) u.openConnection();
         con.setRequestProperty("User-Agent", j.ua != null && !j.ua.isEmpty() ? j.ua : PikPakApi.USER_AGENT);
+        // what a page's player sends (HttpURLConnection's own Accept names a few picture types, which no browser does)
+        if (web) con.setRequestProperty("Accept", "*/*");
         if (j.headers != null) {
             for (Iterator<String> it = j.headers.keys(); it.hasNext(); ) {
                 String k = it.next();
@@ -975,6 +996,41 @@ public class DownloadService extends Service {
         con.setReadTimeout(60000);
         return con;
     }
+
+    /** What the requests of {@code j} carry, for its log: names only, never the values. */
+    static String sendsText(Job j, boolean bare) {
+        boolean web = web(j);
+        List<String> l = new ArrayList<>();
+        if (!bare && j.referer != null && !j.referer.isEmpty()) { l.add("Referer"); if (web) l.add("Origin"); }
+        if (j.ua != null && !j.ua.isEmpty()) l.add("UA của trang");
+        if (j.headers != null && j.headers.length() > 0) l.add(j.headers.length() + " header của yt-dlp");
+        String ck = j.cookie != null && !j.cookie.isEmpty() ? "cookie lúc bấm tải" : null;
+        if (web) {
+            String fresh = j.url == null ? null : freshCookie(j.url);
+            if (fresh != null && !fresh.isEmpty()) ck = "cookie của trình duyệt";
+        }
+        if (ck != null) l.add(ck);
+        if (web && WebFrag.port() > 0) l.add("qua tách gói");
+        return l.isEmpty() ? "không thêm gì" : String.join(", ", l);
+    }
+
+    /** One line in the log of {@code j}. */
+    static void log(Job j, String line) {
+        Context c = App.MAIN_CONTEXT;
+        if (c != null) DlLog.add(DlLog.file(c.getFilesDir(), j.uid), line);
+    }
+
+    /** The log of {@code j} to paste: a header (app version, what it saves, from where) and its lines. */
+    static String logText(Context c, Job j) {
+        String body = DlLog.read(DlLog.file(c.getFilesDir(), j.uid));
+        String ver = "";
+        try { ver = c.getPackageManager().getPackageInfo(c.getPackageName(), 0).versionName; } catch (Exception ignored) { }
+        return "Nhật ký tải readerPM " + ver + " · " + j.name + "\n"
+                + "Danh sách: " + (j.url == null ? "?" : HlsGrab.safe(j.url)) + (j.referer != null && j.referer.startsWith("http") ? " · trang " + Uri.parse(j.referer).getHost() : "")
+                + " · " + j.segs + " mảnh · đặt " + Prefs.dlConnections(c) + " luồng\n" + body;
+    }
+
+    static boolean hasLog(Context c, Job j) { return DlLog.file(c.getFilesDir(), j.uid).exists(); }
 
     private static String freshCookie(String url) {
         try { return android.webkit.CookieManager.getInstance().getCookie(url); } catch (Throwable e) { return null; }
@@ -1086,26 +1142,42 @@ public class DownloadService extends Service {
 
     /** An HLS video: its pieces (and its sound's), then one MP4 (or the joined .ts if that fails). */
     private long runHls(Job j, Uri target) throws Exception {
+        if (j.gate == null) j.gate = new HlsGrab.Gate(Prefs.dlConnections(this));
         try {
             return hlsOnce(j, target);
         } catch (Exception e) {
-            // the link ran out: open the page again unseen for a new one, then carry on with it (iPhone: LinkFinder)
-            if (j.cancelled || j.paused || !ranOut(e) || !web(j) || j.url2 != null || j.segs <= 0 || j.pageTries >= 2) throw e;
+            // the list itself is refused when read again: open the page unseen for a new link, carry on with it
+            // (iPhone: LinkFinder). Not for refused pieces whose list is unchanged: that is the server, not the link.
+            if (j.cancelled || j.paused || !ranOut(e)) throw e;
+            if (!web(j) || j.url2 != null || j.segs <= 0 || j.pageTries >= 2) {
+                log(j, "link hết hạn, không mở lại trang (" + (!web(j) ? "không có trang" : j.url2 != null ? "hình và tiếng tách riêng"
+                        : j.segs <= 0 ? "chưa biết số mảnh" : "đã mở lại 2 lần mà chưa tải thêm được") + ")");
+                throw e;
+            }
             j.pageTries++;
             j.note = "Link hết hạn, đang mở lại trang để lấy link mới";
+            log(j, "mở lại trang ngầm (lần " + j.pageTries + "): " + Uri.parse(j.referer).getHost());
             String fresh = LinkFinder.find(this, j.referer, j.ua, url -> fits(j, url), 45_000);
-            if (fresh == null) throw e;
+            j.note = "";
+            if (fresh == null) { log(j, "mở lại trang: không thấy link nào đúng phim này trong 45 giây"); throw e; }
+            if (fresh.equals(j.url)) {
+                // the page plays the very link that is refused here: it did not run out, the server refuses the app
+                log(j, "mở lại trang: trang vẫn dùng đúng link cũ, vậy không phải hết hạn mà máy chủ từ chối app");
+                j.pageTries = 2;
+                Throwable c = e.getCause();
+                throw new MultiGet.Retry(c instanceof HlsGrab.Refused ? (HlsGrab.Refused) c : new HlsGrab.Refused(403, 0, false, "danh sách"));
+            }
+            log(j, "mở lại trang: có link mới " + HlsGrab.safe(fresh) + ", một mảnh đã tải khớp, tải tiếp");
             j.url = fresh;
             j.check = true;
-            j.note = "";
             save(this);
             return hlsOnce(j, target);
         }
     }
 
-    /** The server refused the link itself, or so many pieces that it ran out. */
+    /** The playlist itself was refused when read again: its link ran out. */
     private static boolean ranOut(Throwable e) {
-        for (int i = 0; e != null && i < 4; i++, e = e.getCause()) if (e instanceof HlsGrab.Gone) return true;
+        for (int i = 0; e != null && i < 4; i++, e = e.getCause()) if (e instanceof HlsGrab.Expired) return true;
         return false;
     }
 
@@ -1118,6 +1190,7 @@ public class DownloadService extends Service {
             @Override public HttpURLConnection bare(String u, long from, long len) throws IOException {
                 return openRange(j, u, from, from >= 0 && len > 0 ? from + len - 1 : -1, true);
             }
+            @Override public String sends(boolean bare) { return sendsText(j, bare); }
         };
     }
 
@@ -1135,10 +1208,17 @@ public class DownloadService extends Service {
             else tries.add(url);
             for (String t : tries) {
                 HlsGrab.Media m = HlsGrab.media(net, t);
-                if (m.live || m.segs.size() != j.segs) continue;
-                if (HlsGrab.compare(net, m, pieces) == 1) { j.cookie = freshCookie(t); return true; }
+                if (m.live || m.segs.size() != j.segs) {
+                    log(j, "mở lại trang: " + HlsGrab.safe(t) + " không đúng phim (" + (m.live ? "phát trực tiếp" : m.segs.size() + " mảnh, cần " + j.segs) + ")");
+                    continue;
+                }
+                int same = HlsGrab.compare(net, m, pieces);
+                if (same == 1) { j.cookie = freshCookie(t); return true; }
+                log(j, "mở lại trang: " + HlsGrab.safe(t) + (same == 0 ? " có mảnh khác phần đã tải" : " không có mảnh nào để so"));
             }
-        } catch (Exception ignored) { }
+        } catch (Exception e) {
+            log(j, "mở lại trang: thử link trang đưa bị lỗi: " + e.getMessage());
+        }
         return false;
     }
 
@@ -1149,6 +1229,7 @@ public class DownloadService extends Service {
         HlsGrab.Net net = net(j);
         int conns = Prefs.dlConnections(this);
         File video = new File(dir, "video.ts"), audio = new File(dir, "audio.ts");
+        if (j.gate != null) j.gate.clear();   // a pause the server asked for is still running
         if (j.stage == 0 && !video.exists()) {
             HlsGrab.Media m = HlsGrab.media(net, j.url);
             if (m.live) {
@@ -1182,11 +1263,21 @@ public class DownloadService extends Service {
         }
         j.conns = Math.min(conns, m.segs.size());
         File tmp = new File(out.getPath() + ".part");
-        int lost = HlsGrab.grab(net, m, pieces, tmp, conns, renew, (segs, total, bytes) -> {
-            j.note = (what.isEmpty() ? "" : what + " · ") + "mảnh " + segs + "/" + total;
-            j.size = segs > 0 ? bytes * total / segs : 0;
-            step(j, bytes);
-        });
+        String tag = what.isEmpty() ? "" : what + ": ";
+        int lost = HlsGrab.grab(net, m, pieces, tmp, conns, renew, new HlsGrab.Step() {
+            @Override public void at(int segs, int total, long bytes) throws Exception {
+                String why = j.said != null && System.currentTimeMillis() < j.saidUntil ? j.said + " · " : "";
+                j.note = why + (what.isEmpty() ? "" : what + " · ") + "mảnh " + segs + "/" + total;
+                j.size = segs > 0 ? bytes * total / segs : 0;
+                if (j.gate != null) j.conns = Math.min(j.gate.allowed(), m.segs.size());
+                step(j, bytes);
+            }
+            @Override public void say(String text, long ms) {
+                j.said = text;
+                j.saidUntil = System.currentTimeMillis() + ms + 4000;
+            }
+            @Override public void log(String line) { DownloadService.log(j, tag + line); }
+        }, j.gate);
         if (lost > 0 && m.seconds > 0) j.missing = Math.max(j.missing, (int) Math.ceil(lost * m.seconds / m.segs.size()));
         if (!tmp.renameTo(out)) throw new IOException("Không ghi được file tạm");
     }

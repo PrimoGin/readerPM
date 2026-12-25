@@ -149,9 +149,19 @@ public final class Transfers {
             boolean live = j.state <= 1;
             int icon = live ? R.drawable.ic_download : j.state == 2 ? R.drawable.ic_check_circle
                     : j.state == 3 ? R.drawable.ic_info : R.drawable.ic_close;
-            rows.addView(row(a, icon, j.name(), j.done,
+            boolean logged = DownloadService.hasLog(a, j);
+            if (logged && (j.state == 3 || j.paused && j.expired)) info += " · chạm để xem nhật ký";
+            View r = row(a, icon, j.name(), j.done,
                     j.state == 2 ? Math.max(1, j.done) : j.size, info, color, act0, r0, act1, r1,
-                    live ? R.drawable.ic_close : 0, live ? () -> DownloadService.cancel(j) : null));
+                    live ? R.drawable.ic_close : 0, live ? () -> DownloadService.cancel(j) : null);
+            if (logged) {
+                // the download's log (Sơn 25/12): what the server answered, to copy and send
+                android.util.TypedValue tv = new android.util.TypedValue();
+                a.getTheme().resolveAttribute(android.R.attr.selectableItemBackground, tv, true);
+                r.setBackgroundResource(tv.resourceId);
+                r.setOnClickListener(v -> showLog(a, j));
+            }
+            rows.addView(r);
         }
 
         if (rows.getChildCount() == 0) {
@@ -162,6 +172,30 @@ public final class Transfers {
             rows.addView(t);
         }
         clear.setVisibility(finished ? View.VISIBLE : View.GONE);
+    }
+
+    /** The log of one download, newest lines at the bottom, with "Sao chép nhật ký". */
+    private static void showLog(Activity a, DownloadService.Job j) {
+        String all = DownloadService.logText(a, j);
+        String shown = all.length() > 12000 ? "…\n" + all.substring(all.length() - 12000) : all;
+        TextView t = Ui.text(a, shown, 11, a.getColor(R.color.text));
+        t.setTypeface(android.graphics.Typeface.MONOSPACE);
+        t.setTextIsSelectable(true);
+        int p = Ui.dp(a, 16);
+        t.setPadding(p, Ui.dp(a, 8), p, Ui.dp(a, 8));
+        android.widget.ScrollView sv = new android.widget.ScrollView(a);
+        sv.addView(t);
+        sv.post(() -> sv.fullScroll(View.FOCUS_DOWN));
+        new android.app.AlertDialog.Builder(a)
+                .setTitle("Nhật ký tải")
+                .setView(sv)
+                .setPositiveButton("Sao chép nhật ký", (dlg, w) -> {
+                    android.content.ClipboardManager cm = a.getSystemService(android.content.ClipboardManager.class);
+                    if (cm != null) cm.setPrimaryClip(android.content.ClipData.newPlainText("Nhật ký tải", all));
+                    Toasts.show(a, "Đã chép nhật ký tải");
+                })
+                .setNegativeButton("Đóng", null)
+                .show();
     }
 
     /** "Dừng hết" while something downloads, "Tiếp tục hết" when all are paused. */

@@ -60,8 +60,29 @@ public class HlsTest {
     }
 
     static boolean ranOut(Throwable e) {
-        for (int i = 0; e != null && i < 4; i++, e = e.getCause()) if (e instanceof HlsGrab.Gone) return true;
+        for (int i = 0; e != null && i < 4; i++, e = e.getCause()) if (e instanceof HlsGrab.Expired) return true;
         return false;
+    }
+
+    /** The joined film is pieces 0..n-1 in order (the server's second byte is the number mod 256), minus {@code without}. */
+    static boolean filmOf(File f, int n, Set<Integer> without) throws IOException {
+        byte[] d;
+        try (InputStream in = new FileInputStream(f)) { d = HlsGrab.readAll(in); }
+        int at = 0;
+        for (int i = 0; i < n; i++) {
+            if (without.contains(i)) continue;
+            if (at + 3760 > d.length || d[at] != 0x47 || (d[at + 1] & 255) != i % 256) return false;
+            at += 3760;
+        }
+        return at == d.length;
+    }
+
+    /** A step that keeps the log lines. */
+    static HlsGrab.Step logged(List<String> lines) {
+        return new HlsGrab.Step() {
+            @Override public void at(int s, int t, long b) { }
+            @Override public void log(String line) { synchronized (lines) { lines.add(line); } }
+        };
     }
 
     static int grab(String url, File dir, File out, int conns, boolean renew, HlsGrab.Step step) throws Exception {
@@ -73,13 +94,18 @@ public class HlsTest {
     public static void main(String[] a) throws Exception {
         base = a[0];
         HlsGrab.Step none = (s, t, b) -> { };
+        // short pauses so the tests run in seconds (the app: 5 s doubling to 2 min, gives a try up after 5 min)
+        HlsGrab.Gate.FIRST_PAUSE = 150;
+        HlsGrab.Gate.MAX_PAUSE = 1200;
+        HlsGrab.Gate.STALL = 4000;
+        HlsGrab.Gate.SPEED_UP_AFTER = 4;
 
         // the playlist itself runs out partway: the try ends as "ran out", the saved pieces stay for a new link
         File d = fresh("A"), out = new File(d.getPath() + ".ts");
         Exception got = null;
         try { grab(base + "/A.m3u8?exp=" + 4, d, out, 2, true, none); } catch (Exception e) { got = e; }
         String[] kept = d.list();
-        chk("A: link danh sách hết hạn -> báo hết hạn (Gone), giữ " + (kept == null ? 0 : kept.length) + " mảnh",
+        chk("A: link danh sách hết hạn -> báo hết hạn (Expired), giữ " + (kept == null ? 0 : kept.length) + " mảnh",
                 got != null && ranOut(got) && kept != null && kept.length > 5);
 
         // pieces signed for 0.8 s: they run out many times in one film, each time the playlist is read again
@@ -132,6 +158,76 @@ public class HlsTest {
         // a piece of another film under the same number
         try (OutputStream o = new FileOutputStream(HlsGrab.seg(swap, 3))) { o.write(tsPiece(9)); }
         chk("H: phim khác -> không nhận", HlsGrab.compare(net(true), again, swap) == 0 && HlsGrab.compare(net(true), again, fresh("H3")) == -1);
+
+        // refused by rate: more than 2 pieces at once get a Cloudflare 403 page; the download slows down and finishes
+        List<String> log = new ArrayList<>();
+        d = fresh("I"); out = new File(d.getPath() + ".ts");
+        HlsGrab.Net nI = net(true);
+        HlsGrab.Gate gI = new HlsGrab.Gate(8);
+        t0 = System.currentTimeMillis();
+        lost = HlsGrab.grab(nI, HlsGrab.media(nI, base + "/I.m3u8"), d, out, 8, () -> HlsGrab.media(nI, base + "/I.m3u8"), logged(log), gI);
+        String all = String.join("\n", log);
+        chk("I: máy chủ từ chối khi tải quá nhiều luồng (403 trang Cloudflare) -> tự giảm luồng, tải đủ phim, không bỏ mảnh"
+                        + " (" + (System.currentTimeMillis() - t0) / 1000 + " s, còn " + gI.allowed() + " luồng)",
+                lost == 0 && film(out, Collections.emptySet()) && all.contains("trang chặn (Cloudflare)") && all.contains("cf-ray"));
+        chk("I: không coi là hết hạn, không bỏ mảnh vì bị từ chối", !all.contains("bỏ qua") && all.contains("y như cũ"));
+
+        log.clear();
+        d = fresh("J"); out = new File(d.getPath() + ".ts");
+        t0 = System.currentTimeMillis();
+        HlsGrab.Net nJ = net(true);
+        lost = HlsGrab.grab(nJ, HlsGrab.media(nJ, base + "/J.m3u8"), d, out, 4, null, logged(log), null);
+        long tookJ = System.currentTimeMillis() - t0;
+        chk("J: 429 kèm Retry-After 1 giây -> chờ theo máy chủ rồi tải đủ (" + tookJ + " ms)",
+                lost == 0 && film(out, Collections.emptySet()) && tookJ >= 1000 && String.join("\n", log).contains("Retry-After 1 s"));
+
+        log.clear();
+        d = fresh("K"); out = new File(d.getPath() + ".ts");
+        HlsGrab.Net nK = net(true);
+        lost = HlsGrab.grab(nK, HlsGrab.media(nK, base + "/K.m3u8?n=200"), d, out, 4, () -> HlsGrab.media(nK, base + "/K.m3u8?n=200"), logged(log), null);
+        Set<Integer> gap = new HashSet<>();
+        for (int k = 50; k <= 57; k++) gap.add(k);
+        chk("K: mất hẳn 8 mảnh liền giữa phim (trước đây 7 mảnh liền là dừng) -> tải tiếp phần sau, bỏ 8 mảnh, đúng thứ tự",
+                lost == 8 && filmOf(out, 200, gap));
+
+        log.clear();
+        d = fresh("M"); out = new File(d.getPath() + ".ts");
+        HlsGrab.Net nM = net(true);
+        got = null;
+        HlsGrab.Gate gM = new HlsGrab.Gate(4);
+        try { HlsGrab.grab(nM, HlsGrab.media(nM, base + "/M.m3u8"), d, out, 4, () -> HlsGrab.media(nM, base + "/M.m3u8"), logged(log), gM); }
+        catch (Exception e) { got = e; }
+        kept = d.list();
+        all = String.join("\n", log);
+        chk("M: mảnh bị 403 mãi mà danh sách không đổi -> không báo hết hạn, không mở lại trang, báo đúng \"" + (got == null ? "" : got.getMessage())
+                        + "\", giữ " + (kept == null ? 0 : kept.length) + " mảnh",
+                got != null && !ranOut(got) && got.getMessage().contains("từ chối (403)") && kept != null && kept.length >= 30
+                        && all.contains("y như cũ") && all.contains("thôi không hỏi kiểu này"));
+        chk("M: tốc độ giữ cho lượt sau (còn " + gM.allowed() + " luồng)", gM.allowed() == 1);
+
+        log.clear();
+        d = fresh("P"); out = new File(d.getPath() + ".ts");
+        HlsGrab.Net nP = net(true);
+        lost = HlsGrab.grab(nP, HlsGrab.media(nP, base + "/P.m3u8"), d, out, 4, null, logged(log), null);
+        chk("P: máy chủ trả trang \"Just a moment\" với mã 200 thay cho mảnh -> không lưu trang đó, chờ rồi tải lại, đủ phim",
+                lost == 0 && film(out, Collections.emptySet()) && String.join("\n", log).contains("trang web"));
+
+        // the log holds no query (tokens) and no folder of an address
+        log.clear();
+        d = fresh("B2"); out = new File(d.getPath() + ".ts");
+        HlsGrab.Net nB = net(true);
+        HlsGrab.grab(nB, HlsGrab.media(nB, base + "/B.m3u8?life=0.5"), d, out, 2, () -> HlsGrab.media(nB, base + "/B.m3u8?life=0.5"), logged(log), null);
+        all = String.join("\n", log);
+        chk("Nhật ký: ghi link mảnh đã đổi, không có chuỗi sau dấu ? (token) của link", all.contains("link mảnh đã đổi") && !all.contains("exp=") && !all.contains("?"));
+        chk("Nhật ký: link chỉ còn tên máy và tên file", HlsGrab.safe("https://cdn.example.com/stream/abc123/film-1080.m3u8?t=1&sig=x").equals("cdn.example.com/…/film-1080.m3u8"));
+        File lf = new File(System.getProperty("java.io.tmpdir"), "hlstest-log.txt");
+        DlLog.delete(lf);
+        StringBuilder line = new StringBuilder();
+        for (int k = 0; k < 200; k++) line.append("x");
+        for (int k = 0; k < 1000; k++) DlLog.add(lf, "dòng " + k + " " + line);
+        String lt = DlLog.read(lf);
+        chk("Nhật ký: giữ dưới " + DlLog.CAP / 1024 + " KB, còn dòng mới nhất (" + lf.length() / 1024 + " KB)",
+                lf.length() <= DlLog.CAP && lt.contains("dòng 999 ") && !lt.contains("dòng 0 ") && lt.startsWith("…"));
 
         // the tries of a download: a link running out many times with progress between never uses them up
         int tries = 0, dec = RetryRule.AGAIN;

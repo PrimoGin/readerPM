@@ -64,6 +64,19 @@ final class HlsGrab {
 
     interface Net {
         HttpURLConnection open(String url, long from, long len) throws IOException;
+
+        /** The same request without the page's name (Referer, Origin): some picture and video stores refuse those. */
+        default HttpURLConnection bare(String url, long from, long len) throws IOException { return open(url, from, len); }
+    }
+
+    /** A fresh copy of the playlist being downloaded, for new addresses when the old ones ran out. */
+    interface Renew {
+        Media get() throws Exception;
+    }
+
+    /** The server says a piece is not there (403, 404, 410): the link ran out, or the piece is missing. */
+    static final class Gone extends IOException {
+        Gone(int code) { super("Máy chủ trả lỗi " + code); }
     }
 
     static String text(Net net, String url) throws IOException { return fetch(net, url)[0]; }
@@ -77,6 +90,7 @@ final class HlsGrab {
                 int code = c.getResponseCode();
                 String loc = c.getHeaderField("Location");
                 if (code >= 300 && code < 400 && loc != null) { url = resolve(url, loc); continue; }
+                if (code == 403 || code == 404 || code == 410) throw new Gone(code);
                 if (code >= 400) throw new IOException("Máy chủ trả lỗi " + code);
                 String last = c.getURL() != null ? c.getURL().toString() : url;
                 return new String[]{new String(readAll(c.getInputStream()), StandardCharsets.UTF_8), last};
@@ -349,16 +363,74 @@ final class HlsGrab {
     }
 
     /**
-     * Fetches every piece of {@code m} into {@code dir} (keeps pieces already there), then joins
-     * them into {@code out}.
+     * The playlist one download works from. A piece the server refuses (403, 404, 410) makes it read the playlist
+     * again for new addresses, once for all the threads that wait on it; still refused, the piece is left out and
+     * counted. Many left out means the link itself ran out (the rules of the iPhone app, HLSDownload.Book).
      */
-    static int grab(Net net, Media m, File dir, File out, int connections, Step step) throws Exception {
+    static final class Book {
+        private Media list;
+        private int edition, got, gotAtRenewal = -1, missesInRow;
+        private final Renew renew;
+        final java.util.Set<Integer> lost = java.util.concurrent.ConcurrentHashMap.newKeySet();
+
+        Book(Media list, Renew renew) { this.list = list; this.renew = renew; }
+
+        synchronized Media list() { return list; }
+        synchronized int edition() { return edition; }
+        synchronized void arrived() { got++; missesInRow = 0; }
+
+        /**
+         * Whether there is a newer list than edition {@code seen}; asks for one when not. Not asked again before a
+         * piece came since the last time: a link that has run out would be read over and over.
+         */
+        synchronized boolean renewed(int seen) {
+            if (edition > seen) return true;
+            if (renew == null || got <= gotAtRenewal) return false;
+            gotAtRenewal = got;
+            Media fresh;
+            try { fresh = renew.get(); } catch (Exception e) { return false; }
+            if (fresh == null || fresh.segs.size() != list.segs.size()) return false;    // another film or quality
+            boolean moved = false;
+            for (int i = 0; i < fresh.segs.size() && !moved; i++) moved = !fresh.segs.get(i).url.equals(list.segs.get(i).url);
+            if (!moved) return false;
+            list = fresh;
+            edition++;
+            return true;
+        }
+
+        /** A piece left out; throws when that many mean the link ran out. */
+        synchronized void lose(int i, Gone e) throws MultiGet.Retry {
+            lost.add(i);
+            missesInRow++;
+            if (missesInRow > 6 || tooMany(lost, list.segs.size())) throw new MultiGet.Retry(e);
+        }
+    }
+
+    /**
+     * Fetches every piece of {@code m} into {@code dir} (keeps pieces already there), then joins them into
+     * {@code out}. A refused piece gets new addresses from {@code renew} (may be null), then is left out when the
+     * server still does not have it. Returns how many were left out.
+     */
+    static int grab(Net net, Media m, File dir, File out, int connections, Renew renew, Step step) throws Exception {
         if (m.sampleAes) throw new Exception("Video có khoá bảo vệ (SAMPLE-AES/DRM), không tải được");
         if (m.segs.isEmpty()) throw new Exception("Danh sách video trống");
         //noinspection ResultOfMethodCallIgnored
         dir.mkdirs();
         Map<String, byte[]> keys = new java.util.concurrent.ConcurrentHashMap<>();
         int total = m.segs.size();
+        Book book = new Book(m, renew);
+        // the init piece (fMP4) first: by the time the pieces are joined its link may have run out
+        File init = new File(dir, "init.bin");
+        if (m.initUrl != null && !init.exists()) {
+            Seg is = new Seg();
+            is.url = m.initUrl;
+            is.rangeStart = m.initStart;
+            is.rangeLen = m.initLen;
+            byte[] d = bytes(net, is, null);
+            File tmp = new File(dir, "init.part");
+            try (OutputStream o = new FileOutputStream(tmp)) { o.write(d); }
+            if (!tmp.renameTo(init)) throw new IOException("Không ghi được file tạm");
+        }
         AtomicInteger nextIdx = new AtomicInteger(0);
         AtomicInteger done = new AtomicInteger(0);
         AtomicLong bytes = new AtomicLong(0);
@@ -367,9 +439,6 @@ final class HlsGrab {
             if (f.exists()) { done.incrementAndGet(); bytes.addAndGet(f.length()); }
         }
         AtomicReference<Exception> failed = new AtomicReference<>();
-        java.util.Set<Integer> lost = java.util.concurrent.ConcurrentHashMap.newKeySet();
-        AtomicInteger inRow = new AtomicInteger(0);
-        int allowed = Math.max(3, total / 50);
         List<Thread> threads = new ArrayList<>();
         int n = Math.max(1, Math.min(connections, 16));
         for (int t = 0; t < n; t++) {
@@ -379,14 +448,26 @@ final class HlsGrab {
                     File f = seg(dir, i);
                     if (f.exists()) continue;
                     try {
-                        long got = piece(net, m.segs.get(i), keys, f, m.initUrl == null);
-                        bytes.addAndGet(got);
-                        done.incrementAndGet();
-                        inRow.set(0);
-                    } catch (Gone e) {
-                        // the server has no such piece: go on without it. Many of them mean the link is over
-                        lost.add(i);
-                        if (inRow.incrementAndGet() > 6 || lost.size() > allowed) failed.compareAndSet(null, new MultiGet.Retry(e));
+                        // refused: new addresses first (no waiting: a link that ran out will not come back),
+                        // then the same address three times more (some servers refuse only while busy)
+                        int renewals = 0;
+                        boolean slow = false;
+                        while (true) {
+                            int ed = book.edition();
+                            Media now = book.list();
+                            try {
+                                long got = piece(net, now.segs.get(i), keys, f, now.initUrl == null, slow ? 3 : 1);
+                                bytes.addAndGet(got);
+                                done.incrementAndGet();
+                                book.arrived();
+                                break;
+                            } catch (Gone e) {
+                                if (renewals < 2 && book.renewed(ed)) { renewals++; continue; }
+                                if (!slow) { slow = true; continue; }
+                                book.lose(i, e);
+                                break;
+                            }
+                        }
                     } catch (Exception e) {
                         failed.compareAndSet(null, e);
                     }
@@ -403,18 +484,20 @@ final class HlsGrab {
             Thread.sleep(300);
         }
         if (failed.get() != null) throw failed.get();
-        if (total > 0 && lost.size() >= total) throw new MultiGet.Retry("Máy chủ không còn đoạn phim nào ở link này");
-
-        // join: the init piece (fMP4) first, then every piece in order
-        File init = new File(dir, "init.bin");
-        if (m.initUrl != null && !init.exists()) {
-            File tmp = new File(dir, "init.part");
-            HttpURLConnection c = net.open(m.initUrl, m.initStart, m.initLen);
-            try (InputStream in = c.getInputStream(); OutputStream o = new FileOutputStream(tmp)) {
-                copy(in, o);
-            } finally { c.disconnect(); }
-            if (!tmp.renameTo(init)) throw new IOException("Không ghi được file tạm");
+        java.util.Set<Integer> lost = book.lost;
+        if (lost.size() >= total) throw new MultiGet.Retry("Máy chủ không còn đoạn phim nào ở link này");
+        if (!lost.isEmpty()) {
+            // a link that ran out just before the end also looks like a few missing pieces: one kept piece is asked
+            // for again, and when it is gone too the link ran out (the missing pieces are fetched with a new one)
+            Media now = book.list();
+            for (int i = 0; i < total; i++) {
+                if (lost.contains(i) || !seg(dir, i).exists()) continue;
+                try { bytes(net, now.segs.get(i), keys); } catch (Gone e) { throw new MultiGet.Retry(e); }
+                break;
+            }
         }
+
+        // join: the init piece (fMP4) first, then every piece in order; a piece the server no longer has is left out
         try (OutputStream o = new FileOutputStream(out)) {
             if (init.exists()) try (InputStream in = new FileInputStream(init)) { copy(in, o); }
             for (int i = 0; i < total; i++) {
@@ -423,6 +506,37 @@ final class HlsGrab {
             }
         }
         return lost.size();
+    }
+
+    /** So many pieces gone that it is the link: over 2% of the film (at least 3), over half, or 7 in a row. */
+    static boolean tooMany(java.util.Set<Integer> gone, int total) {
+        if (gone.size() > Math.max(3, total / 50) || gone.size() * 2 > total) return true;
+        for (int i : gone) {
+            int n = 1;
+            while (n < 7 && gone.contains(i + n)) n++;
+            if (n == 7) return true;
+        }
+        return false;
+    }
+
+    /** False when a piece kept in {@code dir} is not the same in {@code m}: another film, or another quality. */
+    static boolean same(Net net, Media m, File dir) throws Exception {
+        return compare(net, m, dir) != 0;
+    }
+
+    /** 1: a piece kept in {@code dir} is the same in {@code m}; 0: it is not; -1: no piece to compare. */
+    static int compare(Net net, Media m, File dir) throws Exception {
+        for (int i = 0; i < m.segs.size(); i++) {
+            File f = seg(dir, i);
+            if (!f.exists()) continue;
+            byte[] d = bytes(net, m.segs.get(i), new HashMap<>());
+            int o = m.initUrl == null ? tsStart(d) : 0;
+            if (f.length() != d.length - o) return 0;
+            byte[] have;
+            try (InputStream in = new FileInputStream(f)) { have = readAll(in, f.length()); }
+            return java.util.Arrays.equals(have, java.util.Arrays.copyOfRange(d, o, d.length)) ? 1 : 0;
+        }
+        return -1;
     }
 
     static File seg(File dir, int i) { return new File(dir, String.format(java.util.Locale.ROOT, "s%06d.bin", i)); }
@@ -436,36 +550,62 @@ final class HlsGrab {
         dir.delete();
     }
 
-    /** The server says this piece is not there (403, 404, 410), more than once. */
-    static final class Gone extends IOException {
-        Gone(String m) { super(m); }
-    }
-
-    private static long piece(Net net, Seg s, Map<String, byte[]> keys, File f, boolean ts) throws Exception {
-        byte[] data = bytes(net, s, keys);
-        int from = ts ? tsStart(data) : 0;      // a picture's header in front, as when watching (HlsProxy)
+    private static long piece(Net net, Seg s, Map<String, byte[]> keys, File f, boolean ts, int goneTries) throws Exception {
+        byte[] data = bytes(net, s, keys, goneTries);
+        int o0 = ts ? tsStart(data) : 0;       // a picture's header in front of the piece
         File tmp = new File(f.getPath() + ".part");
-        try (OutputStream o = new FileOutputStream(tmp)) { o.write(data, from, data.length - from); }
+        try (OutputStream o = new FileOutputStream(tmp)) { o.write(data, o0, data.length - o0); }
         if (!tmp.renameTo(f)) throw new IOException("Không ghi được file tạm");
-        return data.length - from;
+        return data.length - o0;
     }
 
-    /** One piece, decrypted (AES-128), with retries. */
-    static byte[] bytes(Net net, Seg s, Map<String, byte[]> keys) throws Exception {
+    /**
+     * A connection that has answered, following redirects itself (also http to https, which HttpURLConnection
+     * will not do). {@code bare}: without the page's name.
+     */
+    private static HttpURLConnection answered(Net net, String url, long from, long len, boolean bare) throws IOException {
+        for (int hop = 0; hop < 6; hop++) {
+            HttpURLConnection c = bare ? net.bare(url, from, len) : net.open(url, from, len);
+            int code = c.getResponseCode();
+            String loc = code >= 300 && code < 400 ? c.getHeaderField("Location") : null;
+            if (loc == null) return c;
+            c.disconnect();
+            url = resolve(url, loc);
+        }
+        throw new IOException("Chuyển hướng quá nhiều lần");
+    }
+
+    /** One piece, decrypted (AES-128), with retries. {@code keys} null: no key needed (an init piece). */
+    static byte[] bytes(Net net, Seg s, Map<String, byte[]> keys) throws Exception { return bytes(net, s, keys, 3); }
+
+    /** {@code goneTries}: how many refusals (403, 404, 410) before it gives up with {@link Gone}. */
+    static byte[] bytes(Net net, Seg s, Map<String, byte[]> keys, int goneTries) throws Exception {
         Exception last = null;
+        boolean bare = false;
         for (int t = 0; t < 4; t++) {
             HttpURLConnection c = null;
             try {
-                c = net.open(s.url, s.rangeStart, s.rangeLen);
+                c = answered(net, s.url, s.rangeStart, s.rangeLen, bare);
                 int code = c.getResponseCode();
-                if (code == 403 || code == 404 || code == 410) throw new Gone("Máy chủ trả lỗi " + code);
+                if (code == 403 && !bare) {
+                    // picture stores often refuse a request that names another site: once more without it
+                    bare = true;
+                    t--;
+                    continue;
+                }
+                if (code == 403 || code == 404 || code == 410) throw new Gone(code);
                 if (code >= 400) throw new IOException("Máy chủ trả lỗi " + code);
                 byte[] data = readAll(c.getInputStream(), c.getContentLengthLong());
-                if (s.keyUrl != null) {
+                if (s.keyUrl != null && keys != null) {
                     byte[] key = keys.get(s.keyUrl);
                     if (key == null) {
-                        HttpURLConnection k = net.open(s.keyUrl, -1, -1);
-                        try { key = readAll(k.getInputStream()); } finally { k.disconnect(); }
+                        HttpURLConnection k = answered(net, s.keyUrl, -1, -1, false);
+                        try {
+                            int kc = k.getResponseCode();
+                            if (kc == 403 || kc == 404 || kc == 410) throw new Gone(kc);
+                            if (kc >= 400) throw new IOException("Máy chủ trả lỗi " + kc + " (khoá giải mã)");
+                            key = readAll(k.getInputStream());
+                        } finally { k.disconnect(); }
                         if (key.length != 16) throw new Exception("Khoá giải mã video không đúng");
                         keys.put(s.keyUrl, key);
                     }
@@ -480,18 +620,16 @@ final class HlsGrab {
                     data = ci.doFinal(data);
                 }
                 return data;
-            } catch (Gone e) {
-                // some servers say so only because they are busy: ask three times
-                if (t >= 2) throw e;
-                last = e;
-                Thread.sleep(1500L * (t + 1));
             } catch (IOException e) {
                 last = e;
+                // some servers say 404 only because they are busy: three times before it counts
+                if (e instanceof Gone && t >= goneTries - 1) throw e;
                 Thread.sleep(1500L * (t + 1));
             } finally {
                 if (c != null) c.disconnect();
             }
         }
+        if (last instanceof Gone) throw (Gone) last;
         throw new MultiGet.Retry(last);
     }
 
@@ -501,15 +639,18 @@ final class HlsGrab {
      */
     static int tsStart(byte[] d) {
         if (d.length >= 377 && d[0] == 0x47 && d[188] == 0x47) return 0;
-        int lim = Math.min(d.length - 377, 4 * 1024 * 1024);
-        for (int o = 0; o < lim; o++) {
-            if (d[o] != 0x47) continue;
-            // up to 6 packets in a row (at least 3): fewer turn up by chance in a file that is not TS
-            int k = 1;
-            while (k < 6 && o + 188 * k < d.length && d[o + 188 * k] == 0x47) k++;
-            if (k == 6 || k >= 3 && o + 188 * k >= d.length) return o;
-        }
+        int lim = Math.min(d.length - 377, picture(d) ? 4 * 1024 * 1024 : 64 * 1024);
+        for (int o = 0; o < lim; o++)
+            if (d[o] == 0x47 && d[o + 188] == 0x47 && d[o + 376] == 0x47 && (o + 564 >= d.length || d[o + 564] == 0x47)) return o;
         return 0;
+    }
+
+    /** A real picture (PNG, JPEG, GIF, WebP) stands in front: it can be large. */
+    private static boolean picture(byte[] d) {
+        if (d.length < 4) return false;
+        int a = d[0] & 255, b = d[1] & 255, c = d[2] & 255, e = d[3] & 255;
+        return a == 0x89 && b == 'P' && c == 'N' && e == 'G' || a == 0xFF && b == 0xD8 && c == 0xFF
+                || a == 'G' && b == 'I' && c == 'F' && e == '8' || a == 'R' && b == 'I' && c == 'F' && e == 'F';
     }
 
     private static void copy(InputStream in, OutputStream o) throws IOException {

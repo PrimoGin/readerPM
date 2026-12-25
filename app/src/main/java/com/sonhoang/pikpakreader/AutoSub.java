@@ -118,6 +118,9 @@ final class AutoSub implements SubEngine {
     /** Translating with Hy-MT3 on the phone instead of Gemini (until it falls behind the picture: see {@link #checkLag}). */
     private volatile boolean localTr;
     private volatile int batchSize;
+    /** Fewer lines a call while the translator refuses a stretch, so only the lines it will not take stay as spoken. */
+    private volatile int most = Integer.MAX_VALUE;
+    private static final int FEW = 10, MISSES = 3;
     /** Translating the film's own subtitle lines: no sound is heard. */
     private final boolean cues;
     /** Since when Hy-MT3 has been behind the picture without a break (0: it isn't). */
@@ -171,7 +174,7 @@ final class AutoSub implements SubEngine {
         String text, spoken = "", vi, en;
         long added;
         /** Times a translator left this line out. */
-        int asked;
+        int misses;
         String tr(String l) { return "vi".equals(l) ? vi : "en".equals(l) ? en : null; }
         void setTr(String l, String t) { if ("vi".equals(l)) vi = t; else if ("en".equals(l)) en = t; }
     }
@@ -867,43 +870,11 @@ final class AutoSub implements SubEngine {
      * Guessing the language line by line, short lines are often taken for another (English heard as Japanese:
      * nonsense). Once the first longer lines mostly agree, SenseVoice is held to that language for the film.
      */
-    /** Words a model makes out of music or noise: "The.", or a word or two of English in a Japanese, Chinese or Korean film. */
-    static boolean isNoise(String text, String lang) {
-        StringBuilder b = new StringBuilder();
-        boolean own = false;
-        for (int i = 0; i < text.length(); i++) {
-            char c = text.charAt(i);
-            if (!Character.isLetterOrDigit(c)) continue;
-            b.append(c);
-            if (c >= 0x1100 && c <= 0x11FF || c >= 0x3000 && c <= 0x9FFF || c >= 0xAC00 && c <= 0xD7AF || c >= 0xF900 && c <= 0xFAFF
-                    || c >= 0xFF01 && c <= 0xFF9F || Character.isDigit(c)) own = true;
-        }
-        String w = b.toString().toLowerCase(java.util.Locale.ROOT);
-        if (w.equals("the") || w.equals("i")) return true;
-        if (!"ja".equals(lang) && !"zh".equals(lang) && !"ko".equals(lang) && !"yue".equals(lang)) return false;
-        if ("ja".equals(lang) && b.length() <= 1) return true;
-        return !own && text.trim().split("\\s+").length <= 2;
-    }
-
-    /** Clear enough to count as proof that the film speaks {@code lang}: music alone gives "The." or one syllable. */
-    static boolean isSure(String text, String lang) {
-        int letters = 0;
-        boolean kana = false;
-        for (int i = 0; i < text.length(); i++) {
-            char c = text.charAt(i);
-            if (Character.isLetter(c)) letters++;
-            if (c >= 0x3041 && c <= 0x30FA) kana = true;
-        }
-        if ("en".equals(lang)) return text.trim().split("\\s+").length >= 3;
-        if ("ja".equals(lang)) return kana && letters >= 3;
-        return letters >= 2;
-    }
-
     private void voteLang(String spoken, int samples, String text) {
         if (viet || one || alt != null || !"auto".equals(heardLang) || langVoteN >= LANG_GIVE_UP) return;
         if (samples < RATE || text == null || text.trim().length() < 2) return;
         String l = spoken == null ? "" : spoken.replaceAll("[<|>]", "").trim();
-        if (!SV_LANGS.contains(l) || !isSure(text, l)) return;
+        if (!SV_LANGS.contains(l) || !HeardText.sure(text, l)) return;
         langVotes.merge(l, 1, Integer::sum);
         langVoteN++;
         if (langVoteN < LANG_VOTES) return;
@@ -912,9 +883,9 @@ final class AutoSub implements SubEngine {
         for (java.util.Map.Entry<String, Integer> e : langVotes.entrySet())
             if (e.getValue() > best) { best = e.getValue(); top = e.getKey(); }
         if (top != null && best * 4 >= langVoteN * 3) {
-            // words made of music before the language was known
+            // words made of music before the language was known: gone now that it is
             final String is = top;
-            synchronized (this) { if (lines.removeIf(x -> isNoise(x.text, is))) dirty = true; }
+            synchronized (this) { if (lines.removeIf(x -> HeardText.noise(x.text, is))) dirty = true; }
         }
         if (top == null || best * 4 < langVoteN * 3) return;    // under 3 in 4: keep guessing (or give up at 40)
         if (useHaas(top) || useMoon(top)) {
@@ -1178,7 +1149,8 @@ final class AutoSub implements SubEngine {
         String t = cjkJoin(text.trim());
         boolean any = false;
         for (int i = 0; i < t.length() && !any; i++) any = Character.isLetterOrDigit(t.charAt(i));
-        if (!any || isNoise(t, viet ? "vi" : heardLang)) return;
+        // words a listener made out of music ("The."), whichever listener heard them
+        if (!any || HeardText.noise(t, viet ? "vi" : heardLang)) return;
         String sp = spoken == null ? "" : spoken.replaceAll("[<|>]", "");
         List<String> parts = split(t);
         int total = 0;
@@ -1348,14 +1320,12 @@ final class AutoSub implements SubEngine {
                         : cloud(context, texts);
                 synchronized (this) {
                     for (int i = 0; i < batch.size(); i++) {
-                        Line l = batch.get(i);
-                        String t = i < out.length ? out[i] : null;
-                        // left out: asked again with the next batch, and after three times it stays as it was said
-                        if (t == null && ++l.asked >= 3) t = "";
-                        if (t != null) l.setTr(lang, t);
+                        if (out[i] != null || local) batch.get(i).setTr(lang, out[i]);
+                        else missed(batch.get(i));      // left out: asked again with the next lines
                     }
                     dirty = true;
                 }
+                if (most < BATCH) most = Math.min(BATCH, most * 2);
                 fails = 0;
                 trNote = "";
                 maybeSrt();
@@ -1366,6 +1336,16 @@ final class AutoSub implements SubEngine {
                 final String m = e.getMessage();
                 main.post(() -> ui.note("Không dịch trên máy được: " + m + " · phụ đề hiện tiếng gốc"));
                 return;
+            } catch (Gemini.NoAnswer e) {
+                if (closed) return;
+                // do not stand at one stretch for ever: fewer lines, and what is still refused stays as spoken
+                if (batch.size() > FEW) most = FEW;
+                else synchronized (this) {
+                    for (Line l : batch) if (e.blocked) l.setTr(lang, ""); else missed(l);
+                    dirty = true;
+                }
+                maybeSrt();
+                sleep(1000);
             } catch (Gemini.Refused e) {
                 if (closed) return;
                 if (e.daily || e.badKey) {
@@ -1394,6 +1374,11 @@ final class AutoSub implements SubEngine {
         }
     }
 
+    /** A line that came back without a translation; after a few times it stays as spoken. Holds the lock. */
+    private void missed(Line l) {
+        if (++l.misses >= MISSES) l.setTr(lang, "");
+    }
+
     /** Chooses the next lines to translate; empty when it is better to wait. Holds the lock. */
     private void pick(List<Line> batch, List<Gemini.Item> context) {
         long p = posMs, now = System.currentTimeMillis();
@@ -1412,9 +1397,9 @@ final class AutoSub implements SubEngine {
             if (l.tr(lang) == null) { first = i; break; }
         }
         if (first < 0) return;
-        int waiting = 0;
+        int waiting = 0, size = Math.min(batchSize, most);
         boolean capped = false;
-        for (int i = first; i < lines.size() && waiting < batchSize; i++) {
+        for (int i = first; i < lines.size() && waiting < size; i++) {
             Line l = lines.get(i);
             if (l.start > limit) { capped = true; break; }
             if (l.tr(lang) == null) waiting++;
@@ -1424,13 +1409,13 @@ final class AutoSub implements SubEngine {
         if (ahead) {
             // read ahead: send full batches, or sooner when the picture gets close to the lines
             boolean soundDone = readerEnded && queue.isEmpty();
-            go = waiting >= batchSize || f.start < p + 90_000 || soundDone || capped;
+            go = waiting >= size || f.start < p + 90_000 || soundDone || capped;
         } else {
             // live: gather what was said in the last moment, then send at once
             go = now - f.added >= 800;
         }
         if (!go) return;
-        for (int i = first; i < lines.size() && batch.size() < batchSize; i++) {
+        for (int i = first; i < lines.size() && batch.size() < size; i++) {
             Line l = lines.get(i);
             if (l.start > limit) break;
             if (l.tr(lang) == null) batch.add(l);
@@ -1648,6 +1633,8 @@ final class AutoSub implements SubEngine {
             JSONObject j = new JSONObject(new String(data, StandardCharsets.UTF_8));
             JSONArray rs = j.optJSONArray("done");
             JSONArray ls = j.optJSONArray("lines");
+            // before v2 a line the translator left out was kept as an empty translation: those are asked again
+            boolean old = j.optInt("v", 1) < 2, again = false;
             synchronized (this) {
                 for (int i = 0; rs != null && i < rs.length(); i++) {
                     JSONArray r = rs.optJSONArray(i);
@@ -1665,9 +1652,11 @@ final class AutoSub implements SubEngine {
                     // so it is translated again
                     if (o.has("vi") && keep(l.text, o.optString("vi"))) l.vi = o.optString("vi");
                     if (o.has("en") && keep(l.text, o.optString("en"))) l.en = o.optString("en");
+                    if (old && "".equals(l.vi)) { l.vi = null; again |= "vi".equals(lang); }
+                    if (old && "".equals(l.en)) { l.en = null; again |= "en".equals(lang); }
                     if (!l.text.isEmpty()) lines.add(l);
                 }
-                srtSaved = j.optBoolean("srt_" + (lang.isEmpty() ? "orig" : lang), false);
+                srtSaved = !again && j.optBoolean("srt_" + (lang.isEmpty() ? "orig" : lang), false);
                 String hl = j.optString("heard_lang", "");
                 if (!viet && (SV_LANGS.contains(hl) || PK_LANGS.contains(hl) || "nano".equals(pick) && NANO_LANGS.contains(hl))) heardLang = hl;
                 cacheAsr = j.optString("asr", "");
@@ -1695,7 +1684,7 @@ final class AutoSub implements SubEngine {
                     if (l.en != null) o.put("en", l.en);
                     ls.put(o);
                 }
-                j.put("v", 1).put("url", noQuery(url)).put("done", rs).put("lines", ls);
+                j.put("v", 2).put("url", noQuery(url)).put("done", rs).put("lines", ls);
                 if (srtSaved) j.put("srt_" + (lang.isEmpty() ? "orig" : lang), true);
                 if (!"auto".equals(heardLang)) j.put("heard_lang", heardLang);
                 if (!cacheAsr.isEmpty()) j.put("asr", cacheAsr);

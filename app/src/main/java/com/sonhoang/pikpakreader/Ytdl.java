@@ -388,7 +388,7 @@ final class Ytdl {
         String name = fileName(in, ch);
         if (ch.hls) {
             DownloadService.enqueueHls(a, ch.video.url, ch.audio == null ? null : ch.audio.url, name,
-                    referer, cookie, ua);
+                    referer, cookie, ua, ch.video.headers);
         } else if (ch.audio != null || !ch.video.hasVideo()) {
             // picture + sound (or the sound alone): saved, then joined / put into its own box
             DownloadService.enqueueAv(a, ch.video.url, ch.audio == null ? null : ch.audio.url, name,

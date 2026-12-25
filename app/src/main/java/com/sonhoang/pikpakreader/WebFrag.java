@@ -87,6 +87,17 @@ final class WebFrag {
         WebDoh.reset();   // its own loads go through the proxy too while it is on
     }
 
+    /**
+     * Port of the proxy for the app's own downloads of web films, started when it is switched on but not running
+     * yet (the browser may not have been opened); 0 when it is off.
+     */
+    static int forDownloads(Context c) {
+        if (!Prefs.webFrag(c)) return 0;
+        int p = port();
+        if (p > 0) return p;
+        try { return start(c.getApplicationContext()); } catch (IOException | RuntimeException e) { return 0; }
+    }
+
     private static synchronized int start(Context a) throws IOException {
         app = a;
         ServerSocket s = server;

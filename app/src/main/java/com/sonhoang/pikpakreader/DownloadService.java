@@ -100,6 +100,16 @@ public class DownloadService extends Service {
         int tries;
         /** "av": 0 picture, 1 sound, 2 joining. "hls": 0 picture, 1 sound, 2 joining. */
         int stage;
+        /** HLS: stopped because its link ran out; what was saved is kept for a new link to the same film. */
+        boolean expired;
+        /** HLS: the link was changed, so one saved piece is compared with it first. */
+        boolean check;
+        /** HLS: how many pieces its playlist has (0 not known yet), so a new link can be told to be the same film. */
+        int segs;
+        /** HLS: seconds of the film the server no longer had (left out). */
+        int missing;
+        /** Times the page was opened again in the background for a new link since the job last moved on. */
+        int pageTries;
         /** Parts of a several-connection download and how far each has come. */
         List<MultiGet.Part> parts;
         long size;
@@ -113,8 +123,6 @@ public class DownloadService extends Service {
         /** Connections working on it right now (1 for a plain download). */
         public volatile int conns;
         long lastAt, lastBytes;
-        /** Seconds of an HLS video the server no longer had. */
-        int missing;
         public String name() { return name; }
         public long size() { return size; }
 
@@ -136,6 +144,9 @@ public class DownloadService extends Service {
             o.put("size", size);
             o.put("tries", tries);
             o.put("stage", stage);
+            o.put("expired", expired);
+            o.put("check", check);
+            o.put("segs", segs);
             o.put("parts", MultiGet.Part.toJson(parts));
             o.put("paused", paused);
             return o;
@@ -159,6 +170,9 @@ public class DownloadService extends Service {
             j.size = o.optLong("size", 0);
             j.tries = o.optInt("tries", 0);
             j.stage = o.optInt("stage", 0);
+            j.expired = o.optBoolean("expired", false);
+            j.check = o.optBoolean("check", false);
+            j.segs = o.optInt("segs", 0);
             j.parts = MultiGet.Part.fromJson(o.optJSONArray("parts"));
             j.paused = o.optBoolean("paused", false);
             j.persist = true;
@@ -234,6 +248,26 @@ public class DownloadService extends Service {
     /** An HLS video (its playlist, and the playlist of its separate sound when there is one). */
     public static void enqueueHls(Context c, String playlist, String audioPlaylist, String name, String referer,
                                   String cookie, String ua) {
+        enqueueHls(c, playlist, audioPlaylist, name, referer, cookie, ua, null);
+    }
+
+    /** {@code headers}: extra request headers (yt-dlp gives some per site). */
+    public static void enqueueHls(Context c, String playlist, String audioPlaylist, String name, String referer,
+                                  String cookie, String ua, JSONObject headers) {
+        // the same film from the same page, stopped because its link ran out: carry on with the new link
+        for (Job x : ALL) {
+            if (!x.expired || !x.paused || x.state != 0 || !KIND_HLS.equals(x.kind)
+                    || !java.util.Objects.equals(x.name, name) || !java.util.Objects.equals(x.referer, referer)
+                    || (x.url2 == null) != (audioPlaylist == null)) continue;
+            x.url = playlist;
+            x.url2 = audioPlaylist;
+            x.cookie = cookie;
+            x.ua = ua;
+            if (headers != null) x.headers = headers;
+            x.check = true;
+            resume(x);
+            return;
+        }
         Job j = new Job();
         j.kind = KIND_HLS;
         j.url = playlist;
@@ -242,6 +276,7 @@ public class DownloadService extends Service {
         j.referer = referer;
         j.cookie = cookie;
         j.ua = ua;
+        j.headers = headers;
         j.persist = true;
         start(c, j);
     }
@@ -349,7 +384,9 @@ public class DownloadService extends Service {
     public static void resume(Job j) {
         if (j.state >= 2 || !j.paused) return;
         j.paused = false;
+        j.expired = false;
         j.tries = 0;
+        j.pageTries = 0;
         j.error = "";
         if (j.state == 0 && !QUEUE.contains(j)) QUEUE.add(j);
         Context c = App.MAIN_CONTEXT;
@@ -609,6 +646,8 @@ public class DownloadService extends Service {
 
     static String jobText(Job j) {
         int pct = j.size > 0 ? (int) Math.min(100, j.done * 100 / j.size) : -1;
+        if (j.paused && j.expired) return "Dừng, có thể link hết hạn · đã giữ " + App.humanSize(j.done)
+                + (j.referer != null && j.referer.startsWith("http") ? " · bấm quả địa cầu mở lại trang, tải lại phim này để tải tiếp" : " · bấm Tiếp tục để thử lại");
         if (j.paused) return "Đã tạm dừng · " + App.humanSize(j.done) + (j.size > 0 ? " / " + App.humanSize(j.size) : "");
         if (j.state == 0 && j.tries > 0) return "Mất kết nối, đang thử lại (lần " + j.tries + "/" + MAX_TRIES + ")";
         String note = j.note == null || j.note.isEmpty() ? "" : j.note + " · ";
@@ -748,6 +787,14 @@ public class DownloadService extends Service {
         NetError(String m) { super(m); }
     }
 
+    /** What a failed try of {@code j} leads to (see {@link RetryRule}); sets its tries. */
+    static int afterFailure(Job j, boolean net, boolean progressed, boolean online, boolean hlsWithPieces) {
+        int[] r = RetryRule.after(j.tries, MAX_TRIES, net, progressed, online, hlsWithPieces);
+        if (progressed) j.pageTries = 0;
+        j.tries = r[1];
+        return r[0];
+    }
+
     /** Saves one job; returns true when it should be tried again (network trouble). */
     private boolean run(Job j) {
         if (j.cancelled) { j.state = 4; deleteTarget(this, j); save(this); return false; }
@@ -756,6 +803,7 @@ public class DownloadService extends Service {
         j.lastAt = 0;
         j.speed = 0;
         j.conns = 1;
+        long before = j.done;
         int id = NEXT_ID.incrementAndGet();
         NotificationManager nm = getSystemService(NotificationManager.class);
         try {
@@ -805,13 +853,23 @@ public class DownloadService extends Service {
                 return false;
             }
             boolean net = e instanceof NetError || e instanceof MultiGet.Retry || e instanceof IOException;
-            if (net && j.tries < MAX_TRIES) {
-                // keep what was saved; try again shortly (a try spent offline does not count)
-                if (online()) j.tries++;
+            int next = afterFailure(j, net, j.done > before, online(), KIND_HLS.equals(j.kind) && holdsPieces(this, j));
+            if (next == RetryRule.AGAIN) {
                 j.state = 0;
                 j.error = App.errorText(e);
                 save(this);
                 return true;
+            }
+            if (next == RetryRule.HOLD) {
+                // the link most likely ran out: keep what was saved (Tiếp tục tries it again, a new link carries on)
+                j.expired = true;
+                j.paused = true;
+                j.state = 0;
+                j.note = "";
+                j.error = App.errorText(e);
+                save(this);
+                Island.show("Tải dừng (" + j.error + "): " + j.name + " · phần đã tải vẫn giữ", false);
+                return false;
             }
             deleteTarget(this, j);
             HlsGrab.clean(tmpDir(this, j));
@@ -874,7 +932,24 @@ public class DownloadService extends Service {
 
     /** A connection for {@code url} with the job's headers; from/to -1 = the whole file. */
     private static HttpURLConnection openRange(Job j, String url, long from, long to) throws IOException {
-        HttpURLConnection con = (HttpURLConnection) new URL(url).openConnection();
+        return openRange(j, url, from, to, false);
+    }
+
+    /** A file of a web page (not PikPak, not the NAS): fetched the way the in-app browser fetches it. */
+    static boolean web(Job j) {
+        return j.referer != null && j.referer.startsWith("http") && (j.headers == null || !j.headers.has("Authorization"));
+    }
+
+    /** {@code bare}: without the page's name (Referer, Origin), for stores that refuse requests naming another site. */
+    private static HttpURLConnection openRange(Job j, String url, long from, long to, boolean bare) throws IOException {
+        boolean web = web(j);
+        URL u = new URL(url);
+        HttpURLConnection con;
+        // like the browser: through the packet-splitting proxy (and its DNS), so a carrier's block by name passes too
+        int frag = web && "https".equalsIgnoreCase(u.getProtocol()) && App.MAIN_CONTEXT != null ? WebFrag.forDownloads(App.MAIN_CONTEXT) : 0;
+        if (frag > 0) con = (HttpURLConnection) u.openConnection(new java.net.Proxy(java.net.Proxy.Type.HTTP,
+                new java.net.InetSocketAddress("127.0.0.1", frag)));
+        else con = (HttpURLConnection) u.openConnection();
         con.setRequestProperty("User-Agent", j.ua != null && !j.ua.isEmpty() ? j.ua : PikPakApi.USER_AGENT);
         if (j.headers != null) {
             for (Iterator<String> it = j.headers.keys(); it.hasNext(); ) {
@@ -883,12 +958,26 @@ public class DownloadService extends Service {
                 con.setRequestProperty(k, j.headers.optString(k));
             }
         }
-        if (j.referer != null && !j.referer.isEmpty()) con.setRequestProperty("Referer", j.referer);
-        if (j.cookie != null && !j.cookie.isEmpty()) con.setRequestProperty("Cookie", j.cookie);
+        if (!bare && j.referer != null && !j.referer.isEmpty()) {
+            con.setRequestProperty("Referer", j.referer);
+            // the app's player sends it too: some video servers refuse a request without it
+            if (web && (j.headers == null || !j.headers.has("Origin"))) {
+                Uri r = Uri.parse(j.referer);
+                if (r.getScheme() != null && r.getHost() != null) con.setRequestProperty("Origin", r.getScheme() + "://" + r.getHost());
+            }
+        }
+        // the browser's cookies for this very server, as they are now (a page renews them while it plays)
+        String ck = web ? freshCookie(url) : null;
+        if (ck == null || ck.isEmpty()) ck = j.cookie;
+        if (ck != null && !ck.isEmpty()) con.setRequestProperty("Cookie", ck);
         if (from >= 0) con.setRequestProperty("Range", "bytes=" + from + "-" + (to >= 0 ? String.valueOf(to) : ""));
         con.setConnectTimeout(20000);
         con.setReadTimeout(60000);
         return con;
+    }
+
+    private static String freshCookie(String url) {
+        try { return android.webkit.CookieManager.getInstance().getCookie(url); } catch (Throwable e) { return null; }
     }
 
     private MultiGet.Host host(Job j, String url) {
@@ -989,12 +1078,75 @@ public class DownloadService extends Service {
         }
     }
 
+    private static boolean holdsPieces(Context c, Job j) {
+        File dir = tmpDir(c, j);
+        String[] v = new File(dir, "v").list(), a = new File(dir, "a").list();
+        return new File(dir, "video.ts").exists() || v != null && v.length > 0 || a != null && a.length > 0;
+    }
+
     /** An HLS video: its pieces (and its sound's), then one MP4 (or the joined .ts if that fails). */
     private long runHls(Job j, Uri target) throws Exception {
+        try {
+            return hlsOnce(j, target);
+        } catch (Exception e) {
+            // the link ran out: open the page again unseen for a new one, then carry on with it (iPhone: LinkFinder)
+            if (j.cancelled || j.paused || !ranOut(e) || !web(j) || j.url2 != null || j.segs <= 0 || j.pageTries >= 2) throw e;
+            j.pageTries++;
+            j.note = "Link hết hạn, đang mở lại trang để lấy link mới";
+            String fresh = LinkFinder.find(this, j.referer, j.ua, url -> fits(j, url), 45_000);
+            if (fresh == null) throw e;
+            j.url = fresh;
+            j.check = true;
+            j.note = "";
+            save(this);
+            return hlsOnce(j, target);
+        }
+    }
+
+    /** The server refused the link itself, or so many pieces that it ran out. */
+    private static boolean ranOut(Throwable e) {
+        for (int i = 0; e != null && i < 4; i++, e = e.getCause()) if (e instanceof HlsGrab.Gone) return true;
+        return false;
+    }
+
+    /** The network calls of one job. */
+    private static HlsGrab.Net net(Job j) {
+        return new HlsGrab.Net() {
+            @Override public HttpURLConnection open(String u, long from, long len) throws IOException {
+                return openRange(j, u, from, from >= 0 && len > 0 ? from + len - 1 : -1, false);
+            }
+            @Override public HttpURLConnection bare(String u, long from, long len) throws IOException {
+                return openRange(j, u, from, from >= 0 && len > 0 ? from + len - 1 : -1, true);
+            }
+        };
+    }
+
+    /**
+     * Whether a link the page gave again is the film being saved: as many pieces, and a piece already saved comes
+     * back the same (another film or another quality would not). A master list: the quality that fits.
+     */
+    private boolean fits(Job j, String url) {
+        try {
+            HlsGrab.Net net = net(j);
+            File pieces = new File(tmpDir(this, j), "v");
+            String[] got = HlsGrab.fetch(net, url);
+            List<String> tries = new ArrayList<>();
+            if (got[0].contains("#EXT-X-STREAM-INF")) for (HlsGrab.Variant v : HlsGrab.variantsOf(got[0], got[1])) tries.add(v.url);
+            else tries.add(url);
+            for (String t : tries) {
+                HlsGrab.Media m = HlsGrab.media(net, t);
+                if (m.live || m.segs.size() != j.segs) continue;
+                if (HlsGrab.compare(net, m, pieces) == 1) { j.cookie = freshCookie(t); return true; }
+            }
+        } catch (Exception ignored) { }
+        return false;
+    }
+
+    private long hlsOnce(Job j, Uri target) throws Exception {
         File dir = tmpDir(this, j);
         //noinspection ResultOfMethodCallIgnored
         dir.mkdirs();
-        HlsGrab.Net net = (u, from, len) -> openRange(j, u, from, from >= 0 && len > 0 ? from + len - 1 : -1);
+        HlsGrab.Net net = net(j);
         int conns = Prefs.dlConnections(this);
         File video = new File(dir, "video.ts"), audio = new File(dir, "audio.ts");
         if (j.stage == 0 && !video.exists()) {
@@ -1003,13 +1155,16 @@ public class DownloadService extends Service {
                 if (!Ffmpeg.available(this)) throw new Exception("Đây là luồng phát trực tiếp, bản app này không có ffmpeg để ghi");
                 return runLive(j, target, dir);
             }
-            grabTo(j, net, m, new File(dir, "v"), video, conns, j.url2 == null ? "" : "Hình");
+            j.segs = m.segs.size();
+            String url = j.url;
+            grabTo(j, net, m, new File(dir, "v"), video, conns, j.url2 == null ? "" : "Hình", () -> HlsGrab.media(net, url));
             HlsGrab.clean(new File(dir, "v"));
         }
         if (j.url2 != null && !audio.exists()) {
             j.stage = 1;
             HlsGrab.Media m = HlsGrab.media(net, j.url2);
-            grabTo(j, net, m, new File(dir, "a"), audio, conns, "Tiếng");
+            String url = j.url2;
+            grabTo(j, net, m, new File(dir, "a"), audio, conns, "Tiếng", () -> HlsGrab.media(net, url));
             HlsGrab.clean(new File(dir, "a"));
         }
         j.stage = 2;
@@ -1019,15 +1174,20 @@ public class DownloadService extends Service {
         return joinInto(j, in, target, video);
     }
 
-    private void grabTo(Job j, HlsGrab.Net net, HlsGrab.Media m, File pieces, File out, int conns, String what) throws Exception {
+    private void grabTo(Job j, HlsGrab.Net net, HlsGrab.Media m, File pieces, File out, int conns, String what,
+                        HlsGrab.Renew renew) throws Exception {
+        if (j.check) {
+            if (!HlsGrab.same(net, m, pieces)) HlsGrab.clean(pieces);
+            j.check = false;
+        }
         j.conns = Math.min(conns, m.segs.size());
         File tmp = new File(out.getPath() + ".part");
-        int lost = HlsGrab.grab(net, m, pieces, tmp, conns, (segs, total, bytes) -> {
+        int lost = HlsGrab.grab(net, m, pieces, tmp, conns, renew, (segs, total, bytes) -> {
             j.note = (what.isEmpty() ? "" : what + " · ") + "mảnh " + segs + "/" + total;
             j.size = segs > 0 ? bytes * total / segs : 0;
             step(j, bytes);
         });
-        if (lost > 0) j.missing = Math.max(j.missing, (int) Math.ceil(lost * m.seconds / m.segs.size()));
+        if (lost > 0 && m.seconds > 0) j.missing = Math.max(j.missing, (int) Math.ceil(lost * m.seconds / m.segs.size()));
         if (!tmp.renameTo(out)) throw new IOException("Không ghi được file tạm");
     }
 

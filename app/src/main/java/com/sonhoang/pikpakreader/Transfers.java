@@ -110,13 +110,24 @@ public final class Transfers {
 
         for (DownloadService.Job j : DownloadService.ALL) {
             String info;
-            int act1 = 0;
-            Runnable r1 = null;
+            int act0 = 0, act1 = 0;
+            Runnable r0 = null, r1 = null;
             int color = a.getColor(R.color.accent);
             switch (j.state) {
                 case 0:
                 case 1:
-                    if (j.paused) {
+                    if (j.paused && j.expired) {
+                        // the link ran out: what was saved is kept; a link caught again on the page carries on
+                        info = DownloadService.jobText(j);
+                        color = 0xFFE69B2E;     // orange: stopped, nothing lost
+                        act1 = R.drawable.ic_play;
+                        r1 = () -> DownloadService.resume(j);
+                        String page = j.referer;
+                        if (page != null && page.startsWith("http")) {
+                            act0 = R.drawable.ic_globe;
+                            r0 = () -> a.startActivity(new android.content.Intent(a, WebBrowserActivity.class).putExtra("url", page));
+                        }
+                    } else if (j.paused) {
                         info = "Đã tạm dừng · " + App.humanSize(j.done) + (j.size > 0 ? " / " + App.humanSize(j.size) : "");
                         act1 = R.drawable.ic_play;
                         r1 = () -> DownloadService.resume(j);
@@ -139,7 +150,7 @@ public final class Transfers {
             int icon = live ? R.drawable.ic_download : j.state == 2 ? R.drawable.ic_check_circle
                     : j.state == 3 ? R.drawable.ic_info : R.drawable.ic_close;
             rows.addView(row(a, icon, j.name(), j.done,
-                    j.state == 2 ? Math.max(1, j.done) : j.size, info, color, act1, r1,
+                    j.state == 2 ? Math.max(1, j.done) : j.size, info, color, act0, r0, act1, r1,
                     live ? R.drawable.ic_close : 0, live ? () -> DownloadService.cancel(j) : null));
         }
 
@@ -170,6 +181,11 @@ public final class Transfers {
 
     private static View row(Activity a, int icon, String name, long done, long size, String info, int color,
                             int act1, Runnable r1, int act2, Runnable r2) {
+        return row(a, icon, name, done, size, info, color, 0, null, act1, r1, act2, r2);
+    }
+
+    private static View row(Activity a, int icon, String name, long done, long size, String info, int color,
+                            int act0, Runnable r0, int act1, Runnable r1, int act2, Runnable r2) {
         LinearLayout row = new LinearLayout(a);
         row.setGravity(Gravity.CENTER_VERTICAL);
         row.setPadding(Ui.dp(a, 18), Ui.dp(a, 10), Ui.dp(a, 8), Ui.dp(a, 10));
@@ -199,6 +215,7 @@ public final class Transfers {
         mid.addView(in);
         row.addView(mid, new LinearLayout.LayoutParams(0, -2, 1));
 
+        if (act0 != 0) row.addView(button(a, act0, r0));
         if (act1 != 0) row.addView(button(a, act1, r1));
         if (act2 != 0) row.addView(button(a, act2, r2));
         return row;
@@ -211,7 +228,8 @@ public final class Transfers {
         b.setScaleType(android.widget.ImageView.ScaleType.CENTER_INSIDE);
         int pad = Ui.dp(a, 11);
         b.setPadding(pad, pad, pad, pad);
-        b.setContentDescription(icon == R.drawable.ic_play ? "Tiếp tục" : icon == R.drawable.ic_pause ? "Tạm dừng" : "Huỷ");
+        b.setContentDescription(icon == R.drawable.ic_play ? "Tiếp tục" : icon == R.drawable.ic_pause ? "Tạm dừng"
+                : icon == R.drawable.ic_globe ? "Mở lại trang" : "Huỷ");
         android.util.TypedValue tv = new android.util.TypedValue();
         a.getTheme().resolveAttribute(android.R.attr.selectableItemBackgroundBorderless, tv, true);
         b.setBackgroundResource(tv.resourceId);

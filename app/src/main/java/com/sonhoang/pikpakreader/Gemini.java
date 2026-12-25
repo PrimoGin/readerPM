@@ -86,9 +86,14 @@ final class Gemini {
     }
 
     /** The model answered without a translation (refused the lines, or nothing). */
-    private static final class NoAnswer extends IOException {
-        NoAnswer(String m) { super(m); }
+    static final class NoAnswer extends IOException {
+        /** Google holds the lines back for what they say: every model would, so no other one is asked. */
+        final boolean blocked;
+        NoAnswer(String m, boolean blocked) { super(m); this.blocked = blocked; }
     }
+
+    private static final java.util.Set<String> BLOCKS = new java.util.HashSet<>(java.util.Arrays.asList(
+            "SAFETY", "PROHIBITED_CONTENT", "BLOCKLIST", "RECITATION", "SPII", "OTHER"));
 
     private static SharedPreferences sp(Context c) {
         return c.getApplicationContext().getSharedPreferences("gemini", Context.MODE_PRIVATE);
@@ -170,11 +175,11 @@ final class Gemini {
     private static final java.util.Map<String, Long> COOL = new java.util.concurrent.ConcurrentHashMap<>();
 
     /** The model for a call of {@code n} lines: strong ones first for a full batch, {@link #small} order for a small one; null: none left. */
-    private static Model pick(Context c, int n, java.util.Set<String> not) {
+    private static Model pick(Context c, int n) {
         Model any = null, other = null;
         long now = System.currentTimeMillis();
         for (Model m : chain(c)) {
-            if (left(c, m) <= 0 || not.contains(m.id)) continue;
+            if (left(c, m) <= 0) continue;
             if (any == null) any = m;
             Long until = COOL.get(m.id);
             if (until != null && until > now) continue;
@@ -367,7 +372,7 @@ final class Gemini {
 
     /**
      * Translates {@code lines} into {@code target} ("vi" or "en"); {@code context} are earlier lines with their
-     * translations. Returns one translation per line ("" where Google gave none). Background thread; waits
+     * translations. Returns one translation per line (null where Google gave none: ask again). Background thread; waits
      * for its turn so calls stay within the model's calls a minute; moves to the next model when one runs out.
      */
     static String[] translate(Context c, List<Item> context, List<String> lines, String target) throws IOException {
@@ -383,23 +388,12 @@ final class Gemini {
             // the app got new models since the key was tried: look them up, or go on with the old ones
             try { pickModel(c); } catch (Refused e) { if (e.badKey) throw e; } catch (IOException ignored) { }
         }
-        synchronized (TURN) { return batch(c, key, context, lines, target, src); }
-    }
-
-    /**
-     * One batch, moved from model to model while they are busy. Lines Gemini refuses to translate are cut in half until
-     * the refused one is alone: that one keeps its own words (""), the others are translated. Null: the model left the
-     * line out, ask again. Called with {@link #TURN} held.
-     */
-    private static String[] batch(Context c, String key, List<Item> context, List<String> lines, String target, String src) throws IOException {
-        int n = lines.size();
         JSONObject body = request(context, lines, target, src);
         boolean picked = false;
         int moves = 0;
-        java.util.Set<String> not = new java.util.HashSet<>();     // models that refused this line
-        {
+        synchronized (TURN) {
             while (true) {
-                Model use = pick(c, n, not);
+                Model use = pick(c, lines.size());
                 if (use == null) throw new Refused("Đã hết lượt gọi Gemini hôm nay (mọi mô hình)", true, false, 0);
                 // keep within this model's calls a minute
                 long gap = use.gapMs();
@@ -425,27 +419,20 @@ final class Gemini {
                     if (++moves > 4) throw e;
                     continue;
                 } catch (NoAnswer e) {
-                    if (n > 1) {
-                        int half = n / 2;
-                        String[] all = new String[n];
-                        String[] x = batch(c, key, context, lines.subList(0, half), target, src);
-                        System.arraycopy(x, 0, all, 0, half);
-                        try {
-                            x = batch(c, key, context, lines.subList(half, n), target, src);
-                            System.arraycopy(x, 0, all, half, n - half);
-                        } catch (IOException later) { /* the first half is worth keeping; the rest is asked again */ }
-                        return all;
-                    }
-                    // one line, refused: another model may take it, two refusals and it stays as it was said
-                    not.add(use.id);
-                    if (not.size() > 1) return new String[]{""};
+                    if (e.blocked) throw e;
+                    // it would not translate these lines: asking it again would only spend its calls
+                    COOL.put(use.id, System.currentTimeMillis() + 10 * 60_000);
+                    if (++moves > 4) throw e;
                     continue;
                 }
                 if (out != null) {
                     String[] tr = parse(out, lines.size());
                     int got = 0;
                     for (String t : tr) if (t != null && !t.isEmpty()) got++;
-                    if (got * 2 < lines.size() && moves < 4) {
+                    if (got * 2 < lines.size() && lines.size() < 4) {
+                        // a line or two asked again: not worth resting every model for, the caller counts the tries
+                        COOL.put(use.id, System.currentTimeMillis() + 60_000);
+                    } else if (got * 2 < lines.size() && moves < 4) {
                         // an empty list or half of it (Gemma 26B did so): the lines would be lost, the next model takes them
                         COOL.put(use.id, System.currentTimeMillis() + 10 * 60_000);
                         moves++;
@@ -564,7 +551,9 @@ final class Gemini {
             }
             if (sb.length() == 0) {
                 String why = first != null ? first.optString("finishReason", "") : "";
-                throw new NoAnswer("Gemini không trả bản dịch" + (why.isEmpty() ? "" : " (" + why + ")"));
+                JSONObject fb = j.optJSONObject("promptFeedback");
+                if (why.isEmpty() && fb != null) why = fb.optString("blockReason", "");
+                throw new NoAnswer("Gemini không trả bản dịch" + (why.isEmpty() ? "" : " (" + why + ")"), BLOCKS.contains(why));
             }
             return sb.toString();
         } catch (IOException e) {
@@ -639,9 +628,9 @@ final class Gemini {
         }
     }
 
+    /** One translation per line; null for a line the model left out or gave back empty. */
     static String[] parse(String out, int n) throws IOException {
         String[] res = new String[n];
-        // null: this line did not come back, it is asked again ("" would count as translated)
         try {
             String s = out.trim();
             if (s.startsWith("```")) s = s.replaceAll("^```[a-zA-Z]*\\s*", "").replaceAll("\\s*```$", "");
@@ -652,6 +641,7 @@ final class Gemini {
                 if (o == null) continue;
                 String t = o.optString("t", "").trim();
                 int i = o.optInt("i", -1);
+                if (t.isEmpty()) continue;
                 if (i >= 0 && i < n) res[i] = t; else loose.add(t);
             }
             // no indexes given back: take them in order
@@ -679,7 +669,9 @@ final class Gemini {
             try {
                 int i = Integer.parseInt(m.group(1));
                 if (i < 0 || i >= n || res[i] != null) continue;
-                res[i] = new JSONObject("{\"t\":\"" + m.group(2) + "\"}").getString("t").trim();
+                String t = new JSONObject("{\"t\":\"" + m.group(2) + "\"}").getString("t").trim();
+                if (t.isEmpty()) continue;      // given back empty: asked again, like a line left out
+                res[i] = t;
                 got++;
             } catch (Exception ignored) { }
         }

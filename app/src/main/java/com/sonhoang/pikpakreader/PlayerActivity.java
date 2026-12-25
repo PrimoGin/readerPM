@@ -158,6 +158,8 @@ public class PlayerActivity extends AppCompatActivity {
                 android.view.Gravity.BOTTOM | android.view.Gravity.CENTER_HORIZONTAL);
         al.setMargins(mp * 3, 0, mp * 3, mp * 9);
         root.addView(aiText, al);
+        aiBottom = mp * 9;
+        aiText.post(this::applyLook);
         android.widget.ImageView lock = new android.widget.ImageView(this);
         lock.setImageResource(R.drawable.ic_lock);
         lock.setImageTintList(android.content.res.ColorStateList.valueOf(0xFFFFFFFF));
@@ -530,6 +532,8 @@ public class PlayerActivity extends AppCompatActivity {
             m.item(R.drawable.ic_translate, 0, "Dịch sang tiếng Anh", null, "en".equals(aiTarget), false, () -> setAi("en"));
         }
         AutoSubUi.addItems(m, aiTarget, this::setAi, this::restartAi, AutoSub.filmKey(url, fileId != null && !fileId.isEmpty() ? fileId : url));
+        m.item(R.drawable.ic_subtitles, 0, "Chỉnh phụ đề", "Sớm muộn, cỡ chữ, vị trí, tên riêng", false, false,
+                () -> SubAdjust.show(this, adjust));
         m.item(R.drawable.ic_settings, 0, "Cài đặt phụ đề trên máy", null, false, false, () -> AutoSubUi.openSettings(this));
         m.show(anchor, false, false);
     }
@@ -614,6 +618,7 @@ public class PlayerActivity extends AppCompatActivity {
                     AutoSub a = new AutoSub(this, aiView, target, cues, url, key + "#" + src.id, movieKey,
                             getIntent().getStringExtra("name"), player.getCurrentPosition());
                     ai = a;
+                    a.setOffset(SubLook.offset(this, aiKey()));
                     Toast.makeText(this, "Đang dịch phụ đề \"" + src.name + "\" (" + cues.size()
                             + " câu). Phụ đề gốc của trình phát vẫn hiện nếu đang bật", Toast.LENGTH_LONG).show();
                 },
@@ -662,16 +667,48 @@ public class PlayerActivity extends AppCompatActivity {
         if (fm != null) a.audioSink().flush(fm[0], fm[1], fm[2]);
         a.preferAudio(alang, aidx);
         ai = a;
+        a.setOffset(SubLook.offset(this, aiKey()));
         Toast.makeText(this, a.isAhead() ? "Đã bật phụ đề trên máy · đọc trước tiếng phim"
                 : "Đã bật phụ đề trên máy · câu hiện sau lời nói một chút", Toast.LENGTH_LONG).show();
     }
 
+    private int aiBottom;
+
+    private String aiKey() {
+        return SubLook.key(AutoSub.filmKey(url, fileId != null && !fileId.isEmpty() ? fileId : url), "ai:" + aiTarget);
+    }
+
+    /** Size and height for the app's own subtitles and ExoPlayer's (the film's own, a file). */
+    private void applyLook() {
+        SubLook.place(aiText, 18, aiBottom);
+        androidx.media3.ui.SubtitleView sv = view != null ? view.getSubtitleView() : null;
+        if (sv != null) {
+            sv.setFractionalTextSize(androidx.media3.ui.SubtitleView.DEFAULT_TEXT_SIZE_FRACTION * SubLook.size(this) / 100f);
+            sv.setBottomPaddingFraction(androidx.media3.ui.SubtitleView.DEFAULT_BOTTOM_PADDING_FRACTION + SubLook.lift(this) / 100f);
+        }
+    }
+
+    private final SubAdjust.Host adjust = new SubAdjust.Host() {
+        @Override public String offsetKey() { return aiKey(); }
+
+        @Override public void offsetChanged(long ms) { if (ai instanceof AutoSub) ((AutoSub) ai).setOffset(ms); }
+
+        @Override public void lookChanged() { applyLook(); }
+
+        @Override public AutoSub translator() { return ai instanceof AutoSub ? (AutoSub) ai : null; }
+
+        @Override public String offsetNote() {
+            return "Áp cho phụ đề AI và phụ đề đang dịch. ExoPlayer chưa dời giờ được phụ đề có sẵn trong phim: "
+                    + "cần thì xem bằng VLC.";
+        }
+    };
+
     private final AiSubtitle.View aiView = new AiSubtitle.View() {
-        @Override public void show(String text) {
+        @Override public void show(String text) { show(text, null); }
+
+        @Override public void show(String text, String original) {
             if (aiText == null) return;
-            boolean on = text != null && !text.isEmpty();
-            if (on) aiText.setText(text);
-            aiText.setVisibility(on ? View.VISIBLE : View.GONE);
+            SubLook.show(aiText, text, original);
         }
 
         @Override public void note(String msg) { Toast.makeText(PlayerActivity.this, msg, Toast.LENGTH_LONG).show(); }

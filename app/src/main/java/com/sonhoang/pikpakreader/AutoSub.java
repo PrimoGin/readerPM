@@ -126,7 +126,9 @@ final class AutoSub implements SubEngine {
     /** Since when Hy-MT3 has been behind the picture without a break (0: it isn't). */
     private long lagSince;
     private long lastLagCheck;
-    private final String url, movieKey, title;
+    private final String url, movieKey, title, nameKey;
+    /** Words later (positive) or earlier than the sound, in ms (Sơn sets it in "Chỉnh phụ đề"). */
+    private volatile long offsetMs;
     private final Map<String, String> headers;
     private final AudioAhead.Link link;
     private final File cacheFile;
@@ -243,6 +245,7 @@ final class AutoSub implements SubEngine {
         this.url = url;
         this.headers = headers;
         this.movieKey = movieKey;
+        this.nameKey = NameList.key(movieKey, url);
         this.title = title;
         this.posMs = Math.max(0, startMs);
         String u = url == null ? "" : url.toLowerCase(Locale.ROOT);
@@ -1272,6 +1275,33 @@ final class AutoSub implements SubEngine {
      * Online translation with the translator Sơn chose (Gemini or Groq). The other one, when it has a key, only
      * takes over when the chosen one has no calls left today or refuses its key.
      */
+    /** The translator call with the viewer's names for these lines in the instructions. */
+    private String[] named(List<Gemini.Item> context, List<String> texts) throws java.io.IOException {
+        Gemini.NAMES.set(NameList.needed(NameList.load(ctx, nameKey), texts));
+        try { return cloud(context, texts); } finally { Gemini.NAMES.remove(); }
+    }
+
+    /** The list of names this film's translations use. */
+    String nameKey() { return nameKey; }
+
+    /** Names were added or written otherwise: only the lines with them are translated again. */
+    void namesChanged(List<String> originals) {
+        if (originals.isEmpty() || lang.isEmpty()) return;
+        synchronized (this) {
+            for (Line l : lines) {
+                String t = l.text == null ? "" : l.text.toLowerCase(Locale.ROOT);
+                for (String o : originals) if (!o.isEmpty() && t.contains(o)) { l.setTr(lang, null); l.misses = 0; dirty = true; break; }
+            }
+            if (dirty) srtSaved = false;
+        }
+    }
+
+    /** Words later (positive) or earlier, in ms. Main thread. */
+    void setOffset(long ms) { offsetMs = ms; }
+
+    /** Whether lines are being translated (a translation to show beside the original). */
+    boolean translates() { return !lang.isEmpty(); }
+
     private String[] cloud(List<Gemini.Item> context, List<String> texts) throws java.io.IOException {
         String src = "auto".equals(heardLang) || heardLang == null ? "" : heardLang;
         if (LocalMt.groqChosen(ctx) && Groq.ready(ctx)) {
@@ -1317,7 +1347,7 @@ final class AutoSub implements SubEngine {
             try {
                 boolean local = localTr;
                 String[] out = local ? LocalMt.translate(ctx, context, texts, spoken, lang, () -> closed || !localTr)
-                        : cloud(context, texts);
+                        : named(context, texts);
                 synchronized (this) {
                     for (int i = 0; i < batch.size(); i++) {
                         if (out[i] != null || local) batch.get(i).setTr(lang, out[i]);
@@ -1468,7 +1498,8 @@ final class AutoSub implements SubEngine {
         @Override public void run() {
             if (closed) return;
             posMs = ui.position();
-            ui.show(textAt(posMs));
+            String[] now = linesAt(posMs - offsetMs);
+            ui.show(now[0], now[1]);
             checkLag(posMs);
             waitCheck(posMs);
             main.postDelayed(this, 150);
@@ -1545,6 +1576,19 @@ final class AutoSub implements SubEngine {
             waiting = false;
             if (play && !closed) ui.hold(false);
         }
+    }
+
+    /** {what to show, the original under it or null}: the original only with a translation, when Sơn wants both. */
+    private synchronized String[] linesAt(long p) {
+        String shown = textAt(p);
+        if (shown.isEmpty() || lang.isEmpty() || !SubLook.both(ctx)) return new String[]{shown, null};
+        for (int i = lines.size() - 1; i >= 0; i--) {
+            Line l = lines.get(i);
+            if (l.start > p + 150) continue;
+            String tr = l.tr(lang);
+            return new String[]{shown, tr != null && !tr.isEmpty() && shown.equals(tr) ? l.text : null};
+        }
+        return new String[]{shown, null};
     }
 
     private synchronized String textAt(long p) {

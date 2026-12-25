@@ -1,26 +1,29 @@
 # HANDOFF – readerPM
 
-Tài liệu bàn giao cho phiên làm việc sau. Viết ngày 16/12/2026, cập nhật lần cuối **24/12/2026 00:05 trên nhánh `claude/project-thread-4u05yu`** (đọc mục 0 trước). Ban đầu viết đối chiếu giữa phiên build cũ trên claude.ai ("Ứng dụng APK đọc file PikPak", 266 lượt, đọc hết từ lượt 0 đến 265) và mã nguồn trong repo lúc này.
+Tài liệu bàn giao cho phiên làm việc sau. Viết ngày 16/12/2026, cập nhật lần cuối **25/12/2026 18:20 trên nhánh `claude/project-thread-4u05yu`** (đọc mục 0 trước). Ban đầu viết đối chiếu giữa phiên build cũ trên claude.ai ("Ứng dụng APK đọc file PikPak", 266 lượt, đọc hết từ lượt 0 đến 265) và mã nguồn trong repo lúc này.
 
 > Không có token, mật khẩu hay khoá nào trong file này. Chỉ ghi **tên** secret.
 
 ---
 
-## 0. Bắt đầu ở đây (cập nhật 24/12/2026 00:05) – đọc trước nhất
+## 0. Bắt đầu ở đây (cập nhật 25/12/2026 18:20) – đọc trước nhất
 
-### ▶ Trạng thái mới nhất (24/12/2026 00:05) – đọc cái này trước
-- **24/12 15:30 Đã sửa 6 lỗi** (mục **15at**), **CHƯA dựng, chờ Sơn duyệt build**.
-- **BẢN THỬ HIỆN TẠI (tag `test`): run `51505503164`, commit `cb782c3`, 24/12/2026 11:04**, 93.678.148 byte, cùng khoá ký. Gồm 15ap–15as. Thay bản `13adf80`. Chưa thử trên máy.
+### ▶ Trạng thái mới nhất (25/12/2026 18:20) – đọc cái này trước
+- **25/12 (Claude Duet, sau khi phiên Claude chat hết hạn mức chiều 24/12):** gộp hai bản 15at (mục **15at**), tải phim chia mảnh theo cách iOS (mục **15au**, sửa lỗi "404 rồi sau 8 lần chết hẳn"), chỉnh phụ đề sớm muộn/cỡ/vị trí, bảng tên riêng, phụ đề song song (mục **15av**). Bài thử `tools/tests/hls/run.sh` 28/28 đạt. Sơn: "Xong thì build luôn" → **đang dựng bản thử** (kết quả ghi ngay dưới khi xong).
+- **Repo `PrimoGin/readerPM` vẫn RIÊNG TƯ** (API báo 25/12); dòng "chuyển sang công khai" ngày 23/12 dưới đây không đúng nữa. Vẫn đừng ghi chuyện riêng của Sơn vào đây.
+- Nhánh `claude/project-thread-uvudqd` (bản 15at thứ hai) đã gộp vào nhánh này ở `e24afa6`, giữ nguyên nhánh. Nhánh `thu-cohere-nano` chỉ có bài thử dịch, xoá được (Sơn tự xoá). Nhắc Sơn xoá secret `GEMINI_TEST_KEY` và khoá Gemini tạm nếu chưa xoá.
+- [đã cũ, xem trên] 24/12 15:30 sửa 6 lỗi (mục 15at), hai bản song song, nay đã gộp.
+- [bản thử trước bản 25/12] Tag `test`: run `51505503164`, commit `cb782c3`, 24/12/2026 11:04, 93.678.148 byte, cùng khoá ký. Gồm 15ap–15as. Thay bản `13adf80`. Chưa thử trên máy.
 - **24/12 11:05** Handoff nhỏ cho bản iPhone và PlayerM: `docs/HANDOFF-dich-va-nghe-AI.md` (Sơn tự đưa qua hai phiên kia).
 - **24/12 Đã thử dịch thật 9 mô hình** (mục **15as**), xếp lại thứ tự và sửa lỗi theo kết quả. Sơn nói "Build" lúc 11:01, đã dựng. Nhắc Sơn xoá khoá tạm và secret `GEMINI_TEST_KEY`.
 - **24/12 10:25 Mô hình dịch miễn phí thêm** (mục **15ar**): đã viết Gemini Helium, Gemma 4 31B và 26B, **CHƯA dựng, chờ Sơn nói build** (nên gom với lỗi Sơn gặp ở bản thử `13adf80`).
-- **BẢN THỬ HIỆN TẠI (tag `test`): run `51392337048`, commit `13adf80`, 24/12/2026 00:22**, 93.676.256 byte, cùng khoá ký với bản 4.8.2. = bản thử 21/12 + Cohere Nano (15ap) + sửa bộ dịch (15aq). Ba file `cohere-nano-*` đã có trên `asr-models`, tải về đúng sha256. Chưa thử trên máy. Các dòng "CHƯA dựng" và "bản thử `bc59ab3`" ở dưới là cũ.
+- [đã cũ] Tag `test` lúc đó: run `51392337048`, commit `13adf80`, 24/12/2026 00:22, 93.676.256 byte, cùng khoá ký với bản 4.8.2. = bản thử 21/12 + Cohere Nano (15ap) + sửa bộ dịch (15aq). Ba file `cohere-nano-*` đã có trên `asr-models`, tải về đúng sha256. Chưa thử trên máy. Các dòng "CHƯA dựng" và "bản thử `bc59ab3`" ở dưới là cũ.
 - **24/12 Rà bộ dịch** (mục **15aq**): ưu tiên Gemini 3.8 Flash cho đoạn dài, Lite cho câu lẻ; sửa nhịp gọi và danh sách mô hình Groq. Đã viết; Sơn nói "Build" 00:16, đang dựng bản thử cùng Cohere Nano.
 - **23/12 23:30 Dò mô hình nghe mới** (mục **15ap**, chưa có mã): Cohere Transcribe 2.0 Nano đã chạy được với sherpa-onnx 2.0.4 nhờ `tools/wrap_cohere_nano.py`, đã viết vào app thành một lựa chọn "Bộ nghe phim", **CHƯA dựng, chờ Sơn nói build**. Lần dựng đầu sẽ lâu hơn vì đưa mô hình lên kho.
-- **23/12 23:42 Sơn chuyển repo sang công khai** (GitHub Actions trên repo riêng tư đang bị chặn). HANDOFF này ai cũng đọc được: đừng ghi thêm chuyện riêng của Sơn.
+- [không đúng nữa: 25/12 API báo repo riêng tư] **23/12 23:42 Sơn chuyển repo sang công khai** (GitHub Actions trên repo riêng tư đang bị chặn). HANDOFF này ai cũng đọc được: đừng ghi thêm chuyện riêng của Sơn.
 - **Bản chính (tag `latest`):** **4.8.2** (versionCode 55), `main` = `dfb98d8`, phát hành 20/12/2026 ~15:45.
-- **Bản thử (tag `test`):** run `50825822768`, commit `bc59ab3` (21/12/2026 21:49), `readerPM-arm64-v8a.apk` 93.675.328 byte, cùng chứng chỉ. = 4.8.2 + 15am (Qwen3-ASR, Haas-ja, Moonshine, DPDFNet) + 15an (log khi app tự thoát) + 15ao (Giao diện Fragma, đã sửa 3 lỗi thanh tab). Chưa ai thử trên máy.
-- **Nhánh `claude/project-thread-4u05yu`** hơn `main` 15 commit (chính là 15am, 15an, 15ao + ghi chép). Chưa gộp; gộp/phát hành chỉ khi Sơn nói.
+- [đã cũ] **Bản thử (tag `test`) lúc đó:** run `50825822768`, commit `bc59ab3` (21/12/2026 21:49), `readerPM-arm64-v8a.apk` 93.675.328 byte, cùng chứng chỉ. = 4.8.2 + 15am (Qwen3-ASR, Haas-ja, Moonshine, DPDFNet) + 15an (log khi app tự thoát) + 15ao (Giao diện Fragma, đã sửa 3 lỗi thanh tab). Chưa ai thử trên máy.
+- **Nhánh `claude/project-thread-4u05yu`** chứa 15am → 15av, chưa gộp vào `main` (vẫn 4.8.2 `dfb98d8`); gộp/phát hành chỉ khi Sơn nói.
 - **22/12 11:30 readerPM cho iPhone: ĐÃ TÁCH sang repo private `PrimoGin/readerPM-iOS` và phiên khác** (minh hoạ đã duyệt, máy iPhone 15 Pro). Đọc và ghi tiếp ở HANDOFF của repo đó; phiên này chỉ làm Android. Mục 18 giữ làm lịch sử.
 - **Chờ Sơn:** thử bản test (mô hình nghe mới; Giao diện Fragma: thanh tab, trình phát, thư viện, duyệt tệp, đăng nhập); nếu đổi Groq → Hy-MT3 vẫn thoát app thì gửi "Log lỗi gần nhất". Các việc gom và đề xuất còn để ngỏ ở dưới.
 - Các dòng dưới đây (tới hết danh sách gom) viết ngày 20–21/12; dòng nào đã cũ có ghi chú "[đã cũ]".
@@ -45,13 +48,13 @@ Tài liệu bàn giao cho phiên làm việc sau. Viết ngày 16/12/2026, cập
 
 Mục này viết để một chat Claude mới (claude.ai, không có bộ nhớ của kênh) làm tiếp được một mình. Đọc mục 0 → 1 → 14, rồi mục 15 (từ 15j trở đi là phần phụ đề AI; phát hành 4.6.7 → 4.7: mục 17; 15v → 15al đã vào 4.8 → 4.8.2; 15am, 15an, 15ao chỉ ở bản thử). Chữ "CHƯA dựng" trong tiêu đề các mục cũ là lúc viết; bảng các lần dựng dưới đây ghi mục nào vào bản nào. Dự án trình phát máy tính PlayerM: mục 16 (repo riêng `PrimoGin/PlayerM`).
 
-**Câu mở đầu Sơn dán vào chat mới:** "Anh đang làm app Android readerPM. Repo private PrimoGin/readerPM, nhánh claude/project-thread-4u05yu. Em đọc HANDOFF.md ở gốc nhánh đó (mục 0, 1, 14 và 15j–15ao) rồi làm tiếp với anh. Nhớ: viết tiếng Việt, bàn với anh trước, chỉ dựng bản khi anh nói build; commit chưa dựng thì thêm [skip ci]; bản chính là 4.8.2, phần 15am–15ao chưa gộp main." Nếu chat không đọc được repo thì Sơn tải `HANDOFF.md` từ nhánh này rồi gửi kèm.
+**Câu mở đầu Sơn dán vào chat mới:** "Anh đang làm app Android readerPM. Repo private PrimoGin/readerPM, nhánh claude/project-thread-4u05yu. Em đọc HANDOFF.md ở gốc nhánh đó (mục 0, 1, 14 và 15j–15av) rồi làm tiếp với anh. Nhớ: viết tiếng Việt, bàn với anh trước, chỉ dựng bản khi anh nói build; commit chưa dựng thì thêm [skip ci]; bản chính là 4.8.2, phần 15am–15av chưa gộp main." Nếu chat không đọc được repo thì Sơn tải `HANDOFF.md` từ nhánh này rồi gửi kèm.
 
 **Đang ở đâu**
-- **Nhánh làm việc:** `claude/project-thread-4u05yu` trên repo private `PrimoGin/readerPM`. Tách từ `main` 4.6.6 (`ed0bb4b`) ngày 17/12; mỗi lần phát hành (4.6.7 → 4.8.2) đã đẩy nhánh vào `main`, nên nay chỉ hơn `main` 15 commit (15am, 15an, 15ao). Mọi việc từ 17/12 chiều tới nay nằm ở đây. Các mục 0b, 3, 13 nhắc nhánh `claude/project-thread-28civd` là chuyện cũ: nhánh đó đã gộp vào `main` khi phát hành 4.6.6.
+- **Nhánh làm việc:** `claude/project-thread-4u05yu` trên repo private `PrimoGin/readerPM`. Tách từ `main` 4.6.6 (`ed0bb4b`) ngày 17/12; mỗi lần phát hành (4.6.7 → 4.8.2) đã đẩy nhánh vào `main`; nay có thêm 15am → 15av chưa gộp. Mọi việc từ 17/12 chiều tới nay nằm ở đây. Các mục 0b, 3, 13 nhắc nhánh `claude/project-thread-28civd` là chuyện cũ: nhánh đó đã gộp vào `main` khi phát hành 4.6.6.
 - **Bản chính thức (tag `latest`, app tự cập nhật từ đây):** **4.8.2** (versionCode 55), phát hành 20/12/2026 ~15:45, `main` = `dfb98d8`. Bản kế: Sơn chọn số (có thể 4.8.3/56). Các lần phát hành: 4.8.1/54 (`e2c6fbe`, 20/12, 15ak), 4.8/53 (`9da9d0c`, 20/12, 15v–15aj), 4.7/52 (`f30a613`, 19/12 ~23:00, 15u), 4.6.9/51 (`09d41d0`, 15t), 4.6.8/50 (`728dd12`, 15s), 4.6.7/49 (`505157d`, 19/12, 15 → 15r; mục 17), 4.6.6/48 (17/12).
-- **Bản thử mới nhất (tag `test`, pre-release trên repo public `PrimoGin/readerPM-Public-APK`):** run `50825822768`, commit `bc59ab3` (21/12/2026 21:49), `readerPM-arm64-v8a.apk` 93.675.328 byte, ký cùng chứng chỉ với bản latest (SHA-256 `c7506ac4b341d6f2e858e56e09cdb2d4c0b76cc1335640d8775efb762896a676`). Trong release `test` còn sót file `readerPM-armeabi-v7a.apk` cũ ngày 17/12 (không dùng, bản v7a đã bỏ).
-- **Mọi mục 15a → 15ao đều đã dựng** (bản thử hoặc phát hành). Commit cuối của nhánh chỉ thêm HANDOFF, có `[skip ci]`.
+- **Bản thử mới nhất (tag `test`, pre-release trên repo public `PrimoGin/readerPM-Public-APK`):** đang dựng 25/12 từ nhánh này (15ap → 15av); trước đó run `51505503164`, commit `cb782c3` (24/12 11:04, 93.678.148 byte). Chứng chỉ phải là SHA-256 `c7506ac4b341d6f2e858e56e09cdb2d4c0b76cc1335640d8775efb762896a676`. Trong release `test` còn sót file `readerPM-armeabi-v7a.apk` cũ ngày 17/12 (không dùng).
+- **Mục đã dựng:** 15a → 15as. **Đang dựng 25/12:** 15at, 15au, 15av.
 
 **Các lần dựng bản thử trên nhánh này** (đều lên tag `test`, cùng chứng chỉ):
 
@@ -829,17 +832,37 @@ Chạy trên GitHub (run `51499453080`, nhánh `thu-cohere-nano`, khoá ở secr
 - Lỗi đã sửa: 3.8 Flash gửi "low"; trả lời rỗng hoặc thiếu quá nửa thì đưa mô hình khác (trước đây các câu đó mất bản dịch); lỗi 5xx nghỉ 5 phút và không trừ lượt trong app; quá 40 s (Gemma 90 s) thì đổi, tối đa đổi 4 lần mỗi đoạn.
 - Schema JSON chạy được với mọi mô hình, kể cả Gemma.
 
-### 15at. Bù 6 lỗi theo bảng đối chiếu ba bản (24/12/2026 15:14; ĐÃ SỬA MÃ, CHƯA DỰNG)
-Sơn đưa bảng đối chiếu Android / iOS / PlayerM, bảo sửa trong lúc Sơn thử bản `cb782c3`; duyệt build thì mới dựng.
-1. Gemini / Groq trả thiếu câu: `parse` để null, câu đó được hỏi lại, quá 3 lần mới giữ tiếng gốc (`Line.asked`).
-2. Gemini từ chối: `batch` chia đôi đến khi còn đúng câu bị chặn, câu đó thử hai mô hình rồi giữ tiếng gốc; không còn cho mô hình nghỉ 10 phút vì bị từ chối.
-3. Chữ do nhạc nền ("The."): `isNoise` bỏ câu, `isSure` chỉ tính câu đủ rõ khi đoán tiếng phim (luật chép từ `SpeechText` của iOS). Phim Nhật, Trung, Hàn: bỏ câu chỉ có 1–2 từ chữ Latinh.
-4. Tải HLS: mảnh 403/404/410 hỏi 3 lần rồi bỏ qua; quá 6 mảnh liền hoặc quá 2% (ít nhất 3) thì coi link hỏng, thử lại với danh sách mới. Tải xong ghi "thiếu khoảng N giây".
-5. Tải HLS cắt "đầu ảnh" giả như lúc xem.
-6. `tsStart` tìm tới 4 MB, đòi 6 gói liền nhau để không cắt nhầm file không phải TS.
-- Đã thử trên máy tính với máy chủ và bộ dịch giả: cả 6 đúng. CHƯA biên dịch với Android SDK, chưa thử trên máy.
-- **Còn lại của lỗi 4:** link web hết hạn thì app chưa tự mở lại trang lấy link mới (iOS có `LinkFinder`); Android chưa làm.
-- Việc kế: mô phỏng chỉnh phụ đề (sớm muộn, cỡ, vị trí) và bảng tên riêng, chờ Sơn duyệt. Bảng tên: chép `Names.java` của PlayerM.
+### 15at. Bù 6 lỗi theo bảng đối chiếu ba bản (24/12 viết hai lần, 25/12 gộp làm một)
+Ngày 24/12 hai phiên cùng viết mục này: nhánh này (`bb9ba09`) và nhánh `claude/project-thread-uvudqd` (`7175cf9`), cùng gốc `36aae29`. 25/12 Sơn: "Làm đi" → gộp ở `e24afa6` (commit gộp, giữ cả hai nhánh, không xoá `uvudqd`): **lấy bản uvudqd làm gốc**, thêm 3 phần của bản kia.
+1. **Dịch thiếu câu:** `Gemini.parse` (và `salvage` khi trả lời bị cụt) để `null` cho câu thiếu hoặc rỗng; `AutoSub` hỏi lại, 3 lần vẫn thiếu thì giữ tiếng gốc (`Line.misses`). Cache lên `v` 2: câu dịch rỗng của bản cũ được dịch lại.
+2. **Đoạn bị từ chối:** `NoAnswer.blocked` (SAFETY, PROHIBITED_CONTENT, BLOCKLIST, RECITATION, SPII, OTHER, `promptFeedback.blockReason`) không bắt mô hình khác nghỉ; `AutoSub` gửi lại nhóm 10 câu, vẫn bị chặn thì nhóm đó giữ tiếng gốc. (Bản `bb9ba09` chia đôi với MỌI trả lời rỗng, có thể tốn vài chục lượt cho một đoạn: không lấy.)
+3. **Chữ bịa từ nhạc nền:** `HeardText.noise` lọc ở `addLines` cho MỌI bộ nghe; khi đã chốt tiếng phim thì xoá luôn câu bịa đã hiện trước đó. `HeardText.sure`: câu ngắn không được tính phiếu đoán tiếng.
+4–6. **Tải HLS:** xem 15au (viết lại theo bản iPhone). `tsStart`: đầu là ảnh thật thì tìm tới 4 MB, kiểm thêm byte 0x47 thứ tư.
+- Bài thử: `tools/tests/hls/run.sh` (mục 15au).
+
+### 15au. Tải phim chia mảnh (HLS) theo cách của bản iPhone (25/12/2026; Sơn: "Làm đi", "Xong thì build luôn")
+**Lỗi Sơn gặp:** bản `cb782c3` tải phim chia mảnh một lúc thì báo 404; phần đã tải còn giữ, tải tiếp được, nhưng **sau 8 lần thì chết hẳn**. Nguyên nhân (thấy trong mã, dựng lại được bằng máy chủ giả): link hết hạn giữa chừng.
+- Link mảnh hết hạn mà danh sách còn: app đọc lại danh sách và tải tiếp được, nhưng `j.tries` chỉ về 0 khi bấm Tiếp tục → phim dài hết hạn quá 8 lần là hỏng, rồi **xoá hết phần đã tải**. Mỗi lần còn chờ ~30 giây.
+- Link danh sách hết hạn: đọc lại cũng 404 → 8 lần → hỏng, xoá phần đã tải.
+**Đã sửa:**
+1. `HlsGrab.Book` (như `HLSDownload.Book` của iOS): mảnh bị 403/404/410 thì hỏi lại danh sách NGAY (một lần cho mọi luồng; chỉ hỏi lại khi đã tải thêm được mảnh từ lần hỏi trước), tải mảnh bằng địa chỉ mới. Vẫn không có thì hỏi lại 3 lần như cũ, rồi bỏ mảnh đó. Thiếu quá 2% (ít nhất 3), quá nửa, hoặc 7 mảnh liền = link hết hạn. Thiếu vài mảnh lúc gần xong thì hỏi lại một mảnh đã có để biết có phải hết hạn. Tải xong ghi "thiếu khoảng N giây máy chủ không còn".
+2. `RetryRule`: lần thử nào tải thêm được thì không tính lượt (lượt về 0). Mất mạng không tính. Hết 8 lượt KHÔNG tiến được mới dừng: phim HLS có mảnh thì **tạm dừng, giữ phần đã tải** (`expired`), không xoá.
+3. Link danh sách hết hạn (`Gone` trong chuỗi lỗi): `LinkFinder` mở lại trang (Referer của việc tải) trong WebView ẩn, tắt tiếng mọi khung, không bấm gì, không cho chuyển sang trang khác hay mở app khác, chờ tối đa 45 giây các link `.m3u8` trang tự gọi. Chỉ nhận link **cùng số mảnh và một mảnh đã tải giống hệt** (`HlsGrab.compare`; danh sách chất lượng thì thử từng chất lượng). Tối đa 2 lần mở trang mỗi đợt không tiến được. Không được (trang bắt giải "không phải người máy", phải bấm, phải qua quảng cáo) thì dừng như mục 2. Chưa làm cho việc tải có tiếng tách riêng (`url2`): những việc đó chỉ dừng và giữ phần đã tải.
+4. Dòng tải bị dừng vì hết hạn (màu cam): nút **quả địa cầu** mở lại trang trong trình duyệt của app; bắt lại đúng phim đó (cùng tên, cùng trang) thì tải tiếp, so một mảnh trước khi nối. Nút Tiếp tục thử lại link cũ.
+5. Mạng như trình duyệt: gửi `Origin` (theo Referer, như trình phát), cookie lấy mới mỗi lần từ trình duyệt cho đúng máy chủ của mảnh (không có thì dùng cookie lúc bấm tải), bị 403 thì hỏi lại một lần không Referer/Origin, chuyển hướng (cả http sang https) tự đi theo, khoá AES kiểm mã trả về, header của yt-dlp giữ cho phim HLS của yt-dlp. Phim web (có Referer, không phải PikPak) đi qua **proxy tách gói** của trình duyệt (`WebFrag.forDownloads`, tự bật nếu đang tắt mà Cài đặt bật), proxy này dùng cả DNS riêng cho trang đã chọn. Nếu proxy làm hỏng một máy chủ nào đó thì tắt "Tách gói" trong Cài đặt là tải thẳng như cũ.
+6. Phần đầu fMP4 (`EXT-X-MAP`) tải trước tiên, có thử lại và kiểm mã.
+- **Việc kẹt từ bản `cb782c3`:** việc đang chờ thử lại (chưa báo lỗi) được giữ trong danh sách tải, cập nhật xong sẽ tải tiếp với luật mới. Việc đã báo "Lưu lỗi" thì bản cũ đã xoá phần đã tải và không lưu việc đó: phải tải lại từ đầu.
+- **Bài thử** `tools/tests/hls/run.sh` (cần `ANDROID_JAR` = android.jar của SDK hoặc android-all của Robolectric; tự lấy org.json, OkHttp, Okio, Kotlin từ Maven Central; máy chủ giả `srv.py`): 28/28 đạt ngày 25/12. Gồm: danh sách hết hạn (báo hết hạn, giữ mảnh), mảnh hết hạn 14 lần trong một phim (xong một lượt, đủ và đúng thứ tự), 2 mảnh mất hẳn (bỏ 2, đúng thứ tự), 403 khi có Referer, chuyển hướng, đầu ảnh PNG, dừng giữa chừng rồi tải tiếp (chỉ tải phần thiếu), so link mới cùng/khác phim, luật lượt thử (30 lần có tiến triển không dừng; không tiến được thì 9 lần dừng và giữ), cùng các bài của 15at và 15av.
+- **Chỉ điện thoại mới thấy:** `LinkFinder` với trang thật (WebView ẩn trong dịch vụ tải), proxy tách gói với CDN thật, cookie mới, nút quả địa cầu.
+
+### 15av. Chỉnh phụ đề, bảng tên riêng, phụ đề song song (25/12/2026; Sơn: "làm chung bản này luôn", "Giống iOS")
+Theo iOS Bản 12 (HANDOFF iOS mục 32, `SubtitleViews.swift`). Mở bằng **"Chỉnh phụ đề"** trong menu AI của cả VLC và ExoPlayer (`SubAdjust`).
+1. **Chữ sớm hay muộn:** nút −0,5 / −0,1 / +0,1 / +0,5 giây (giữ tay thì chạy liên tục), "Về gốc", tối đa 10 phút; dương là chữ hiện muộn hơn. Nhớ theo phim + phụ đề (`SubLook.offset`, 200 mục). Phụ đề app vẽ (AI, phụ đề đang dịch): `AutoSub.setOffset`. VLC: phụ đề có sẵn trong phim hay file rời qua `setSpuDelay`, áp lại khi đổi rãnh và khi mở phim. **ExoPlayer không dời giờ được phụ đề có sẵn** (media3 không có): bảng ghi rõ, cần thì xem bằng VLC.
+2. **Cỡ chữ 60–240%, vị trí cao tới 80% màn hình** (dùng chung mọi phim, `SubLook.size/lift`): phụ đề app vẽ đổi ngay. ExoPlayer: `SubtitleView` đổi ngay. VLC 3 chỉ nhận lúc mở (`--sub-text-scale`, `--sub-margin`, đã kiểm có trong libvlc.so 3.7.6) nên chỉnh xong 1,5 giây phim tự mở lại đúng chỗ, chọn lại đúng rãnh phụ đề. Phụ đề dạng ảnh có thể không đổi.
+3. **Hiện cả tiếng gốc** (bật sẵn, như iOS): khi đang dịch, bản dịch đậm ở trên, tiếng gốc cỡ 0,72 ở dưới (`SubLook.show`). Áp cho phụ đề AI và phụ đề file đang dịch (app vẽ cả hai), ở cả hai trình phát. Phụ đề có sẵn trong phim do trình phát vẽ: một dòng như iOS. Phụ đề AI của PikPak (Premium): một dòng.
+4. **Bảng tên riêng** (khi đang dịch): mỗi dòng "tên gốc = tên dịch" (`NameList`), một bảng cho mỗi phim/bộ phim của Thư viện (`movieKey`), phim web dùng chung, còn lại một bảng chung. Gửi kèm lời dặn Gemini và Groq (`Gemini.NAMES` quanh mỗi lần gọi), quá 40 tên thì chỉ gửi tên có trong đoạn đang dịch. Sửa bảng thì chỉ dịch lại câu có tên vừa đổi. **Hy-MT3 trên máy chưa dùng bảng này.**
+- Chưa làm (iOS có): tự sang tập kế sau 10 giây (Sơn chưa hỏi cho Android).
+- **Chỉ điện thoại mới thấy:** giao diện bảng, VLC mở lại khi đổi cỡ, ExoPlayer `SubtitleView` (không có thư viện media3-ui ở máy làm việc nên chưa biên dịch thử được dòng đó).
 
 ## 16. PlayerM: trình phát cho máy tính (Windows), dự án mới (19/12/2026, đang bàn, chưa có mã)
 - **Sơn chốt (12:29–12:32):** làm một trình phát cho máy tính có (a) phụ đề AI theo các mô hình như readerPM, (b) phát phim từ NAS SMB, (c) phát phim PikPak, đăng nhập bằng ô nhỏ trong menu **Sửa** của trình phát. Máy của Sơn chạy **Windows**. Tách **repo mới** (Sơn tạo, gợi ý tên `PrimoGin/PlayerM`, private). Tên app: **PlayerM**.

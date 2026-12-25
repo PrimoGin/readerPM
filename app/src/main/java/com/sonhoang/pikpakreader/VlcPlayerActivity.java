@@ -107,6 +107,8 @@ public class VlcPlayerActivity extends AppCompatActivity {
         al.bottomMargin = dp * 72;
         al.leftMargin = al.rightMargin = dp * 24;
         ((android.widget.FrameLayout) findViewById(R.id.root)).addView(aiText, 1, al);
+        aiBottom = al.bottomMargin;
+        aiText.post(() -> SubLook.place(aiText, 18, aiBottom));
 
         url = getIntent().getStringExtra("url");
         fallback = getIntent().getStringExtra("fallback");
@@ -402,6 +404,9 @@ public class VlcPlayerActivity extends AppCompatActivity {
         opts.add("--network-caching=" + vlcCaching());
         opts.add("--audio-time-stretch");
         opts.add("--subsdec-encoding=UTF-8");
+        // the film's own subtitles: size and height from "Chỉnh phụ đề" (VLC 3 takes them only when it opens)
+        if (SubLook.size(this) != 100) opts.add("--sub-text-scale=" + SubLook.size(this));
+        if (SubLook.lift(this) > 0) opts.add("--sub-margin=" + getResources().getDisplayMetrics().heightPixels * SubLook.lift(this) / 100);
         libVLC = new LibVLC(this, opts);
         mp = new MediaPlayer(libVLC);
         mp.attachViews(videoLayout, null, true, false);
@@ -466,6 +471,12 @@ public class VlcPlayerActivity extends AppCompatActivity {
                 checkShape();
                 { int[] s = videoSize(); Pip.update(this, true, s[0], s[1]); }
                 morph(R.drawable.ic_pause);
+                if (spuWanted != -2 && mp != null) {
+                    // opened again for a new size: the same subtitle as before
+                    mp.setSpuTrack(spuWanted);
+                    spuWanted = -2;
+                }
+                if (mp != null) mp.setSpuDelay(SubLook.offset(this, spuKey()) * 1000);
                 if (ai != null) ai.resume();
                 if (pipe != null && !aiWatchPosted) { aiWatchPosted = true; handler.postDelayed(aiWatch, 12_000); }
                 if (!seekedToResume) {
@@ -673,7 +684,10 @@ public class VlcPlayerActivity extends AppCompatActivity {
             Toast.makeText(this, "Video này không có phụ đề", Toast.LENGTH_SHORT).show();
             return;
         }
-        pickTrack("Phụ đề", tracks, mp.getSpuTrack(), id -> mp.setSpuTrack(id));
+        pickTrack("Phụ đề", tracks, mp.getSpuTrack(), id -> {
+            mp.setSpuTrack(id);
+            mp.setSpuDelay(SubLook.offset(this, spuKey()) * 1000);
+        });
     }
 
     /** Place of the playing sound track among the film's sound tracks ("off" not counted), -1 unknown. */
@@ -786,6 +800,8 @@ public class VlcPlayerActivity extends AppCompatActivity {
         }
         AutoSubUi.addItems(m, aiTarget, this::setAi, this::restartAi, AutoSub.filmKey(url, fileId != null && !fileId.isEmpty() ? fileId : url));
         m.divider();
+        m.item(R.drawable.ic_subtitles, 0, "Chỉnh phụ đề", "Sớm muộn, cỡ chữ, vị trí, tên riêng", false, false,
+                () -> SubAdjust.show(this, adjust));
         m.item(R.drawable.ic_settings, 0, "Cài đặt phụ đề trên máy", null, false, false, () -> AutoSubUi.openSettings(this));
         m.item(R.drawable.ic_open_in_new, 0, "Xem tiếp bằng ExoPlayer", "Dùng khi VLC không lấy được tiếng phim", false, false,
                 this::openInExo);
@@ -890,6 +906,7 @@ public class VlcPlayerActivity extends AppCompatActivity {
                     AutoSub a = new AutoSub(this, aiView, target, cues, url, key + "#" + src.id, movieKey,
                             name, aiPos);
                     ai = a;
+                    a.setOffset(SubLook.offset(this, aiKey()));
                     Toast.makeText(this, "Đang dịch phụ đề \"" + src.name + "\" (" + cues.size()
                             + " câu). Phụ đề gốc của trình phát vẫn hiện nếu đang bật", Toast.LENGTH_LONG).show();
                 },
@@ -929,17 +946,61 @@ public class VlcPlayerActivity extends AppCompatActivity {
             start();
         });
         ai = a;
+        a.setOffset(SubLook.offset(this, aiKey()));
         if (pipe != null) pipe.attach(a);
         Toast.makeText(this, a.isAhead() ? "Đã bật phụ đề trên máy · đọc trước tiếng phim"
                 : "Đã bật phụ đề trên máy · câu hiện sau lời nói một chút", Toast.LENGTH_LONG).show();
     }
 
-    private final AiSubtitle.View aiView = new AiSubtitle.View() {
-        @Override public void show(String text) {
-            boolean on = text != null && !text.isEmpty();
-            if (on) aiText.setText(text);
-            aiText.setVisibility(on ? View.VISIBLE : View.GONE);
+    /** The film's key for what is kept about its subtitles. */
+    private String film() { return AutoSub.filmKey(url, fileId != null && !fileId.isEmpty() ? fileId : url); }
+
+    /** The app's own subtitles (AI, a translated file). */
+    private String aiKey() { return SubLook.key(film(), "ai:" + aiTarget); }
+
+    /** The subtitle VLC shows from the film or a file. */
+    private String spuKey() { return SubLook.key(film(), "spu:" + (mp != null ? mp.getSpuTrack() : -1)); }
+
+    private int aiBottom;
+    /** The subtitle track to choose again once the film opened again (-2: none). */
+    private int spuWanted = -2;
+    private final Runnable restyle = () -> {
+        if (mp == null || isFinishing()) return;
+        spuWanted = mp.getSpuTrack();
+        release();
+        start();
+    };
+
+    private final SubAdjust.Host adjust = new SubAdjust.Host() {
+        @Override public String offsetKey() { return ai instanceof AutoSub ? aiKey() : spuKey(); }
+
+        @Override public void offsetChanged(long ms) {
+            if (ai instanceof AutoSub) ((AutoSub) ai).setOffset(ms);
+            else if (mp != null) mp.setSpuDelay(ms * 1000);
         }
+
+        @Override public void lookChanged() {
+            SubLook.place(aiText, 18, aiBottom);
+            // the film's own subtitles: VLC takes a new size only when it opens, so it opens again at the same place
+            handler.removeCallbacks(restyle);
+            if (!(ai instanceof AutoSub) && mp != null && mp.getSpuTrack() != -1) handler.postDelayed(restyle, 1500);
+        }
+
+        @Override public AutoSub translator() { return ai instanceof AutoSub ? (AutoSub) ai : null; }
+
+        @Override public String offsetNote() {
+            return ai instanceof AutoSub ? "Áp cho phụ đề AI đang hiện." : "Áp cho phụ đề đang bật của trình phát.";
+        }
+
+        @Override public String lookNote() {
+            return "Phụ đề có sẵn trong phim: chỉnh xong phim tự mở lại đúng chỗ để đổi cỡ. Phụ đề dạng ảnh có thể không đổi.";
+        }
+    };
+
+    private final AiSubtitle.View aiView = new AiSubtitle.View() {
+        @Override public void show(String text) { show(text, null); }
+
+        @Override public void show(String text, String original) { SubLook.show(aiText, text, original); }
 
         @Override public void note(String msg) { Toast.makeText(VlcPlayerActivity.this, msg, Toast.LENGTH_LONG).show(); }
 

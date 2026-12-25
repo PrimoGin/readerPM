@@ -563,6 +563,9 @@ final class Gemini {
         }
     }
 
+    /** The viewer's names for the lines this thread is translating now ({@link NameList}); set around each call. */
+    static final ThreadLocal<List<NameList.Name>> NAMES = new ThreadLocal<>();
+
     /** The instructions for any model: shared by Gemini and Groq. */
     static String system(String target, String src) {
         String lang = "en".equals(target) ? "English" : "Vietnamese";
@@ -586,7 +589,7 @@ final class Gemini {
                 + names
                 + (vi ? ", and pick Vietnamese pronouns that fit the speakers when the context shows them" : "")
                 + ". Return a JSON array with exactly one object {\"i\": index, \"t\": translation} for every input line, "
-                + "in the same order, and nothing else.";
+                + "in the same order, and nothing else." + NameList.order(NAMES.get());
     }
 
     /** The context and lines as the JSON the instructions describe. */

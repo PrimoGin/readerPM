@@ -25,7 +25,7 @@ for p in org/json/json/20250517/json-20250517.jar com/squareup/okhttp3/okhttp/4.
 done
 src="$repo/app/src/main/java/com/sonhoang/pikpakreader"
 javac -nowarn -encoding UTF-8 -d "$work/out" -cp "$jar$libs" -sourcepath "$repo/app/src/main/java" -implicit:class \
-    "$src/HlsGrab.java" "$src/HeardText.java" "$src/RetryRule.java" "$src/Gemini.java" "$here/HlsTest.java"
+    "$src/HlsGrab.java" "$src/HeardText.java" "$src/RetryRule.java" "$src/SubLook.java" "$src/NameList.java" "$src/Gemini.java" "$here/HlsTest.java"
 port=$((18000 + $$ % 1000))
 python3 -I "$here/srv.py" $port &
 srv=$!

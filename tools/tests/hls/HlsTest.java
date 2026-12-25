@@ -174,6 +174,22 @@ public class HlsTest {
         chk("HeardText: câu tiếng Nhật thật được giữ", !HeardText.noise("ありがとう", "ja"));
         chk("HeardText: câu tiếng Anh thật được giữ", !HeardText.noise("I told you so.", "en"));
 
+        // subtitle look and names
+        chk("SubLook: chữ sớm muộn", SubLook.words(0).equals("Đúng giờ gốc") && SubLook.words(1500).equals("Muộn 1,5 giây")
+                && SubLook.words(-100).equals("Sớm 0,1 giây"));
+        List<NameList.Name> before = NameList.parse("Li Xiaoyao = Lý Tiêu Dao\nZhao Ling'er = Triệu Linh Nhi\ndòng hỏng\n = x");
+        chk("NameList: đọc bảng tên, bỏ dòng hỏng", before.size() == 2 && before.get(0).translated.equals("Lý Tiêu Dao"));
+        List<NameList.Name> after = NameList.parse("Li Xiaoyao = Lý Tiêu Diêu\nZhao Ling'er = Triệu Linh Nhi\nLin Yueru = Lâm Nguyệt Như");
+        List<String> ch = NameList.changed(before, after);
+        chk("NameList: chỉ những tên đổi được dịch lại", ch.size() == 2 && ch.contains("li xiaoyao") && ch.contains("lin yueru"));
+        Gemini.NAMES.set(after);
+        String sys = Gemini.system("vi", "zh");
+        Gemini.NAMES.remove();
+        chk("NameList: bảng tên nằm trong lời dặn bộ dịch", sys.contains("Lâm Nguyệt Như") && !Gemini.system("vi", "zh").contains("Lâm Nguyệt Như"));
+        List<NameList.Name> many = new ArrayList<>();
+        for (int k = 0; k < 50; k++) many.add(new NameList.Name("N" + (100 + k), "Tên" + k));
+        chk("NameList: bảng dài chỉ gửi tên có trong đoạn đang dịch", NameList.needed(many, Arrays.asList("hello N107", "N142 left")).size() == 2);
+
         System.out.println("TỔNG: " + ok + " đúng, " + bad + " sai");
         System.exit(bad);
     }

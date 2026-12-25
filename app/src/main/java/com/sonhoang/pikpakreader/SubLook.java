@@ -1,0 +1,136 @@
+package com.sonhoang.pikpakreader;
+
+import android.content.Context;
+import android.content.SharedPreferences;
+import android.graphics.Typeface;
+import android.text.SpannableStringBuilder;
+import android.text.Spanned;
+import android.text.style.RelativeSizeSpan;
+import android.text.style.StyleSpan;
+import android.view.View;
+import android.view.ViewGroup;
+import android.widget.TextView;
+
+import org.json.JSONObject;
+
+import java.util.Iterator;
+import java.util.Locale;
+
+/**
+ * How subtitles look, like the iPhone app (SubtitleStyle, SubtitleOffset): the size and height of the letters for
+ * every film, how much earlier or later the words come, kept for each subtitle of each film, and whether a
+ * translation shows the original under it ("Hiện cả tiếng gốc").
+ */
+final class SubLook {
+
+    private SubLook() { }
+
+    static final int SIZE_MIN = 60, SIZE_MAX = 240, LIFT_MAX = 80;
+    static final long OFFSET_MOST = 600_000;
+    private static final int KEEP = 200;
+    /** The size of the original under a translation, as on the iPhone. */
+    static final float ORIGINAL = 0.72f;
+
+    private static SharedPreferences sp(Context c) {
+        return c.getApplicationContext().getSharedPreferences("sublook", Context.MODE_PRIVATE);
+    }
+
+    /** Size of the letters in percent (100 usual). */
+    static int size(Context c) { return Math.max(SIZE_MIN, Math.min(SIZE_MAX, sp(c).getInt("size", 100))); }
+    static void setSize(Context c, int v) { sp(c).edit().putInt("size", Math.max(SIZE_MIN, Math.min(SIZE_MAX, v))).apply(); }
+
+    /** How far the words are lifted from the bottom, in percent of the screen height (0: at the bottom). */
+    static int lift(Context c) { return Math.max(0, Math.min(LIFT_MAX, sp(c).getInt("lift", 0))); }
+    static void setLift(Context c, int v) { sp(c).edit().putInt("lift", Math.max(0, Math.min(LIFT_MAX, v))).apply(); }
+
+    /** A translation shows the original under it. On by default, as on the iPhone. */
+    static boolean both(Context c) { return sp(c).getBoolean("both", true); }
+    static void setBoth(Context c, boolean v) { sp(c).edit().putBoolean("both", v).apply(); }
+
+    static boolean usual(Context c) { return size(c) == 100 && lift(c) == 0; }
+
+    /** Milliseconds the words of subtitle {@code key} come later (positive) or earlier (negative). */
+    static long offset(Context c, String key) {
+        if (key == null) return 0;
+        try {
+            JSONObject all = new JSONObject(sp(c).getString("offsets", "{}"));
+            JSONObject o = all.optJSONObject(key);
+            return o == null ? 0 : o.optLong("ms", 0);
+        } catch (Exception e) {
+            return 0;
+        }
+    }
+
+    /** Kept with when it was set, so the oldest go first once there are many. */
+    static void setOffset(Context c, String key, long ms) {
+        if (key == null) return;
+        ms = Math.max(-OFFSET_MOST, Math.min(OFFSET_MOST, ms));
+        try {
+            JSONObject all = new JSONObject(sp(c).getString("offsets", "{}"));
+            if (ms == 0) all.remove(key);
+            else all.put(key, new JSONObject().put("ms", ms).put("at", System.currentTimeMillis()));
+            while (all.length() > KEEP) {
+                String oldest = null;
+                long when = Long.MAX_VALUE;
+                for (Iterator<String> it = all.keys(); it.hasNext(); ) {
+                    String k = it.next();
+                    long at = all.optJSONObject(k) != null ? all.optJSONObject(k).optLong("at", 0) : 0;
+                    if (at < when) { when = at; oldest = k; }
+                }
+                if (oldest == null) break;
+                all.remove(oldest);
+            }
+            sp(c).edit().putString("offsets", all.toString()).apply();
+        } catch (Exception ignored) { }
+    }
+
+    /** "Đúng giờ gốc", "Muộn 1,5 giây". */
+    static String words(long ms) {
+        if (ms == 0) return "Đúng giờ gốc";
+        String s = String.format(Locale.ROOT, "%.1f", Math.abs(ms) / 1000.0).replace('.', ',');
+        return (ms > 0 ? "Muộn " : "Sớm ") + s + " giây";
+    }
+
+    /** Which subtitle of which film an offset belongs to. */
+    static String key(String film, String subtitle) { return (film == null ? "" : film) + "|" + (subtitle == null ? "" : subtitle); }
+
+    /**
+     * Puts a line on the app's own subtitle view: the translation in medium weight with the original under it,
+     * smaller, when both are shown ({@code original} null or the same: one line).
+     */
+    static void show(TextView tv, String text, String original) {
+        if (tv == null) return;
+        boolean on = text != null && !text.isEmpty();
+        if (on) {
+            if (original == null || original.isEmpty() || original.equals(text)) {
+                tv.setText(text);
+            } else {
+                SpannableStringBuilder b = new SpannableStringBuilder(text);
+                b.setSpan(new StyleSpan(Typeface.BOLD), 0, b.length(), Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
+                int at = b.length();
+                b.append('\n').append(original);
+                b.setSpan(new RelativeSizeSpan(ORIGINAL), at + 1, b.length(), Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
+                tv.setText(b);
+            }
+        }
+        tv.setVisibility(on ? View.VISIBLE : View.GONE);
+    }
+
+    /**
+     * Size and height of the app's own subtitle view. {@code baseSp}: its usual size; {@code baseBottom}: its usual
+     * distance from the bottom, in pixels.
+     */
+    static void place(TextView tv, float baseSp, int baseBottom) {
+        if (tv == null) return;
+        Context c = tv.getContext();
+        tv.setTextSize(baseSp * size(c) / 100f);
+        tv.setMaxLines(both(c) ? 5 : 3);
+        ViewGroup.LayoutParams lp = tv.getLayoutParams();
+        if (lp instanceof ViewGroup.MarginLayoutParams) {
+            View parent = (View) tv.getParent();
+            int h = parent != null && parent.getHeight() > 0 ? parent.getHeight() : c.getResources().getDisplayMetrics().heightPixels;
+            ((ViewGroup.MarginLayoutParams) lp).bottomMargin = baseBottom + h * lift(c) / 100;
+            tv.setLayoutParams(lp);
+        }
+    }
+}

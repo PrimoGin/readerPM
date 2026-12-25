@@ -50,6 +50,8 @@ final class AiSubtitle implements SubEngine {
     interface View {
         /** Text to show now ("" hides it). Main thread. */
         void show(String text);
+        /** A translation with the original under it ({@code original} null: one line). Main thread. */
+        default void show(String text, String original) { show(text); }
         /** A short note for the user (errors, quota). Main thread. */
         void note(String msg);
         /** Where the video is now, in ms. Main thread. */

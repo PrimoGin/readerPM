@@ -10,7 +10,7 @@ Tài liệu bàn giao cho phiên làm việc sau. Viết ngày 16/12/2026, cập
 
 ### ▶ Trạng thái mới nhất (25/12/2026 20:10) – đọc cái này trước
 - **Bản chính (tag `latest`):** **4.8.2** (versionCode 55), `main` = `dfb98d8`, 20/12/2026. Chưa gộp gì mới vào `main`; chỉ gộp/phát hành khi Sơn nói.
-- **Bản thử (tag `test`):** đang dựng từ commit dựng của mục **15ax** (Sơn 19:36: "Làm rồi build luôn"), gồm 15at → 15ax. Kết quả ghi ở bảng các lần dựng và dòng dưới đây khi xong. Bản thử trước: run `51776236281`, `3f3f90b` (18:25, 93.693.032 byte).
+- **Bản thử hiện tại (tag `test`):** run `51787682415`, commit `43959e5`, 25/12/2026 19:52, `readerPM-arm64-v8a.apk` 93.702.504 byte, cùng chứng chỉ (SHA-256 `c7506ac4…a676`). Gồm 15at → 15ax (Sơn 19:36: "Làm rồi build luôn"). Đã mở dex, có mã mới (DlLog, "Sao chép nhật ký", "Máy chủ từ chối"). Chưa thử trên máy. Bản thử trước: run `51776236281`, `3f3f90b` (18:25, 93.693.032 byte).
 - **Sơn thử `3f3f90b` (19:00–19:36):** phim không còn chết sau 8 lần, nhưng dòng tải cứ hiện "Link hết hạn, đang mở lại trang" (từ 28%, 198/701 MB), cả khi đặt 1 luồng. Link danh sách không có token hay hạn dùng; mở thẳng thì gặp trang chặn của Cloudflare. Nghi máy chủ từ chối theo tốc độ chứ không phải hết hạn: mục **15ax** thêm nhật ký tải, tự chậm lại, ghi đúng lý do.
 - **Làm hôm 25/12 (Claude Duet; phiên Claude chat hết hạn mức từ chiều 24/12):**
   - **15at:** hai bản sửa 6 lỗi (viết song song 24/12) đã gộp làm một ở `e24afa6`, lấy bản `uvudqd` làm gốc.
@@ -34,8 +34,8 @@ Mục này viết để một chat Claude mới (claude.ai, không có bộ nh�
 **Đang ở đâu**
 - **Nhánh làm việc:** `claude/project-thread-4u05yu` trên repo `PrimoGin/readerPM` (công khai từ 25/12). Tách từ `main` 4.6.6 (`ed0bb4b`) ngày 17/12; mỗi lần phát hành (4.6.7 → 4.8.2) đã đẩy nhánh vào `main`; nay có thêm 15am → 15av chưa gộp. Mọi việc từ 17/12 chiều tới nay nằm ở đây. Các mục 0b, 3, 13 nhắc nhánh `claude/project-thread-28civd` là chuyện cũ: nhánh đó đã gộp vào `main` khi phát hành 4.6.6.
 - **Bản chính thức (tag `latest`, app tự cập nhật từ đây):** **4.8.2** (versionCode 55), phát hành 20/12/2026 ~15:45, `main` = `dfb98d8`. Bản kế: Sơn chọn số (có thể 4.8.3/56). Các lần phát hành: 4.8.1/54 (`e2c6fbe`, 20/12, 15ak), 4.8/53 (`9da9d0c`, 20/12, 15v–15aj), 4.7/52 (`f30a613`, 19/12 ~23:00, 15u), 4.6.9/51 (`09d41d0`, 15t), 4.6.8/50 (`728dd12`, 15s), 4.6.7/49 (`505157d`, 19/12, 15 → 15r; mục 17), 4.6.6/48 (17/12).
-- **Bản thử mới nhất (tag `test`, pre-release trên repo public `PrimoGin/readerPM-Public-APK`):** run `51776236281`, commit `3f3f90b` (25/12 18:25, 93.693.032 byte, 15ap → 15av); trước đó `cb782c3` (24/12 11:04, 93.678.148 byte). Chứng chỉ phải là SHA-256 `c7506ac4b341d6f2e858e56e09cdb2d4c0b76cc1335640d8775efb762896a676`. Trong release `test` còn sót file `readerPM-armeabi-v7a.apk` cũ ngày 17/12 (không dùng).
-- **Mọi mục 15a → 15av đã dựng** (bản thử hoặc phát hành); 15am → 15av chỉ ở bản thử. 15aw, 15ax: đang dựng (xem đầu mục).
+- **Bản thử mới nhất (tag `test`, pre-release trên repo public `PrimoGin/readerPM-Public-APK`):** run `51787682415`, commit `43959e5` (25/12 19:52, 93.702.504 byte, 15ap → 15ax); trước đó `3f3f90b` (25/12 18:25) và `cb782c3` (24/12 11:04). Chứng chỉ phải là SHA-256 `c7506ac4b341d6f2e858e56e09cdb2d4c0b76cc1335640d8775efb762896a676`. Trong release `test` còn sót file `readerPM-armeabi-v7a.apk` cũ ngày 17/12 (không dùng).
+- **Mọi mục 15a → 15av đã dựng** (bản thử hoặc phát hành); 15am → 15av chỉ ở bản thử. 15aw, 15ax: dựng ở `43959e5`, chỉ ở bản thử.
 
 **Các lần dựng bản thử trên nhánh này** (đều lên tag `test`, cùng chứng chỉ):
 
@@ -71,7 +71,8 @@ Mục này viết để một chat Claude mới (claude.ai, không có bộ nh�
 | 50825822768 | bc59ab3 | 15ao: sửa 3 lỗi thanh tab | 93.675.328 B |
 | 51392337048 | 13adf80 | 15ap, 15aq: Cohere Nano, rà bộ dịch | 93.676.256 B |
 | 51505503164 | cb782c3 | 15ar, 15as: Helium, Gemma 4, dịch theo bài thử thật | 93.678.148 B |
-| 51776236281 (lần 2) | 3f3f90b | 15at–15av: gộp 6 lỗi, tải HLS như iOS, chỉnh phụ đề, tên riêng, song song (bản thử hiện tại) | 93.693.032 B |
+| 51776236281 (lần 2) | 3f3f90b | 15at–15av: gộp 6 lỗi, tải HLS như iOS, chỉnh phụ đề, tên riêng, song song | 93.693.032 B |
+| 51787682415 | 43959e5 | 15aw, 15ax: sửa văng viên Chuẩn bị phụ đề, nhật ký tải, tự chậm lại (bản thử hiện tại) | 93.702.504 B |
 
 (Các run lỗi biên dịch, đã sửa ngay ở run sau: `50141845962`, `50450154415`, `50511689443`, `50592492747`, `50605471693`. Cột APK để trống là chưa ghi cỡ lúc đó.)
 
@@ -858,7 +859,7 @@ Theo iOS Bản 12 (HANDOFF iOS mục 32, `SubtitleViews.swift`). Mở bằng **"
   - Không có rủi ro (dùng biến cục bộ hoặc đã kiểm): `MiniPlayer` (lớp phủ là biến cục bộ), `PlayerActivity` (nút khoá), `Lightbox`, `Toasts` (đánh dấu đã gỡ), `TorrentHint` (kiểm màn hình còn sống), `SpeedTestActivity`, `PopMenu` (kiểm `isShowing`). `AutoSub` sau khi đóng: `close()` xoá hết lệnh đã hẹn trên luồng chính, `tick` và các lệnh hẹn đều kiểm `closed`; còn vài thông báo từ luồng nền (lưu phụ đề, lỗi mô hình) chỉ hiện Toast, không chạm vào giao diện đã gỡ.
 - Biên dịch: không có lỗi mới ở 3 tệp đã sửa (máy làm việc chỉ có thư viện thay thế, xem 15au). Chỉ điện thoại mới thấy được: thoát phim ngay lúc viên đang mờ.
 
-### 15ax. Tải phim chia mảnh: nhật ký tải, tự chậm lại, ghi đúng lý do (25/12/2026 19:36–20:10; Sơn: "Làm rồi build luôn")
+### 15ax. Tải phim chia mảnh: nhật ký tải, tự chậm lại, ghi đúng lý do (25/12/2026 19:36–20:10; Sơn: "Làm rồi build luôn"; dựng ở `43959e5`, run `51787682415`)
 **Sơn thử `3f3f90b`:** phim trên một trang (máy chủ mảnh tiktokcdn) tải tiếp được sau mỗi lần dừng, nhưng dòng tải cứ hiện "Link hết hạn, đang mở lại trang để lấy link mới", cả khi đặt "1 luồng". Link danh sách có dạng `/stream/<mã>/<tên>-1080.m3u8`, không có token hay hạn dùng; mở thẳng thì gặp trang chặn Cloudflare. Không vào được máy chủ đó từ máy làm việc.
 **Vòng lặp trong mã cũ (15au):** mảnh bị 403/404 → đọc lại danh sách, link y như cũ → hỏi lại 3 lần rồi bỏ mảnh → 7 mảnh liền = "hết hạn" → mở lại trang 45 giây → trang đưa đúng link cũ, `fits` nhận ngay (so mảnh khớp) → tải tiếp vài mảnh → lặp lại. Lượt thử về 0 mỗi khi tải thêm được nên không bao giờ dừng, và mọi lỗi đều hiện là "hết hạn". Nghi máy chủ từ chối theo tốc độ (hoặc chặn app), không phải hết hạn; nhật ký sẽ cho biết chắc.
 **Đã làm:**

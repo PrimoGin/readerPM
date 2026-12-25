@@ -70,6 +70,45 @@ final class HlsGrab {
 
         /** What the requests carry, for the log: "Referer, Origin, cookie" (never the values). */
         default String sends(boolean bare) { return bare ? "không Referer" : "Referer"; }
+
+        /** A request asked one of the ways ({@link #BARE}, {@link #ROUTE}). */
+        default HttpURLConnection open(String url, long from, long len, int way) throws IOException {
+            return (way & BARE) != 0 ? bare(url, from, len) : open(url, from, len);
+        }
+
+        /** 2 when there is a second way to the server (through the splitting proxy and its DNS, or straight). */
+        default int routes() { return 1; }
+
+        /** The way to the server, for the log ("qua tách gói", "đi thẳng"). */
+        default String routeName(int route) { return route == 0 ? "đường thường" : "đường thứ hai"; }
+
+        /** The address the phone's own DNS gives for {@code host} when asked {@code way}, for the log ("" not known). */
+        default String ip(String host, int way) { return ""; }
+    }
+
+    /** Ways of asking for a piece: without the page's name (Referer, Origin), and by the other route. */
+    static final int BARE = 1, ROUTE = 2;
+
+    /** Per server: the way that last gave a piece, asked first next time (also by the player and other jobs). */
+    static final Map<String, Integer> WAYS = new java.util.concurrent.ConcurrentHashMap<>();
+
+    static String host(String url) {
+        try { return new URL(url).getHost(); } catch (Exception e) { return ""; }
+    }
+
+    /** The ways to try for a piece on {@code host}: the one that worked last first. */
+    static int[] ways(Net net, String host) {
+        int n = net.routes() > 1 ? 4 : 2;
+        Integer best = WAYS.get(host);
+        int b = best == null || best >= n ? 0 : best;
+        int[] w = new int[n];
+        w[0] = b;
+        for (int k = 0, at = 1; k < n; k++) if (k != b) w[at++] = k;
+        return w;
+    }
+
+    static String wayName(Net net, int way) {
+        return ((way & BARE) != 0 ? "không Referer" : "có Referer") + ", " + net.routeName(way & ROUTE);
     }
 
     /** A fresh copy of the playlist being downloaded, for new addresses when the old ones ran out. */
@@ -425,6 +464,7 @@ final class HlsGrab {
             }
         } catch (Exception ignored) { }
         String block = blockPage(body);
+        String said = jsonSays(body);
         long wait = 0;
         if (ra != null) {
             try { wait = Long.parseLong(ra.trim()) * 1000; } catch (NumberFormatException e) {
@@ -438,9 +478,29 @@ final class HlsGrab {
         if (type != null) f.append(" · ").append(clip(type.split(";")[0].trim(), 30));
         if (ra != null) f.append(" · Retry-After ").append(wait / 1000).append(" s");
         if (block != null) f.append(" · trang chặn (").append(block).append(")");
-        else if (!body.isEmpty()) f.append(" · trả ").append(body.trim().startsWith("<") ? "trang web" : "chữ").append(" ").append(body.length()).append(" byte");
+        if (said != null) f.append(" · máy chủ nói: ").append(said);
+        else if (block == null && !body.isEmpty()) f.append(" · trả ").append(body.trim().startsWith("<") ? "trang web" : "chữ").append(" ").append(body.length()).append(" byte");
         if (code == 404 || code == 410) return new Gone(code, f.toString());
         return new Refused(code, wait, block != null, f.toString());
+    }
+
+    private static final Pattern JSON_FIELD = Pattern.compile(
+            "\"(code|status_code|statusCode|err_no|errno|errcode|error_code|message|msg|error|status_msg|reason|detail)\"\\s*:\\s*(\"([^\"]{0,120})\"|-?\\d+)");
+
+    /** The code and message of a JSON error, without ids or tokens (long runs of letters and digits), or null. */
+    static String jsonSays(String body) {
+        if (body == null || !body.trim().startsWith("{")) return null;
+        Matcher m = JSON_FIELD.matcher(body);
+        StringBuilder b = new StringBuilder();
+        int n = 0;
+        while (m.find() && n < 4) {
+            String v = m.group(3) != null ? m.group(3) : m.group(2);
+            v = v.replaceAll("\\?\\S*", "").replaceAll("[A-Za-z0-9_\\-]{16,}", "…").replaceAll("https?://\\S+", "…").trim();
+            if (b.length() > 0) b.append(", ");
+            b.append(m.group(1)).append('=').append(clip(v, 60));
+            n++;
+        }
+        return b.length() == 0 ? null : b.toString();
     }
 
     /** What kind of block page {@code body} is, or null. Only a few words are looked for; nothing is copied. */
@@ -548,8 +608,8 @@ final class HlsGrab {
         final java.util.Set<Integer> lost = java.util.concurrent.ConcurrentHashMap.newKeySet();
         /** Set when reading the list again was refused (403, 404, 410). */
         volatile Refused listRefused;
-        /** 403 with the page's name: 0 not known, 1 asking without it works (always so), -1 it does not help. */
-        volatile int bare;
+        /** Pieces the server did not give (404, 410): asked again in rounds after the others ({@link #ROUNDS}). */
+        final java.util.Set<Integer> later = java.util.concurrent.ConcurrentHashMap.newKeySet();
 
         Book(Media list, Renew renew) { this(list, renew, null); }
         Book(Media list, Renew renew, Step log) { this.list = list; this.renew = renew; this.log = log; }
@@ -567,6 +627,12 @@ final class HlsGrab {
         synchronized boolean renewed(int seen) {
             if (edition > seen) return true;
             if (renew == null || got <= gotAtRenewal) return false;
+            return readAgain();
+        }
+
+        /** Reads the list again now (once per round of the waiting pieces). */
+        synchronized boolean readAgain() {
+            if (renew == null) return false;
             gotAtRenewal = got;
             Media fresh;
             try { fresh = renew.get(); }
@@ -589,18 +655,13 @@ final class HlsGrab {
             return true;
         }
 
-        /** A piece the server does not have, left out; throws when it seems no piece will come any more. */
-        synchronized void lose(int i, Refused e) throws MultiGet.Retry {
-            lost.add(i);
-            missesInRow++;
-            log("mảnh " + i + ": bỏ qua, máy chủ không còn (" + e.code + ")");
-            if (missesInRow >= ROW || lost.size() * 2 > list.segs.size())
-                throw new MultiGet.Retry(new Refused(e.code, 0, e.block, missesInRow + " mảnh liền không còn"));
-        }
     }
 
-    /** Pieces in a row the server does not have before a try gives up (the rest is asked again next time). */
-    static int ROW = 20;
+    /**
+     * The pauses before each round of asking again for the pieces the server did not give (404): about 6 minutes in
+     * all, so a store that answers on and off has time to give them (Sơn 25/12: piece 2 came 11 s later).
+     */
+    static volatile long[] ROUNDS = {10_000, 20_000, 40_000, 60_000, 90_000, 120_000};
 
     /**
      * Fetches every piece of {@code m} into {@code dir} (keeps pieces already there), then joins them into
@@ -673,7 +734,48 @@ final class HlsGrab {
             step.log("lượt dừng ở " + done.get() + "/" + total + " mảnh: " + failed.get().getMessage());
             throw failed.get();
         }
+        // the pieces the server did not give: asked again in rounds, the pauses growing, before any counts as lost
+        for (int r = 0; r < ROUNDS.length && !book.later.isEmpty(); r++) {
+            long gap = ROUNDS[r];
+            int left = book.later.size();
+            step.log("vòng hỏi lại " + (r + 1) + "/" + ROUNDS.length + ": còn " + left + " mảnh máy chủ chưa trả, chờ " + gap / 1000 + " giây");
+            step.say("Còn " + left + " mảnh máy chủ chưa trả, hỏi lại sau " + Math.max(1, gap / 1000) + " giây (vòng " + (r + 1) + "/" + ROUNDS.length + ")", gap);
+            long until = System.currentTimeMillis() + gap;
+            while (System.currentTimeMillis() < until) {
+                step.at(done.get(), total, bytes.get());
+                Thread.sleep(Math.min(300, Math.max(1, until - System.currentTimeMillis())));
+            }
+            g.clear();
+            book.readAgain();
+            if (book.listRefused != null) throw new Expired(book.listRefused);
+            List<Integer> again = new ArrayList<>(book.later);
+            java.util.Collections.sort(again);
+            for (int i : again) {
+                step.at(done.get(), total, bytes.get());
+                File f = seg(dir, i);
+                Media now = book.list();
+                try {
+                    g.enter();
+                    try {
+                        long got = piece(net, now.segs.get(i), keys, f, now.initUrl == null, i, step, r + 2);
+                        bytes.addAndGet(got);
+                        done.incrementAndGet();
+                        book.arrived();
+                        g.ok();
+                        book.later.remove(i);
+                        step.log("mảnh " + i + ": được ở vòng hỏi lại " + (r + 1));
+                    } finally { g.leave(); }
+                } catch (Gone e) {
+                    // still not there: wait for the next round
+                } catch (Refused e) {
+                    long w = g.refused(e.waitMs);
+                    step.say(e.getMessage() + ", chờ " + Math.max(1, w / 1000) + " giây", w);
+                }
+            }
+        }
+        book.lost.addAll(book.later);
         java.util.Set<Integer> lost = book.lost;
+        for (int i : lost) step.log("mảnh " + i + ": bỏ qua sau " + ROUNDS.length + " vòng hỏi lại, máy chủ không còn");
         if (lost.size() >= total) throw new MultiGet.Retry("Máy chủ không còn đoạn phim nào ở link này");
         if (!lost.isEmpty()) {
             int last = java.util.Collections.max(lost);
@@ -708,38 +810,38 @@ final class HlsGrab {
     }
 
     /**
-     * One piece, as patiently as the server needs. Refused (403, 429, 5xx, a block page): everyone slows down and
-     * waits, the piece is asked again; a 403 first reads the list again in case its links ran out. Not there (404,
-     * 410): new addresses, then twice more after a pause, then left out. Gives up when nothing came for a long time.
+     * One piece, as patiently as the server needs. Every way is tried (with and without the page's name, by both
+     * routes) before a piece counts as refused. Refused (403, 429, 5xx, a block page): everyone slows down and waits,
+     * the piece is asked again; a 403 first reads the list again in case its links ran out. Not there (404, 410): new
+     * addresses if the list has them, else the piece waits for the rounds after the others ({@link Book#later}).
+     * Gives up when nothing came for a long time.
      */
     private static void fetchOne(Net net, Book book, Gate g, Map<String, byte[]> keys, int i, File f,
                                  AtomicLong bytes, AtomicInteger done, Step step) throws Exception {
-        int gone = 0, refused = 0;
+        int refused = 0;
         boolean renewTried = false;
         while (true) {
             g.enter();
             int ed = book.edition();
             try {
                 Media now = book.list();
-                long got = piece(net, now.segs.get(i), keys, f, now.initUrl == null, book, i, step);
+                long got = piece(net, now.segs.get(i), keys, f, now.initUrl == null, i, step, 1);
                 bytes.addAndGet(got);
                 int d = done.incrementAndGet();
                 book.arrived();
                 g.ok();
-                if (refused + gone > 0) step.log("mảnh " + i + ": được sau " + (refused + gone) + " lần bị từ chối · " + g.allowed() + " luồng");
+                if (refused > 0) step.log("mảnh " + i + ": được sau " + refused + " lần bị từ chối · " + g.allowed() + " luồng");
                 else if (d % 50 == 0) step.log("đã có " + d + " mảnh · " + g.allowed() + " luồng");
                 return;
             } catch (Refused e) {
-                if (refused + gone < 2 || (refused + gone) % 5 == 0) step.log("mảnh " + i + ": " + e.facts + " · gửi " + net.sends(e.code == 403 && book.bare == 1));
                 if (book.listRefused != null) throw new Expired(book.listRefused);
                 if (e instanceof Gone) {
                     if (book.renewed(ed)) continue;
                     if (book.listRefused != null) throw new Expired(book.listRefused);
-                    if (++gone >= 3) { book.lose(i, e); return; }
-                    long w = g.refused(0);
-                    step.say(e.getMessage() + ", chờ " + Math.max(1, w / 1000) + " giây rồi hỏi lại", w);
-                    continue;
+                    book.later.add(i);
+                    return;
                 }
+                if (refused < 2 || refused % 5 == 0) step.log("mảnh " + i + ": " + e.facts + " · gửi " + net.sends(false));
                 if (!renewTried && (e.code == 403 || e.code == 401)) {
                     renewTried = true;
                     if (book.renewed(ed)) continue;
@@ -794,8 +896,9 @@ final class HlsGrab {
         dir.delete();
     }
 
-    private static long piece(Net net, Seg s, Map<String, byte[]> keys, File f, boolean ts, Book book, int idx, Step log) throws Exception {
-        byte[] data = bytes(net, s, keys, book, idx, log);
+    /** {@code round}: 1 the first ask, 2… the rounds after (for the log). */
+    private static long piece(Net net, Seg s, Map<String, byte[]> keys, File f, boolean ts, int idx, Step log, int round) throws Exception {
+        byte[] data = anyWay(net, s, keys, idx, log, round);
         int o0 = ts ? tsStart(data) : 0;       // a picture's header in front of the piece
         File tmp = new File(f.getPath() + ".part");
         try (OutputStream o = new FileOutputStream(tmp)) { o.write(data, o0, data.length - o0); }
@@ -805,11 +908,11 @@ final class HlsGrab {
 
     /**
      * A connection that has answered, following redirects itself (also http to https, which HttpURLConnection
-     * will not do). {@code bare}: without the page's name.
+     * will not do), asked one of the {@link #BARE} / {@link #ROUTE} ways.
      */
-    private static HttpURLConnection answered(Net net, String url, long from, long len, boolean bare) throws IOException {
+    private static HttpURLConnection answered(Net net, String url, long from, long len, int way) throws IOException {
         for (int hop = 0; hop < 6; hop++) {
-            HttpURLConnection c = bare ? net.bare(url, from, len) : net.open(url, from, len);
+            HttpURLConnection c = net.open(url, from, len, way);
             int code = c.getResponseCode();
             String loc = code >= 300 && code < 400 ? c.getHeaderField("Location") : null;
             if (loc == null) return c;
@@ -820,63 +923,82 @@ final class HlsGrab {
     }
 
     /**
-     * One piece, decrypted (AES-128), with retries; {@code keys} null: no key needed (an init piece). Used to
-     * compare a piece and for the init piece: a refusal is asked again twice after a pause.
+     * One piece, decrypted (AES-128); {@code keys} null: no key needed (an init piece). Used to compare a piece, for
+     * the init piece and by the player: a refusal is asked again twice after a pause.
      */
     static byte[] bytes(Net net, Seg s, Map<String, byte[]> keys) throws Exception {
         for (int t = 0; ; t++) {
-            try { return bytes(net, s, keys, null, -1, null); }
+            try { return anyWay(net, s, keys, -1, null, 1); }
             catch (Refused e) { if (t >= 2) throw e; Thread.sleep(1500L * (t + 1)); }
         }
     }
 
     /**
-     * One piece: a refusal is thrown at once ({@link Refused}, the caller decides how to wait); a broken
-     * connection is tried again three times. {@code book} (may be null) remembers whether a 403 goes away
-     * without the page's name.
+     * One piece, every way in turn until one gives it: the way that worked last for this server first, then with
+     * and without the page's name (Referer, Origin), by both routes. A refusal by speed (429, 5xx, a block page)
+     * is thrown at once: another way would only ask faster. The way that worked is remembered ({@link #WAYS}).
      */
-    static byte[] bytes(Net net, Seg s, Map<String, byte[]> keys, Book book, int idx, Step log) throws Exception {
+    static byte[] anyWay(Net net, Seg s, Map<String, byte[]> keys, int idx, Step log, int round) throws Exception {
+        String host = host(s.url);
+        int[] ways = ways(net, host);
+        Refused first = null;
+        Exception broken = null;
+        StringBuilder tried = new StringBuilder();
+        for (int k = 0; k < ways.length; k++) {
+            int w = ways[k];
+            try {
+                byte[] d = bytes(net, s, keys, w, idx, log);
+                Integer was = WAYS.put(host, w);
+                if (log != null && (was == null ? w != 0 : was != w))
+                    log.log("mảnh " + idx + ": được khi " + wayName(net, w) + (tried.length() > 0 ? " (trước đó: " + tried + ")" : "")
+                            + ", từ nay hỏi " + host + " kiểu này trước");
+                return d;
+            } catch (Refused e) {
+                boolean sameEverywhere = e.code == 429 || e.code >= 500 || e.code == 200 || e.block;
+                if (first == null) first = e;
+                if (tried.length() > 0) tried.append("; ");
+                tried.append(wayName(net, w)).append(": ").append(e.code);
+                if (log != null && (round == 1 || k == 0)) {
+                    String ip = net.ip(host, w);
+                    log.log("mảnh " + idx + (round > 1 ? " (vòng " + (round - 1) + ")" : "") + ": " + wayName(net, w) + " → " + e.facts
+                            + (ip.isEmpty() ? "" : " · IP theo DNS máy " + ip));
+                }
+                if (sameEverywhere) throw e;
+            } catch (MultiGet.Retry e) {
+                // this way does not reach the server (its DNS refuses the name, the connection breaks): the next one
+                if (broken == null) broken = e;
+                if (tried.length() > 0) tried.append("; ");
+                tried.append(wayName(net, w)).append(": không tới được");
+                if (log != null) log.log("mảnh " + idx + ": " + wayName(net, w) + " không tới được máy chủ (" + e.getMessage() + ")");
+            }
+        }
+        if (first != null) throw first;
+        throw broken;
+    }
+
+    /** One way: a refusal is thrown at once ({@link Refused}); a broken connection is tried again three times. */
+    static byte[] bytes(Net net, Seg s, Map<String, byte[]> keys, int way, int idx, Step log) throws Exception {
         Exception last = null;
         for (int t = 0; t < 3; t++) {
             try {
-                return once(net, s, keys, book, idx, log);
+                return once(net, s, keys, way);
             } catch (Refused e) {
                 throw e;
             } catch (IOException e) {
                 last = e;
                 if (log != null) log.log("mảnh " + idx + ": lỗi mạng (" + e.getClass().getSimpleName() + ": " + e.getMessage() + "), thử lại");
+                if (e instanceof java.net.UnknownHostException) break;
                 Thread.sleep(1500L * (t + 1));
             }
         }
         throw new MultiGet.Retry(last);
     }
 
-    private static byte[] once(Net net, Seg s, Map<String, byte[]> keys, Book book, int idx, Step log) throws Exception {
+    private static byte[] once(Net net, Seg s, Map<String, byte[]> keys, int way) throws Exception {
         HttpURLConnection c = null;
         try {
-            boolean bare = book != null && book.bare == 1;
-            c = answered(net, s.url, s.rangeStart, s.rangeLen, bare);
+            c = answered(net, s.url, s.rangeStart, s.rangeLen, way);
             int code = c.getResponseCode();
-            if (code == 403 && !bare && (book == null || book.bare == 0)) {
-                // picture stores often refuse a request that names another site: once more without it
-                Refused first = refusal(c, code);
-                c.disconnect();
-                c = answered(net, s.url, s.rangeStart, s.rangeLen, true);
-                int again = c.getResponseCode();
-                if (again < 400) {
-                    if (book != null && book.bare == 0) {
-                        book.bare = 1;
-                        if (log != null) log.log("403 khi gửi Referer/Origin, không gửi thì được: từ nay không gửi");
-                    }
-                    code = again;
-                } else {
-                    if (book != null && again == 403 && book.bare == 0) {
-                        book.bare = -1;
-                        if (log != null) log.log("hỏi lại không Referer/Origin vẫn 403: thôi không hỏi kiểu này nữa");
-                    }
-                    throw first;
-                }
-            }
             if (code >= 400) {
                 Refused r = refusal(c, code);
                 if (r != null) throw r;
@@ -892,7 +1014,7 @@ final class HlsGrab {
             if (s.keyUrl != null && keys != null) {
                 byte[] key = keys.get(s.keyUrl);
                 if (key == null) {
-                    HttpURLConnection k = answered(net, s.keyUrl, -1, -1, book != null && book.bare == 1);
+                    HttpURLConnection k = answered(net, s.keyUrl, -1, -1, way);
                     try {
                         int kc = k.getResponseCode();
                         if (kc >= 400) {

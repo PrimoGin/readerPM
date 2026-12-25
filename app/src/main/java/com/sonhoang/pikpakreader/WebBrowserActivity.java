@@ -102,6 +102,31 @@ public class WebBrowserActivity extends AppCompatActivity {
     private boolean canGoBack = false, canGoForward = false, fullScreen = false;
     private List<PikPakApi.Share> pageShares = new ArrayList<>();
     private String pageCode;
+    /**
+     * The headers the page's player sent for a video stream (Origin, Accept, Sec-Fetch-…), so a download asks for its
+     * pieces the same way (Sơn 25/12: the page played pieces the app was told were not there). Names on a short list
+     * only: never Cookie, Range or Host.
+     */
+    static final Map<String, org.json.JSONObject> PAGE_HEADERS = java.util.Collections.synchronizedMap(
+            new LinkedHashMap<String, org.json.JSONObject>(16, 0.75f, true) {
+                @Override protected boolean removeEldestEntry(Map.Entry<String, org.json.JSONObject> e) { return size() > 40; }
+            });
+
+    private static final java.util.Set<String> COPIED = new java.util.HashSet<>(java.util.Arrays.asList(
+            "origin", "accept", "accept-language", "sec-fetch-dest", "sec-fetch-mode", "sec-fetch-site",
+            "sec-ch-ua", "sec-ch-ua-mobile", "sec-ch-ua-platform"));
+
+    static void keepHeaders(String url, Map<String, String> h) {
+        if (h == null) return;
+        org.json.JSONObject o = new org.json.JSONObject();
+        try {
+            for (Map.Entry<String, String> e : h.entrySet())
+                if (e.getKey() != null && e.getValue() != null && COPIED.contains(e.getKey().toLowerCase(java.util.Locale.ROOT)))
+                    o.put(e.getKey(), e.getValue());
+        } catch (org.json.JSONException ignored) { }
+        if (o.length() > 0) PAGE_HEADERS.put(url, o);
+    }
+
     /** Video streams seen on the current page, newest first: url -> {referer, cookie}. */
     private LinkedHashMap<String, String[]> media = new LinkedHashMap<>();
     private int blockedPopups, blockedRedirects;
@@ -1056,6 +1081,7 @@ public class WebBrowserActivity extends AppCompatActivity {
                 }
                 String referer = ref == null || ref.isEmpty() ? page : ref;
                 String cookie = CookieManager.getInstance().getCookie(u);
+                keepHeaders(u, h);
                 App.MAIN.post(() -> mediaFound(t, u, referer, cookie));
             }
             return WebDoh.on(WebBrowserActivity.this, reqHost) ? viaDoh(req) : null;
@@ -1889,7 +1915,13 @@ public class WebBrowserActivity extends AppCompatActivity {
     }
 
     private void startHls(String playlist, String audio, String name, String referer, String cookie, String ua) {
-        DownloadService.enqueueHls(this, playlist, audio, name, referer, cookie, ua);
+        // the headers the page sent for this stream, or for the master list it came from
+        org.json.JSONObject h = PAGE_HEADERS.get(playlist);
+        if (h == null) synchronized (PAGE_HEADERS) {
+            for (Map.Entry<String, org.json.JSONObject> e : PAGE_HEADERS.entrySet())
+                if (HlsGrab.host(e.getKey()).equals(HlsGrab.host(playlist))) h = e.getValue();
+        }
+        DownloadService.enqueueHls(this, playlist, audio, name, referer, cookie, ua, h);
         Island.show("Đang tải · " + name, true);
     }
 

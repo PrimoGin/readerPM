@@ -14,17 +14,25 @@ public class HlsTest {
 
     static void chk(String name, boolean c) { if (c) ok++; else bad++; System.out.println((c ? "PASS " : "FAIL ") + name); }
 
-    static HlsGrab.Net net(boolean page) {
+    static HlsGrab.Net net(boolean page) { return net(page, false); }
+
+    /** {@code two}: a second route, marked by a header the fake server can see. */
+    static HlsGrab.Net net(boolean page, boolean two) {
         return new HlsGrab.Net() {
-            HttpURLConnection mk(String u, long from, long len, boolean bare) throws IOException {
+            HttpURLConnection mk(String u, long from, long len, boolean bare, boolean other) throws IOException {
                 HttpURLConnection c = (HttpURLConnection) new URL(u).openConnection();
                 c.setConnectTimeout(5000);
                 c.setReadTimeout(10000);
                 if (page && !bare) c.setRequestProperty("Referer", base + "/page");
+                if (other) c.setRequestProperty("X-Test-Route", "two");
                 return c;
             }
-            @Override public HttpURLConnection open(String u, long from, long len) throws IOException { return mk(u, from, len, false); }
-            @Override public HttpURLConnection bare(String u, long from, long len) throws IOException { return mk(u, from, len, true); }
+            @Override public HttpURLConnection open(String u, long from, long len) throws IOException { return mk(u, from, len, false, false); }
+            @Override public HttpURLConnection bare(String u, long from, long len) throws IOException { return mk(u, from, len, true, false); }
+            @Override public HttpURLConnection open(String u, long from, long len, int way) throws IOException {
+                return mk(u, from, len, (way & HlsGrab.BARE) != 0, (way & HlsGrab.ROUTE) != 0);
+            }
+            @Override public int routes() { return two ? 2 : 1; }
         };
     }
 
@@ -99,6 +107,7 @@ public class HlsTest {
         HlsGrab.Gate.MAX_PAUSE = 1200;
         HlsGrab.Gate.STALL = 4000;
         HlsGrab.Gate.SPEED_UP_AFTER = 4;
+        HlsGrab.ROUNDS = new long[]{200, 300, 400, 500, 600, 700};
 
         // the playlist itself runs out partway: the try ends as "ran out", the saved pieces stay for a new link
         File d = fresh("A"), out = new File(d.getPath() + ".ts");
@@ -202,7 +211,7 @@ public class HlsTest {
         chk("M: mảnh bị 403 mãi mà danh sách không đổi -> không báo hết hạn, không mở lại trang, báo đúng \"" + (got == null ? "" : got.getMessage())
                         + "\", giữ " + (kept == null ? 0 : kept.length) + " mảnh",
                 got != null && !ranOut(got) && got.getMessage().contains("từ chối (403)") && kept != null && kept.length >= 30
-                        && all.contains("y như cũ") && all.contains("thôi không hỏi kiểu này"));
+                        && all.contains("y như cũ") && all.contains("không Referer"));
         chk("M: tốc độ giữ cho lượt sau (còn " + gM.allowed() + " luồng)", gM.allowed() == 1);
 
         log.clear();
@@ -211,6 +220,45 @@ public class HlsTest {
         lost = HlsGrab.grab(nP, HlsGrab.media(nP, base + "/P.m3u8"), d, out, 4, null, logged(log), null);
         chk("P: máy chủ trả trang \"Just a moment\" với mã 200 thay cho mảnh -> không lưu trang đó, chờ rồi tải lại, đủ phim",
                 lost == 0 && film(out, Collections.emptySet()) && String.join("\n", log).contains("trang web"));
+
+        // a store that answers 404 now and then (Sơn's log 25/12): asked again in rounds, nothing lost
+        HlsGrab.WAYS.clear();
+        log.clear();
+        d = fresh("R"); out = new File(d.getPath() + ".ts");
+        HlsGrab.Net nR = net(true);
+        lost = HlsGrab.grab(nR, HlsGrab.media(nR, base + "/R.m3u8"), d, out, 2, () -> HlsGrab.media(nR, base + "/R.m3u8"), logged(log), null);
+        all = String.join("\n", log);
+        chk("R: kho trả 404 lúc có lúc không (1/3 lần hỏi) -> để dành mảnh lỗi, hỏi lại các vòng sau, đủ phim, không bỏ mảnh",
+                lost == 0 && film(out, Collections.emptySet()));
+        chk("R: nhật ký ghi lời máy chủ (code, message) mà bỏ mã yêu cầu dài",
+                all.contains("máy chủ nói: code=40400, message=object not found, request id …") && !all.contains("20261225195919AB12"));
+
+        HlsGrab.WAYS.clear();
+        log.clear();
+        d = fresh("S"); out = new File(d.getPath() + ".ts");
+        HlsGrab.Net nS = net(true);
+        lost = HlsGrab.grab(nS, HlsGrab.media(nS, base + "/S.m3u8"), d, out, 2, null, logged(log), null);
+        all = String.join("\n", log);
+        chk("S: 404 khi gửi tên trang (Referer) -> hỏi lại không gửi, nhớ cách đó cho máy chủ này, đủ phim",
+                lost == 0 && film(out, Collections.emptySet()) && all.contains("được khi không Referer") && all.contains("từ nay hỏi")
+                        && HlsGrab.WAYS.get("127.0.0.1") == HlsGrab.BARE);
+
+        HlsGrab.WAYS.clear();
+        log.clear();
+        d = fresh("T"); out = new File(d.getPath() + ".ts");
+        HlsGrab.Net nT = net(true, true);
+        lost = HlsGrab.grab(nT, HlsGrab.media(nT, base + "/T.m3u8"), d, out, 2, null, logged(log), null);
+        chk("T: chỉ đường thứ hai lấy được mảnh (đường kia 404) -> đổi đường, nhớ đường đó, đủ phim",
+                lost == 0 && film(out, Collections.emptySet()) && (HlsGrab.WAYS.get("127.0.0.1") & HlsGrab.ROUTE) != 0);
+
+        HlsGrab.WAYS.clear();
+        log.clear();
+        d = fresh("U"); out = new File(d.getPath() + ".ts");
+        HlsGrab.Net nU = net(true);
+        lost = HlsGrab.grab(nU, HlsGrab.media(nU, base + "/U.m3u8"), d, out, 2, null, logged(log), null);
+        all = String.join("\n", log);
+        chk("U: 2 mảnh 404 một lúc rồi mới có -> tải các mảnh khác trước, hỏi lại theo vòng, đủ phim",
+                lost == 0 && film(out, Collections.emptySet()) && all.contains("được ở vòng hỏi lại"));
 
         // the log holds no query (tokens) and no folder of an address
         log.clear();

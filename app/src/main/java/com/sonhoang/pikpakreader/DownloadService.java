@@ -961,11 +961,21 @@ public class DownloadService extends Service {
 
     /** {@code bare}: without the page's name (Referer, Origin), for stores that refuse requests naming another site. */
     private static HttpURLConnection openRange(Job j, String url, long from, long to, boolean bare) throws IOException {
+        return openRange(j, url, from, to, bare, false);
+    }
+
+    /** Whether the requests of {@code j} go through the packet-splitting proxy (a web film, the setting on). */
+    static boolean split(Job j) {
+        return web(j) && App.MAIN_CONTEXT != null && Prefs.webFrag(App.MAIN_CONTEXT);
+    }
+
+    /** {@code otherRoute}: straight with the phone's DNS when it would go through the proxy (each may reach another server). */
+    private static HttpURLConnection openRange(Job j, String url, long from, long to, boolean bare, boolean otherRoute) throws IOException {
         boolean web = web(j);
         URL u = new URL(url);
         HttpURLConnection con;
         // like the browser: through the packet-splitting proxy (and its DNS), so a carrier's block by name passes too
-        int frag = web && "https".equalsIgnoreCase(u.getProtocol()) && App.MAIN_CONTEXT != null ? WebFrag.forDownloads(App.MAIN_CONTEXT) : 0;
+        int frag = !otherRoute && web && "https".equalsIgnoreCase(u.getProtocol()) && App.MAIN_CONTEXT != null ? WebFrag.forDownloads(App.MAIN_CONTEXT) : 0;
         if (frag > 0) con = (HttpURLConnection) u.openConnection(new java.net.Proxy(java.net.Proxy.Type.HTTP,
                 new java.net.InetSocketAddress("127.0.0.1", frag)));
         else con = (HttpURLConnection) u.openConnection();
@@ -976,6 +986,7 @@ public class DownloadService extends Service {
             for (Iterator<String> it = j.headers.keys(); it.hasNext(); ) {
                 String k = it.next();
                 if (k.equalsIgnoreCase("Accept-Encoding")) continue;   // the bytes must arrive as they are
+                if (bare && (k.equalsIgnoreCase("Origin") || k.equalsIgnoreCase("Referer"))) continue;
                 con.setRequestProperty(k, j.headers.optString(k));
             }
         }
@@ -1003,7 +1014,14 @@ public class DownloadService extends Service {
         List<String> l = new ArrayList<>();
         if (!bare && j.referer != null && !j.referer.isEmpty()) { l.add("Referer"); if (web) l.add("Origin"); }
         if (j.ua != null && !j.ua.isEmpty()) l.add("UA của trang");
-        if (j.headers != null && j.headers.length() > 0) l.add(j.headers.length() + " header của yt-dlp");
+        if (j.headers != null && j.headers.length() > 0) {
+            List<String> names = new ArrayList<>();
+            for (Iterator<String> it = j.headers.keys(); it.hasNext(); ) {
+                String k = it.next();
+                if (!(bare && (k.equalsIgnoreCase("Origin") || k.equalsIgnoreCase("Referer")))) names.add(k);
+            }
+            if (!names.isEmpty()) l.add("header của trang (" + String.join(", ", names) + ")");
+        }
         String ck = j.cookie != null && !j.cookie.isEmpty() ? "cookie lúc bấm tải" : null;
         if (web) {
             String fresh = j.url == null ? null : freshCookie(j.url);
@@ -1191,6 +1209,15 @@ public class DownloadService extends Service {
                 return openRange(j, u, from, from >= 0 && len > 0 ? from + len - 1 : -1, true);
             }
             @Override public String sends(boolean bare) { return sendsText(j, bare); }
+            @Override public HttpURLConnection open(String u, long from, long len, int way) throws IOException {
+                return openRange(j, u, from, from >= 0 && len > 0 ? from + len - 1 : -1, (way & HlsGrab.BARE) != 0, (way & HlsGrab.ROUTE) != 0);
+            }
+            @Override public int routes() { return split(j) ? 2 : 1; }
+            @Override public String routeName(int route) { return split(j) == (route == 0) ? "qua tách gói" : "đi thẳng"; }
+            @Override public String ip(String host, int way) {
+                if (split(j) == ((way & HlsGrab.ROUTE) == 0)) return "";   // through the proxy: its own DNS
+                try { return java.net.InetAddress.getByName(host).getHostAddress(); } catch (Exception e) { return "không phân giải được"; }
+            }
         };
     }
 

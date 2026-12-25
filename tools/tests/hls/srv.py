@@ -11,8 +11,12 @@
   /K.m3u8?n=200   200 pieces, 50..57 gone for good (404): a stretch in the middle
   /M.m3u8         pieces from 30 on: 403 for good, with or without Referer (the list stays the same)
   /P.m3u8         pieces 10..12: twice a "Just a moment" web page with 200, then the piece
+  /R.m3u8         every piece answer: 404 (a JSON error) one time in three, at random
+  /S.m3u8         404 with a JSON error whenever the request names a page (Referer)
+  /T.m3u8         404 unless the request comes the second way (header X-Test-Route: two, as the test's other route)
+  /U.m3u8         pieces 5 and 6: 404 until 1.2 s after they were first asked for, then the piece
 Pieces are 20 TS packets; each answer takes DELAY seconds."""
-import http.server, sys, threading, time, urllib.parse
+import http.server, random, sys, threading, time, urllib.parse
 
 T0 = time.time()
 N = 60
@@ -33,6 +37,9 @@ LOCK = threading.Lock()
 ACTIVE = {"I": 0}
 SEEN = {}
 BLOCK = b"<!DOCTYPE html><html><head><title>Attention Required! | Cloudflare</title></head><body>Sorry, you have been blocked</body></html>"
+RND = random.Random(7)
+FIRST = {}
+ERR = b'{"code":40400,"message":"object not found, request id 20261225195919AB12CD34EF56789012","data":null}'
 WAIT = b"<!DOCTYPE html><html><head><title>Just a moment...</title></head><body>cf-chl</body></html>"
 
 
@@ -107,6 +114,20 @@ class H(http.server.BaseHTTPRequestHandler):
                     return self.send(200, WAIT, "text/html")
             time.sleep(DELAY)
             COUNT["pieces"] = COUNT.get("pieces", 0) + 1
+            if case == "R":
+                with LOCK:
+                    miss = RND.random() < 0.34
+                if miss:
+                    return self.send(404, ERR, "application/json", extra={"Server": "edge"})
+            if case == "S" and self.headers.get("Referer"):
+                return self.send(404, ERR, "application/json", extra={"Server": "edge"})
+            if case == "T" and self.headers.get("X-Test-Route") != "two":
+                return self.send(404, ERR, "application/json", extra={"Server": "edge"})
+            if case == "U" and i in (5, 6):
+                with LOCK:
+                    t1 = FIRST.setdefault(i, time.time())
+                if time.time() - t1 < 1.2:
+                    return self.send(404, ERR, "application/json", extra={"Server": "edge"})
             if case == "K" and 50 <= i <= 57:
                 return self.send(404)
             if case == "M" and i >= 30:

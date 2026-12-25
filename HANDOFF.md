@@ -1,26 +1,28 @@
 # HANDOFF – readerPM
 
-Tài liệu bàn giao cho phiên làm việc sau. Viết ngày 16/12/2026, cập nhật lần cuối **25/12/2026 20:10 trên nhánh `claude/project-thread-4u05yu`** (đọc mục 0 trước). Ban đầu viết đối chiếu giữa phiên build cũ trên claude.ai ("Ứng dụng APK đọc file PikPak", 266 lượt, đọc hết từ lượt 0 đến 265) và mã nguồn trong repo lúc này.
+Tài liệu bàn giao cho phiên làm việc sau. Viết ngày 16/12/2026, cập nhật lần cuối **25/12/2026 20:35 trên nhánh `claude/project-thread-4u05yu`** (đọc mục 0 trước). Ban đầu viết đối chiếu giữa phiên build cũ trên claude.ai ("Ứng dụng APK đọc file PikPak", 266 lượt, đọc hết từ lượt 0 đến 265) và mã nguồn trong repo lúc này.
 
 > Không có token, mật khẩu hay khoá nào trong file này. Chỉ ghi **tên** secret.
 
 ---
 
-## 0. Bắt đầu ở đây (cập nhật 25/12/2026 20:10) – đọc trước nhất
+## 0. Bắt đầu ở đây (cập nhật 25/12/2026 20:35) – đọc trước nhất
 
-### ▶ Trạng thái mới nhất (25/12/2026 20:10) – đọc cái này trước
+### ▶ Trạng thái mới nhất (25/12/2026 20:35) – đọc cái này trước
 - **Bản chính (tag `latest`):** **4.8.2** (versionCode 55), `main` = `dfb98d8`, 20/12/2026. Chưa gộp gì mới vào `main`; chỉ gộp/phát hành khi Sơn nói.
-- **Bản thử hiện tại (tag `test`):** run `51787682415`, commit `43959e5`, 25/12/2026 19:52, `readerPM-arm64-v8a.apk` 93.702.504 byte, cùng chứng chỉ (SHA-256 `c7506ac4…a676`). Gồm 15at → 15ax (Sơn 19:36: "Làm rồi build luôn"). Đã mở dex, có mã mới (DlLog, "Sao chép nhật ký", "Máy chủ từ chối"). Chưa thử trên máy. Bản thử trước: run `51776236281`, `3f3f90b` (18:25, 93.693.032 byte).
+- **Bản thử (tag `test`):** đang dựng từ commit dựng của mục **15ay** (Sơn 20:01: "Làm rồi build luôn"), gồm 15at → 15ay; kết quả ghi ở bảng các lần dựng khi xong. Bản thử trước: run `51787682415`, `43959e5` (19:52, 93.702.504 byte, 15at → 15ax).
+- **Nhật ký từ `43959e5` (Sơn 20:00):** link không hết hạn (đọc lại danh sách y như cũ), 1 luồng cũng vậy. Các mảnh nằm trên kho ảnh của một CDN lớn (đuôi .png), trả 404 kèm JSON ~250 byte lúc có lúc không: một mảnh lần đầu 404, 11 giây sau được; ba mảnh bị bỏ sau ~15 giây. Trang vẫn phát phim bình thường từ đầu. → mục **15ay**.
 - **Sơn thử `3f3f90b` (19:00–19:36):** phim không còn chết sau 8 lần, nhưng dòng tải cứ hiện "Link hết hạn, đang mở lại trang" (từ 28%, 198/701 MB), cả khi đặt 1 luồng. Link danh sách không có token hay hạn dùng; mở thẳng thì gặp trang chặn của Cloudflare. Nghi máy chủ từ chối theo tốc độ chứ không phải hết hạn: mục **15ax** thêm nhật ký tải, tự chậm lại, ghi đúng lý do.
 - **Làm hôm 25/12 (Claude Duet; phiên Claude chat hết hạn mức từ chiều 24/12):**
   - **15at:** hai bản sửa 6 lỗi (viết song song 24/12) đã gộp làm một ở `e24afa6`, lấy bản `uvudqd` làm gốc.
   - **15au:** tải phim chia mảnh theo cách bản iPhone: link mảnh hết hạn thì hỏi lại danh sách ngay; lần nào tải thêm được thì không tính lượt; link danh sách hết hạn thì mở lại trang ngầm lấy link mới; không được thì tạm dừng, giữ phần đã tải, có nút quả địa cầu. Sửa lỗi "404 rồi sau 8 lần chết hẳn".
   - **15av:** chỉnh phụ đề (sớm muộn, cỡ chữ, vị trí), bảng tên riêng khi dịch, phụ đề song song (bản dịch trên, tiếng gốc nhỏ dưới) như iOS.
-  - **Bài thử:** `tools/tests/hls/run.sh` (cách chạy ở 15au), 38/38 đạt (thêm 10 bài của 15ax).
+  - **Bài thử:** `tools/tests/hls/run.sh` (cách chạy ở 15au), 43/43 đạt (15ax thêm 10, 15ay thêm 5).
   - **15aw:** sửa app văng ở viên "Chuẩn bị phụ đề" (`WaitCard`, log Sơn gửi 18:30) và 2 chỗ cùng kiểu. Bản `3f3f90b` và mọi bản từ 15w (20/12, gồm 4.8 → 4.8.2) đều còn lỗi này; có trong bản thử mới.
+  - **15ay:** mảnh 404 để dành, hỏi lại 6 vòng (~6 phút) rồi mới bỏ; hỏi như trang (chép header trang gửi, 404 cũng thử không Referer); đổi đường qua tách gói / đi thẳng, nhớ cách được theo từng máy chủ; nhật ký ghi cách, đường, IP, lời báo lỗi của máy chủ.
   - **15ax:** tải phim chia mảnh: nhật ký tải (chạm vào dòng tải → "Sao chép nhật ký"), tự giảm luồng và nghỉ khi máy chủ từ chối, chỉ mở lại trang khi chính danh sách bị từ chối, bỏ qua một đoạn mất hẳn rồi tải tiếp phần sau.
 - **Giới hạn đã biết:** ExoPlayer không dời giờ được phụ đề có sẵn trong phim; VLC đổi cỡ chữ phụ đề có sẵn phải tự mở lại phim (1,5 giây); Hy-MT3 chưa dùng bảng tên riêng; mở lại trang chưa làm cho việc tải có tiếng tách riêng (`url2`). Việc tải đã báo "Lưu lỗi" ở bản `cb782c3` phải tải lại từ đầu (bản cũ đã xoá phần đã tải); việc còn đang chờ thử lại thì tải tiếp được.
-- **Chờ Sơn thử bản thử mới:** tải tiếp phim đang dừng (tiktokcdn), xem dòng tải ghi lý do gì, rồi chạm vào dòng → "Sao chép nhật ký" gửi lại; "Chỉnh phụ đề" trên VLC và ExoPlayer; bật dịch xem tiếng gốc dưới bản dịch, thêm thử bảng tên riêng.
+- **Chờ Sơn thử bản thử mới:** tải lại phim đang dừng **từ trang** (để app chép được header trang gửi; việc tải cũ không có), để chạy hết các vòng hỏi lại (~6 phút sau khi các mảnh khác xong), rồi chạm vào dòng → "Sao chép nhật ký" gửi lại; "Chỉnh phụ đề" trên VLC và ExoPlayer; bật dịch xem tiếng gốc dưới bản dịch, thêm thử bảng tên riêng.
 - **Repo `PrimoGin/readerPM` đang CÔNG KHAI** (Sơn chuyển 25/12 ~18:22 để GitHub Actions chạy miễn phí; lần đầu bị chặn vì thanh toán). Ai cũng đọc được HANDOFF và mã: không ghi chuyện riêng của Sơn, không ghi khoá, mật khẩu, token.
 - **Nhánh:** làm việc trên `claude/project-thread-4u05yu`. Nhánh `claude/project-thread-uvudqd` đã gộp vào đây, giữ nguyên. Nhánh `thu-cohere-nano` chỉ có bài thử dịch, Sơn xoá được. Nhắc Sơn xoá secret `GEMINI_TEST_KEY` và khoá Gemini tạm nếu chưa xoá.
 - **Bản iPhone** ở repo `PrimoGin/readerPM-iOS` và phiên riêng; phiên này chỉ làm Android. Handoff chung về dịch và nghe AI: `docs/HANDOFF-dich-va-nghe-AI.md`.
@@ -29,13 +31,13 @@ Tài liệu bàn giao cho phiên làm việc sau. Viết ngày 16/12/2026, cập
 
 Mục này viết để một chat Claude mới (claude.ai, không có bộ nhớ của kênh) làm tiếp được một mình. Đọc mục 0 → 1 → 14, rồi mục 15 (từ 15j trở đi là phần phụ đề AI; phát hành 4.6.7 → 4.7: mục 17; 15v → 15al đã vào 4.8 → 4.8.2; 15am, 15an, 15ao chỉ ở bản thử). Chữ "CHƯA dựng" trong tiêu đề các mục cũ là lúc viết; bảng các lần dựng dưới đây ghi mục nào vào bản nào. Dự án trình phát máy tính PlayerM: mục 16 (repo riêng `PrimoGin/PlayerM`).
 
-**Câu mở đầu Sơn dán vào chat mới:** "Anh đang làm app Android readerPM. Repo PrimoGin/readerPM, nhánh claude/project-thread-4u05yu. Em đọc HANDOFF.md ở gốc nhánh đó (mục 0, 1, 14 và 15j–15ax) rồi làm tiếp với anh. Nhớ: viết tiếng Việt, bàn với anh trước, chỉ dựng bản khi anh nói build; commit chưa dựng thì thêm [skip ci]; bản chính là 4.8.2, phần 15am–15ax chưa gộp main." Nếu chat không đọc được repo thì Sơn tải `HANDOFF.md` từ nhánh này rồi gửi kèm.
+**Câu mở đầu Sơn dán vào chat mới:** "Anh đang làm app Android readerPM. Repo PrimoGin/readerPM, nhánh claude/project-thread-4u05yu. Em đọc HANDOFF.md ở gốc nhánh đó (mục 0, 1, 14 và 15j–15ay) rồi làm tiếp với anh. Nhớ: viết tiếng Việt, bàn với anh trước, chỉ dựng bản khi anh nói build; commit chưa dựng thì thêm [skip ci]; bản chính là 4.8.2, phần 15am–15ay chưa gộp main." Nếu chat không đọc được repo thì Sơn tải `HANDOFF.md` từ nhánh này rồi gửi kèm.
 
 **Đang ở đâu**
 - **Nhánh làm việc:** `claude/project-thread-4u05yu` trên repo `PrimoGin/readerPM` (công khai từ 25/12). Tách từ `main` 4.6.6 (`ed0bb4b`) ngày 17/12; mỗi lần phát hành (4.6.7 → 4.8.2) đã đẩy nhánh vào `main`; nay có thêm 15am → 15av chưa gộp. Mọi việc từ 17/12 chiều tới nay nằm ở đây. Các mục 0b, 3, 13 nhắc nhánh `claude/project-thread-28civd` là chuyện cũ: nhánh đó đã gộp vào `main` khi phát hành 4.6.6.
 - **Bản chính thức (tag `latest`, app tự cập nhật từ đây):** **4.8.2** (versionCode 55), phát hành 20/12/2026 ~15:45, `main` = `dfb98d8`. Bản kế: Sơn chọn số (có thể 4.8.3/56). Các lần phát hành: 4.8.1/54 (`e2c6fbe`, 20/12, 15ak), 4.8/53 (`9da9d0c`, 20/12, 15v–15aj), 4.7/52 (`f30a613`, 19/12 ~23:00, 15u), 4.6.9/51 (`09d41d0`, 15t), 4.6.8/50 (`728dd12`, 15s), 4.6.7/49 (`505157d`, 19/12, 15 → 15r; mục 17), 4.6.6/48 (17/12).
 - **Bản thử mới nhất (tag `test`, pre-release trên repo public `PrimoGin/readerPM-Public-APK`):** run `51787682415`, commit `43959e5` (25/12 19:52, 93.702.504 byte, 15ap → 15ax); trước đó `3f3f90b` (25/12 18:25) và `cb782c3` (24/12 11:04). Chứng chỉ phải là SHA-256 `c7506ac4b341d6f2e858e56e09cdb2d4c0b76cc1335640d8775efb762896a676`. Trong release `test` còn sót file `readerPM-armeabi-v7a.apk` cũ ngày 17/12 (không dùng).
-- **Mọi mục 15a → 15av đã dựng** (bản thử hoặc phát hành); 15am → 15av chỉ ở bản thử. 15aw, 15ax: dựng ở `43959e5`, chỉ ở bản thử.
+- **Mọi mục 15a → 15av đã dựng** (bản thử hoặc phát hành); 15am → 15av chỉ ở bản thử. 15aw, 15ax: dựng ở `43959e5`, chỉ ở bản thử. 15ay: đang dựng.
 
 **Các lần dựng bản thử trên nhánh này** (đều lên tag `test`, cùng chứng chỉ):
 
@@ -102,13 +104,13 @@ CI (bước "Mô hình nhận giọng lên release asr-models" và "Bộ dịch 
 - **Khoá Gemini:** Sơn tự nhập trong app, lưu mã hoá bằng Android Keystore (`Secret`, prefs "gemini"). Không có trong repo hay file này. Không bao giờ hỏi Sơn gửi khoá vào chat.
 
 **Việc còn mở (25/12/2026)**
-1. Chờ Sơn thử bản thử mới (15at → 15ax, xem đầu mục) và gửi nhật ký tải của phim tiktokcdn. Từ các bản trước vẫn chưa có phản hồi: Giao diện Fragma (15ao), mô hình nghe mới (15am, 15ap), bộ dịch mới (15ar, 15as); nếu đổi Groq → Hy-MT3 vẫn thoát app thì xin "Log lỗi gần nhất".
+1. Chờ Sơn thử bản thử mới (15at → 15ay, xem đầu mục) và gửi nhật ký tải của phim đang dừng. Từ các bản trước vẫn chưa có phản hồi: Giao diện Fragma (15ao), mô hình nghe mới (15am, 15ap), bộ dịch mới (15ar, 15as); nếu đổi Groq → Hy-MT3 vẫn thoát app thì xin "Log lỗi gần nhất".
 2. Chờ phản hồi trên máy: 4.8.2 (phim web trên VLC), viên báo torrent, vào phim torrent nhanh, số seed/leech.
-3. Đọc nhật ký tải Sơn gửi để biết chắc vì sao phim tiktokcdn cứ dừng (từ chối theo tốc độ, chặn app, hay link mảnh hết hạn thật), rồi sửa tiếp nếu cần.
+3. Đọc nhật ký tải mới của phim đó (bản 15ay) xem cách hỏi hay đường nào lấy được mảnh, mảnh nào mất thật. Nếu kho vẫn 404 mà trang phát được: cách cuối là xin mảnh qua chính WebView ẩn của trang (cuối mục 15ay), chưa làm.
 4. Sơn chưa trả lời: trình phát mặc định riêng cho video web (và VLC lỗi link web thì tự sang ExoPlayer); Groq/Gemini có tắt "dự phòng chéo" không.
 5. Thanh tab tự ẩn khi cuộn: Sơn chọn "Giữ như cũ" (21/12 21:41), không thêm công tắc.
 6. **Để sau:** lọc nhạc nền GTCRN (đã có DPDFNet ở 15am, chỉ làm nếu vẫn nghe kém). Không thêm Dolphin, không cần Zipformer Nhật/Hàn. Hy-MT3 dùng bảng tên riêng; mở lại trang cho việc tải có tiếng tách riêng; tự sang tập kế (iOS có, Sơn chưa hỏi cho Android).
-7. Gộp nhánh vào `main` và phát hành bản mới (15am–15ax): **chỉ khi Sơn nói rõ** (cách làm ở mục 14).
+7. Gộp nhánh vào `main` và phát hành bản mới (15am–15ay): **chỉ khi Sơn nói rõ** (cách làm ở mục 14).
 8. Dọn tên nội bộ cũ (`Theme.PikPakReader`, giao diện JS "PikPakReader", `rootProject.name`): Sơn chưa chọn, để nguyên. Package id không bao giờ đổi.
 9. Việc của Sơn: xoá secret `GEMINI_TEST_KEY` và khoá Gemini tạm; xoá nhánh `thu-cohere-nano` nếu muốn; bật xác thực 2 lớp GitHub trước **29/01/2027**.
 
@@ -860,7 +862,7 @@ Theo iOS Bản 12 (HANDOFF iOS mục 32, `SubtitleViews.swift`). Mở bằng **"
 - Biên dịch: không có lỗi mới ở 3 tệp đã sửa (máy làm việc chỉ có thư viện thay thế, xem 15au). Chỉ điện thoại mới thấy được: thoát phim ngay lúc viên đang mờ.
 
 ### 15ax. Tải phim chia mảnh: nhật ký tải, tự chậm lại, ghi đúng lý do (25/12/2026 19:36–20:10; Sơn: "Làm rồi build luôn"; dựng ở `43959e5`, run `51787682415`)
-**Sơn thử `3f3f90b`:** phim trên một trang (máy chủ mảnh tiktokcdn) tải tiếp được sau mỗi lần dừng, nhưng dòng tải cứ hiện "Link hết hạn, đang mở lại trang để lấy link mới", cả khi đặt "1 luồng". Link danh sách có dạng `/stream/<mã>/<tên>-1080.m3u8`, không có token hay hạn dùng; mở thẳng thì gặp trang chặn Cloudflare. Không vào được máy chủ đó từ máy làm việc.
+**Sơn thử `3f3f90b`:** phim trên một trang web tải tiếp được sau mỗi lần dừng, nhưng dòng tải cứ hiện "Link hết hạn, đang mở lại trang để lấy link mới", cả khi đặt "1 luồng". Link danh sách có dạng `/stream/<mã>/<tên>-1080.m3u8`, không có token hay hạn dùng; mở thẳng thì gặp trang chặn Cloudflare. Không vào được máy chủ đó từ máy làm việc.
 **Vòng lặp trong mã cũ (15au):** mảnh bị 403/404 → đọc lại danh sách, link y như cũ → hỏi lại 3 lần rồi bỏ mảnh → 7 mảnh liền = "hết hạn" → mở lại trang 45 giây → trang đưa đúng link cũ, `fits` nhận ngay (so mảnh khớp) → tải tiếp vài mảnh → lặp lại. Lượt thử về 0 mỗi khi tải thêm được nên không bao giờ dừng, và mọi lỗi đều hiện là "hết hạn". Nghi máy chủ từ chối theo tốc độ (hoặc chặn app), không phải hết hạn; nhật ký sẽ cho biết chắc.
 **Đã làm:**
 1. **Phân biệt lý do** (`HlsGrab.Refused`, `refusal()`): 403/401 "Máy chủ từ chối", 429 "Máy chủ báo tải quá nhanh", 502/503/504/520–530 "Máy chủ đang bận", 404/410 "Mảnh không còn" (`Gone`), mã 200 mà nhận về trang web (`webPage`) "Máy chủ trả trang web thay vì đoạn phim" (không lưu trang đó thành mảnh). Đọc tối đa 4 KB trả về để nhận ra trang chặn (Cloudflare, hỏi người hay máy, captcha, cấm truy cập, tải quá nhanh), chỉ tìm vài chữ, không chép nội dung. **"Link hết hạn" (`Expired`) chỉ khi đọc lại chính danh sách bị từ chối**; link mảnh đổi khi đọc lại thì tải tiếp bằng link mới, không báo gì.
@@ -872,6 +874,18 @@ Theo iOS Bản 12 (HANDOFF iOS mục 32, `SubtitleViews.swift`). Mở bằng **"
 7. **Nhật ký tải** (`DlLog`, `files/dllog/<uid>.txt`, tối đa 96 KB, quá thì giữ 64 KB mới nhất; xoá khi bấm Xoá mục đã xong): giờ, số mảnh, mã trả về, tên máy chủ (`Server`), có cf-ray không, `Retry-After`, loại nội dung, có phải trang chặn, request gửi những gì (Referer, Origin, UA của trang, cookie trình duyệt hay cookie lúc bấm tải, qua tách gói; chỉ ghi tên, không ghi giá trị), số luồng, đọc lại danh sách thì link mảnh đổi bao nhiêu, mở lại trang thì trang đưa link gì (chỉ tên máy và tên file, `HlsGrab.safe`), đầu/cuối mỗi lượt và bước tiếp. Không có cookie, token, chuỗi sau dấu ?, hay thư mục của link. **Mở:** Tải về (danh sách tải) → chạm vào dòng phim → bảng "Nhật ký tải" → **Sao chép nhật ký**. Dòng đã dừng hay lỗi có thêm chữ "chạm để xem nhật ký".
 - **Bài thử thêm** (`srv.py` I, J, K, M, P và nhật ký): quá 2 mảnh cùng lúc bị 403 trang Cloudflare → tự giảm còn 1 luồng, đủ phim, không bỏ mảnh, không gọi là hết hạn; 429 kèm Retry-After 1 giây → chờ rồi đủ phim; 200 mảnh mất 8 mảnh liền giữa phim → bỏ 8, phần sau đủ, đúng thứ tự; mảnh 403 mãi mà danh sách không đổi → không báo hết hạn, báo "Máy chủ từ chối (403)", giữ 30 mảnh, lần sau vẫn 1 luồng; trang "Just a moment" với mã 200 → không lưu, chờ rồi đủ phim; nhật ký không có chuỗi sau dấu ?, không quá 96 KB. Tổng 38/38 đạt (thời gian nghỉ thu nhỏ trong bài thử).
 - **Chỉ điện thoại mới thấy:** máy chủ thật trả gì (nhật ký), có hết dừng hay không khi chậm lại, bảng nhật ký và nút sao chép.
+
+### 15ay. Mảnh 404 lúc có lúc không: để dành và hỏi lại theo vòng, hỏi như trang, đổi đường (25/12/2026 20:01–20:35; Sơn: "Làm rồi build luôn")
+**Nhật ký Sơn gửi (bản `43959e5`, 1 luồng):** các mảnh nằm trên kho ảnh của một CDN lớn (đuôi .png); máy chủ trả **404, `application/json`, ~250 byte**. Đọc lại danh sách: link y như cũ. Một mảnh 404 rồi 11 giây sau được; ba mảnh hỏi 2–3 lần trong ~15 giây rồi bị bỏ. Request gửi Referer, Origin, UA của trang, qua tách gói. Trang vẫn phát phim từ đầu, nên mảnh còn trên kho: app hỏi khác trang, đi đường khác, hoặc bỏ cuộc quá sớm (chưa biết chắc cái nào).
+**Đã làm:**
+1. **Để dành mảnh 404/410** (`Book.later`): không chặn luồng, các luồng tải tiếp mảnh khác. Hết lượt đầu thì hỏi lại các mảnh để dành **6 vòng, chờ 10, 20, 40, 60, 90, 120 giây** (`HlsGrab.ROUNDS`, ~6 phút), mỗi vòng đọc lại danh sách một lần (link đổi thì dùng link mới, danh sách bị từ chối thì "hết hạn"). Dòng tải hiện "Còn N mảnh máy chủ chưa trả, hỏi lại sau X giây (vòng r/6)". Hết 6 vòng mới tính là mất (luật thiếu ≤5% như 15ax). Bỏ luật "20 mảnh liền" và "quá nửa giữa chừng" của 15ax.
+2. **Mỗi lần hỏi thử đủ các cách** (`HlsGrab.anyWay`, `ways`): có/không Referer và Origin (`BARE`), và hai đường (`ROUTE`): qua proxy tách gói với DNS của nó, hoặc đi thẳng bằng DNS của máy (`DownloadService.split`, `openRange(..., otherRoute)`; chỉ phim web khi bật Tách gói, không thì chỉ có 2 cách). Cách nào được thì nhớ theo tên máy chủ (`HlsGrab.WAYS`, dùng chung cho trình phát và các việc tải khác trong lúc app mở), lần sau hỏi cách đó trước. Từ chối vì tốc độ (429, 5xx, trang chặn) thì không đổi cách mà chậm lại như 15ax. Đường thẳng mà DNS máy không phân giải được tên thì bỏ qua, dùng đường kia.
+3. **Hỏi như trang:** trình duyệt trong app chép các header trình phát của trang gửi khi xin danh sách (`WebBrowserActivity.PAGE_HEADERS`, chỉ Origin, Accept, Accept-Language, Sec-Fetch-Dest/Mode/Site, sec-ch-ua…; không bao giờ Cookie, Range, Host), gắn vào việc tải (`Job.headers`), mọi mảnh gửi y vậy. Chỉ có với việc tải mới bấm từ trang; việc tải cũ đang dừng thì không. Cách "không Referer" bỏ cả Origin của trang.
+4. **Nhật ký:** mỗi lần bị từ chối ghi cách hỏi và đường ("có Referer, qua tách gói → 404 …"), IP theo DNS máy khi đi thẳng, và lời máy chủ trong JSON (`jsonSays`: code, message…, bỏ chuỗi chữ số dài, link, phần sau dấu ?). Mảnh được ở vòng nào, được khi hỏi cách nào ("từ nay hỏi <máy chủ> kiểu này trước").
+- **Bài thử thêm** (`srv.py` R, S, T, U): 404 ngẫu nhiên 1/3 lần hỏi → đủ phim, không bỏ mảnh; 404 khi có Referer → hỏi không Referer, nhớ cách; chỉ đường thứ hai lấy được → đổi đường, nhớ; 2 mảnh 404 trong 1,2 giây đầu → được ở vòng hỏi lại; nhật ký có "code=40400, message=… request id …" mà không có mã yêu cầu. Tổng 43/43.
+- **Chưa làm, cách cuối nếu vẫn 404:** xin mảnh qua chính WebView ẩn của trang (như `LinkFinder`): mở trang ngầm, chạy `fetch()` trong trang để trình duyệt xin mảnh với đúng header, cookie và đường của trang, rồi chuyển bytes về app qua giao diện JS (base64, vài MB mỗi mảnh). Làm được nhưng không gọn: trang phải mở suốt lúc tải, chậm, tốn bộ nhớ, và `fetch()` bị CORS chặn nếu kho không cho trang đọc. Chỉ làm nếu nhật ký mới cho thấy cả 4 cách vẫn 404 mà trang vẫn phát.
+- **Ghi chú cho bản iPhone** (repo `PrimoGin/readerPM-iOS`, phiên khác; không sửa ở đây): `HLSDownload` có cùng điểm yếu: mảnh 404 hỏi 3 lần rồi bỏ, không để dành hỏi lại theo vòng, không thử không Referer khi 404, không đổi đường. Phim dừng ở ~30% ngày 23/12 có thể cùng nguyên nhân. Nên làm như 15ay: để dành mảnh 404, hỏi lại ~6 phút theo vòng, thử không Referer/Origin, ghi lời báo lỗi JSON.
+- Repo đang công khai: HANDOFF không ghi tên trang, tên phim hay tên máy chủ của phim Sơn tải.
 
 ## 16. PlayerM: trình phát cho máy tính (Windows), dự án mới (19/12/2026, đang bàn, chưa có mã)
 - **Sơn chốt (12:29–12:32):** làm một trình phát cho máy tính có (a) phụ đề AI theo các mô hình như readerPM, (b) phát phim từ NAS SMB, (c) phát phim PikPak, đăng nhập bằng ô nhỏ trong menu **Sửa** của trình phát. Máy của Sơn chạy **Windows**. Tách **repo mới** (Sơn tạo, gợi ý tên `PrimoGin/PlayerM`, private). Tên app: **PlayerM**.

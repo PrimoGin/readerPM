@@ -22,6 +22,7 @@ final class WaitCard {
     private TextView title, sub;
     private ProgressBar bar;
     private Runnable skip;
+    private boolean shown;
 
     WaitCard(ViewGroup parent) { this.parent = parent; }
 
@@ -86,23 +87,32 @@ final class WaitCard {
         title.setText(head);
         sub.setText(line);
         bar.setProgress(Math.round(Math.max(0, Math.min(1, progress)) * 1000));
-        if (card.getVisibility() != View.VISIBLE || card.getAlpha() < 1) {
-            card.animate().cancel();
-            card.setVisibility(View.VISIBLE);
-            card.setAlpha(0f);
-            card.animate().alpha(1f).setDuration(180).start();
+        if (!shown) {
+            // first show, or coming back while it fades out: fade in from where it is now. A second
+            // show() during the fade-in must not restart it from 0, or the pill flickers on every update.
+            shown = true;
+            LinearLayout v = card;
+            v.animate().cancel();
+            if (v.getVisibility() != View.VISIBLE) { v.setAlpha(0f); v.setVisibility(View.VISIBLE); }
+            v.animate().alpha(1f).setDuration(180).withEndAction(null).start();
         }
     }
 
     void hide() {
-        if (card == null || card.getVisibility() != View.VISIBLE) return;
-        card.animate().cancel();
-        card.animate().alpha(0f).setDuration(160).withEndAction(() -> card.setVisibility(View.GONE)).start();
+        if (card == null || !shown) return;
+        shown = false;
+        LinearLayout v = card;   // remove() may clear the field during the 160 ms fade (crash 25/12)
+        v.animate().cancel();
+        v.animate().alpha(0f).setDuration(160).withEndAction(() -> { if (!shown) v.setVisibility(View.GONE); }).start();
     }
 
     /** Takes the card off the screen for good (the player is closing or the subtitles are off). */
     void remove() {
-        if (card != null) parent.removeView(card);
+        if (card != null) {
+            card.animate().cancel();
+            parent.removeView(card);
+        }
         card = null;
+        shown = false;
     }
 }

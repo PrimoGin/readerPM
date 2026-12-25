@@ -386,6 +386,7 @@ public final class PickDeck {
         v.animate().translationX(dir * stack.getWidth() * 1.4f).rotation(dir * 25).setDuration(320)
                 .setInterpolator(Fx.inOut()).withEndAction(() -> {
                     stack.removeView(v);
+                    if (a.isFinishing() || a.isDestroyed()) return;   // left the screen during the 320 ms fling
                     if (dir > 0) {
                         dialog.dismiss();
                         if (o instanceof Library.Entry) onPlay.pick((Library.Entry) o);

@@ -130,7 +130,7 @@ public final class ConfirmDialog {
             if (Fx.reduced(a)) { if (dlg.isShowing()) dlg.dismiss(); return; }
             glass.animate().translationY(10 * d).scaleX(.92f).scaleY(.92f).alpha(0f).setDuration(320)
                     .setInterpolator(new android.view.animation.PathInterpolator(.5f, 0f, .75f, 0f))
-                    .withEndAction(() -> { if (dlg.isShowing()) dlg.dismiss(); }).start();
+                    .withEndAction(() -> { if (dlg.isShowing() && !a.isDestroyed()) dlg.dismiss(); }).start();
         };
         no.setOnClickListener(v -> { if (!busy[0]) { busy[0] = true; close.run(); } });
         dlg.setOnCancelListener(x -> { });

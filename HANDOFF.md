@@ -9,7 +9,7 @@ Tài liệu bàn giao cho phiên làm việc sau. Viết ngày 16/12/2026, cập
 ## 0. Bắt đầu ở đây (cập nhật 25/12/2026 18:20) – đọc trước nhất
 
 ### ▶ Trạng thái mới nhất (25/12/2026 18:20) – đọc cái này trước
-- **25/12 (Claude Duet, sau khi phiên Claude chat hết hạn mức chiều 24/12):** gộp hai bản 15at (mục **15at**), tải phim chia mảnh theo cách iOS (mục **15au**, sửa lỗi "404 rồi sau 8 lần chết hẳn"), chỉnh phụ đề sớm muộn/cỡ/vị trí, bảng tên riêng, phụ đề song song (mục **15av**). Bài thử `tools/tests/hls/run.sh` 28/28 đạt. Sơn: "Xong thì build luôn" → **đang dựng bản thử** (kết quả ghi ngay dưới khi xong).
+- **25/12 (Claude Duet, sau khi phiên Claude chat hết hạn mức chiều 24/12):** gộp hai bản 15at (mục **15at**), tải phim chia mảnh theo cách iOS (mục **15au**, sửa lỗi "404 rồi sau 8 lần chết hẳn"), chỉnh phụ đề sớm muộn/cỡ/vị trí, bảng tên riêng, phụ đề song song (mục **15av**). Bài thử `tools/tests/hls/run.sh` 28/28 đạt. Sơn: "Xong thì build luôn" → đẩy `3f3f90b` lúc 18:14, **run `51776236281` KHÔNG chạy: GitHub chặn vì thanh toán** ("recent account payments have failed or your spending limit needs to be increased", như 23/12). Chờ Sơn xem Billing & plans của tài khoản GitHub; xong thì chạy lại run đó (`gh api -X POST repos/PrimoGin/readerPM/actions/runs/51776236281/rerun-failed-jobs`), không cần commit mới.
 - **Repo `PrimoGin/readerPM` vẫn RIÊNG TƯ** (API báo 25/12); dòng "chuyển sang công khai" ngày 23/12 dưới đây không đúng nữa. Vẫn đừng ghi chuyện riêng của Sơn vào đây.
 - Nhánh `claude/project-thread-uvudqd` (bản 15at thứ hai) đã gộp vào nhánh này ở `e24afa6`, giữ nguyên nhánh. Nhánh `thu-cohere-nano` chỉ có bài thử dịch, xoá được (Sơn tự xoá). Nhắc Sơn xoá secret `GEMINI_TEST_KEY` và khoá Gemini tạm nếu chưa xoá.
 - [đã cũ, xem trên] 24/12 15:30 sửa 6 lỗi (mục 15at), hai bản song song, nay đã gộp.
@@ -53,8 +53,8 @@ Mục này viết để một chat Claude mới (claude.ai, không có bộ nh�
 **Đang ở đâu**
 - **Nhánh làm việc:** `claude/project-thread-4u05yu` trên repo private `PrimoGin/readerPM`. Tách từ `main` 4.6.6 (`ed0bb4b`) ngày 17/12; mỗi lần phát hành (4.6.7 → 4.8.2) đã đẩy nhánh vào `main`; nay có thêm 15am → 15av chưa gộp. Mọi việc từ 17/12 chiều tới nay nằm ở đây. Các mục 0b, 3, 13 nhắc nhánh `claude/project-thread-28civd` là chuyện cũ: nhánh đó đã gộp vào `main` khi phát hành 4.6.6.
 - **Bản chính thức (tag `latest`, app tự cập nhật từ đây):** **4.8.2** (versionCode 55), phát hành 20/12/2026 ~15:45, `main` = `dfb98d8`. Bản kế: Sơn chọn số (có thể 4.8.3/56). Các lần phát hành: 4.8.1/54 (`e2c6fbe`, 20/12, 15ak), 4.8/53 (`9da9d0c`, 20/12, 15v–15aj), 4.7/52 (`f30a613`, 19/12 ~23:00, 15u), 4.6.9/51 (`09d41d0`, 15t), 4.6.8/50 (`728dd12`, 15s), 4.6.7/49 (`505157d`, 19/12, 15 → 15r; mục 17), 4.6.6/48 (17/12).
-- **Bản thử mới nhất (tag `test`, pre-release trên repo public `PrimoGin/readerPM-Public-APK`):** đang dựng 25/12 từ nhánh này (15ap → 15av); trước đó run `51505503164`, commit `cb782c3` (24/12 11:04, 93.678.148 byte). Chứng chỉ phải là SHA-256 `c7506ac4b341d6f2e858e56e09cdb2d4c0b76cc1335640d8775efb762896a676`. Trong release `test` còn sót file `readerPM-armeabi-v7a.apk` cũ ngày 17/12 (không dùng).
-- **Mục đã dựng:** 15a → 15as. **Đang dựng 25/12:** 15at, 15au, 15av.
+- **Bản thử mới nhất (tag `test`, pre-release trên repo public `PrimoGin/readerPM-Public-APK`):** vẫn là bản 24/12 (bản 25/12 chưa dựng được, xem đầu mục): run `51505503164`, commit `cb782c3` (24/12 11:04, 93.678.148 byte). Chứng chỉ phải là SHA-256 `c7506ac4b341d6f2e858e56e09cdb2d4c0b76cc1335640d8775efb762896a676`. Trong release `test` còn sót file `readerPM-armeabi-v7a.apk` cũ ngày 17/12 (không dùng).
+- **Mục đã dựng:** 15a → 15as. **Đã viết, chưa dựng (GitHub chặn vì thanh toán):** 15at, 15au, 15av ở `3f3f90b`.
 
 **Các lần dựng bản thử trên nhánh này** (đều lên tag `test`, cùng chứng chỉ):
 

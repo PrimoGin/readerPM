@@ -9,8 +9,8 @@ Tài liệu bàn giao cho phiên làm việc sau. Viết ngày 16/12/2026, cập
 ## 0. Bắt đầu ở đây (cập nhật 25/12/2026 18:20) – đọc trước nhất
 
 ### ▶ Trạng thái mới nhất (25/12/2026 18:20) – đọc cái này trước
-- **25/12 (Claude Duet, sau khi phiên Claude chat hết hạn mức chiều 24/12):** gộp hai bản 15at (mục **15at**), tải phim chia mảnh theo cách iOS (mục **15au**, sửa lỗi "404 rồi sau 8 lần chết hẳn"), chỉnh phụ đề sớm muộn/cỡ/vị trí, bảng tên riêng, phụ đề song song (mục **15av**). Bài thử `tools/tests/hls/run.sh` 28/28 đạt. Sơn: "Xong thì build luôn" → đẩy `3f3f90b` lúc 18:14, **run `51776236281` KHÔNG chạy: GitHub chặn vì thanh toán** ("recent account payments have failed or your spending limit needs to be increased", như 23/12). Chờ Sơn xem Billing & plans của tài khoản GitHub; xong thì chạy lại run đó (`gh api -X POST repos/PrimoGin/readerPM/actions/runs/51776236281/rerun-failed-jobs`), không cần commit mới.
-- **Repo `PrimoGin/readerPM` vẫn RIÊNG TƯ** (API báo 25/12); dòng "chuyển sang công khai" ngày 23/12 dưới đây không đúng nữa. Vẫn đừng ghi chuyện riêng của Sơn vào đây.
+- **25/12 (Claude Duet, sau khi phiên Claude chat hết hạn mức chiều 24/12):** gộp hai bản 15at (mục **15at**), tải phim chia mảnh theo cách iOS (mục **15au**, sửa lỗi "404 rồi sau 8 lần chết hẳn"), chỉnh phụ đề sớm muộn/cỡ/vị trí, bảng tên riêng, phụ đề song song (mục **15av**). Bài thử `tools/tests/hls/run.sh` 28/28 đạt. Sơn: "Xong thì build luôn" → `3f3f90b`; lần chạy đầu bị GitHub chặn vì thanh toán, Sơn chuyển repo sang công khai rồi bảo build lại (18:22). **BẢN THỬ HIỆN TẠI (tag `test`): run `51776236281` (lần 2), commit `3f3f90b`, 25/12/2026 18:25, `readerPM-arm64-v8a.apk` 93.693.032 byte, cùng chứng chỉ** (SHA-256 `c7506ac4…a676`), đã mở dex thấy mã mới (LinkFinder, SubAdjust, SubLook, NameList, RetryRule, HeardText, "Hiện cả tiếng gốc", `sub-text-scale`). Chưa thử trên máy. Gộp `main`: chưa, `latest` vẫn 4.8.2.
+- **Repo `PrimoGin/readerPM` CÔNG KHAI từ 25/12 18:2x** (Sơn chuyển lại để GitHub Actions chạy miễn phí; 23/12 từng công khai, chiều 25/12 API báo riêng tư). Ai cũng đọc được HANDOFF và mã: đừng ghi chuyện riêng của Sơn, đừng ghi khoá hay mật khẩu.
 - Nhánh `claude/project-thread-uvudqd` (bản 15at thứ hai) đã gộp vào nhánh này ở `e24afa6`, giữ nguyên nhánh. Nhánh `thu-cohere-nano` chỉ có bài thử dịch, xoá được (Sơn tự xoá). Nhắc Sơn xoá secret `GEMINI_TEST_KEY` và khoá Gemini tạm nếu chưa xoá.
 - [đã cũ, xem trên] 24/12 15:30 sửa 6 lỗi (mục 15at), hai bản song song, nay đã gộp.
 - [bản thử trước bản 25/12] Tag `test`: run `51505503164`, commit `cb782c3`, 24/12/2026 11:04, 93.678.148 byte, cùng khoá ký. Gồm 15ap–15as. Thay bản `13adf80`. Chưa thử trên máy.
@@ -20,7 +20,7 @@ Tài liệu bàn giao cho phiên làm việc sau. Viết ngày 16/12/2026, cập
 - [đã cũ] Tag `test` lúc đó: run `51392337048`, commit `13adf80`, 24/12/2026 00:22, 93.676.256 byte, cùng khoá ký với bản 4.8.2. = bản thử 21/12 + Cohere Nano (15ap) + sửa bộ dịch (15aq). Ba file `cohere-nano-*` đã có trên `asr-models`, tải về đúng sha256. Chưa thử trên máy. Các dòng "CHƯA dựng" và "bản thử `bc59ab3`" ở dưới là cũ.
 - **24/12 Rà bộ dịch** (mục **15aq**): ưu tiên Gemini 3.8 Flash cho đoạn dài, Lite cho câu lẻ; sửa nhịp gọi và danh sách mô hình Groq. Đã viết; Sơn nói "Build" 00:16, đang dựng bản thử cùng Cohere Nano.
 - **23/12 23:30 Dò mô hình nghe mới** (mục **15ap**, chưa có mã): Cohere Transcribe 2.0 Nano đã chạy được với sherpa-onnx 2.0.4 nhờ `tools/wrap_cohere_nano.py`, đã viết vào app thành một lựa chọn "Bộ nghe phim", **CHƯA dựng, chờ Sơn nói build**. Lần dựng đầu sẽ lâu hơn vì đưa mô hình lên kho.
-- [không đúng nữa: 25/12 API báo repo riêng tư] **23/12 23:42 Sơn chuyển repo sang công khai** (GitHub Actions trên repo riêng tư đang bị chặn). HANDOFF này ai cũng đọc được: đừng ghi thêm chuyện riêng của Sơn.
+- [lịch sử] **23/12 23:42 Sơn chuyển repo sang công khai** (GitHub Actions trên repo riêng tư đang bị chặn). HANDOFF này ai cũng đọc được: đừng ghi thêm chuyện riêng của Sơn.
 - **Bản chính (tag `latest`):** **4.8.2** (versionCode 55), `main` = `dfb98d8`, phát hành 20/12/2026 ~15:45.
 - [đã cũ] **Bản thử (tag `test`) lúc đó:** run `50825822768`, commit `bc59ab3` (21/12/2026 21:49), `readerPM-arm64-v8a.apk` 93.675.328 byte, cùng chứng chỉ. = 4.8.2 + 15am (Qwen3-ASR, Haas-ja, Moonshine, DPDFNet) + 15an (log khi app tự thoát) + 15ao (Giao diện Fragma, đã sửa 3 lỗi thanh tab). Chưa ai thử trên máy.
 - **Nhánh `claude/project-thread-4u05yu`** chứa 15am → 15av, chưa gộp vào `main` (vẫn 4.8.2 `dfb98d8`); gộp/phát hành chỉ khi Sơn nói.
@@ -51,10 +51,10 @@ Mục này viết để một chat Claude mới (claude.ai, không có bộ nh�
 **Câu mở đầu Sơn dán vào chat mới:** "Anh đang làm app Android readerPM. Repo private PrimoGin/readerPM, nhánh claude/project-thread-4u05yu. Em đọc HANDOFF.md ở gốc nhánh đó (mục 0, 1, 14 và 15j–15av) rồi làm tiếp với anh. Nhớ: viết tiếng Việt, bàn với anh trước, chỉ dựng bản khi anh nói build; commit chưa dựng thì thêm [skip ci]; bản chính là 4.8.2, phần 15am–15av chưa gộp main." Nếu chat không đọc được repo thì Sơn tải `HANDOFF.md` từ nhánh này rồi gửi kèm.
 
 **Đang ở đâu**
-- **Nhánh làm việc:** `claude/project-thread-4u05yu` trên repo private `PrimoGin/readerPM`. Tách từ `main` 4.6.6 (`ed0bb4b`) ngày 17/12; mỗi lần phát hành (4.6.7 → 4.8.2) đã đẩy nhánh vào `main`; nay có thêm 15am → 15av chưa gộp. Mọi việc từ 17/12 chiều tới nay nằm ở đây. Các mục 0b, 3, 13 nhắc nhánh `claude/project-thread-28civd` là chuyện cũ: nhánh đó đã gộp vào `main` khi phát hành 4.6.6.
+- **Nhánh làm việc:** `claude/project-thread-4u05yu` trên repo `PrimoGin/readerPM` (công khai từ 25/12). Tách từ `main` 4.6.6 (`ed0bb4b`) ngày 17/12; mỗi lần phát hành (4.6.7 → 4.8.2) đã đẩy nhánh vào `main`; nay có thêm 15am → 15av chưa gộp. Mọi việc từ 17/12 chiều tới nay nằm ở đây. Các mục 0b, 3, 13 nhắc nhánh `claude/project-thread-28civd` là chuyện cũ: nhánh đó đã gộp vào `main` khi phát hành 4.6.6.
 - **Bản chính thức (tag `latest`, app tự cập nhật từ đây):** **4.8.2** (versionCode 55), phát hành 20/12/2026 ~15:45, `main` = `dfb98d8`. Bản kế: Sơn chọn số (có thể 4.8.3/56). Các lần phát hành: 4.8.1/54 (`e2c6fbe`, 20/12, 15ak), 4.8/53 (`9da9d0c`, 20/12, 15v–15aj), 4.7/52 (`f30a613`, 19/12 ~23:00, 15u), 4.6.9/51 (`09d41d0`, 15t), 4.6.8/50 (`728dd12`, 15s), 4.6.7/49 (`505157d`, 19/12, 15 → 15r; mục 17), 4.6.6/48 (17/12).
-- **Bản thử mới nhất (tag `test`, pre-release trên repo public `PrimoGin/readerPM-Public-APK`):** vẫn là bản 24/12 (bản 25/12 chưa dựng được, xem đầu mục): run `51505503164`, commit `cb782c3` (24/12 11:04, 93.678.148 byte). Chứng chỉ phải là SHA-256 `c7506ac4b341d6f2e858e56e09cdb2d4c0b76cc1335640d8775efb762896a676`. Trong release `test` còn sót file `readerPM-armeabi-v7a.apk` cũ ngày 17/12 (không dùng).
-- **Mục đã dựng:** 15a → 15as. **Đã viết, chưa dựng (GitHub chặn vì thanh toán):** 15at, 15au, 15av ở `3f3f90b`.
+- **Bản thử mới nhất (tag `test`, pre-release trên repo public `PrimoGin/readerPM-Public-APK`):** run `51776236281`, commit `3f3f90b` (25/12 18:25, 93.693.032 byte, 15ap → 15av); trước đó `cb782c3` (24/12 11:04, 93.678.148 byte). Chứng chỉ phải là SHA-256 `c7506ac4b341d6f2e858e56e09cdb2d4c0b76cc1335640d8775efb762896a676`. Trong release `test` còn sót file `readerPM-armeabi-v7a.apk` cũ ngày 17/12 (không dùng).
+- **Mọi mục 15a → 15av đã dựng** (bản thử hoặc phát hành); 15am → 15av chỉ ở bản thử.
 
 **Các lần dựng bản thử trên nhánh này** (đều lên tag `test`, cùng chứng chỉ):
 
@@ -87,7 +87,10 @@ Mục này viết để một chat Claude mới (claude.ai, không có bộ nh�
 | 50606033844 | 7c40295 | 15am: Qwen3-ASR, Haas-ja, Moonshine, DPDFNet; đưa mô hình lên asr-models | |
 | 50611021644 | 0f8f435 | 15an: log khi app tự thoát | 93.665.808 B |
 | 50822099582 | dad29ef | 15ao: Giao diện Fragma | 93.675.816 B |
-| 50825822768 | bc59ab3 | 15ao: sửa 3 lỗi thanh tab (bản thử hiện tại) | 93.675.328 B |
+| 50825822768 | bc59ab3 | 15ao: sửa 3 lỗi thanh tab | 93.675.328 B |
+| 51392337048 | 13adf80 | 15ap, 15aq: Cohere Nano, rà bộ dịch | 93.676.256 B |
+| 51505503164 | cb782c3 | 15ar, 15as: Helium, Gemma 4, dịch theo bài thử thật | 93.678.148 B |
+| 51776236281 (lần 2) | 3f3f90b | 15at–15av: gộp 6 lỗi, tải HLS như iOS, chỉnh phụ đề, tên riêng, song song (bản thử hiện tại) | 93.693.032 B |
 
 (Các run lỗi biên dịch, đã sửa ngay ở run sau: `50141845962`, `50450154415`, `50511689443`, `50592492747`, `50605471693`. Cột APK để trống là chưa ghi cỡ lúc đó.)
 
@@ -552,7 +555,7 @@ Sơn nhờ rà soát cả app ("Rà soát lại xem cần làm gì và thêm gì
 ## 14. Cách làm tiếp (khi chuyển sang chat Claude thường)
 
 1. **Đọc mục 0, 1, 9 trước.** Quy tắc: viết tiếng Việt, bàn trước, chỉ build khi Sơn nói "build".
-2. **Lấy mã:** repo private `PrimoGin/readerPM`, nhánh **`claude/project-thread-4u05yu`** (từ 18/12/2026; trước đó là `28civd`, nay đã nằm trong `main`). Chat thường có thể không có quyền repo; khi đó Sơn tải zip nhánh này từ GitHub và gửi file cần sửa, hoặc dùng Claude Code gắn repo.
+2. **Lấy mã:** repo `PrimoGin/readerPM` (công khai từ 25/12), nhánh **`claude/project-thread-4u05yu`** (từ 18/12/2026; trước đó là `28civd`, nay đã nằm trong `main`). Chat thường có thể không có quyền repo; khi đó Sơn tải zip nhánh này từ GitHub và gửi file cần sửa, hoặc dùng Claude Code gắn repo.
 3. **Sửa mã:** mọi commit thêm `[skip ci]` nếu chưa muốn build (mỗi push đều kích hoạt build).
 4. **Build thử (khi Sơn nói "build"):** push lên nhánh `claude/…` không có `[skip ci]`, hoặc chạy tay workflow "Build APK" (Actions > Build APK > Run workflow, chọn nhánh). Bản thử lên **tag `test`** (pre-release) của `readerPM-Public-APK`; app không tự mời cập nhật lên bản thử, Sơn tải APK trong trang release đó và cài đè.
 5. **Phát hành chính thức (bản kế tiếp, chỉ khi Sơn bảo gộp/phát hành):** tăng versionCode/versionName trong `app/build.gradle` (đang 55/"4.8.2", bản kế có thể 56/"4.8.3", Sơn chọn số), gộp nhánh `claude/project-thread-4u05yu` vào `main` rồi push: workflow xoá APK cũ trong `latest`, đăng release `latest` ở cả hai repo bằng secret `PUBLIC_REPO_TOKEN`, app trên máy Sơn sẽ mời cập nhật. Ghi chú phát hành viết dạng gạch đầu dòng.

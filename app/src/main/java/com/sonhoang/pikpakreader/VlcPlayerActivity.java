@@ -395,6 +395,7 @@ public class VlcPlayerActivity extends AppCompatActivity {
     @Override
     protected void onDestroy() {
         handler.removeCallbacks(sleepStop);
+        if (webUrl != null) HlsProxy.stop();   // the film went through HlsProxy: no more pieces fetched ahead
         Pip.stop(this, pipReceiver);
         super.onDestroy();
     }
@@ -598,16 +599,24 @@ public class VlcPlayerActivity extends AppCompatActivity {
             if (t > 0) resumeAt = t;
             if (fileId != null && t > 0) Prefs.saveResume(this, fileId, movieKey, t, mp.getLength());
             mp.setEventListener((MediaPlayer.EventListener) null);
-            mp.stop();
             mp.detachViews();
-            mp.release();
-            mp = null;
         }
-        if (libVLC != null) {
-            libVLC.release();
-            libVLC = null;
-        }
+        // VLC's stop waits for its reading thread, which can sit for a long time on a slow piece (a web film through
+        // HlsProxy): stopped on a thread of its own, never on the main one (Sơn 26/12: the app froze and was closed)
+        MediaPlayer old = mp;
+        LibVLC oldLib = libVLC;
+        mp = null;
+        libVLC = null;
+        if (old != null || oldLib != null) STOPPER.execute(() -> {
+            try {
+                if (old != null) { old.stop(); old.release(); }
+                if (oldLib != null) oldLib.release();
+            } catch (RuntimeException ignored) { }
+        });
     }
+
+    /** One VLC at a time is stopped and let go here, in order. */
+    private static final java.util.concurrent.ExecutorService STOPPER = java.util.concurrent.Executors.newSingleThreadExecutor();
 
     @Override
     protected void onSaveInstanceState(@NonNull Bundle out) {

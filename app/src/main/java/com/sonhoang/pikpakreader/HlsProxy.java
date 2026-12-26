@@ -44,6 +44,17 @@ final class HlsProxy {
         /** Pieces being fetched now, so two readers (VLC, the read-ahead) never fetch the same one twice. */
         final Map<String, Object> busy = new ConcurrentHashMap<>();
         int n;
+        /** The player was closed: nothing more is fetched. */
+        volatile boolean closed;
+    }
+
+    /** The film being served now (one at a time). */
+    private static volatile Film current;
+
+    /** The player closed: the film's pieces are no longer fetched (one still on its way finishes alone). */
+    static void stop() {
+        Film f = current;
+        if (f != null) f.closed = true;
     }
 
     /**
@@ -58,6 +69,9 @@ final class HlsProxy {
         //noinspection ResultOfMethodCallIgnored
         f.dir.mkdirs();
         f.net = net(ctx, referer, ua, cookie);
+        Film was = current;
+        if (was != null) was.closed = true;
+        current = f;
         String[] got = HlsGrab.fetch(f.net, url);
         if (!got[0].contains("#EXTM3U") && !got[0].contains("#EXTINF")) return null;
         return LocalServer.url(new Playlist(f, url, got));
@@ -81,6 +95,8 @@ final class HlsProxy {
                 return make(u, from, len, (way & HlsGrab.BARE) != 0, (way & HlsGrab.ROUTE) != 0);
             }
             @Override public int routes() { return Prefs.webFrag(app) ? 2 : 1; }
+            // the player is waiting: one try a way, then the other route (both kept by HlsGrab.WAYS for the next piece)
+            @Override public int tries() { return 1; }
             @Override public String routeName(int route) { return Prefs.webFrag(app) == (route == 0) ? "qua tách gói" : "đi thẳng"; }
 
             private java.net.HttpURLConnection make(String addr, long from, long len, boolean bare, boolean other) throws IOException {
@@ -90,8 +106,8 @@ final class HlsProxy {
                 java.net.HttpURLConnection c = (java.net.HttpURLConnection) (frag > 0
                         ? u.openConnection(new java.net.Proxy(java.net.Proxy.Type.HTTP, new java.net.InetSocketAddress("127.0.0.1", frag)))
                         : u.openConnection());
-                c.setConnectTimeout(15_000);
-                c.setReadTimeout(30_000);
+                c.setConnectTimeout(8_000);
+                c.setReadTimeout(20_000);
                 c.setInstanceFollowRedirects(true);
                 c.setRequestProperty("User-Agent", ua != null && !ua.isEmpty() ? ua : PikPakApi.USER_AGENT);
                 c.setRequestProperty("Accept", "*/*");
@@ -219,6 +235,7 @@ final class HlsProxy {
             java.io.File have = f.kept.get(k);
             if (have != null && have.isFile()) return have;
         }
+        if (f.closed) throw new IOException("Trình phát đã đóng");
         Object lock = f.busy.computeIfAbsent(k, x -> new Object());
         synchronized (lock) {
             synchronized (f.kept) {

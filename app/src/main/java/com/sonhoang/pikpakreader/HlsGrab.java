@@ -82,6 +82,9 @@ final class HlsGrab {
         /** The way to the server, for the log ("qua tách gói", "đi thẳng"). */
         default String routeName(int route) { return route == 0 ? "đường thường" : "đường thứ hai"; }
 
+        /** How many times a broken connection is tried again on one way (a player waits: fewer, Sơn 26/12). */
+        default int tries() { return 3; }
+
         /** The address the phone's own DNS gives for {@code host} when asked {@code way}, for the log ("" not known). */
         default String ip(String host, int way) { return ""; }
     }
@@ -970,8 +973,11 @@ final class HlsGrab {
         boolean differ = false;
         String ip = "";
         StringBuilder tried = new StringBuilder();
+        int deadRoutes = 0;
         for (int k = 0; k < ways.length; k++) {
             int w = ways[k];
+            // a route that does not reach the server does not reach it without the page's name either
+            if ((deadRoutes & (1 << ((w & ROUTE) == 0 ? 0 : 1))) != 0) continue;
             try {
                 byte[] d = bytes(net, s, keys, w, idx, log);
                 Integer was = WAYS.put(host, w);
@@ -993,6 +999,7 @@ final class HlsGrab {
             } catch (MultiGet.Retry e) {
                 // this way does not reach the server (its DNS refuses the name, the connection breaks): the next one
                 if (broken == null) broken = e;
+                deadRoutes |= 1 << ((w & ROUTE) == 0 ? 0 : 1);
                 if (tried.length() > 0) tried.append("; ");
                 tried.append(wayName(net, w)).append(": không tới được");
                 if (log != null) log.log("mảnh " + idx + ": " + wayName(net, w) + " không tới được máy chủ (" + e.getMessage() + ")");
@@ -1011,7 +1018,7 @@ final class HlsGrab {
     /** One way: a refusal is thrown at once ({@link Refused}); a broken connection is tried again three times. */
     static byte[] bytes(Net net, Seg s, Map<String, byte[]> keys, int way, int idx, Step log) throws Exception {
         Exception last = null;
-        for (int t = 0; t < 3; t++) {
+        for (int t = 0, n = Math.max(1, net.tries()); t < n; t++) {
             try {
                 return once(net, s, keys, way);
             } catch (Refused e) {

@@ -812,6 +812,7 @@ public class PlayerActivity extends AppCompatActivity {
     @Override
     protected void onDestroy() {
         handler.removeCallbacksAndMessages(null);
+        if (wrapped) HlsProxy.stop();   // the film went through HlsProxy: no more pieces fetched ahead
         Pip.stop(this, pipReceiver);
         super.onDestroy();
     }

@@ -1,6 +1,6 @@
 # HANDOFF – readerPM
 
-Tài liệu bàn giao cho phiên làm việc sau. Viết ngày 16/12/2026, cập nhật lần cuối **26/12/2026 13:15 trên nhánh `claude/project-thread-4u05yu`** (đọc mục 0 trước). Ban đầu viết đối chiếu giữa phiên build cũ trên claude.ai ("Ứng dụng APK đọc file PikPak", 266 lượt, đọc hết từ lượt 0 đến 265) và mã nguồn trong repo lúc này.
+Tài liệu bàn giao cho phiên làm việc sau. Viết ngày 16/12/2026, cập nhật lần cuối **26/12/2026 13:25 trên nhánh `claude/project-thread-4u05yu`** (đọc mục 0 trước). Ban đầu viết đối chiếu giữa phiên build cũ trên claude.ai ("Ứng dụng APK đọc file PikPak", 266 lượt, đọc hết từ lượt 0 đến 265) và mã nguồn trong repo lúc này.
 
 > Không có token, mật khẩu hay khoá nào trong file này. Chỉ ghi **tên** secret.
 
@@ -8,11 +8,12 @@ Tài liệu bàn giao cho phiên làm việc sau. Viết ngày 16/12/2026, cập
 
 ## 0. Bắt đầu ở đây (cập nhật 26/12/2026 12:55) – đọc trước nhất
 
-### ▶ Trạng thái mới nhất (26/12/2026 13:15) – đọc cái này trước
+### ▶ Trạng thái mới nhất (26/12/2026 13:25) – đọc cái này trước
 - **Bản chính (tag `latest`):** **4.8.2** (versionCode 55), `main` = `dfb98d8`, 20/12/2026. Chưa gộp gì mới vào `main`; chỉ gộp/phát hành khi Sơn nói.
 - **26/12 12:37 Sơn thử `3d90c90`: trang đó đã bắt được link.** Hai chỗ chưa ổn: mục tải và nhật ký ghi "127.0.0.1", và nút X ở dòng tải không bấm được (dòng đã huỷ hiện dấu X chỉ là biểu tượng; bấm vào dòng mở nhật ký, phải "Xoá các mục đã xong"). Sơn hỏi cách tải bên iOS có giống không. → mục **15bc**, dựng ở `62161a2`.
 - **26/12 12:52 Sơn: link lấy từ trang không phát được bằng trình phát của app.** VLC thoát luôn; ExoPlayer đọc được độ dài (1:59:04) rồi báo ERROR_CODE_IO_NETWORK_CONNECTION_FAILED. → mục **15bd**, dựng ở `62161a2`.
 - **26/12 12:59 Sơn: trang vừa bắt link không vào được nữa** (ERR_TIMED_OUT trên Wi‑Fi). Cùng bản `3d90c90` vào được lúc 12:37; chuyển 4G thì vào được → mạng Wi‑Fi bị chặn tạm (có thể do phía trang hoặc nhà mạng sau lượt tải nhiều mảnh), **không phải lỗi app**, không sửa gì.
+- **26/12 13:13 Sơn thử `62161a2` (trên 4G, Wi‑Fi vẫn bị trang chặn):** ExoPlayer xem link lấy từ trang bình thường. VLC chưa phát được phút nào, rồi app bị hệ thống đóng vì treo (ANR: `VlcPlayerActivity.onStop` → `MediaPlayer.stop` trên luồng chính chờ luồng đọc của VLC, luồng này chờ `HlsProxy.load` đang tải một mảnh). → mục **15be**, đã viết, **CHƯA dựng**.
 - **Bản thử hiện tại (tag `test`):** run `51906893070`, commit `62161a2` (26/12 13:05, Sơn nói Build): có 15bc + 15bd. APK arm64 93.712.811 B, cùng chứng chỉ, có mã mới. Chờ Sơn thử: Xem link lấy từ trang bằng VLC và ExoPlayer, chữ nguồn, nút X.
 - **Bản thử trước:** run `51902505817`, commit `3d90c90`, 26/12/2026 12:25, `readerPM-arm64-v8a.apk` 93.711.275 byte, cùng chứng chỉ (SHA-256 `c7506ac4…a676`). Gồm 15at → 15bb (Sơn 12:22: "Build"). Đã mở APK: có `assets/capture.js` và mã mới (foundText, webViewOn). Chưa thử trên máy. Bản thử trước: run `51790647257`, `723317b` (25/12 20:16, 93.705.816 byte).
 - **26/12 12:06 Sơn gửi 2 nhật ký của phim Sơn thử trên `723317b`:** lượt 25/12 23:42 xong 708 MB, chỉ 1 mảnh 404 (máy chủ báo code=4008 not found) và được ở vòng hỏi lại 1. Lượt 22:58 nhiều mảnh 404 ngay đầu, IP khác (một nút cache khác); nhật ký Sơn dán bị cắt nên chưa rõ kết quả. Có vẻ nút cache chưa có mảnh, hỏi lại sau là được: vòng hỏi lại làm đúng việc. Sơn cũng báo **có trang không bắt được link video nữa** (app iPhone vẫn bắt được) → mục **15az** (dựng ở `3d90c90`). 12:13 Sơn gửi video màn hình: trang tải bình thường và **phim phát được** nhưng không hiện mục tải (Xem/Tải), nên nghi vấn tải lại trang của 15az không phải nguyên nhân của trang này. Nguyên nhân có lẽ: Android chỉ bắt link theo đuôi địa chỉ (.m3u8, .mp4…), iOS bắt cả theo nội dung trả về (`CaptureScript.swift`). 12:14 Sơn hỏi đã so với iOS chưa (iOS cùng trang vẫn hiện HLS): đã chuyển cách bắt link của iOS sang Android, mục **15ba**, **CHƯA dựng**, chờ Sơn nói build. 12:19 Sơn: trước đây Android vẫn bắt được trang này (không nhớ bản thử nào). Rà lại: phần bắt link không đổi từ 17/12 (chỉ thêm chép header ở 15ay); tìm ra một lỗ hổng cũ: yêu cầu đi qua service worker của trang không được dò link (mục **15bb**), hợp với "trước bắt được, giờ không". Đã sửa, chưa dựng.
@@ -24,6 +25,7 @@ Tài liệu bàn giao cho phiên làm việc sau. Viết ngày 16/12/2026, cập
   - **15av:** chỉnh phụ đề (sớm muộn, cỡ chữ, vị trí), bảng tên riêng khi dịch, phụ đề song song (bản dịch trên, tiếng gốc nhỏ dưới) như iOS.
   - **Bài thử:** `tools/tests/hls/run.sh` (cách chạy ở 15au), 45/45 đạt (15ax thêm 10, 15ay thêm 5, 15az thêm 1, 15bc thêm 1); `node tools/tests/capture/run.js` 4/4.
   - **15aw:** sửa app văng ở viên "Chuẩn bị phụ đề" (`WaitCard`, log Sơn gửi 18:30) và 2 chỗ cùng kiểu. Bản `3f3f90b` và mọi bản từ 15w (20/12, gồm 4.8 → 4.8.2) đều còn lỗi này; có trong bản thử mới.
+  - **15be (chưa dựng):** dừng VLC ngoài luồng chính (hết treo app khi đóng); trình phát xin mảnh mỗi cách 1 lần, chờ nối 8 s, đường không tới được thì bỏ cả cách không tên trang của đường đó; đóng trình phát thì `HlsProxy` ngừng tải trước.
   - **15bd (dựng ở `62161a2`):** trình phát (VLC và ExoPlayer) phát danh sách lấy từ trang qua `HlsProxy`, đi qua tách gói như trình duyệt và tải về; `HlsProxy` có 2 đường như tải về.
   - **15bc (dựng ở `62161a2`):** không còn chữ 127.0.0.1 (ghi "danh sách lấy từ trang · mảnh ở <máy chủ>"); danh sách lấy từ trang lưu vào máy như iOS nên tải tiếp được sau khi đóng app; nút X như iOS ("Bỏ tải?" rồi bỏ dòng), dòng lỗi/huỷ có X xoá khỏi danh sách.
   - **15bb:** dò link video cả ở các yêu cầu đi qua service worker của trang.
@@ -41,13 +43,13 @@ Tài liệu bàn giao cho phiên làm việc sau. Viết ngày 16/12/2026, cập
 
 Mục này viết để một chat Claude mới (claude.ai, không có bộ nhớ của kênh) làm tiếp được một mình. Đọc mục 0 → 1 → 14, rồi mục 15 (từ 15j trở đi là phần phụ đề AI; phát hành 4.6.7 → 4.7: mục 17; 15v → 15al đã vào 4.8 → 4.8.2; 15am, 15an, 15ao chỉ ở bản thử). Chữ "CHƯA dựng" trong tiêu đề các mục cũ là lúc viết; bảng các lần dựng dưới đây ghi mục nào vào bản nào. Dự án trình phát máy tính PlayerM: mục 16 (repo riêng `PrimoGin/PlayerM`).
 
-**Câu mở đầu Sơn dán vào chat mới:** "Anh đang làm app Android readerPM. Repo PrimoGin/readerPM, nhánh claude/project-thread-4u05yu. Em đọc HANDOFF.md ở gốc nhánh đó (mục 0, 1, 14 và 15j–15bd) rồi làm tiếp với anh. Nhớ: viết tiếng Việt, bàn với anh trước, chỉ dựng bản khi anh nói build; commit chưa dựng thì thêm [skip ci]; bản chính là 4.8.2, phần 15am–15bd chưa gộp main." Nếu chat không đọc được repo thì Sơn tải `HANDOFF.md` từ nhánh này rồi gửi kèm.
+**Câu mở đầu Sơn dán vào chat mới:** "Anh đang làm app Android readerPM. Repo PrimoGin/readerPM, nhánh claude/project-thread-4u05yu. Em đọc HANDOFF.md ở gốc nhánh đó (mục 0, 1, 14 và 15j–15be) rồi làm tiếp với anh. Nhớ: viết tiếng Việt, bàn với anh trước, chỉ dựng bản khi anh nói build; commit chưa dựng thì thêm [skip ci]; bản chính là 4.8.2, phần 15am–15be chưa gộp main." Nếu chat không đọc được repo thì Sơn tải `HANDOFF.md` từ nhánh này rồi gửi kèm.
 
 **Đang ở đâu**
 - **Nhánh làm việc:** `claude/project-thread-4u05yu` trên repo `PrimoGin/readerPM` (công khai từ 25/12). Tách từ `main` 4.6.6 (`ed0bb4b`) ngày 17/12; mỗi lần phát hành (4.6.7 → 4.8.2) đã đẩy nhánh vào `main`; nay có thêm 15am → 15av chưa gộp. Mọi việc từ 17/12 chiều tới nay nằm ở đây. Các mục 0b, 3, 13 nhắc nhánh `claude/project-thread-28civd` là chuyện cũ: nhánh đó đã gộp vào `main` khi phát hành 4.6.6.
 - **Bản chính thức (tag `latest`, app tự cập nhật từ đây):** **4.8.2** (versionCode 55), phát hành 20/12/2026 ~15:45, `main` = `dfb98d8`. Bản kế: Sơn chọn số (có thể 4.8.3/56). Các lần phát hành: 4.8.1/54 (`e2c6fbe`, 20/12, 15ak), 4.8/53 (`9da9d0c`, 20/12, 15v–15aj), 4.7/52 (`f30a613`, 19/12 ~23:00, 15u), 4.6.9/51 (`09d41d0`, 15t), 4.6.8/50 (`728dd12`, 15s), 4.6.7/49 (`505157d`, 19/12, 15 → 15r; mục 17), 4.6.6/48 (17/12).
 - **Bản thử mới nhất (tag `test`, pre-release trên repo public `PrimoGin/readerPM-Public-APK`):** run `51906893070`, commit `62161a2` (26/12 13:07, 93.712.811 byte, 15ap → 15bd); trước đó `3d90c90`, `723317b` (25/12 20:16), `43959e5`, `3f3f90b`, `cb782c3`. Chứng chỉ phải là SHA-256 `c7506ac4b341d6f2e858e56e09cdb2d4c0b76cc1335640d8775efb762896a676`. Trong release `test` còn sót file `readerPM-armeabi-v7a.apk` cũ ngày 17/12 (không dùng).
-- **Mọi mục 15a → 15av đã dựng** (bản thử hoặc phát hành); 15am → 15av chỉ ở bản thử. 15aw, 15ax: dựng ở `43959e5`; 15ay ở `723317b`; chỉ ở bản thử. 15az, 15ba, 15bb ở `3d90c90`; 15bc, 15bd ở `62161a2`; chỉ ở bản thử.
+- **Mọi mục 15a → 15av đã dựng** (bản thử hoặc phát hành); 15am → 15av chỉ ở bản thử. 15aw, 15ax: dựng ở `43959e5`; 15ay ở `723317b`; chỉ ở bản thử. 15az, 15ba, 15bb ở `3d90c90`; 15bc, 15bd ở `62161a2`; chỉ ở bản thử. **15be đã viết, chưa dựng.**
 
 **Các lần dựng bản thử trên nhánh này** (đều lên tag `test`, cùng chứng chỉ):
 
@@ -119,11 +121,11 @@ CI (bước "Mô hình nhận giọng lên release asr-models" và "Bộ dịch 
 **Việc còn mở (25/12/2026)**
 1. Chờ Sơn thử bản thử mới (15at → 15ay, xem đầu mục) và gửi nhật ký tải của phim đang dừng. Từ các bản trước vẫn chưa có phản hồi: Giao diện Fragma (15ao), mô hình nghe mới (15am, 15ap), bộ dịch mới (15ar, 15as); nếu đổi Groq → Hy-MT3 vẫn thoát app thì xin "Log lỗi gần nhất".
 2. Chờ phản hồi trên máy: 4.8.2 (phim web trên VLC), viên báo torrent, vào phim torrent nhanh, số seed/leech.
-3. Trang không bắt được link: đã bắt được ở `3d90c90` (Sơn 26/12 12:37). 15bc (chữ 127.0.0.1, nút X, lưu danh sách vào máy) và 15bd (phát danh sách lấy từ trang) đã dựng ở `62161a2`, chờ Sơn thử.
+3. Trang không bắt được link: đã bắt được ở `3d90c90` (Sơn 26/12 12:37). 15bc (chữ 127.0.0.1, nút X, lưu danh sách vào máy) và 15bd (phát danh sách lấy từ trang) đã dựng ở `62161a2`: ExoPlayer phát được; VLC chưa (15be chưa dựng).
 4. Sơn chưa trả lời: trình phát mặc định riêng cho video web (và VLC lỗi link web thì tự sang ExoPlayer); Groq/Gemini có tắt "dự phòng chéo" không.
 5. Thanh tab tự ẩn khi cuộn: Sơn chọn "Giữ như cũ" (21/12 21:41), không thêm công tắc.
 6. **Để sau:** lọc nhạc nền GTCRN (đã có DPDFNet ở 15am, chỉ làm nếu vẫn nghe kém). Không thêm Dolphin, không cần Zipformer Nhật/Hàn. Hy-MT3 dùng bảng tên riêng; mở lại trang cho việc tải có tiếng tách riêng; tự sang tập kế (iOS có, Sơn chưa hỏi cho Android).
-7. Gộp nhánh vào `main` và phát hành bản mới (15am–15bd): **chỉ khi Sơn nói rõ** (cách làm ở mục 14).
+7. Gộp nhánh vào `main` và phát hành bản mới (15am–15be): **chỉ khi Sơn nói rõ** (cách làm ở mục 14).
 8. Dọn tên nội bộ cũ (`Theme.PikPakReader`, giao diện JS "PikPakReader", `rootProject.name`): Sơn chưa chọn, để nguyên. Package id không bao giờ đổi.
 9. Việc của Sơn: xoá secret `GEMINI_TEST_KEY` và khoá Gemini tạm; xoá nhánh `thu-cohere-nano` nếu muốn; bật xác thực 2 lớp GitHub trước **29/01/2027**.
 
@@ -950,6 +952,15 @@ Trang trong video của Sơn phát được mà Android không thấy link: hợ
 2. `WebBrowserActivity.pageList(u)`: luồng là danh sách lấy từ trang. VLC (`start`) và ExoPlayer (`start`) gặp luồng này thì mở qua `HlsProxy.wrap` ngay từ đầu (như iOS); ExoPlayer nếu wrap lỗi thì phát thẳng như cũ. VLC: lỗi thì vẫn được thử `HlsProxy` và chuyển ExoPlayer với danh sách lấy từ trang.
 3. Cookie cho danh sách lấy từ trang: lấy cookie trình duyệt của máy chủ mảnh (trước đây để trống).
 - Bài thử 45/45 (đường phát chỉ thử được trên điện thoại). Biên dịch không có lỗi mới. Cần Sơn thử: Xem bằng VLC và ExoPlayer; nếu VLC vẫn văng thì gửi "Log lỗi gần nhất".
+
+### 15be. VLC treo với link lấy từ trang (26/12/2026 13:13–13:25; CHƯA dựng)
+**Sơn thử `62161a2` trên 4G:** ExoPlayer phát link lấy từ trang bình thường (qua `HlsProxy`, 15bd). VLC chưa phát được phút nào; thoát ra thì app bị đóng vì treo. Nhật ký ANR: luồng chính ở `VlcPlayerActivity.release` (từ `onStop`) → `MediaPlayer.stop` → `input_Close` chờ luồng đọc của VLC; luồng phục vụ của `LocalServer` chờ khoá của mảnh trong `HlsProxy.load`, khoá do luồng khác đang tải đúng mảnh đó giữ.
+**Đoán nguyên nhân VLC không phát (chưa kiểm được):** VLC là trình phát đầu tiên xin mảnh của phim này. Mỗi mảnh `HlsGrab.anyWay` thử lần lượt 4 cách (có/không tên trang × qua tách gói/đi thẳng), mỗi cách đứt kết nối thì thử lại 3 lần, mỗi lần chờ nối tới 15 s: nếu đường tách gói không tới được máy chủ mảnh trên 4G thì mất cả phút mới tới cách đi thẳng. ExoPlayer chạy sau, khi `WAYS` đã nhớ cách được, nên nhanh.
+**Đã làm:**
+1. `VlcPlayerActivity.release`: gỡ khung hình trên luồng chính, còn `stop()`/`release()` của VLC và LibVLC chạy trên một luồng riêng (`STOPPER`), không còn treo app khi đóng.
+2. `HlsGrab.Net.tries()` (mặc định 3; `HlsProxy` = 1) và `HlsProxy`: chờ nối 8 s, đọc 20 s. `anyWay`: một đường không tới được máy chủ thì bỏ luôn cách không tên trang của đường đó (đứt kết nối không do tên trang); áp cho cả tải về.
+3. `HlsProxy.stop()` khi đóng trình phát (VLC, ExoPlayer) có dùng `HlsProxy`: mảnh mới không tải nữa; `wrap` mới cũng dừng phim cũ.
+- Bài thử 45/45. Biên dịch không có lỗi mới. Cần Sơn thử lại VLC; nếu vẫn không phát thì gửi "Log lỗi gần nhất".
 
 ## 16. PlayerM: trình phát cho máy tính (Windows), dự án mới (19/12/2026, đang bàn, chưa có mã)
 - **Sơn chốt (12:29–12:32):** làm một trình phát cho máy tính có (a) phụ đề AI theo các mô hình như readerPM, (b) phát phim từ NAS SMB, (c) phát phim PikPak, đăng nhập bằng ô nhỏ trong menu **Sửa** của trình phát. Máy của Sơn chạy **Windows**. Tách **repo mới** (Sơn tạo, gợi ý tên `PrimoGin/PlayerM`, private). Tên app: **PlayerM**.

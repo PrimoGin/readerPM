@@ -1,12 +1,15 @@
 // readerPM 15bo: put only into the frames of a server that the Wi-Fi filter cuts with every way of splitting (the app
 // loads its files over HTTP/3, 15bm). WebView gives the app no body of a POST, so a page's own fetch / XHR that sends
 // data to its own server is handed here to the app (bridge __rpm.quicSend), which sends it over HTTP/3 and gives back
-// the answer (__rpm.quicTake, polled). Everything else goes the page's usual way.
+// the answer (__rpm.quicTake, polled). Everything else goes the page's usual way, and so does a send whenever the
+// app will not take it (__rpm.quicOk), e.g. once the phone is on mobile data where the server is not cut (15bp).
 (function () {
   if (window.__rpmQ) return;
   window.__rpmQ = 1;
   var B = window.__rpm, K = '%KEY%';
-  if (!B || !B.quicSend || !B.quicTake) return;
+  if (!B || !B.quicSend || !B.quicTake || !B.quicOk) return;
+  var SKIP = {};   // the app did not take the send: the page sends it itself
+  function ok(u) { try { return B.quicOk(K, u) === '1'; } catch (e) { return false; } }
   var seq = 0;
 
   function same(u) {
@@ -29,7 +32,7 @@
     return new Promise(function (ok, bad) {
       var id = 'q' + (++seq) + '_' + Date.now();
       var r = B.quicSend(K, id, method, url, JSON.stringify(headers), buf && buf.byteLength ? b64(buf) : '', location.href);
-      if (r !== '1') { bad(new TypeError('Failed to fetch')); return; }
+      if (r !== '1') { bad(SKIP); return; }
       var waited = 0;
       (function poll() {
         var j = B.quicTake(K, id);
@@ -54,14 +57,15 @@
   // fetch
   var F = window.fetch;
   if (F) window.fetch = function (input, init) {
-    var req, m, u;
+    var self = this, args = arguments, req, m, u, isReq;
     try {
-      var src = typeof input === 'string' || input instanceof URL ? new URL(input, location.href).href : input;
-      req = new Request(src, init);
-      m = req.method.toUpperCase();
-      u = same(req.url);
-    } catch (e) { return F.apply(this, arguments); }
-    if (m === 'GET' || m === 'HEAD' || !u) return F.apply(this, arguments);
+      // method and address first, without reading the body, so that a send the app will not take goes on untouched
+      isReq = typeof Request !== 'undefined' && input instanceof Request;
+      m = String((init && init.method) || (isReq ? input.method : 'GET')).toUpperCase();
+      u = same(isReq ? input.url : String(input));
+      if (m === 'GET' || m === 'HEAD' || !u || !ok(u)) return F.apply(self, args);
+      req = new Request(isReq ? input : u, init);
+    } catch (e) { return F.apply(self, args); }
     var hs = headersOf(req);
     return req.arrayBuffer().then(function (buf) { return send(m, u, hs, buf); }).then(function (o) {
       var st = o.s >= 200 && o.s <= 599 ? o.s : 200;
@@ -71,6 +75,10 @@
       var res = new Response(body, { status: st, statusText: o.t || '', headers: hh });
       try { Object.defineProperty(res, 'url', { value: o.u || u }); } catch (e) { }
       return res;
+    }, function (err) {
+      // the app gave it back (the network changed meanwhile): the page sends it itself; a Request's body is read
+      if (err === SKIP && !isReq) return F.apply(self, args);
+      throw err === SKIP ? new TypeError('Failed to fetch') : err;
     });
   };
 
@@ -127,7 +135,7 @@
   X.open = function (m, u, a) {
     this.__q = null;
     var mm = String(m).toUpperCase(), su = same(u);
-    if (su && mm !== 'GET' && mm !== 'HEAD' && a !== false) this.__q = { m: mm, u: su, h: [] };
+    if (su && mm !== 'GET' && mm !== 'HEAD' && a !== false && ok(su)) this.__q = { m: mm, u: su, h: [] };
     return O.apply(this, arguments);
   };
   X.setRequestHeader = function (k, v) {
@@ -144,6 +152,9 @@
     var hs = headersOf(req);
     fire(x, 'loadstart', -1);
     req.arrayBuffer().then(function (buf) { return send(q.m, q.u, hs, buf); })
-      .then(function (o) { done(x, o, q); }, function () { fail(x); });
+      .then(function (o) { done(x, o, q); }, function (err) {
+        if (err === SKIP) { try { S.call(x, body); return; } catch (e) { } }   // the page sends it itself
+        fail(x);
+      });
   };
 })();

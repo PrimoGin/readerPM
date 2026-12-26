@@ -639,6 +639,16 @@ public class WebBrowserActivity extends AppCompatActivity {
             return WebQuic.send(getApplicationContext(), id, method, url, headersJson, bodyB64, pageUrl, ua) ? "1" : "0";
         }
 
+        /**
+         * Whether a send of the page to this address would go over HTTP/3 now (15bp): "1" only while its server goes
+         * straight on the network the phone is on; otherwise the page sends it itself (Sơn 26/12: after Wi-Fi, on
+         * mobile data the script stayed in the page and every send failed, so Play did nothing).
+         */
+        @JavascriptInterface
+        public String quicOk(String key, String url) {
+            return WebQuic.KEY.equals(key) && WebQuic.allowed(url) ? "1" : "0";
+        }
+
         /** The answer of {@link #quicSend} as JSON, or "" while it is not in yet. */
         @JavascriptInterface
         public String quicTake(String key, String id) {

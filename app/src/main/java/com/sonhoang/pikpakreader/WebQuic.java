@@ -127,6 +127,16 @@ final class WebQuic {
         return true;
     }
 
+    /** Whether a send to this address goes over HTTP/3 now: https, to a server that goes straight on this network. */
+    static boolean allowed(String url) {
+        try {
+            URL u = new URL(url);
+            return "https".equals(u.getProtocol()) && WebFrag.direct(u.getHost());
+        } catch (IOException | RuntimeException e) {
+            return false;
+        }
+    }
+
     /** The answer of {@link #send}, once in (JSON), or "". */
     static String take(String id) {
         Object[] r = DONE.remove(id);

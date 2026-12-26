@@ -117,6 +117,8 @@ public class DownloadService extends Service {
         /** 0 queued (or paused), 1 running, 2 done, 3 failed, 4 cancelled */
         public volatile int state;
         public volatile boolean paused, cancelled;
+        /** Given up from its row ("Bỏ tải"): leaves the list once it has stopped. */
+        public volatile boolean dropped;
         public volatile String error = "";
         /** What the job is doing when it is more than saving bytes ("Đang ghép hình và tiếng"). */
         public volatile String note = "";
@@ -438,6 +440,21 @@ public class DownloadService extends Service {
     }
 
     /** Remove finished/failed/cancelled entries from the panel. */
+    /** "Bỏ tải" on a row, as the iPhone app: stops it, throws away what was saved, and takes the row off the list. */
+    public static void discard(Job j) {
+        j.dropped = true;
+        if (j.state < 2) cancel(j);
+        if (j.state >= 2) remove(j);
+    }
+
+    /** Takes a stopped row off the list (a saved file stays where it is). */
+    public static void remove(Job j) {
+        if (j.state < 2) return;
+        ALL.remove(j);
+        Context c = App.MAIN_CONTEXT;
+        if (c != null) { DlLog.delete(DlLog.file(c.getFilesDir(), j.uid)); save(c); }
+    }
+
     public static void clearFinished() {
         Context c = App.MAIN_CONTEXT;
         for (Job j : ALL) if (j.state >= 2) {
@@ -1044,7 +1061,7 @@ public class DownloadService extends Service {
         String ver = "";
         try { ver = c.getPackageManager().getPackageInfo(c.getPackageName(), 0).versionName; } catch (Exception ignored) { }
         return "Nhật ký tải readerPM " + ver + " · " + j.name + "\n"
-                + "Danh sách: " + (j.url == null ? "?" : HlsGrab.safe(j.url)) + (j.referer != null && j.referer.startsWith("http") ? " · trang " + Uri.parse(j.referer).getHost() : "")
+                + "Danh sách: " + (j.url == null ? "?" : "127.0.0.1".equals(HlsGrab.host(j.url)) || j.url.startsWith("file:") ? WebBrowserActivity.where(j.url) : HlsGrab.safe(j.url)) + (j.referer != null && j.referer.startsWith("http") ? " · trang " + Uri.parse(j.referer).getHost() : "")
                 + " · " + j.segs + " mảnh · đặt " + Prefs.dlConnections(c) + " luồng\n" + body;
     }
 

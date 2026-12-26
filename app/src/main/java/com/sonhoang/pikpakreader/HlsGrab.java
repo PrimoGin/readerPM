@@ -122,6 +122,16 @@ final class HlsGrab {
     /** {body, address it finally came from}: follows redirects itself, also http to https,
      *  which HttpURLConnection will not do on its own. */
     static String[] fetch(Net net, String url) throws IOException {
+        // a list kept from a page in the app's files (WebBrowserActivity.savedList): read as it is
+        if (url.startsWith("file:")) {
+            try (InputStream in = new FileInputStream(new File(java.net.URI.create(url)))) {
+                return new String[]{new String(readAll(in), StandardCharsets.UTF_8), url};
+            } catch (IllegalArgumentException e) {
+                throw new IOException("Danh sách phim này không còn, anh mở lại trang để bắt lại");
+            } catch (java.io.FileNotFoundException e) {
+                throw new IOException("Danh sách phim này không còn, anh mở lại trang để bắt lại");
+            }
+        }
         for (int hop = 0; hop < 6; hop++) {
             HttpURLConnection c = net.open(url, -1, -1);
             try {
@@ -519,6 +529,7 @@ final class HlsGrab {
 
     /** Host and file name only, for the log: no query (tokens), no folder (often a key of its own). */
     static String safe(String url) {
+        if (url.startsWith("file:")) return "danh sách lấy từ trang";
         try {
             URL u = new URL(url);
             String p = u.getPath();

@@ -109,6 +109,7 @@ public final class Transfers {
         }
 
         for (DownloadService.Job j : DownloadService.ALL) {
+            if (j.dropped && j.state >= 2) { DownloadService.remove(j); continue; }   // given up: gone once stopped
             String info;
             int act0 = 0, act1 = 0;
             Runnable r0 = null, r1 = null;
@@ -147,13 +148,17 @@ public final class Transfers {
                 default: info = "Đã huỷ"; color = a.getColor(R.color.text2); finished = true;
             }
             boolean live = j.state <= 1;
+            // the cancelled row's icon is no longer an X: it read as a button that did nothing (Sơn 26/12)
             int icon = live ? R.drawable.ic_download : j.state == 2 ? R.drawable.ic_check_circle
-                    : j.state == 3 ? R.drawable.ic_info : R.drawable.ic_close;
+                    : j.state == 3 ? R.drawable.ic_info : R.drawable.ic_block;
             boolean logged = DownloadService.hasLog(a, j);
             if (logged && (j.state == 3 || j.paused && j.expired)) info += " · chạm để xem nhật ký";
             View r = row(a, icon, j.name(), j.done,
                     j.state == 2 ? Math.max(1, j.done) : j.size, info, color, act0, r0, act1, r1,
-                    live ? R.drawable.ic_close : 0, live ? () -> DownloadService.cancel(j) : null);
+                    live || j.state >= 3 ? R.drawable.ic_close : 0, live ? () -> giveUp(a, j) : j.state >= 3 ? () -> {
+                        DownloadService.remove(j);
+                        fill(a, rows, head, clear);
+                    } : null);
             if (logged) {
                 // the download's log (Sơn 25/12): what the server answered, to copy and send
                 android.util.TypedValue tv = new android.util.TypedValue();
@@ -172,6 +177,13 @@ public final class Transfers {
             rows.addView(t);
         }
         clear.setVisibility(finished ? View.VISIBLE : View.GONE);
+    }
+
+    /** X on a running or paused row: asked first when something was saved, as the iPhone app ("Bỏ tải"). */
+    private static void giveUp(Activity a, DownloadService.Job j) {
+        if (j.done <= 0) { DownloadService.discard(j); return; }
+        ConfirmDialog.show(a, "Bỏ tải “" + j.name() + "”?", "Phần đã tải (" + App.humanSize(j.done) + ") sẽ bị xoá.", "Bỏ tải",
+                () -> DownloadService.discard(j));
     }
 
     /** The log of one download, newest lines at the bottom, with "Sao chép nhật ký". */
@@ -263,7 +275,7 @@ public final class Transfers {
         int pad = Ui.dp(a, 11);
         b.setPadding(pad, pad, pad, pad);
         b.setContentDescription(icon == R.drawable.ic_play ? "Tiếp tục" : icon == R.drawable.ic_pause ? "Tạm dừng"
-                : icon == R.drawable.ic_globe ? "Mở lại trang" : "Huỷ");
+                : icon == R.drawable.ic_globe ? "Mở lại trang" : "Bỏ tải hoặc xoá khỏi danh sách");
         android.util.TypedValue tv = new android.util.TypedValue();
         a.getTheme().resolveAttribute(android.R.attr.selectableItemBackgroundBorderless, tv, true);
         b.setBackgroundResource(tv.resourceId);

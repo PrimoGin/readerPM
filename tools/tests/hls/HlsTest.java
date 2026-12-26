@@ -262,6 +262,20 @@ public class HlsTest {
         chk("U: 2 mảnh 404 một lúc rồi mới có -> tải các mảnh khác trước, hỏi lại theo vòng, đủ phim",
                 lost == 0 && film(out, Collections.emptySet()) && all.contains("được ở vòng hỏi lại"));
 
+        // a list found only in the page (blob:), kept in the app's files: read from file:, pieces from the server
+        String text = HlsGrab.text(net(false), base + "/E.m3u8?real=1").replace("/s", base + "/s");
+        File keptList = new File(System.getProperty("java.io.tmpdir"), "hlstest-kept.m3u8");
+        try (OutputStream o = new FileOutputStream(keptList)) { o.write(text.getBytes("UTF-8")); }
+        d = fresh("W"); out = new File(d.getPath() + ".ts");
+        HlsGrab.Net nW = net(true);
+        String fileUrl = keptList.toURI().toString();
+        lost = HlsGrab.grab(nW, HlsGrab.media(nW, fileUrl), d, out, 2, () -> HlsGrab.media(nW, fileUrl), none, null);
+        Exception gone = null;
+        try { HlsGrab.media(nW, new File(keptList.getPath() + ".mất").toURI().toString()); } catch (Exception e) { gone = e; }
+        chk("W: danh sách lấy từ trang lưu trong máy (file:) -> đọc được, tải đủ phim; file mất thì báo mở lại trang",
+                lost == 0 && film(out, Collections.emptySet()) && gone != null && gone.getMessage().contains("mở lại trang")
+                        && HlsGrab.safe(fileUrl).equals("danh sách lấy từ trang"));
+
         // the log holds no query (tokens) and no folder of an address
         log.clear();
         d = fresh("B2"); out = new File(d.getPath() + ".ts");

@@ -636,7 +636,40 @@ public class WebBrowserActivity extends AppCompatActivity {
         }
     }
 
+    /** Writes a page's list to files/playlists (lists older than a month are cleared), or null. */
+    private static java.io.File keepList(String text, int key) {
+        android.content.Context c = App.MAIN_CONTEXT;
+        if (c == null) return null;
+        java.io.File dir = new java.io.File(c.getFilesDir(), "playlists");
+        //noinspection ResultOfMethodCallIgnored
+        dir.mkdirs();
+        java.io.File[] old = dir.listFiles();
+        long month = System.currentTimeMillis() - 30L * 86_400_000L;
+        if (old != null) for (java.io.File o : old) if (o.lastModified() < month) //noinspection ResultOfMethodCallIgnored
+            o.delete();
+        java.io.File f = new java.io.File(dir, Integer.toHexString(key) + "-" + text.length() + ".m3u8");
+        try (java.io.OutputStream o = new java.io.FileOutputStream(f)) {
+            o.write(text.getBytes(java.nio.charset.StandardCharsets.UTF_8));
+            return f;
+        } catch (java.io.IOException e) {
+            return null;
+        }
+    }
+
     private static final Map<Integer, String> SAVED_LISTS = java.util.Collections.synchronizedMap(new java.util.HashMap<>());
+    /** A list kept on the phone (local address) -> the server of its pieces, to show in place of 127.0.0.1. */
+    static final Map<String, String> SAVED_HOSTS = new java.util.concurrent.ConcurrentHashMap<>();
+
+    /** A list kept on the phone (local address) -> its copy in the app's files, for a download (iPhone: SavedPlaylist). */
+    static final Map<String, java.io.File> SAVED_FILES = new java.util.concurrent.ConcurrentHashMap<>();
+
+    /** Where a stream comes from, for the list: its server, or "lấy từ trang" and its pieces' server for a list kept on the phone. */
+    static String where(String u) {
+        String h = Uri.parse(u).getHost();
+        if (!"127.0.0.1".equals(h) && !u.startsWith("file:")) return h == null ? "" : h;
+        String seg = SAVED_HOSTS.get(u);
+        return "danh sách lấy từ trang" + (seg == null || seg.isEmpty() ? "" : " · mảnh ở " + seg);
+    }
 
     /**
      * A playlist found only as text in the page (a blob: list) kept on the phone and served at a local address, or
@@ -667,6 +700,15 @@ public class WebBrowserActivity extends AppCompatActivity {
                 @Override public String name() { return "danh-sach-trong-trang.m3u8"; }
             });
             if (SAVED_LISTS.size() < 50) SAVED_LISTS.put(key, u);
+            String segHost = "";
+            for (String line : text.split("\\r?\\n")) {
+                String l = line.trim();
+                if (!l.isEmpty() && !l.startsWith("#")) { segHost = HlsGrab.host(l); break; }
+            }
+            SAVED_HOSTS.put(u, segHost);
+            // a copy in the app's files, so a download of it carries on after the app was closed (iPhone: SavedPlaylist)
+            java.io.File f = keepList(text, key);
+            if (f != null) { SAVED_FILES.put(u, f); SAVED_HOSTS.put(f.toURI().toString(), segHost); }
             return u;
         } catch (java.io.IOException e) {
             return null;
@@ -1998,6 +2040,9 @@ public class WebBrowserActivity extends AppCompatActivity {
     }
 
     private void startHls(String playlist, String audio, String name, String referer, String cookie, String ua) {
+        // a list kept from the page: the download reads its copy in the app's files (lasts when the app is closed)
+        java.io.File kept = SAVED_FILES.get(playlist);
+        if (kept != null) playlist = kept.toURI().toString();
         // the headers the page sent for this stream, or for the master list it came from
         org.json.JSONObject h = PAGE_HEADERS.get(playlist);
         if (h == null) synchronized (PAGE_HEADERS) {
@@ -2315,11 +2360,11 @@ public class WebBrowserActivity extends AppCompatActivity {
                         x.getHost() + (last.isEmpty() ? "" : " · " + last), "Tải", false, () -> saveVideo(u));
             } else if (!u.toLowerCase(Locale.ROOT).contains(".mpd")) {
                 String[] t = hlsText(hlsInfo.get(u));
-                sh.add(R.drawable.ic_download, t[0], t[1] + " · " + x.getHost(), "Tải", false, () -> saveHls(u));
+                sh.add(R.drawable.ic_download, t[0], t[1] + " · " + where(u), "Tải", false, () -> saveHls(u));
             } else {
                 anyStream = true;
                 sh.add(R.drawable.ic_play, "DASH · dạng luồng",
-                        "Chỉ xem được, chưa tải được · " + x.getHost(), "Phát", false, () -> play(u, null));
+                        "Chỉ xem được, chưa tải được · " + where(u), "Phát", false, () -> play(u, null));
             }
         }
         sh.group()
@@ -2416,7 +2461,7 @@ public class WebBrowserActivity extends AppCompatActivity {
         Uri x = Uri.parse(u);
         String last = x.getLastPathSegment() == null ? "" : x.getLastPathSegment();
         String kind = u.contains(".m3u8") ? "HLS" : u.contains(".mpd") ? "DASH" : "Video";
-        return kind + " · " + x.getHost() + "\n" + (last.length() > 48 ? last.substring(0, 47) + "…" : last);
+        return kind + " · " + where(u) + "\n" + (last.length() > 48 ? last.substring(0, 47) + "…" : last);
     }
 
     /** @param player null = default from settings; VLC/Exo constant or an app's package name */

@@ -57,6 +57,15 @@ final class WebFrag {
         return MODE_NAMES[0];
     }
 
+    /**
+     * Whether WebView already goes through the proxy. Not the same as the proxy running: a download of a web film
+     * can start the proxy before the browser is opened (15au), and the browser must still reload its first page
+     * once WebView is pointed at it (Sơn 26/12: some pages caught no video link any more).
+     */
+    private static volatile boolean webViewOn;
+
+    static boolean webViewOn() { return webViewOn; }
+
     /** Port of the running proxy, or 0 when it is off. */
     static int port() {
         ServerSocket s = server;
@@ -80,9 +89,9 @@ final class WebFrag {
                     .addProxyRule("127.0.0.1:" + port, ProxyConfig.MATCH_HTTPS)
                     .addDirect(ProxyConfig.MATCH_ALL_SCHEMES)
                     .build();
-            ProxyController.getInstance().setProxyOverride(cfg, App.MAIN::post, fin);
+            ProxyController.getInstance().setProxyOverride(cfg, App.MAIN::post, () -> { webViewOn = true; fin.run(); });
         } else {
-            ProxyController.getInstance().clearProxyOverride(App.MAIN::post, fin);
+            ProxyController.getInstance().clearProxyOverride(App.MAIN::post, () -> { webViewOn = false; fin.run(); });
         }
         WebDoh.reset();   // its own loads go through the proxy too while it is on
     }

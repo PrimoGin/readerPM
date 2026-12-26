@@ -510,7 +510,7 @@ final class HlsGrab {
         if (b.contains("just a moment") || b.contains("cf-chl") || b.contains("challenge-platform")) return "Cloudflare hỏi người hay máy";
         if (b.contains("attention required") || b.contains("you have been blocked") || b.contains("cloudflare")) return "Cloudflare";
         if (b.contains("captcha")) return "captcha";
-        if (b.contains("access denied") || b.contains("forbidden")) return "cấm truy cập";
+        if (b.contains("access denied")) return "cấm truy cập";
         if (b.contains("too many requests") || b.contains("rate limit")) return "tải quá nhanh";
         return null;
     }
@@ -605,6 +605,7 @@ final class HlsGrab {
         private int edition, got, gotAtRenewal = -1, missesInRow;
         private final Renew renew;
         private final Step log;
+        private int sameTold;
         final java.util.Set<Integer> lost = java.util.concurrent.ConcurrentHashMap.newKeySet();
         /** Set when reading the list again was refused (403, 404, 410). */
         volatile Refused listRefused;
@@ -648,7 +649,10 @@ final class HlsGrab {
             }
             int moved = 0;
             for (int i = 0; i < fresh.segs.size(); i++) if (!fresh.segs.get(i).url.equals(list.segs.get(i).url)) moved++;
-            if (moved == 0) { log("đọc lại danh sách: link mảnh y như cũ (không phải hết hạn)"); return false; }
+            if (moved == 0) {
+                if (sameTold++ == 0) log("đọc lại danh sách: link mảnh y như cũ (không phải hết hạn)");
+                return false;
+            }
             log("đọc lại danh sách: " + moved + "/" + fresh.segs.size() + " link mảnh đã đổi, tải bằng link mới");
             list = fresh;
             edition++;
@@ -735,11 +739,13 @@ final class HlsGrab {
             throw failed.get();
         }
         // the pieces the server did not give: asked again in rounds, the pauses growing, before any counts as lost
-        for (int r = 0; r < ROUNDS.length && !book.later.isEmpty(); r++) {
-            long gap = ROUNDS[r];
+        // the rounds go on (the last pause again, up to twice as many) while a round still brings pieces
+        int rounds = ROUNDS.length;
+        for (int r = 0; r < rounds && !book.later.isEmpty(); r++) {
+            long gap = ROUNDS[Math.min(r, ROUNDS.length - 1)];
             int left = book.later.size();
-            step.log("vòng hỏi lại " + (r + 1) + "/" + ROUNDS.length + ": còn " + left + " mảnh máy chủ chưa trả, chờ " + gap / 1000 + " giây");
-            step.say("Còn " + left + " mảnh máy chủ chưa trả, hỏi lại sau " + Math.max(1, gap / 1000) + " giây (vòng " + (r + 1) + "/" + ROUNDS.length + ")", gap);
+            step.log("vòng hỏi lại " + (r + 1) + "/" + rounds + ": còn " + left + " mảnh máy chủ chưa trả, chờ " + gap / 1000 + " giây");
+            step.say("Còn " + left + " mảnh máy chủ chưa trả, hỏi lại sau " + Math.max(1, gap / 1000) + " giây (vòng " + (r + 1) + "/" + rounds + ")", gap);
             long until = System.currentTimeMillis() + gap;
             while (System.currentTimeMillis() < until) {
                 step.at(done.get(), total, bytes.get());
@@ -772,10 +778,17 @@ final class HlsGrab {
                     step.say(e.getMessage() + ", chờ " + Math.max(1, w / 1000) + " giây", w);
                 }
             }
+            int got = left - book.later.size();
+            if (got > 0) step.log("vòng " + (r + 1) + ": được " + got + ", còn " + book.later.size());
+            if (got > 0 && r == rounds - 1 && rounds < ROUNDS.length * 2) rounds++;
         }
         book.lost.addAll(book.later);
         java.util.Set<Integer> lost = book.lost;
-        for (int i : lost) step.log("mảnh " + i + ": bỏ qua sau " + ROUNDS.length + " vòng hỏi lại, máy chủ không còn");
+        if (!lost.isEmpty()) {
+            List<Integer> l = new ArrayList<>(lost);
+            java.util.Collections.sort(l);
+            step.log("bỏ qua " + l.size() + " mảnh sau " + rounds + " vòng hỏi lại, máy chủ không còn: " + l);
+        }
         if (lost.size() >= total) throw new MultiGet.Retry("Máy chủ không còn đoạn phim nào ở link này");
         if (!lost.isEmpty()) {
             int last = java.util.Collections.max(lost);
@@ -943,6 +956,8 @@ final class HlsGrab {
         int[] ways = ways(net, host);
         Refused first = null;
         Exception broken = null;
+        boolean differ = false;
+        String ip = "";
         StringBuilder tried = new StringBuilder();
         for (int k = 0; k < ways.length; k++) {
             int w = ways[k];
@@ -956,14 +971,14 @@ final class HlsGrab {
             } catch (Refused e) {
                 boolean sameEverywhere = e.code == 429 || e.code >= 500 || e.code == 200 || e.block;
                 if (first == null) first = e;
+                else if (!e.facts.equals(first.facts)) differ = true;
                 if (tried.length() > 0) tried.append("; ");
                 tried.append(wayName(net, w)).append(": ").append(e.code);
-                if (log != null && (round == 1 || k == 0)) {
-                    String ip = net.ip(host, w);
-                    log.log("mảnh " + idx + (round > 1 ? " (vòng " + (round - 1) + ")" : "") + ": " + wayName(net, w) + " → " + e.facts
-                            + (ip.isEmpty() ? "" : " · IP theo DNS máy " + ip));
+                if (ip.isEmpty()) ip = net.ip(host, w);
+                if (sameEverywhere) {
+                    if (log != null && round == 1) log.log("mảnh " + idx + ": " + wayName(net, w) + " → " + e.facts);
+                    throw e;
                 }
-                if (sameEverywhere) throw e;
             } catch (MultiGet.Retry e) {
                 // this way does not reach the server (its DNS refuses the name, the connection breaks): the next one
                 if (broken == null) broken = e;
@@ -972,7 +987,13 @@ final class HlsGrab {
                 if (log != null) log.log("mảnh " + idx + ": " + wayName(net, w) + " không tới được máy chủ (" + e.getMessage() + ")");
             }
         }
-        if (first != null) throw first;
+        if (first != null) {
+            // one line for every way (Sơn 26/12: four lines a piece made the log too long to paste)
+            if (log != null && round == 1)
+                log.log("mảnh " + idx + ": " + (differ || broken != null ? tried + " · lần đầu " : first.code + " ở cả " + ways.length + " cách · ") + first.facts
+                        + (ip.isEmpty() ? "" : " · IP theo DNS máy " + ip));
+            throw first;
+        }
         throw broken;
     }
 

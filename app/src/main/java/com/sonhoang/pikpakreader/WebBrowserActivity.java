@@ -211,7 +211,7 @@ public class WebBrowserActivity extends AppCompatActivity {
         live = this;
         swClient();
         // packet-splitting proxy (passes carrier blocking by site name); pages restored before it is ready load again
-        boolean fragLate = Prefs.webFrag(this) && WebFrag.supported() && WebFrag.port() == 0;
+        boolean fragLate = Prefs.webFrag(this) && WebFrag.supported() && !WebFrag.webViewOn();
         WebFrag.apply(this, () -> { if (fragLate && !isFinishing()) reloadPage(); });
 
         tabStrip = findViewById(R.id.tabStrip);

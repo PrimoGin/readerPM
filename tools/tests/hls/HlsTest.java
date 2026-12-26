@@ -211,7 +211,7 @@ public class HlsTest {
         chk("M: mảnh bị 403 mãi mà danh sách không đổi -> không báo hết hạn, không mở lại trang, báo đúng \"" + (got == null ? "" : got.getMessage())
                         + "\", giữ " + (kept == null ? 0 : kept.length) + " mảnh",
                 got != null && !ranOut(got) && got.getMessage().contains("từ chối (403)") && kept != null && kept.length >= 30
-                        && all.contains("y như cũ") && all.contains("không Referer"));
+                        && all.contains("y như cũ") && all.contains("403 ở cả 2 cách"));
         chk("M: tốc độ giữ cho lượt sau (còn " + gM.allowed() + " luồng)", gM.allowed() == 1);
 
         log.clear();
@@ -232,6 +232,8 @@ public class HlsTest {
                 lost == 0 && film(out, Collections.emptySet()));
         chk("R: nhật ký ghi lời máy chủ (code, message) mà bỏ mã yêu cầu dài",
                 all.contains("máy chủ nói: code=40400, message=object not found, request id …") && !all.contains("20261225195919AB12"));
+        chk("R: nhật ký gọn, mỗi mảnh một dòng cho mọi cách thử, \"y như cũ\" chỉ ghi một lần",
+                all.contains("404 ở cả 2 cách") && !all.contains("→") && all.split("y như cũ", -1).length <= 2);
 
         HlsGrab.WAYS.clear();
         log.clear();

@@ -95,6 +95,119 @@ final class WebQuic {
         }
     }
 
+    // ------------------------------------------------------------------ the page's own sends (15bo)
+
+    /** Key the script quicsend.js carries; only frames of a server that goes straight get it. */
+    static final String KEY = Long.toHexString(new java.security.SecureRandom().nextLong())
+            + Long.toHexString(new java.security.SecureRandom().nextLong());
+    private static final int MAX_BODY = 20 << 20;
+    private static final Map<String, Object[]> DONE = new ConcurrentHashMap<>();   // id -> {json, when}
+    private static final java.util.concurrent.ExecutorService SENDS = java.util.concurrent.Executors.newFixedThreadPool(4, r -> {
+        Thread t = new Thread(r, "webquic-send");
+        t.setDaemon(true);
+        return t;
+    });
+
+    /**
+     * Sends a request of the page (not GET / HEAD) to its own server over HTTP/3, in the background. False when it
+     * is not one this may send: another server, one that does not go straight, or a body too big.
+     */
+    static boolean send(Context c, String id, String method, String url, String headersJson, String bodyB64,
+                        String pageUrl, String ua) {
+        if (method == null || !method.matches("[A-Z]{3,10}") || method.equals("GET") || method.equals("HEAD")) return false;
+        URL u;
+        try { u = new URL(url); } catch (IOException e) { return false; }
+        String host = u.getHost();
+        if (!"https".equals(u.getProtocol()) || !WebFrag.direct(host)) return false;
+        if (bodyB64 != null && bodyB64.length() > MAX_BODY / 3 * 4 + 8) return false;
+        long now = System.currentTimeMillis();
+        for (Map.Entry<String, Object[]> e : DONE.entrySet()) if (now - (Long) e.getValue()[1] > 120_000) DONE.remove(e.getKey());
+        SENDS.execute(() -> DONE.put(id, new Object[]{doSend(c, method, u, headersJson, bodyB64, pageUrl, ua),
+                System.currentTimeMillis()}));
+        return true;
+    }
+
+    /** The answer of {@link #send}, once in (JSON), or "". */
+    static String take(String id) {
+        Object[] r = DONE.remove(id);
+        return r == null ? "" : (String) r[0];
+    }
+
+    private static String doSend(Context c, String method, URL u, String headersJson, String bodyB64, String pageUrl, String ua) {
+        String host = u.getHost();
+        String path = u.getPath() == null ? "" : u.getPath();
+        if (path.length() > 50) path = path.substring(0, 47) + "…";
+        long t0 = System.currentTimeMillis();
+        CronetEngine e = engine(c, host, ua);
+        try {
+            if (e == null) throw new IOException("không có Cronet");
+            HttpURLConnection h = (HttpURLConnection) e.openConnection(u);
+            h.setRequestMethod(method);
+            h.setInstanceFollowRedirects(true);
+            h.setConnectTimeout(20_000);
+            h.setReadTimeout(60_000);
+            boolean hasUa = false, hasOrigin = false, hasRef = false;
+            org.json.JSONArray hs = new org.json.JSONArray(headersJson == null || headersJson.isEmpty() ? "[]" : headersJson);
+            for (int i = 0; i < hs.length(); i++) {
+                org.json.JSONArray p = hs.optJSONArray(i);
+                if (p == null || p.length() < 2) continue;
+                String k = p.optString(0), v = p.optString(1);
+                String lk = k.toLowerCase(Locale.ROOT);
+                if (k.isEmpty() || lk.equals("accept-encoding") || lk.equals("cookie") || lk.equals("host")
+                        || lk.equals("connection") || lk.equals("content-length")) continue;
+                if (lk.equals("user-agent")) hasUa = true;
+                if (lk.equals("origin")) hasOrigin = true;
+                if (lk.equals("referer")) hasRef = true;
+                h.setRequestProperty(k, v);
+            }
+            if (!hasUa && ua != null) h.setRequestProperty("User-Agent", ua);
+            if (!hasOrigin) h.setRequestProperty("Origin", "https://" + host);
+            if (!hasRef && pageUrl != null && pageUrl.startsWith("https://")) h.setRequestProperty("Referer", pageUrl);
+            String cookie = CookieManager.getInstance().getCookie(u.toString());
+            if (cookie != null && !cookie.isEmpty()) h.setRequestProperty("Cookie", cookie);
+            byte[] body = bodyB64 == null || bodyB64.isEmpty() ? new byte[0] : android.util.Base64.decode(bodyB64, android.util.Base64.DEFAULT);
+            if (body.length > 0 || !method.equals("DELETE")) {
+                h.setDoOutput(true);
+                h.setFixedLengthStreamingMode(body.length);
+                try (java.io.OutputStream out = h.getOutputStream()) { out.write(body); }
+            }
+            int code = h.getResponseCode();
+            org.json.JSONArray rh = new org.json.JSONArray();
+            Map<String, List<String>> fields = h.getHeaderFields();
+            CookieManager cm = CookieManager.getInstance();
+            if (fields != null) for (Map.Entry<String, List<String>> x : fields.entrySet()) {
+                if (x.getKey() == null || x.getValue() == null) continue;
+                String ln = x.getKey().toLowerCase(Locale.ROOT);
+                if (ln.equals("set-cookie")) { for (String sc : x.getValue()) cm.setCookie(u.toString(), sc); continue; }
+                if (ln.equals("content-encoding") || ln.equals("content-length") || ln.equals("transfer-encoding")
+                        || ln.equals("connection") || ln.equals("keep-alive")) continue;
+                for (String v : x.getValue()) rh.put(new org.json.JSONArray().put(x.getKey()).put(v));
+            }
+            InputStream in;
+            try { in = code >= 400 ? h.getErrorStream() : h.getInputStream(); } catch (IOException ex) { in = null; }
+            java.io.ByteArrayOutputStream b = new java.io.ByteArrayOutputStream();
+            if (in != null) try (InputStream is = in) {
+                byte[] buf = new byte[16384];
+                int n;
+                while ((n = is.read(buf)) > 0) {
+                    b.write(buf, 0, n);
+                    if (b.size() > MAX_BODY) throw new IOException("câu trả lời quá lớn");
+                }
+            }
+            String reason;
+            try { reason = h.getResponseMessage(); } catch (IOException ex) { reason = null; }
+            NetLog.add("gửi dữ liệu qua HTTP/3: " + host + path + " (" + method + ") trả " + code + " sau "
+                    + (System.currentTimeMillis() - t0) + " ms, " + b.size() + " B");
+            return new org.json.JSONObject().put("s", code).put("t", reason == null ? "" : reason).put("h", rh)
+                    .put("u", h.getURL() == null ? u.toString() : h.getURL().toString())
+                    .put("b", android.util.Base64.encodeToString(b.toByteArray(), android.util.Base64.NO_WRAP)).toString();
+        } catch (IOException | RuntimeException | org.json.JSONException ex) {
+            NetLog.add("gửi dữ liệu qua HTTP/3: " + host + path + " (" + method + ") lỗi sau " + (System.currentTimeMillis() - t0)
+                    + " ms: " + ex.getClass().getSimpleName() + (ex.getMessage() == null ? "" : " " + ex.getMessage()));
+            return "{\"e\":1}";
+        }
+    }
+
     /** Whether this request goes over HTTP/3: a server that goes straight on this network (15bl). */
     static boolean wants(WebResourceRequest req) {
         String host = req.getUrl().getHost();
@@ -121,7 +234,9 @@ final class WebQuic {
             if (!(uc instanceof HttpURLConnection)) return null;
             h = (HttpURLConnection) uc;
             h.setRequestMethod(method);
-            h.setInstanceFollowRedirects(false);   // WebView must see where the page goes
+            // WebView must see where the page goes; a file of the page follows its server's redirects (15bo: 5 files
+            // answered 302 and were handed to WebView as empty 200s)
+            h.setInstanceFollowRedirects(!main);
             h.setConnectTimeout(20_000);
             h.setReadTimeout(30_000);
             boolean hasUa = false;

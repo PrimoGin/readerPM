@@ -377,6 +377,9 @@ final class WebFrag {
         if (app != null) App.MAIN.post(() -> apply(app, null));
     }
 
+    /** The servers that go straight on the network the phone is on now. */
+    static java.util.List<String> directHostsNow() { return directHosts(netKind()); }
+
     private static java.util.List<String> directHosts(String net) {
         loadDirect();
         java.util.List<String> o = new java.util.ArrayList<>();

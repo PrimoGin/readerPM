@@ -172,6 +172,8 @@ public class WebBrowserActivity extends AppCompatActivity {
         volatile String slHost;
         volatile boolean slJs;
         ScriptHandler slHandle;
+        /** Servers whose pages get the script that sends their data over HTTP/3 (15bo); main thread only. */
+        Set<String> quicHosts = new HashSet<>();
     }
 
     /** WebViews kept open at once; older tabs sleep and reload when chosen. */
@@ -424,6 +426,8 @@ public class WebBrowserActivity extends AppCompatActivity {
                 t.docStart = true;
             }
         } catch (Exception ignored) { }
+        t.quicHosts = new HashSet<>();
+        for (String qh : WebFrag.directHostsNow()) quicScript(t, qh);
         w.setWebViewClient(new TabClient(t));
         w.setWebChromeClient(new TabChrome(t));
         w.setDownloadListener((u, ua, disposition, mime, length) -> {
@@ -622,6 +626,24 @@ public class WebBrowserActivity extends AppCompatActivity {
             String cookie = CookieManager.getInstance().getCookie(u);
             String ref = page != null && page.startsWith("http") ? page : null;
             App.MAIN.post(() -> mediaFound(t, u, ref, cookie));
+        }
+
+        /**
+         * The page of a server cut with every way of splitting sends data (POST…) to its own server (15bo): sent over
+         * HTTP/3 in the background; the script asks for the answer with {@link #quicTake}. "1" when it was taken.
+         */
+        @JavascriptInterface
+        public String quicSend(String key, String id, String method, String url, String headersJson, String bodyB64, String pageUrl) {
+            if (!WebQuic.KEY.equals(key) || id == null || id.length() > 64) return "0";
+            String ua = baseUa == null ? null : t.desktop ? desktopUa(baseUa) : mobileUa(baseUa);
+            return WebQuic.send(getApplicationContext(), id, method, url, headersJson, bodyB64, pageUrl, ua) ? "1" : "0";
+        }
+
+        /** The answer of {@link #quicSend} as JSON, or "" while it is not in yet. */
+        @JavascriptInterface
+        public String quicTake(String key, String id) {
+            if (!WebQuic.KEY.equals(key) || id == null) return "";
+            return WebQuic.take(id);
         }
 
         /** A list that lives only in the page (blob:): kept and served from the phone when its pieces have full addresses. */
@@ -1138,6 +1160,32 @@ public class WebBrowserActivity extends AppCompatActivity {
     // ------------------------------------------------------------------ per-tab WebView clients: background tabs
     // only keep their own state, the active tab updates the screen
 
+    /**
+     * Puts the script that sends the page's own data over HTTP/3 (15bo) into the pages of {@code host}, a server cut
+     * with every way of splitting on this network. Only that server's frames get it, with a key the bridge checks,
+     * so a frame of another site cannot use the app to send to it. A page already open gets it at its next load.
+     */
+    private void quicScript(Tab t, String host) {
+        if (t == null || t.w == null || host == null || !t.docStart || t.quicHosts.contains(host)) return;
+        try {
+            WebViewCompat.addDocumentStartJavaScript(t.w, quicJs(this).replace("%KEY%", WebQuic.KEY),
+                    Collections.singleton("https://" + host));
+            t.quicHosts.add(host);
+        } catch (Exception ignored) { }
+    }
+
+    private static String quicJsText;
+
+    private static String quicJs(android.content.Context c) {
+        if (quicJsText != null) return quicJsText;
+        try (java.io.InputStream in = c.getAssets().open("quicsend.js")) {
+            quicJsText = new String(HlsGrab.readAll(in), java.nio.charset.StandardCharsets.UTF_8);
+        } catch (java.io.IOException e) {
+            quicJsText = "";
+        }
+        return quicJsText;
+    }
+
     /** The ad-blocking page script and the helper (video links, page info): every page and frame. */
     private String pageScripts = "";
 
@@ -1231,7 +1279,10 @@ public class WebBrowserActivity extends AppCompatActivity {
                 t.kinds.clear();
                 preScripts(t, u);
                 // a server cut with every way of splitting goes straight: the app's own load would go through the proxy (15bl)
-                if (WebQuic.wants(req)) return viaQuic(req);   // cut with every way of splitting: over HTTP/3 (15bm)
+                if (WebQuic.wants(req)) {   // cut with every way of splitting: over HTTP/3 (15bm)
+                    App.MAIN.post(() -> quicScript(t, reqHost));
+                    return viaQuic(req);
+                }
                 return WebDoh.on(WebBrowserActivity.this, reqHost) && !WebFrag.direct(reqHost) ? viaDoh(req) : null;
             }
             String page = t.page;
@@ -1286,6 +1337,7 @@ public class WebBrowserActivity extends AppCompatActivity {
             if (req.isForMainFrame()) {
                 String dh = req.getUrl().getHost(), du = req.getUrl().toString();
                 if (WebFrag.takeReload(dh)) {
+                    quicScript(t, dh);   // its page's own sends go over HTTP/3 too (15bo)
                     // just switched to going straight on this network (15bl): load it once more, that way
                     NetLog.add("trang: " + dh + " tải lại, đi thẳng");
                     if (t == active) Toast.makeText(WebBrowserActivity.this, WebDoh.site(dh)

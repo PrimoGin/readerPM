@@ -1,6 +1,6 @@
 # HANDOFF – readerPM
 
-Tài liệu bàn giao cho phiên làm việc sau. Viết ngày 16/12/2026, cập nhật lần cuối **26/12/2026 13:05 trên nhánh `claude/project-thread-4u05yu`** (đọc mục 0 trước). Ban đầu viết đối chiếu giữa phiên build cũ trên claude.ai ("Ứng dụng APK đọc file PikPak", 266 lượt, đọc hết từ lượt 0 đến 265) và mã nguồn trong repo lúc này.
+Tài liệu bàn giao cho phiên làm việc sau. Viết ngày 16/12/2026, cập nhật lần cuối **26/12/2026 13:10 trên nhánh `claude/project-thread-4u05yu`** (đọc mục 0 trước). Ban đầu viết đối chiếu giữa phiên build cũ trên claude.ai ("Ứng dụng APK đọc file PikPak", 266 lượt, đọc hết từ lượt 0 đến 265) và mã nguồn trong repo lúc này.
 
 > Không có token, mật khẩu hay khoá nào trong file này. Chỉ ghi **tên** secret.
 
@@ -8,10 +8,11 @@ Tài liệu bàn giao cho phiên làm việc sau. Viết ngày 16/12/2026, cập
 
 ## 0. Bắt đầu ở đây (cập nhật 26/12/2026 12:55) – đọc trước nhất
 
-### ▶ Trạng thái mới nhất (26/12/2026 13:05) – đọc cái này trước
+### ▶ Trạng thái mới nhất (26/12/2026 13:10) – đọc cái này trước
 - **Bản chính (tag `latest`):** **4.8.2** (versionCode 55), `main` = `dfb98d8`, 20/12/2026. Chưa gộp gì mới vào `main`; chỉ gộp/phát hành khi Sơn nói.
 - **26/12 12:37 Sơn thử `3d90c90`: trang đó đã bắt được link.** Hai chỗ chưa ổn: mục tải và nhật ký ghi "127.0.0.1", và nút X ở dòng tải không bấm được (dòng đã huỷ hiện dấu X chỉ là biểu tượng; bấm vào dòng mở nhật ký, phải "Xoá các mục đã xong"). Sơn hỏi cách tải bên iOS có giống không. → mục **15bc**, đã viết, **CHƯA dựng**.
 - **26/12 12:52 Sơn: link lấy từ trang không phát được bằng trình phát của app.** VLC thoát luôn; ExoPlayer đọc được độ dài (1:59:04) rồi báo ERROR_CODE_IO_NETWORK_CONNECTION_FAILED. → mục **15bd**, đã viết, **CHƯA dựng**.
+- **26/12 12:59 Sơn: trang vừa bắt link không vào được nữa** (ERR_TIMED_OUT trên Wi‑Fi). Cùng bản `3d90c90` vào được lúc 12:37; chuyển 4G thì vào được → mạng Wi‑Fi bị chặn tạm (có thể do phía trang hoặc nhà mạng sau lượt tải nhiều mảnh), **không phải lỗi app**, không sửa gì.
 - **Bản thử hiện tại (tag `test`):** run `51902505817`, commit `3d90c90`, 26/12/2026 12:25, `readerPM-arm64-v8a.apk` 93.711.275 byte, cùng chứng chỉ (SHA-256 `c7506ac4…a676`). Gồm 15at → 15bb (Sơn 12:22: "Build"). Đã mở APK: có `assets/capture.js` và mã mới (foundText, webViewOn). Chưa thử trên máy. Bản thử trước: run `51790647257`, `723317b` (25/12 20:16, 93.705.816 byte).
 - **26/12 12:06 Sơn gửi 2 nhật ký của phim Sơn thử trên `723317b`:** lượt 25/12 23:42 xong 708 MB, chỉ 1 mảnh 404 (máy chủ báo code=4008 not found) và được ở vòng hỏi lại 1. Lượt 22:58 nhiều mảnh 404 ngay đầu, IP khác (một nút cache khác); nhật ký Sơn dán bị cắt nên chưa rõ kết quả. Có vẻ nút cache chưa có mảnh, hỏi lại sau là được: vòng hỏi lại làm đúng việc. Sơn cũng báo **có trang không bắt được link video nữa** (app iPhone vẫn bắt được) → mục **15az**, đã viết, **CHƯA dựng**, chờ Sơn nói build. 12:13 Sơn gửi video màn hình: trang tải bình thường và **phim phát được** nhưng không hiện mục tải (Xem/Tải), nên nghi vấn tải lại trang của 15az không phải nguyên nhân của trang này. Nguyên nhân có lẽ: Android chỉ bắt link theo đuôi địa chỉ (.m3u8, .mp4…), iOS bắt cả theo nội dung trả về (`CaptureScript.swift`). 12:14 Sơn hỏi đã so với iOS chưa (iOS cùng trang vẫn hiện HLS): đã chuyển cách bắt link của iOS sang Android, mục **15ba**, **CHƯA dựng**, chờ Sơn nói build. 12:19 Sơn: trước đây Android vẫn bắt được trang này (không nhớ bản thử nào). Rà lại: phần bắt link không đổi từ 17/12 (chỉ thêm chép header ở 15ay); tìm ra một lỗ hổng cũ: yêu cầu đi qua service worker của trang không được dò link (mục **15bb**), hợp với "trước bắt được, giờ không". Đã sửa, chưa dựng.
 - **Nhật ký từ `43959e5` (Sơn 20:00):** link không hết hạn (đọc lại danh sách y như cũ), 1 luồng cũng vậy. Các mảnh nằm trên kho ảnh của một CDN lớn (đuôi .png), trả 404 kèm JSON ~250 byte lúc có lúc không: một mảnh lần đầu 404, 11 giây sau được; ba mảnh bị bỏ sau ~15 giây. Trang vẫn phát phim bình thường từ đầu. → mục **15ay**.

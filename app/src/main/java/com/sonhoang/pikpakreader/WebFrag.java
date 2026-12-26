@@ -166,25 +166,20 @@ final class WebFrag {
             cout.flush();
             // a connection left for dead (Wi-Fi to mobile data, the phone asleep) would hold two threads
             // forever: each side wakes every minute and the pair closes after IDLE_MS with nothing in either way
+            // the browser's greeting, held so it can be sent again another way
+            byte[] hello = readHello(cin);
+            if (hello == null) { closeQuietly(client); closeQuietly(up); return; }
+            up = greet(host, port, up, hello, client);
+            if (up == null) { closeQuietly(client); return; }
             client.setSoTimeout(TICK_MS);
             up.setSoTimeout(TICK_MS);
             client.setKeepAlive(true);
             up.setKeepAlive(true);
-            OutputStream uout = up.getOutputStream();
-            sendFirst(cin, uout, Prefs.webFragMode(app));
             Socket u = up;
             java.util.concurrent.atomic.AtomicLong last = new java.util.concurrent.atomic.AtomicLong(System.currentTimeMillis());
-            // bytes each way, for "Nhật ký mạng": a tunnel that sent the greeting and got nothing back is a block after
-            // the connection (Sơn 26/12: the page "timed out" on Wi-Fi though the server was reached in 0.5 s)
+            // a server silent after the greeting is written to "Nhật ký mạng" by greet(), with each way tried
             java.util.concurrent.atomic.AtomicLong sent = new java.util.concurrent.atomic.AtomicLong(), got = new java.util.concurrent.atomic.AtomicLong();
-            long opened = System.currentTimeMillis();
-            String name = host;
-            POOL.execute(() -> {
-                pipe(u, client, last, got);
-                long ms = System.currentTimeMillis() - opened;
-                if (got.get() == 0) NetLog.add("tách gói: " + name + " nối được nhưng không nhận được gì trong " + ms / 1000 + " s (đã gửi "
-                        + sent.get() + " B, kiểu " + Prefs.webFragMode(app) + "): bị chặn sau khi nối hoặc máy chủ không trả lời");
-            });
+            POOL.execute(() -> pipe(u, client, last, got));
             pipe(client, up, last, sent);
         } catch (IOException | RuntimeException e) {
             closeQuietly(client);
@@ -233,21 +228,97 @@ final class WebFrag {
         return null;
     }
 
-    /** Sends the browser's first packet (the TLS ClientHello) in pieces, then everything else as is. */
-    private static void sendFirst(InputStream in, OutputStream out, String mode) throws IOException {
-        byte[] hdr = readN(in, 5);
-        if (hdr == null) return;
-        if ((hdr[0] & 0xff) != 0x16) {   // not TLS: pass it on unchanged
-            out.write(hdr);
-            out.flush();
-            return;
+    /** How long a server may stay silent after the greeting before another way of splitting is tried. */
+    static int quietMs = 6_000;   // WebView gives up on a page after about 30 s: five ways fit in it
+
+    /** Per server and kind of network: the way of splitting that last got an answer (Sơn 26/12). */
+    private static final java.util.Map<String, String> WORKED = new java.util.concurrent.ConcurrentHashMap<>();
+
+    /** The ways tried in turn: the chosen one first, then the others, then the greeting as it is, unsplit. */
+    static java.util.List<String> order(String chosen, String remembered) {
+        java.util.List<String> o = new java.util.ArrayList<>();
+        if (remembered != null) o.add(remembered);
+        if (!o.contains(chosen)) o.add(chosen);
+        for (String m : MODES) if (!o.contains(m)) o.add(m);
+        o.add("plain");
+        return o;
+    }
+
+    /** "wifi" or "mobile" (or "other"): a way that works on one network may not on another. */
+    private static String netKind() {
+        try {
+            android.net.ConnectivityManager cm = app == null ? null : app.getSystemService(android.net.ConnectivityManager.class);
+            android.net.NetworkCapabilities nc = cm == null ? null : cm.getNetworkCapabilities(cm.getActiveNetwork());
+            if (nc == null) return "other";
+            if (nc.hasTransport(android.net.NetworkCapabilities.TRANSPORT_WIFI)) return "wifi";
+            if (nc.hasTransport(android.net.NetworkCapabilities.TRANSPORT_CELLULAR)) return "mobile";
+        } catch (RuntimeException ignored) { }
+        return "other";
+    }
+
+    /**
+     * Sends the greeting split the chosen way and waits for the server's first answer. When it stays silent
+     * ({@link #quietMs}), a carrier may have learnt that way: the connection is made again and the same greeting
+     * sent split another way, then unsplit. The first answer is passed to the browser; the way that worked is kept
+     * for the server on this kind of network. Returns the connection that answered, or null.
+     */
+    private static Socket greet(String host, int port, Socket up, byte[] hello, Socket client) throws IOException {
+        boolean tls = hello.length > 5 && (hello[0] & 0xff) == 0x16;
+        if (!tls) {   // not TLS: the rest of the request is still with the browser, so no answer can come yet
+            up.getOutputStream().write(hello);
+            up.getOutputStream().flush();
+            return up;
         }
+        String key = host + "|" + netKind();
+        String chosen = app == null ? "both" : Prefs.webFragMode(app);
+        java.util.List<String> ways = order(chosen, WORKED.get(key));
+        byte[] buf = new byte[16384];
+        for (int i = 0; i < ways.size(); i++) {
+            String mode = ways.get(i);
+            if (up == null) up = connect(host, port);
+            if (up == null) return null;
+            long t0 = System.currentTimeMillis();
+            try {
+                writeHello(up.getOutputStream(), hello, mode);
+                up.setSoTimeout(i < ways.size() - 1 ? quietMs : TICK_MS);
+                int n = up.getInputStream().read(buf);
+                if (n > 0) {
+                    client.getOutputStream().write(buf, 0, n);
+                    client.getOutputStream().flush();
+                    String was = WORKED.put(key, mode);
+                    if (i > 0 || (was != null && !was.equals(mode)))
+                        NetLog.add("tách gói: " + host + " được khi tách kiểu " + mode + " (sau " + i + " kiểu không trả lời), từ nay dùng kiểu này trên mạng này");
+                    return up;
+                }
+                NetLog.add("tách gói: " + host + " đóng kết nối ngay sau lời chào (kiểu " + mode + ")");
+            } catch (java.net.SocketTimeoutException e) {
+                NetLog.add("tách gói: " + host + " không trả lời trong " + (System.currentTimeMillis() - t0) / 1000 + " s (kiểu " + mode + "), thử kiểu khác");
+            } catch (IOException e) {
+                NetLog.add("tách gói: " + host + " cắt kết nối sau lời chào (kiểu " + mode + "): " + e.getMessage());
+            }
+            closeQuietly(up);
+            up = null;
+        }
+        return null;
+    }
+
+    /** The browser's first packet: one whole TLS record (the ClientHello), or the first bytes of anything else. */
+    static byte[] readHello(InputStream in) throws IOException {
+        byte[] hdr = readN(in, 5);
+        if (hdr == null) return null;
+        if ((hdr[0] & 0xff) != 0x16) return hdr;   // not TLS: passed on unchanged
         int len = ((hdr[3] & 0xff) << 8) | (hdr[4] & 0xff);
         byte[] body = readN(in, len);
-        if (body == null) { out.write(hdr); out.flush(); return; }
+        if (body == null) return hdr;
         byte[] rec = new byte[5 + len];
         System.arraycopy(hdr, 0, rec, 0, 5);
         System.arraycopy(body, 0, rec, 5, len);
+        return rec;
+    }
+
+    /** Sends the TLS ClientHello split {@code mode} ("plain": as it is). */
+    static void writeHello(OutputStream out, byte[] rec, String mode) throws IOException {
+        if ("plain".equals(mode)) { out.write(rec); out.flush(); return; }
         int[] sni = findSni(rec);
         // where to cut: in the middle of the name, or just after the record header when there is no name
         int cut = sni == null ? 6 : sni[0] + Math.max(1, sni[1] / 2);

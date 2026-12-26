@@ -370,8 +370,30 @@ public class PlayerActivity extends AppCompatActivity {
         c.setSystemBarsBehavior(WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE);
     }
 
+    /** A page's list being set up through HlsProxy: start() waits for it. */
+    private boolean wrapping, wrapped;
+
     private void start() {
-        if (player != null || url == null) return;
+        if (player != null || url == null || wrapping) return;
+        // a list taken from the page (kept on the phone): its pieces go through HlsProxy, which asks for them as the
+        // page does and through the packet-splitting proxy when it is on (straight: "connection failed", Sơn 26/12)
+        if (!wrapped && WebBrowserActivity.pageList(url)) {
+            wrapping = true;
+            String list = url, ref = getIntent().getStringExtra("referer"), ua = getIntent().getStringExtra("ua"),
+                    ck = getIntent().getStringExtra("cookie");
+            App.bg(() -> HlsProxy.wrap(this, list, ref, ua, ck), local -> {
+                wrapping = false;
+                wrapped = true;
+                if (isFinishing() || isDestroyed()) return;
+                if (local != null) url = local;
+                start();
+            }, e -> {
+                wrapping = false;
+                wrapped = true;
+                if (!isFinishing() && !isDestroyed()) start();
+            });
+            return;
+        }
         DefaultHttpDataSource.Factory http = new DefaultHttpDataSource.Factory()
                 .setUserAgent(PikPakApi.USER_AGENT)
                 .setAllowCrossProtocolRedirects(true)

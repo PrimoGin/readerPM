@@ -57,20 +57,54 @@ final class HlsProxy {
         f.dir = new java.io.File(root, Long.toString(System.currentTimeMillis(), 36));
         //noinspection ResultOfMethodCallIgnored
         f.dir.mkdirs();
-        f.net = (addr, from, len) -> {
-            java.net.HttpURLConnection c = (java.net.HttpURLConnection) new java.net.URL(addr).openConnection();
-            c.setConnectTimeout(15_000);
-            c.setReadTimeout(30_000);
-            c.setInstanceFollowRedirects(true);
-            c.setRequestProperty("User-Agent", ua != null && !ua.isEmpty() ? ua : PikPakApi.USER_AGENT);
-            if (referer != null && !referer.isEmpty()) c.setRequestProperty("Referer", referer);
-            if (cookie != null && !cookie.isEmpty()) c.setRequestProperty("Cookie", cookie);
-            if (from >= 0) c.setRequestProperty("Range", "bytes=" + from + "-" + (len > 0 ? from + len - 1 : ""));
-            return c;
-        };
+        f.net = net(ctx, referer, ua, cookie);
         String[] got = HlsGrab.fetch(f.net, url);
         if (!got[0].contains("#EXTM3U") && !got[0].contains("#EXTINF")) return null;
         return LocalServer.url(new Playlist(f, url, got));
+    }
+
+    /**
+     * How the film is asked for: with the page's headers and, like the browser and the downloads, through the
+     * packet-splitting proxy when it is switched on (a carrier that blocks the pieces' server by name lets it through
+     * there; straight, the player saw "connection failed", Sơn 26/12), the other route kept as a second way.
+     */
+    static HlsGrab.Net net(android.content.Context ctx, String referer, String ua, String cookie) {
+        android.content.Context app = ctx.getApplicationContext();
+        return new HlsGrab.Net() {
+            @Override public java.net.HttpURLConnection open(String u, long from, long len) throws IOException {
+                return make(u, from, len, false, false);
+            }
+            @Override public java.net.HttpURLConnection bare(String u, long from, long len) throws IOException {
+                return make(u, from, len, true, false);
+            }
+            @Override public java.net.HttpURLConnection open(String u, long from, long len, int way) throws IOException {
+                return make(u, from, len, (way & HlsGrab.BARE) != 0, (way & HlsGrab.ROUTE) != 0);
+            }
+            @Override public int routes() { return Prefs.webFrag(app) ? 2 : 1; }
+            @Override public String routeName(int route) { return Prefs.webFrag(app) == (route == 0) ? "qua tách gói" : "đi thẳng"; }
+
+            private java.net.HttpURLConnection make(String addr, long from, long len, boolean bare, boolean other) throws IOException {
+                java.net.URL u = new java.net.URL(addr);
+                boolean local = "127.0.0.1".equals(u.getHost()) || "file".equals(u.getProtocol());
+                int frag = !other && !local && "https".equalsIgnoreCase(u.getProtocol()) ? WebFrag.forDownloads(app) : 0;
+                java.net.HttpURLConnection c = (java.net.HttpURLConnection) (frag > 0
+                        ? u.openConnection(new java.net.Proxy(java.net.Proxy.Type.HTTP, new java.net.InetSocketAddress("127.0.0.1", frag)))
+                        : u.openConnection());
+                c.setConnectTimeout(15_000);
+                c.setReadTimeout(30_000);
+                c.setInstanceFollowRedirects(true);
+                c.setRequestProperty("User-Agent", ua != null && !ua.isEmpty() ? ua : PikPakApi.USER_AGENT);
+                c.setRequestProperty("Accept", "*/*");
+                if (!bare && referer != null && !referer.isEmpty()) {
+                    c.setRequestProperty("Referer", referer);
+                    android.net.Uri r = android.net.Uri.parse(referer);
+                    if (r.getScheme() != null && r.getHost() != null) c.setRequestProperty("Origin", r.getScheme() + "://" + r.getHost());
+                }
+                if (cookie != null && !cookie.isEmpty()) c.setRequestProperty("Cookie", cookie);
+                if (from >= 0) c.setRequestProperty("Range", "bytes=" + from + "-" + (len > 0 ? from + len - 1 : ""));
+                return c;
+            }
+        };
     }
 
     /** A playlist, rewritten when read (fetched again each time for a live one). */

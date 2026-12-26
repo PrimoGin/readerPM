@@ -54,6 +54,8 @@ public class VlcPlayerActivity extends AppCompatActivity {
     private boolean triedFallback, dragging, seekedToResume;
     /** Sơn 20/12: a web link VLC cannot read is tried once through {@link HlsProxy}, then handed to ExoPlayer. */
     private boolean triedProxy;
+    /** A page's list being set up through HlsProxy: start() waits for it. */
+    private boolean wrapping;
     private String webUrl;
     private int scaleIndex = 0, speedIndex = 0;
     private SpeedRing speedRing;
@@ -398,7 +400,26 @@ public class VlcPlayerActivity extends AppCompatActivity {
     }
 
     private void start() {
-        if (mp != null || url == null) return;
+        if (mp != null || url == null || wrapping) return;
+        // a list taken from the page (kept on the phone): its pieces often sit behind a picture's header, which VLC
+        // cannot read, so it goes through HlsProxy from the start, as every HLS film does on the iPhone (Sơn 26/12)
+        if (!triedProxy && WebBrowserActivity.pageList(url)) {
+            triedProxy = true;
+            webUrl = url;
+            long at = resumeAt;
+            String ref = getIntent().getStringExtra("referer"), ua = getIntent().getStringExtra("ua"),
+                    ck = getIntent().getStringExtra("cookie");
+            loading.setVisibility(View.VISIBLE);
+            wrapping = true;
+            App.bg(() -> HlsProxy.wrap(this, webUrl, ref, ua, ck), local -> {
+                wrapping = false;
+                if (isFinishing() || isDestroyed()) return;
+                if (local == null) { toExo(at); return; }
+                url = local;
+                start();
+            }, e -> { wrapping = false; toExo(at); });
+            return;
+        }
         ArrayList<String> opts = new ArrayList<>();
         opts.add("--http-reconnect");
         opts.add("--network-caching=" + vlcCaching());
@@ -527,7 +548,7 @@ public class VlcPlayerActivity extends AppCompatActivity {
                     resumeAt = mp.getTime();
                     url = fallback;
                     handler.post(() -> { release(); start(); });
-                } else if (!triedProxy && url != null && url.startsWith("http") && !url.startsWith("http://127.0.0.1")) {
+                } else if (!triedProxy && url != null && url.startsWith("http") && (!url.startsWith("http://127.0.0.1") || WebBrowserActivity.pageList(url))) {
                     // an HLS film with pieces VLC cannot read (a picture's header in front, AES…): clean it on the way
                     triedProxy = true;
                     webUrl = url;
@@ -555,7 +576,7 @@ public class VlcPlayerActivity extends AppCompatActivity {
     private void toExo(long at) {
         String u = webUrl != null ? webUrl : url;
         if (isFinishing() || isDestroyed()) return;
-        if (u == null || !u.startsWith("http") || u.startsWith("http://127.0.0.1")) {
+        if (u == null || !u.startsWith("http") || u.startsWith("http://127.0.0.1") && !WebBrowserActivity.pageList(u)) {
             loading.setVisibility(View.GONE);
             Toast.makeText(this, "VLC không phát được link này. Thử ExoPlayer hoặc app khác.", Toast.LENGTH_LONG).show();
             return;

@@ -623,7 +623,10 @@ public class WebBrowserActivity extends AppCompatActivity {
             if (u == null) return;
             streams.add(u);
             String ref = page != null && page.startsWith("http") ? page : null;
-            App.MAIN.post(() -> mediaFound(t, u, ref, ""));
+            // the cookie the pieces' server set for the page, so the player asks for them as the page does
+            String seg = SAVED_HOSTS.get(u);
+            String cookie = seg == null || seg.isEmpty() ? null : CookieManager.getInstance().getCookie("https://" + seg + "/");
+            App.MAIN.post(() -> mediaFound(t, u, ref, cookie == null ? "" : cookie));
         }
     }
 
@@ -662,6 +665,11 @@ public class WebBrowserActivity extends AppCompatActivity {
 
     /** A list kept on the phone (local address) -> its copy in the app's files, for a download (iPhone: SavedPlaylist). */
     static final Map<String, java.io.File> SAVED_FILES = new java.util.concurrent.ConcurrentHashMap<>();
+
+    /** A list taken from a page and kept on the phone (local address or its file copy). */
+    static boolean pageList(String u) {
+        return u != null && SAVED_HOSTS.containsKey(u);
+    }
 
     /** Where a stream comes from, for the list: its server, or "lấy từ trang" and its pieces' server for a list kept on the phone. */
     static String where(String u) {

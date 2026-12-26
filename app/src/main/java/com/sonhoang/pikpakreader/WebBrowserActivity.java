@@ -685,7 +685,7 @@ public class WebBrowserActivity extends AppCompatActivity {
 
     /** How the browser goes to a server now, for "Nhật ký mạng". */
     private String route(String host) {
-        return " (" + (WebFrag.webViewOn() ? "qua tách gói" : "đi thẳng") + (host != null && WebDoh.on(this, host) ? ", DNS riêng" : "") + ")";
+        return " (" + (WebFrag.webViewOn() && !WebFrag.direct(host) ? "qua tách gói" : "đi thẳng") + (host != null && WebDoh.on(this, host) ? ", DNS riêng" : "") + ")";
     }
 
     /** Where a stream comes from, for the list: its server, or "lấy từ trang" and its pieces' server for a list kept on the phone. */
@@ -1215,7 +1215,8 @@ public class WebBrowserActivity extends AppCompatActivity {
                 t.viaDoh = false;
                 t.kinds.clear();
                 preScripts(t, u);
-                return WebDoh.on(WebBrowserActivity.this, reqHost) ? viaDoh(req) : null;
+                // a server cut with every way of splitting goes straight: the app's own load would go through the proxy (15bl)
+                return WebDoh.on(WebBrowserActivity.this, reqHost) && !WebFrag.direct(reqHost) ? viaDoh(req) : null;
             }
             String page = t.page;
             Character kind = t.kinds.remove(u);
@@ -1235,7 +1236,7 @@ public class WebBrowserActivity extends AppCompatActivity {
                 keepHeaders(u, h);
                 App.MAIN.post(() -> mediaFound(t, u, referer, cookie));
             }
-            return WebDoh.on(WebBrowserActivity.this, reqHost) ? viaDoh(req) : null;
+            return WebDoh.on(WebBrowserActivity.this, reqHost) && !WebFrag.direct(reqHost) ? viaDoh(req) : null;
         }
 
         /** Loads the request through AdGuard DNS (the carrier blocks this site by DNS). */
@@ -1252,6 +1253,18 @@ public class WebBrowserActivity extends AppCompatActivity {
             int code = err.getErrorCode();
             if (req.isForMainFrame()) NetLog.add("trang: " + req.getUrl().getHost() + " lỗi " + err.getDescription()
                     + took(t.since(req.getUrl().toString())) + route(req.getUrl().getHost()));
+            if (req.isForMainFrame()) {
+                String dh = req.getUrl().getHost(), du = req.getUrl().toString();
+                if (WebFrag.takeReload(dh)) {
+                    // just switched to going straight on this network (15bl): load it once more, that way
+                    NetLog.add("trang: " + dh + " tải lại, đi thẳng");
+                    if (t == active) Toast.makeText(WebBrowserActivity.this, WebDoh.site(dh)
+                            + " bị cắt khi tách gói trên mạng này, đang tải lại đi thẳng…", Toast.LENGTH_SHORT).show();
+                    view.postDelayed(() -> view.loadUrl(du), 800);
+                    return;
+                }
+                if (WebFrag.direct(dh)) WebFrag.directFailed(dh);
+            }
             if (code != ERROR_CONNECT && code != ERROR_HOST_LOOKUP && code != ERROR_TIMEOUT) return;
             if (!Prefs.webDohOn(WebBrowserActivity.this)) return;
             String h = req.getUrl().getHost();

@@ -71,6 +71,33 @@ public final class FragTest {
         chk("kiểu bị cắt giữa lúc bắt tay thì bỏ qua", WebFrag.order("both", null, cut).toString().equals("[tcp, tls, slow, slow2, plain]"));
         java.util.Set<String> all = new java.util.HashSet<>(WebFrag.order("both", null));
         chk("kiểu nào cũng bị cắt thì thử lại tất cả", WebFrag.order("both", null, all).size() == 7 && all.isEmpty());
+        // 15bl: every way failed on this network -> the server goes straight
+        for (String m : WebFrag.MODES) WebFrag.failed("h1", "h1|other", m);
+        chk("thiếu kiểu không tách thì chưa đi thẳng", !WebFrag.direct("h1"));
+        WebFrag.failed("h1", "h1|other", "plain");
+        chk("mọi kiểu đều hỏng thì đi thẳng", WebFrag.direct("h1") && NetLog.LINES.stream().anyMatch(l -> l.contains("từ nay trang này đi thẳng")));
+        chk("tải lại tối đa 2 lần ngay sau khi chuyển", WebFrag.takeReload("h1") && WebFrag.takeReload("h1") && !WebFrag.takeReload("h1"));
+        WebFrag.directFailed("h1");
+        chk("lỗi ngay sau khi chuyển thì vẫn đi thẳng (trình duyệt có thể chưa nhận quy tắc mới)", WebFrag.direct("h1"));
+        chk("trang khác không đi thẳng", !WebFrag.direct("h2"));
+        // a server that cuts every way: greet gives up and the server goes straight
+        ServerSocket rst = new ServerSocket(0, 8, InetAddress.getByName("127.0.0.1"));
+        Thread tr = new Thread(() -> {
+            try {
+                while (true) {
+                    Socket s = rst.accept();
+                    s.setSoLinger(true, 0);
+                    s.getInputStream().read(new byte[300]);
+                    s.close();   // reset
+                }
+            } catch (IOException ignored) { }
+        });
+        tr.setDaemon(true);
+        tr.start();
+        Socket browser4 = new Socket("127.0.0.1", side.getLocalPort());
+        Socket client4 = side.accept();
+        Object ans4 = greet.invoke(null, "127.0.0.1", rst.getLocalPort(), new Socket("127.0.0.1", rst.getLocalPort()), hello, client4, new java.util.concurrent.atomic.AtomicLong(), new String[1]);
+        chk("máy chủ cắt mọi kiểu: bỏ cuộc và đi thẳng", ans4 == null && WebFrag.direct("127.0.0.1"));
         System.out.println("TỔNG: " + ok + " đúng, " + bad + " sai");
         System.exit(bad == 0 ? 0 : 1);
     }

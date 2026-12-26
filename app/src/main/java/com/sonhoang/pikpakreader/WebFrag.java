@@ -87,10 +87,14 @@ final class WebFrag {
                 fin.run();
                 return;
             }
-            ProxyConfig cfg = new ProxyConfig.Builder()
+            ProxyConfig.Builder pb = new ProxyConfig.Builder()
                     .addProxyRule("127.0.0.1:" + port, ProxyConfig.MATCH_HTTPS)
-                    .addDirect(ProxyConfig.MATCH_ALL_SCHEMES)
-                    .build();
+                    .addDirect(ProxyConfig.MATCH_ALL_SCHEMES);
+            // servers whose every way of splitting was cut on this network go straight (15bl)
+            appliedNet = netKind();
+            for (String h : directHosts(appliedNet)) pb.addBypassRule(h);
+            ProxyConfig cfg = pb.build();
+            watchNetwork(a);
             ProxyController.getInstance().setProxyOverride(cfg, App.MAIN::post, () -> { webViewOn = true; fin.run(); });
         } else {
             ProxyController.getInstance().clearProxyOverride(App.MAIN::post, () -> { webViewOn = false; fin.run(); });
@@ -195,6 +199,7 @@ final class WebFrag {
             // the browser sends its next records only once the server's whole answer came: if it sent nothing after
             // the greeting, the handshake was cut, and this way does not really pass on this network
             if (used[0] != null && sent.get() <= hello.length) cutBeforeHandshake(name, used[0], got.get());
+            else if (used[0] != null) FAILED.remove(name + "|" + netKind());   // a whole handshake: this server passes here
             String line = "tách gói: đường tới " + name + " đóng sau " + ms / 1000 + " s, nhận " + kb(got.get()) + ", gửi " + kb(sent.get());
             if (got.get() < 16 * 1024 && ms > 20_000) NetLog.add(line + " (nhận rất ít: gói của máy chủ có thể bị mất dọc đường)");
             else NetLog.now("tgx:" + name, line);
@@ -284,6 +289,150 @@ final class WebFrag {
         WORKED.remove(key, mode);
         NetLog.add("tách gói: " + host + " bị cắt giữa lúc bắt tay khi tách kiểu " + mode + " (nhận " + kb(got)
                 + "): lần sau trên mạng này thử kiểu khác");
+        failed(host, key, mode);
+    }
+
+    // ------------------------------------------------------------------ going straight (15bl)
+
+    /**
+     * Per server and kind of network: ways of splitting that failed (cut after the greeting, silent, or cut
+     * during the handshake), until one connection passes a whole handshake. When every way and "plain" are in it,
+     * the server goes straight, past this proxy (Sơn 26/12 17:21, Wi-Fi: every way was cut, yet with splitting off
+     * the page opened: WebView going straight hides the name itself or uses HTTP/3, which it cannot through a proxy).
+     */
+    private static final java.util.Map<String, java.util.Set<String>> FAILED = new java.util.concurrent.ConcurrentHashMap<>();
+
+    /** "host|net" -> until when it goes straight; kept on the phone. */
+    private static final java.util.Map<String, Long> DIRECT = new java.util.concurrent.ConcurrentHashMap<>();
+    private static final long DIRECT_MS = 7L * 24 * 3600_000;
+    private static volatile boolean directLoaded;
+    /**
+     * Hosts just switched to straight: when their page fails, it is loaded again, up to twice in the first
+     * {@link #SETTLE_MS} (WebView takes the new proxy rules a moment later, so the first reload may still go
+     * through the proxy); value: {reloads left, when switched}.
+     */
+    private static final java.util.Map<String, long[]> RELOAD = new java.util.concurrent.ConcurrentHashMap<>();
+    private static final long SETTLE_MS = 15_000;
+    private static volatile String appliedNet;
+    private static volatile boolean watching;
+
+    static void failed(String host, String key, String mode) {
+        java.util.Set<String> f = FAILED.computeIfAbsent(key, k -> java.util.concurrent.ConcurrentHashMap.newKeySet());
+        f.add(mode);
+        for (String m : MODES) if (!f.contains(m)) return;
+        if (!f.contains("plain")) return;
+        FAILED.remove(key);
+        BAD.remove(key);
+        WORKED.remove(key);
+        goDirect(host, key);
+    }
+
+    private static void goDirect(String host, String key) {
+        loadDirect();
+        DIRECT.put(key, System.currentTimeMillis() + DIRECT_MS);
+        saveDirect();
+        RELOAD.put(host, new long[]{2, System.currentTimeMillis()});
+        NetLog.add("tách gói: " + host + " bị cắt với mọi kiểu tách trên mạng này: từ nay trang này đi thẳng trên mạng này");
+        if (app != null) App.MAIN.post(() -> apply(app, null));
+    }
+
+    /** Whether this server goes straight on the network the phone is on now. */
+    static boolean direct(String host) {
+        if (host == null) return false;
+        loadDirect();
+        Long until = DIRECT.get(host + "|" + netKind());
+        return until != null && until > System.currentTimeMillis();
+    }
+
+    /** The page of a host just switched to straight failed once more: load it again, once. */
+    static boolean takeReload(String host) {
+        long[] r = host == null ? null : RELOAD.get(host);
+        if (r == null) return false;
+        if (System.currentTimeMillis() - r[1] > SETTLE_MS) { RELOAD.remove(host); return false; }
+        if (r[0] <= 0) return false;   // kept until SETTLE_MS: an error now says nothing about going straight
+        r[0]--;
+        return true;
+    }
+
+    /** Going straight failed too: the next load splits again. */
+    static void directFailed(String host) {
+        if (host == null) return;
+        long[] r = RELOAD.get(host);
+        if (r != null && System.currentTimeMillis() - r[1] <= SETTLE_MS) return;   // may still have gone through the proxy
+        RELOAD.remove(host);
+        loadDirect();
+        if (DIRECT.remove(host + "|" + netKind()) == null) return;
+        saveDirect();
+        NetLog.add("tách gói: " + host + " đi thẳng cũng lỗi: lần sau quay lại tách gói");
+        if (app != null) App.MAIN.post(() -> apply(app, null));
+    }
+
+    static int directCount() { loadDirect(); return DIRECT.size(); }
+
+    /** Forgets every server that goes straight. */
+    static void clearDirect() {
+        loadDirect();
+        DIRECT.clear();
+        saveDirect();
+        if (app != null) App.MAIN.post(() -> apply(app, null));
+    }
+
+    private static java.util.List<String> directHosts(String net) {
+        loadDirect();
+        java.util.List<String> o = new java.util.ArrayList<>();
+        long now = System.currentTimeMillis();
+        for (java.util.Map.Entry<String, Long> e : DIRECT.entrySet()) {
+            String k = e.getKey();
+            int bar = k.lastIndexOf('|');
+            if (bar > 0 && k.substring(bar + 1).equals(net) && e.getValue() > now) o.add(k.substring(0, bar));
+        }
+        return o;
+    }
+
+    private static android.content.SharedPreferences sp() {
+        return app == null ? null : app.getSharedPreferences("webfrag", Context.MODE_PRIVATE);
+    }
+
+    private static synchronized void loadDirect() {
+        if (directLoaded) return;
+        android.content.SharedPreferences p = sp();
+        if (p == null) return;
+        directLoaded = true;
+        long now = System.currentTimeMillis();
+        for (String line : p.getStringSet("direct", java.util.Collections.emptySet())) {
+            int t = line.lastIndexOf('=');
+            if (t <= 0) continue;
+            try {
+                long until = Long.parseLong(line.substring(t + 1));
+                if (until > now) DIRECT.put(line.substring(0, t), until);
+            } catch (NumberFormatException ignored) { }
+        }
+    }
+
+    private static void saveDirect() {
+        android.content.SharedPreferences p = sp();
+        if (p == null) return;
+        java.util.Set<String> out = new java.util.HashSet<>();
+        for (java.util.Map.Entry<String, Long> e : DIRECT.entrySet()) out.add(e.getKey() + "=" + e.getValue());
+        p.edit().putStringSet("direct", out).apply();
+    }
+
+    /** Wi-Fi to mobile data and back: the servers that go straight differ, so WebView is pointed again. */
+    private static void watchNetwork(Context a) {
+        if (watching) return;
+        try {
+            android.net.ConnectivityManager cm = a.getSystemService(android.net.ConnectivityManager.class);
+            if (cm == null) return;
+            cm.registerDefaultNetworkCallback(new android.net.ConnectivityManager.NetworkCallback() {
+                @Override public void onCapabilitiesChanged(android.net.Network n, android.net.NetworkCapabilities nc) {
+                    String now = netKind();
+                    if (now.equals(appliedNet) || !Prefs.webFrag(a)) return;
+                    appliedNet = now;
+                    if (!directHosts(now).isEmpty() || directCount() > 0) App.MAIN.post(() -> apply(a, null));
+                }
+            });
+            watching = true;
+        } catch (RuntimeException ignored) { }
     }
 
     /** "wifi" or "mobile" (or "other"): a way that works on one network may not on another. */
@@ -343,6 +492,8 @@ final class WebFrag {
             }
             closeQuietly(up);
             up = null;
+            failed(host, key, mode);
+            if (direct(host)) return null;   // every way failed: the browser loads the page again, straight
         }
         return null;
     }
@@ -530,6 +681,9 @@ final class WebFrag {
     static String status(Context c) {
         if (!supported()) return "WebView của máy chưa hỗ trợ đổi proxy";
         if (!Prefs.webFrag(c)) return "Đang tắt";
-        return port() > 0 ? "Đang chạy · " + modeName(c).toLowerCase(Locale.ROOT) : "Bật khi mở trình duyệt";
+        app = c.getApplicationContext();
+        int d = directCount();
+        return (port() > 0 ? "Đang chạy · " + modeName(c).toLowerCase(Locale.ROOT) : "Bật khi mở trình duyệt")
+                + (d > 0 ? " · " + d + " trang đi thẳng vì bị cắt với mọi kiểu" : "");
     }
 }

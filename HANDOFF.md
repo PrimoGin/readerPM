@@ -1,6 +1,6 @@
 # HANDOFF – readerPM
 
-Tài liệu bàn giao cho phiên làm việc sau. Viết ngày 16/12/2026, cập nhật lần cuối **26/12/2026 14:10 trên nhánh `claude/project-thread-4u05yu`** (đọc mục 0 trước). Ban đầu viết đối chiếu giữa phiên build cũ trên claude.ai ("Ứng dụng APK đọc file PikPak", 266 lượt, đọc hết từ lượt 0 đến 265) và mã nguồn trong repo lúc này.
+Tài liệu bàn giao cho phiên làm việc sau. Viết ngày 16/12/2026, cập nhật lần cuối **26/12/2026 14:12 trên nhánh `claude/project-thread-4u05yu`** (đọc mục 0 trước). Ban đầu viết đối chiếu giữa phiên build cũ trên claude.ai ("Ứng dụng APK đọc file PikPak", 266 lượt, đọc hết từ lượt 0 đến 265) và mã nguồn trong repo lúc này.
 
 > Không có token, mật khẩu hay khoá nào trong file này. Chỉ ghi **tên** secret.
 
@@ -8,7 +8,7 @@ Tài liệu bàn giao cho phiên làm việc sau. Viết ngày 16/12/2026, cập
 
 ## 0. Bắt đầu ở đây (cập nhật 26/12/2026 12:55) – đọc trước nhất
 
-### ▶ Trạng thái mới nhất (26/12/2026 14:10) – đọc cái này trước
+### ▶ Trạng thái mới nhất (26/12/2026 14:12) – đọc cái này trước
 - **Bản chính (tag `latest`):** **4.8.2** (versionCode 55), `main` = `dfb98d8`, 20/12/2026. Chưa gộp gì mới vào `main`; chỉ gộp/phát hành khi Sơn nói.
 - **26/12 12:37 Sơn thử `3d90c90`: trang đó đã bắt được link.** Hai chỗ chưa ổn: mục tải và nhật ký ghi "127.0.0.1", và nút X ở dòng tải không bấm được (dòng đã huỷ hiện dấu X chỉ là biểu tượng; bấm vào dòng mở nhật ký, phải "Xoá các mục đã xong"). Sơn hỏi cách tải bên iOS có giống không. → mục **15bc**, dựng ở `62161a2`.
 - **26/12 12:52 Sơn: link lấy từ trang không phát được bằng trình phát của app.** VLC thoát luôn; ExoPlayer đọc được độ dài (1:59:04) rồi báo ERROR_CODE_IO_NETWORK_CONNECTION_FAILED. → mục **15bd**, dựng ở `62161a2`.
@@ -16,8 +16,9 @@ Tài liệu bàn giao cho phiên làm việc sau. Viết ngày 16/12/2026, cập
 - **26/12 13:13 Sơn thử `62161a2` (trên 4G, Wi‑Fi vẫn bị trang chặn):** ExoPlayer xem link lấy từ trang bình thường. VLC chưa phát được phút nào, rồi app bị hệ thống đóng vì treo (ANR: `VlcPlayerActivity.onStop` → `MediaPlayer.stop` trên luồng chính chờ luồng đọc của VLC, luồng này chờ `HlsProxy.load` đang tải một mảnh). → mục **15be**. 13:18 Sơn chọn thêm **"Nhật ký mạng"** vào cùng bản (mục **15bf**). Cả hai dựng ở `fd81351`.
 - **26/12 13:35 Sơn gửi Nhật ký mạng (Wi‑Fi):** tách gói nối được máy chủ của trang trong 515 ms (DNS riêng), 30 giây sau trang báo ERR_TIMED_OUT. Chữ "sau 3 ms" là đo sai (WebView chỉ gọi `onPageStarted` khi trang đã về, kể cả trang lỗi), thời gian thật khoảng 30 s. Nghĩa là nối được nhưng không nhận được trả lời: chặn sau khi nối (nhà mạng lọc gói, hoặc phía trang). → mục **15bg**, chưa dựng: đo đúng thời gian, ghi số byte gửi/nhận của mỗi đường tách gói không nhận được gì. 13:39 Sơn đổi sang "Tách tên trang thành nhiều gói nhỏ" trên Wi‑Fi vẫn không vào được → không phải kiểu tách gói; không đổi mặc định. 13:54 Sơn: trình duyệt trong app readerPM **iOS** không vào được cả Google, cả trên 4G (kênh iOS đang xem, chưa rõ Safari). Không có bằng chứng Wi‑Fi nhà Sơn mất mạng. **Nguyên nhân Android không vào trang trên Wi‑Fi vẫn chưa rõ.** 13:55 Safari vào Google bình thường (mạng ổn). Đoán: nhà mạng Wi‑Fi lọc được kiểu tách gói. 14:00 Sơn chọn "Làm đi": tách gói tự đổi kiểu khi máy chủ im lặng → mục **15bi**, chưa dựng.
 - **26/12 13:38 Nhật ký mạng tiếp (dòng sau 13:36 là 4G):** trình phát mở danh sách lấy từ trang 5 ms; mảnh 0 131 KB/2,1 s, mảnh 1 531 KB/8,4 s, mảnh 2 1446 KB/21,7 s, đều qua tách gói: mỗi kết nối chỉ khoảng 65 KB/s, chậm hơn tốc độ phim cần. Tải về được vì chạy 8 kết nối cùng lúc. → mục **15bh**, chưa dựng: `HlsProxy` lấy trước 5 mảnh song song, xin trước khi mảnh đang phát về. 13:50 Sơn: lần đó là VLC (ExoPlayer cùng link phát được). VLC mặc định chờ đủ 20 s phim mới bắt đầu (mức đệm "Lớn"), ExoPlayer chỉ ~2,5 s; ở ~65 KB/s một kết nối thì VLC phải chờ hơn 1 phút. Thêm vào 15bh: VLC qua `HlsProxy` chỉ chờ 3 s và không dùng bộ đọc trước riêng của VLC.
-- **Bản thử hiện tại (tag `test`):** run `51909047645`, commit `fd81351` (26/12 13:28, Sơn nói Build 13:25): có 15be + 15bf. APK arm64 93.716.183 B, cùng chứng chỉ, có mã mới (Nhật ký mạng, dòng mảnh của trình phát). Chờ Sơn thử VLC với link lấy từ trang; nếu không phát, chép Nhật ký mạng.
-- **Bản thử trước:** run `51906893070`, commit `62161a2` (26/12 13:07): 15bc + 15bd. ExoPlayer phát được link lấy từ trang; VLC không.
+- **Bản thử hiện tại (tag `test`):** run `51913542627`, commit `fe437f4` (26/12 14:11, Sơn nói Build 14:09): có 15bg + 15bh + 15bi. APK arm64 93.717.459 B, cùng chứng chỉ, có mã mới. Chờ Sơn thử: VLC với link lấy từ trang, trang trên Wi‑Fi (tách gói tự đổi kiểu), rồi chép Nhật ký mạng.
+- **Bản thử trước:** run `51909047645`, commit `fd81351` (26/12 13:28): 15be + 15bf.
+- **Bản trước nữa:** run `51906893070`, commit `62161a2` (26/12 13:07): 15bc + 15bd. ExoPlayer phát được link lấy từ trang; VLC không.
 - **Bản trước nữa:** run `51902505817`, commit `3d90c90`, 26/12/2026 12:25, `readerPM-arm64-v8a.apk` 93.711.275 byte, cùng chứng chỉ (SHA-256 `c7506ac4…a676`). Gồm 15at → 15bb (Sơn 12:22: "Build"). Đã mở APK: có `assets/capture.js` và mã mới (foundText, webViewOn). Chưa thử trên máy. Bản thử trước: run `51790647257`, `723317b` (25/12 20:16, 93.705.816 byte).
 - **26/12 12:06 Sơn gửi 2 nhật ký của phim Sơn thử trên `723317b`:** lượt 25/12 23:42 xong 708 MB, chỉ 1 mảnh 404 (máy chủ báo code=4008 not found) và được ở vòng hỏi lại 1. Lượt 22:58 nhiều mảnh 404 ngay đầu, IP khác (một nút cache khác); nhật ký Sơn dán bị cắt nên chưa rõ kết quả. Có vẻ nút cache chưa có mảnh, hỏi lại sau là được: vòng hỏi lại làm đúng việc. Sơn cũng báo **có trang không bắt được link video nữa** (app iPhone vẫn bắt được) → mục **15az** (dựng ở `3d90c90`). 12:13 Sơn gửi video màn hình: trang tải bình thường và **phim phát được** nhưng không hiện mục tải (Xem/Tải), nên nghi vấn tải lại trang của 15az không phải nguyên nhân của trang này. Nguyên nhân có lẽ: Android chỉ bắt link theo đuôi địa chỉ (.m3u8, .mp4…), iOS bắt cả theo nội dung trả về (`CaptureScript.swift`). 12:14 Sơn hỏi đã so với iOS chưa (iOS cùng trang vẫn hiện HLS): đã chuyển cách bắt link của iOS sang Android, mục **15ba** (dựng ở `3d90c90`). 12:19 Sơn: trước đây Android vẫn bắt được trang này (không nhớ bản thử nào). Rà lại: phần bắt link không đổi từ 17/12 (chỉ thêm chép header ở 15ay); tìm ra một lỗ hổng cũ: yêu cầu đi qua service worker của trang không được dò link (mục **15bb**), hợp với "trước bắt được, giờ không". Đã sửa, dựng ở `3d90c90`.
 - **Nhật ký từ `43959e5` (Sơn 20:00):** link không hết hạn (đọc lại danh sách y như cũ), 1 luồng cũng vậy. Các mảnh nằm trên kho ảnh của một CDN lớn (đuôi .png), trả 404 kèm JSON ~250 byte lúc có lúc không: một mảnh lần đầu 404, 11 giây sau được; ba mảnh bị bỏ sau ~15 giây. Trang vẫn phát phim bình thường từ đầu. → mục **15ay**.
@@ -28,9 +29,9 @@ Tài liệu bàn giao cho phiên làm việc sau. Viết ngày 16/12/2026, cập
   - **15av:** chỉnh phụ đề (sớm muộn, cỡ chữ, vị trí), bảng tên riêng khi dịch, phụ đề song song (bản dịch trên, tiếng gốc nhỏ dưới) như iOS.
   - **Bài thử:** `tools/tests/hls/run.sh` (cách chạy ở 15au), 45/45 đạt (15ax thêm 10, 15ay thêm 5, 15az thêm 1, 15bc thêm 1); `node tools/tests/capture/run.js` 4/4.
   - **15aw:** sửa app văng ở viên "Chuẩn bị phụ đề" (`WaitCard`, log Sơn gửi 18:30) và 2 chỗ cùng kiểu. Bản `3f3f90b` và mọi bản từ 15w (20/12, gồm 4.8 → 4.8.2) đều còn lỗi này; có trong bản thử mới.
-  - **15bi (chưa dựng):** tách gói giữ lời chào TLS của trình duyệt; máy chủ im 6 s thì nối lại và gửi bằng kiểu tách khác (cuối cùng là không tách); kiểu được thì nhớ theo máy chủ + loại mạng (Wi‑Fi/di động) cho lần sau.
-  - **15bh (chưa dựng):** `HlsProxy` lấy trước 5 mảnh cùng lúc (trước là 2, sau khi mảnh hiện tại về), giữ 16 mảnh, bỏ mảnh lấy trước khi người xem tua đi chỗ khác; VLC qua `HlsProxy` chỉ chờ 3 s phim trước khi phát (trước 20 s).
-  - **15bg (chưa dựng):** Nhật ký mạng đo thời gian trang từ lúc gửi yêu cầu (không còn "3 ms" sai); tách gói ghi dòng "nối được nhưng không nhận được gì trong N s (đã gửi X B, kiểu …)"; mỗi dòng ghi loại mạng [Wi-Fi]/[4G/5G].
+  - **15bi (dựng ở `fe437f4`):** tách gói giữ lời chào TLS của trình duyệt; máy chủ im 6 s thì nối lại và gửi bằng kiểu tách khác (cuối cùng là không tách); kiểu được thì nhớ theo máy chủ + loại mạng (Wi‑Fi/di động) cho lần sau.
+  - **15bh (dựng ở `fe437f4`):** `HlsProxy` lấy trước 5 mảnh cùng lúc (trước là 2, sau khi mảnh hiện tại về), giữ 16 mảnh, bỏ mảnh lấy trước khi người xem tua đi chỗ khác; VLC qua `HlsProxy` chỉ chờ 3 s phim trước khi phát (trước 20 s).
+  - **15bg (dựng ở `fe437f4`):** Nhật ký mạng đo thời gian trang từ lúc gửi yêu cầu (không còn "3 ms" sai); tách gói ghi dòng "nối được nhưng không nhận được gì trong N s (đã gửi X B, kiểu …)"; mỗi dòng ghi loại mạng [Wi-Fi]/[4G/5G].
   - **15bf (dựng ở `fd81351`):** Cài đặt → Ứng dụng → "Nhật ký mạng" (Sao chép, Xoá): trang mở/lỗi/mã trả về, tách gói nối được hay không, trình phát mở danh sách và từng mảnh (bao lâu, cách nào).
   - **15be (dựng ở `fd81351`):** dừng VLC ngoài luồng chính (hết treo app khi đóng); trình phát xin mảnh mỗi cách 1 lần, chờ nối 8 s, đường không tới được thì bỏ cả cách không tên trang của đường đó; đóng trình phát thì `HlsProxy` ngừng tải trước.
   - **15bd (dựng ở `62161a2`):** trình phát (VLC và ExoPlayer) phát danh sách lấy từ trang qua `HlsProxy`, đi qua tách gói như trình duyệt và tải về; `HlsProxy` có 2 đường như tải về.
@@ -55,8 +56,8 @@ Mục này viết để một chat Claude mới (claude.ai, không có bộ nh�
 **Đang ở đâu**
 - **Nhánh làm việc:** `claude/project-thread-4u05yu` trên repo `PrimoGin/readerPM` (công khai từ 25/12). Tách từ `main` 4.6.6 (`ed0bb4b`) ngày 17/12; mỗi lần phát hành (4.6.7 → 4.8.2) đã đẩy nhánh vào `main`; nay có thêm 15am → 15av chưa gộp. Mọi việc từ 17/12 chiều tới nay nằm ở đây. Các mục 0b, 3, 13 nhắc nhánh `claude/project-thread-28civd` là chuyện cũ: nhánh đó đã gộp vào `main` khi phát hành 4.6.6.
 - **Bản chính thức (tag `latest`, app tự cập nhật từ đây):** **4.8.2** (versionCode 55), phát hành 20/12/2026 ~15:45, `main` = `dfb98d8`. Bản kế: Sơn chọn số (có thể 4.8.3/56). Các lần phát hành: 4.8.1/54 (`e2c6fbe`, 20/12, 15ak), 4.8/53 (`9da9d0c`, 20/12, 15v–15aj), 4.7/52 (`f30a613`, 19/12 ~23:00, 15u), 4.6.9/51 (`09d41d0`, 15t), 4.6.8/50 (`728dd12`, 15s), 4.6.7/49 (`505157d`, 19/12, 15 → 15r; mục 17), 4.6.6/48 (17/12).
-- **Bản thử mới nhất (tag `test`, pre-release trên repo public `PrimoGin/readerPM-Public-APK`):** run `51909047645`, commit `fd81351` (26/12 13:28, 93.716.183 byte, 15ap → 15bf); trước đó `62161a2`, `3d90c90`, `723317b` (25/12 20:16), `43959e5`, `3f3f90b`, `cb782c3`. Chứng chỉ phải là SHA-256 `c7506ac4b341d6f2e858e56e09cdb2d4c0b76cc1335640d8775efb762896a676`. Trong release `test` còn sót file `readerPM-armeabi-v7a.apk` cũ ngày 17/12 (không dùng).
-- **Mọi mục 15a → 15av đã dựng** (bản thử hoặc phát hành); 15am → 15av chỉ ở bản thử. 15aw, 15ax: dựng ở `43959e5`; 15ay ở `723317b`; chỉ ở bản thử. 15az, 15ba, 15bb ở `3d90c90`; 15bc, 15bd ở `62161a2`; chỉ ở bản thử. 15be, 15bf ở `fd81351`. **15bg, 15bh, 15bi đã viết, chưa dựng.**
+- **Bản thử mới nhất (tag `test`, pre-release trên repo public `PrimoGin/readerPM-Public-APK`):** run `51913542627`, commit `fe437f4` (26/12 14:11, 93.717.459 byte, 15ap → 15bi); trước đó `fd81351`, `62161a2`, `3d90c90`, `723317b` (25/12 20:16), `43959e5`, `3f3f90b`, `cb782c3`. Chứng chỉ phải là SHA-256 `c7506ac4b341d6f2e858e56e09cdb2d4c0b76cc1335640d8775efb762896a676`. Trong release `test` còn sót file `readerPM-armeabi-v7a.apk` cũ ngày 17/12 (không dùng).
+- **Mọi mục 15a → 15av đã dựng** (bản thử hoặc phát hành); 15am → 15av chỉ ở bản thử. 15aw, 15ax: dựng ở `43959e5`; 15ay ở `723317b`; chỉ ở bản thử. 15az, 15ba, 15bb ở `3d90c90`; 15bc, 15bd ở `62161a2`; chỉ ở bản thử. 15be, 15bf ở `fd81351`. 15bg, 15bh, 15bi ở `fe437f4`.
 
 **Các lần dựng bản thử trên nhánh này** (đều lên tag `test`, cùng chứng chỉ):
 
@@ -97,7 +98,8 @@ Mục này viết để một chat Claude mới (claude.ai, không có bộ nh�
 | 51790647257 | 723317b | 15ay: mảnh 404 hỏi lại theo vòng, hỏi như trang, đổi đường | 93.705.816 B |
 | 51902505817 | 3d90c90 | 15az–15bb: bắt link như iOS, qua service worker, tải lại trang đầu, nhật ký gọn | 93.711.275 B |
 | 51906893070 | 62161a2 | 15bc–15bd: chữ nguồn thay 127.0.0.1, nút X, lưu danh sách lấy từ trang, phát nó qua HlsProxy + tách gói | 93.712.811 B |
-| 51909047645 | fd81351 | 15be–15bf: VLC dừng ngoài luồng chính, trình phát xin mảnh nhanh hơn, Nhật ký mạng (bản thử hiện tại) | 93.716.183 B |
+| 51909047645 | fd81351 | 15be–15bf: VLC dừng ngoài luồng chính, trình phát xin mảnh nhanh hơn, Nhật ký mạng | 93.716.183 B |
+| 51913542627 | fe437f4 | 15bg–15bi: nhật ký mạng đo đúng + loại mạng, VLC chờ 3 s + 5 mảnh cùng lúc, tách gói tự đổi kiểu (bản thử hiện tại) | 93.717.459 B |
 
 (Các run lỗi biên dịch, đã sửa ngay ở run sau: `50141845962`, `50450154415`, `50511689443`, `50592492747`, `50605471693`. Cột APK để trống là chưa ghi cỡ lúc đó.)
 
@@ -977,7 +979,7 @@ Sơn hỏi có xem được nhật ký mạng không. Trước đây app chỉ c
 - Trình phát (`HlsProxy`): mở danh sách (bao lâu, lỗi gì), từng mảnh: dung lượng, bao lâu, cách nào được (có/không tên trang, qua tách gói/đi thẳng), các cách hỏng (dòng của `HlsGrab.anyWay`), mảnh không lấy được.
 - Biên dịch không có lỗi mới; bài thử 45/45.
 
-### 15bg. Nhật ký mạng: đo đúng giờ trang, đường tách gói không nhận được gì (26/12/2026 13:35–13:45; CHƯA dựng)
+### 15bg. Nhật ký mạng: đo đúng giờ trang, đường tách gói không nhận được gì (26/12/2026 13:35–13:45; dựng ở `fe437f4`)
 **Nhật ký Sơn gửi (Wi‑Fi, `fd81351`):** 13:34:53 tách gói nối được máy chủ của trang trong 515 ms (DNS riêng, IP của một mạng phân phối); 13:35:23 trang lỗi ERR_TIMED_OUT "sau 3 ms", cùng giây "tải xong 15 ms".
 **Đọc:** `loadStart` đặt ở `onPageStarted`, mà WebView (Chromium) chỉ gọi hàm này khi trang đã về, kể cả trang lỗi, nên "3 ms" là đo sai. Từ lúc nối được tới lúc báo lỗi là 30 s: kết nối tới máy chủ được nhưng không có trả lời (bắt tay TLS treo). Có thể là chặn sau khi nối (nhà mạng hoặc phía trang) hoặc mạng Wi‑Fi trục trặc; **chưa rõ**. 13:54: trình duyệt của app readerPM iOS cũng không vào được Google, cả trên 4G (kênh iOS đang xem). Bản có 15bg ghi số byte gửi/nhận sẽ giúp phân biệt. "tải xong 15 ms" là trang lỗi của WebView.
 **Đã làm:**
@@ -987,13 +989,13 @@ Sơn hỏi có xem được nhật ký mạng không. Trước đây app chỉ c
 - 13:39 Sơn thử "Tách tên trang thành nhiều gói nhỏ" trên Wi‑Fi: vẫn không vào. 13:54: trình duyệt của app readerPM iOS cũng không vào được Google, cả trên 4G (việc của kênh iOS). Nguyên nhân Android không vào trang trên Wi‑Fi **chưa rõ** (không phải kiểu tách gói). Không đổi mặc định tách gói. Lời đề nghị cũ: trên Wi‑Fi đổi "Cách tách gói" (Cài đặt hoặc bảng Chặn quảng cáo trong trình duyệt) sang "Tách tên trang thành nhiều gói nhỏ" hoặc kiểu khác rồi thử lại; được thì là nhà mạng lọc kiểu mới.
 - Biên dịch không có lỗi mới.
 
-### 15bh. Bộ chuyển của trình phát lấy nhiều mảnh cùng lúc (26/12/2026 13:38–13:50; CHƯA dựng)
+### 15bh. Bộ chuyển của trình phát lấy nhiều mảnh cùng lúc (26/12/2026 13:38–13:50; dựng ở `fe437f4`)
 **Nhật ký mạng Sơn gửi (4G, `fd81351`):** mở danh sách lấy từ trang 5 ms; tách gói nối máy chủ mảnh 527 ms; mảnh 0 131 KB trong 2,1 s, mảnh 1 531 KB trong 8,4 s, mảnh 2 1.446 KB trong 21,7 s (có Referer, qua tách gói). Cả ba đều khoảng 65 KB/s: mỗi kết nối chỉ được chừng đó (do máy chủ hoặc nhà mạng), không phải mảnh chậm dần. Một mảnh ~6 s phim nặng ~1,4 MB, cần ~240 KB/s, nên một kết nối một lúc không đủ. Tải về được vì chạy 8 kết nối cùng lúc. Chưa rõ lần này là VLC hay ExoPlayer (đã hỏi Sơn).
 **Đã làm (`HlsProxy`):** lấy trước 5 mảnh cùng lúc (`AHEAD_PIECES`, 5 luồng; trước là 2 mảnh, 3 luồng), xin ngay khi trình phát hỏi một mảnh (trước là chờ mảnh đó về mới xin tiếp); giữ 16 mảnh trên đĩa (trước 10); mảnh lấy trước không còn gần chỗ đang xem (tua) thì bỏ (`Film.at`). Ít hơn 8 kết nối của tải về để khỏi hỏi trang quá dồn.
 - 13:50 Sơn: lần chậm đó là **VLC**; ExoPlayer cùng link phát được. Khác nhau: VLC chờ đủ `network-caching` mới phát, mức đệm mặc định "Lớn" = 20 s phim (`vlcCaching`), ExoPlayer chỉ chờ ~2,5 s. Ở ~65 KB/s một kết nối, 20 s phim (~4 mảnh) mất hơn 1 phút. Sửa: `vlcCaching()` = 3 s khi phim đi qua `HlsProxy` (`webUrl != null`), và bỏ `prefetch-buffer-size` của VLC lúc đó (`HlsProxy` đã lấy trước).
 - Bài thử 45/45; biên dịch không lỗi mới.
 
-### 15bi. Tách gói tự đổi kiểu khi máy chủ im lặng (26/12/2026 13:55–14:10; Sơn: "Làm đi"; CHƯA dựng)
+### 15bi. Tách gói tự đổi kiểu khi máy chủ im lặng (26/12/2026 13:55–14:10; Sơn: "Làm đi"; dựng ở `fe437f4`)
 **Bối cảnh:** trên Wi‑Fi, Android nối được máy chủ của trang (0,5 s, DNS riêng chạy đúng) nhưng sau lời chào đã tách gói thì không nhận được gì, 30 s sau trang báo hết giờ; trên 4G thì qua. Đổi tay sang "nhiều gói nhỏ" cũng không qua. Safari trên iPhone vào Google bình thường (mạng ổn). Đoán: nhà mạng Wi‑Fi (khác nhà mạng 4G) lọc được kiểu tách. Trước đây tách gói không có đường lui, cứ chờ tới khi trình duyệt bỏ.
 **Đã làm (`WebFrag`):**
 1. `readHello`: đọc trọn bản ghi TLS đầu (ClientHello) của trình duyệt và giữ lại; `writeHello(out, rec, mode)` gửi theo kiểu `both/tcp/tls/many` hoặc `plain` (không tách). Thay `sendFirst`.

@@ -27,7 +27,7 @@ Tài liệu bàn giao cho phiên làm việc sau. Viết ngày 16/12/2026, cập
   - **15av:** chỉnh phụ đề (sớm muộn, cỡ chữ, vị trí), bảng tên riêng khi dịch, phụ đề song song (bản dịch trên, tiếng gốc nhỏ dưới) như iOS.
   - **Bài thử:** `tools/tests/hls/run.sh` (cách chạy ở 15au), 45/45 đạt (15ax thêm 10, 15ay thêm 5, 15az thêm 1, 15bc thêm 1); `node tools/tests/capture/run.js` 4/4.
   - **15aw:** sửa app văng ở viên "Chuẩn bị phụ đề" (`WaitCard`, log Sơn gửi 18:30) và 2 chỗ cùng kiểu. Bản `3f3f90b` và mọi bản từ 15w (20/12, gồm 4.8 → 4.8.2) đều còn lỗi này; có trong bản thử mới.
-  - **15bg (chưa dựng):** Nhật ký mạng đo thời gian trang từ lúc gửi yêu cầu (không còn "3 ms" sai); tách gói ghi dòng "nối được nhưng không nhận được gì trong N s (đã gửi X B, kiểu …)".
+  - **15bg (chưa dựng):** Nhật ký mạng đo thời gian trang từ lúc gửi yêu cầu (không còn "3 ms" sai); tách gói ghi dòng "nối được nhưng không nhận được gì trong N s (đã gửi X B, kiểu …)"; mỗi dòng ghi loại mạng [Wi-Fi]/[4G/5G].
   - **15bf (dựng ở `fd81351`):** Cài đặt → Ứng dụng → "Nhật ký mạng" (Sao chép, Xoá): trang mở/lỗi/mã trả về, tách gói nối được hay không, trình phát mở danh sách và từng mảnh (bao lâu, cách nào).
   - **15be (dựng ở `fd81351`):** dừng VLC ngoài luồng chính (hết treo app khi đóng); trình phát xin mảnh mỗi cách 1 lần, chờ nối 8 s, đường không tới được thì bỏ cả cách không tên trang của đường đó; đóng trình phát thì `HlsProxy` ngừng tải trước.
   - **15bd (dựng ở `62161a2`):** trình phát (VLC và ExoPlayer) phát danh sách lấy từ trang qua `HlsProxy`, đi qua tách gói như trình duyệt và tải về; `HlsProxy` có 2 đường như tải về.
@@ -979,6 +979,7 @@ Sơn hỏi có xem được nhật ký mạng không. Trước đây app chỉ c
 **Đọc:** `loadStart` đặt ở `onPageStarted`, mà WebView (Chromium) chỉ gọi hàm này khi trang đã về, kể cả trang lỗi, nên "3 ms" là đo sai. Từ lúc nối được tới lúc báo lỗi là 30 s: kết nối tới máy chủ được nhưng không có trả lời (bắt tay TLS treo). Hợp với chặn sau khi nối: nhà mạng lọc gói kiểu mới trên đường Wi‑Fi, hoặc phía trang bỏ qua địa chỉ nhà Sơn. 4G vẫn vào được, và 12:37 Wi‑Fi còn vào được, nên không phải lỗi mã app. "tải xong 15 ms" là trang lỗi của WebView.
 **Đã làm:**
 1. `TabClient.shouldInterceptRequest`: yêu cầu trang chính thì đặt `loadStart` (lúc gửi); `onPageStarted` chỉ đặt khi chưa có.
+3. `NetLog.add`: mỗi dòng mở đầu bằng loại mạng đang dùng ([Wi-Fi], [4G/5G], kèm VPN nếu có), vì Sơn gửi nhật ký trộn dòng Wi‑Fi và 4G (dòng 13:36:19 "tải xong 2788 ms" là lúc đã sang 4G).
 2. `WebFrag.serve`/`pipe`: đếm byte mỗi chiều; đường nào đóng mà không nhận được byte nào thì ghi "tách gói: <máy chủ> nối được nhưng không nhận được gì trong N s (đã gửi X B, kiểu <cách tách>)".
 - Đề nghị Sơn: trên Wi‑Fi đổi "Cách tách gói" (Cài đặt hoặc bảng Chặn quảng cáo trong trình duyệt) sang "Tách tên trang thành nhiều gói nhỏ" hoặc kiểu khác rồi thử lại; được thì là nhà mạng lọc kiểu mới.
 - Biên dịch không có lỗi mới.

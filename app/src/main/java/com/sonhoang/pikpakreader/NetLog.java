@@ -29,7 +29,24 @@ final class NetLog {
 
     static void add(String line) {
         File f = file();
-        if (f != null) DlLog.add(f, line);
+        if (f != null) DlLog.add(f, "[" + net() + "] " + line);
+    }
+
+    /** Wi-Fi or mobile data, on every line (Sơn 26/12: lines from Wi-Fi and 4G were mixed up). */
+    private static String net() {
+        try {
+            android.net.ConnectivityManager cm = App.MAIN_CONTEXT == null ? null
+                    : App.MAIN_CONTEXT.getSystemService(android.net.ConnectivityManager.class);
+            android.net.NetworkCapabilities nc = cm == null ? null : cm.getNetworkCapabilities(cm.getActiveNetwork());
+            if (nc == null) return "không mạng";
+            String vpn = nc.hasTransport(android.net.NetworkCapabilities.TRANSPORT_VPN) ? " VPN" : "";
+            if (nc.hasTransport(android.net.NetworkCapabilities.TRANSPORT_WIFI)) return "Wi-Fi" + vpn;
+            if (nc.hasTransport(android.net.NetworkCapabilities.TRANSPORT_CELLULAR)) return "4G/5G" + vpn;
+            if (nc.hasTransport(android.net.NetworkCapabilities.TRANSPORT_ETHERNET)) return "cáp" + vpn;
+            return vpn.isEmpty() ? "mạng khác" : "VPN";
+        } catch (RuntimeException e) {
+            return "?";
+        }
     }
 
     /** A line that is written once per {@code key} every 5 minutes (a server reached again and again). */

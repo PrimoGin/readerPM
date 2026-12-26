@@ -174,8 +174,18 @@ final class WebFrag {
             sendFirst(cin, uout, Prefs.webFragMode(app));
             Socket u = up;
             java.util.concurrent.atomic.AtomicLong last = new java.util.concurrent.atomic.AtomicLong(System.currentTimeMillis());
-            POOL.execute(() -> pipe(u, client, last));
-            pipe(client, up, last);
+            // bytes each way, for "Nhật ký mạng": a tunnel that sent the greeting and got nothing back is a block after
+            // the connection (Sơn 26/12: the page "timed out" on Wi-Fi though the server was reached in 0.5 s)
+            java.util.concurrent.atomic.AtomicLong sent = new java.util.concurrent.atomic.AtomicLong(), got = new java.util.concurrent.atomic.AtomicLong();
+            long opened = System.currentTimeMillis();
+            String name = host;
+            POOL.execute(() -> {
+                pipe(u, client, last, got);
+                long ms = System.currentTimeMillis() - opened;
+                if (got.get() == 0) NetLog.add("tách gói: " + name + " nối được nhưng không nhận được gì trong " + ms / 1000 + " s (đã gửi "
+                        + sent.get() + " B, kiểu " + Prefs.webFragMode(app) + "): bị chặn sau khi nối hoặc máy chủ không trả lời");
+            });
+            pipe(client, up, last, sent);
         } catch (IOException | RuntimeException e) {
             closeQuietly(client);
             closeQuietly(up);
@@ -342,7 +352,7 @@ final class WebFrag {
     private static final long IDLE_MS = 5 * 60_000L;
 
     /** Copies one way until either side closes, or until nothing has moved in either way for IDLE_MS. */
-    private static void pipe(Socket from, Socket to, java.util.concurrent.atomic.AtomicLong last) {
+    private static void pipe(Socket from, Socket to, java.util.concurrent.atomic.AtomicLong last, java.util.concurrent.atomic.AtomicLong count) {
         byte[] buf = new byte[16384];
         try {
             InputStream in = from.getInputStream();
@@ -358,6 +368,7 @@ final class WebFrag {
                 }
                 if (n < 0) break;
                 last.set(System.currentTimeMillis());
+                count.addAndGet(n);
                 out.write(buf, 0, n);
                 out.flush();
             }

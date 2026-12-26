@@ -148,7 +148,7 @@ public class WebBrowserActivity extends AppCompatActivity {
         String url = "", title = "";
         boolean canBack, canFwd, start = true, desktop, docStart;
         /** When the current page began to load, for "Nhật ký mạng" (0: written). */
-        long loadStart;
+        volatile long loadStart;
         LinkedHashMap<String, String[]> media = new LinkedHashMap<>();
         List<PikPakApi.Share> shares = new ArrayList<>();
         String code;
@@ -1199,6 +1199,7 @@ public class WebBrowserActivity extends AppCompatActivity {
             String u = req.getUrl().toString();
             String reqHost = req.getUrl().getHost();
             if (req.isForMainFrame()) {
+                t.loadStart = System.currentTimeMillis();   // the request starts here; onPageStarted comes only once it commits
                 t.page = u;
                 t.blocked.set(0);
                 t.viaDoh = false;
@@ -1313,7 +1314,7 @@ public class WebBrowserActivity extends AppCompatActivity {
         public void onPageStarted(WebView view, String u, Bitmap favicon) {
             if (u == null || u.equals("about:blank")) return;
             t.page = u;
-            t.loadStart = System.currentTimeMillis();
+            if (t.loadStart == 0) t.loadStart = System.currentTimeMillis();
             if (!t.docStart) view.evaluateJavascript(pageScripts, null);
             if (t != active) {
                 if (!sameDocument(t.url, u)) { t.media = new LinkedHashMap<>(); t.shares = new ArrayList<>(); t.code = JavCode.find(u); }

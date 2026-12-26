@@ -169,7 +169,10 @@ final class WebFrag {
             // the browser's greeting, held so it can be sent again another way
             byte[] hello = readHello(cin);
             if (hello == null) { closeQuietly(client); closeQuietly(up); return; }
-            up = greet(host, port, up, hello, client);
+            java.util.concurrent.atomic.AtomicLong sent = new java.util.concurrent.atomic.AtomicLong(hello.length),
+                    got = new java.util.concurrent.atomic.AtomicLong();
+            long opened = System.currentTimeMillis();
+            up = greet(host, port, up, hello, client, got);
             if (up == null) { closeQuietly(client); return; }
             client.setSoTimeout(TICK_MS);
             up.setSoTimeout(TICK_MS);
@@ -177,10 +180,18 @@ final class WebFrag {
             up.setKeepAlive(true);
             Socket u = up;
             java.util.concurrent.atomic.AtomicLong last = new java.util.concurrent.atomic.AtomicLong(System.currentTimeMillis());
-            // a server silent after the greeting is written to "Nhật ký mạng" by greet(), with each way tried
-            java.util.concurrent.atomic.AtomicLong sent = new java.util.concurrent.atomic.AtomicLong(), got = new java.util.concurrent.atomic.AtomicLong();
-            POOL.execute(() -> pipe(u, client, last, got));
+            // a server silent after the greeting is written to "Nhật ký mạng" by greet(), with each way tried; when
+            // the tunnel ends, how much came each way (Sơn 26/12, Wi-Fi: the greeting got its answer, then the page
+            // still timed out: little received = the server's later packets are lost on the way)
+            String name = host;
+            java.util.concurrent.CountDownLatch down = new java.util.concurrent.CountDownLatch(1);
+            POOL.execute(() -> { pipe(u, client, last, got); down.countDown(); });
             pipe(client, up, last, sent);
+            try { down.await(2, java.util.concurrent.TimeUnit.SECONDS); } catch (InterruptedException ignored) { }
+            long ms = System.currentTimeMillis() - opened;
+            String line = "tách gói: đường tới " + name + " đóng sau " + ms / 1000 + " s, nhận " + kb(got.get()) + ", gửi " + kb(sent.get());
+            if (got.get() < 16 * 1024 && ms > 20_000) NetLog.add(line + " (nhận rất ít: gói của máy chủ có thể bị mất dọc đường)");
+            else NetLog.now("tgx:" + name, line);
         } catch (IOException | RuntimeException e) {
             closeQuietly(client);
             closeQuietly(up);
@@ -262,7 +273,8 @@ final class WebFrag {
      * sent split another way, then unsplit. The first answer is passed to the browser; the way that worked is kept
      * for the server on this kind of network. Returns the connection that answered, or null.
      */
-    private static Socket greet(String host, int port, Socket up, byte[] hello, Socket client) throws IOException {
+    private static Socket greet(String host, int port, Socket up, byte[] hello, Socket client,
+                                java.util.concurrent.atomic.AtomicLong got) throws IOException {
         boolean tls = hello.length > 5 && (hello[0] & 0xff) == 0x16;
         if (!tls) {   // not TLS: the rest of the request is still with the browser, so no answer can come yet
             up.getOutputStream().write(hello);
@@ -283,6 +295,7 @@ final class WebFrag {
                 up.setSoTimeout(i < ways.size() - 1 ? quietMs : TICK_MS);
                 int n = up.getInputStream().read(buf);
                 if (n > 0) {
+                    got.addAndGet(n);
                     client.getOutputStream().write(buf, 0, n);
                     client.getOutputStream().flush();
                     String was = WORKED.put(key, mode);
@@ -300,6 +313,10 @@ final class WebFrag {
             up = null;
         }
         return null;
+    }
+
+    private static String kb(long b) {
+        return b < 10_240 ? b + " B" : (b / 1024) + " KB";
     }
 
     /** The browser's first packet: one whole TLS record (the ClientHello), or the first bytes of anything else. */

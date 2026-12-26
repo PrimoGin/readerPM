@@ -274,11 +274,18 @@ final class WebDoh {
         }
         if (main) cl = cl.newBuilder().followRedirects(false).followSslRedirects(false).build();
         Response r;
+        long t0 = System.currentTimeMillis();
         try {
             r = cl.newCall(b.build()).execute();
         } catch (IOException | RuntimeException e) {
+            // the app's own load of the page failed; WebView then tries it itself (each try shows in "Nhật ký mạng")
+            if (main) NetLog.add("trang (app tự tải qua DNS riêng): " + req.getUrl().getHost() + " không tải được sau "
+                    + (System.currentTimeMillis() - t0) / 1000 + " s: " + e.getClass().getSimpleName()
+                    + (e.getMessage() == null ? "" : " " + e.getMessage()) + ", để trình duyệt tự thử");
             return null;
         }
+        if (main) NetLog.add("trang (app tự tải qua DNS riêng): " + req.getUrl().getHost() + " trả " + r.code() + " sau "
+                + (System.currentTimeMillis() - t0) + " ms");
         for (String sc : r.headers("Set-Cookie")) cm.setCookie(url, sc);
         int code = r.code();
         if (main && code >= 300 && code < 400) {

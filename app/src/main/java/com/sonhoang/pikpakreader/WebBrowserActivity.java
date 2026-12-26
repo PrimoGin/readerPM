@@ -147,8 +147,14 @@ public class WebBrowserActivity extends AppCompatActivity {
         volatile String page = "";
         String url = "", title = "";
         boolean canBack, canFwd, start = true, desktop, docStart;
-        /** When the current page began to load, for "Nhật ký mạng" (0: written). */
-        volatile long loadStart;
+        /** When each page's request was sent, by address, for "Nhật ký mạng" (a finished page's own start only). */
+        final Map<String, Long> starts = new ConcurrentHashMap<>();
+
+        /** Milliseconds since {@code u} was asked for, or -1 when not known. */
+        long since(String u) {
+            Long s = u == null ? null : starts.get(u);
+            return s == null ? -1 : System.currentTimeMillis() - s;
+        }
         LinkedHashMap<String, String[]> media = new LinkedHashMap<>();
         List<PikPakApi.Share> shares = new ArrayList<>();
         String code;
@@ -671,6 +677,10 @@ public class WebBrowserActivity extends AppCompatActivity {
     /** A list taken from a page and kept on the phone (local address or its file copy). */
     static boolean pageList(String u) {
         return u != null && SAVED_HOSTS.containsKey(u);
+    }
+
+    private static String took(long ms) {
+        return ms < 0 ? "" : " sau " + (ms < 10_000 ? ms + " ms" : ms / 1000 + " s");
     }
 
     /** How the browser goes to a server now, for "Nhật ký mạng". */
@@ -1199,7 +1209,7 @@ public class WebBrowserActivity extends AppCompatActivity {
             String u = req.getUrl().toString();
             String reqHost = req.getUrl().getHost();
             if (req.isForMainFrame()) {
-                t.loadStart = System.currentTimeMillis();   // the request starts here; onPageStarted comes only once it commits
+                t.starts.put(u, System.currentTimeMillis());   // the request starts here; onPageStarted comes only once it commits
                 t.page = u;
                 t.blocked.set(0);
                 t.viaDoh = false;
@@ -1241,7 +1251,7 @@ public class WebBrowserActivity extends AppCompatActivity {
         public void onReceivedError(WebView view, WebResourceRequest req, WebResourceError err) {
             int code = err.getErrorCode();
             if (req.isForMainFrame()) NetLog.add("trang: " + req.getUrl().getHost() + " lỗi " + err.getDescription()
-                    + " sau " + (System.currentTimeMillis() - t.loadStart) + " ms" + route(req.getUrl().getHost()));
+                    + took(t.since(req.getUrl().toString())) + route(req.getUrl().getHost()));
             if (code != ERROR_CONNECT && code != ERROR_HOST_LOOKUP && code != ERROR_TIMEOUT) return;
             if (!Prefs.webDohOn(WebBrowserActivity.this)) return;
             String h = req.getUrl().getHost();
@@ -1314,7 +1324,7 @@ public class WebBrowserActivity extends AppCompatActivity {
         public void onPageStarted(WebView view, String u, Bitmap favicon) {
             if (u == null || u.equals("about:blank")) return;
             t.page = u;
-            if (t.loadStart == 0) t.loadStart = System.currentTimeMillis();
+            t.starts.putIfAbsent(u, System.currentTimeMillis());
             if (!t.docStart) view.evaluateJavascript(pageScripts, null);
             if (t != active) {
                 if (!sameDocument(t.url, u)) { t.media = new LinkedHashMap<>(); t.shares = new ArrayList<>(); t.code = JavCode.find(u); }
@@ -1341,10 +1351,10 @@ public class WebBrowserActivity extends AppCompatActivity {
         @Override
         public void onPageFinished(WebView view, String u) {
             if (!t.docStart) view.evaluateJavascript(pageScripts, null);
-            if (u != null && u.startsWith("http") && t.loadStart > 0) {
+            if (u != null && u.startsWith("http") && t.starts.containsKey(u)) {
                 String h = android.net.Uri.parse(u).getHost();
-                NetLog.add("trang: " + h + " tải xong " + (System.currentTimeMillis() - t.loadStart) + " ms" + route(h));
-                t.loadStart = 0;
+                NetLog.add("trang: " + h + " xong" + took(t.since(u)) + route(h));
+                t.starts.remove(u);
             }
             if (t == active) {
                 progress.setVisibility(View.GONE);

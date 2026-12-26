@@ -147,6 +147,8 @@ public class WebBrowserActivity extends AppCompatActivity {
         volatile String page = "";
         String url = "", title = "";
         boolean canBack, canFwd, start = true, desktop, docStart;
+        /** When the current page began to load, for "Nhật ký mạng" (0: written). */
+        long loadStart;
         LinkedHashMap<String, String[]> media = new LinkedHashMap<>();
         List<PikPakApi.Share> shares = new ArrayList<>();
         String code;
@@ -669,6 +671,11 @@ public class WebBrowserActivity extends AppCompatActivity {
     /** A list taken from a page and kept on the phone (local address or its file copy). */
     static boolean pageList(String u) {
         return u != null && SAVED_HOSTS.containsKey(u);
+    }
+
+    /** How the browser goes to a server now, for "Nhật ký mạng". */
+    private String route(String host) {
+        return " (" + (WebFrag.webViewOn() ? "qua tách gói" : "đi thẳng") + (host != null && WebDoh.on(this, host) ? ", DNS riêng" : "") + ")";
     }
 
     /** Where a stream comes from, for the list: its server, or "lấy từ trang" and its pieces' server for a list kept on the phone. */
@@ -1232,6 +1239,8 @@ public class WebBrowserActivity extends AppCompatActivity {
         @Override
         public void onReceivedError(WebView view, WebResourceRequest req, WebResourceError err) {
             int code = err.getErrorCode();
+            if (req.isForMainFrame()) NetLog.add("trang: " + req.getUrl().getHost() + " lỗi " + err.getDescription()
+                    + " sau " + (System.currentTimeMillis() - t.loadStart) + " ms" + route(req.getUrl().getHost()));
             if (code != ERROR_CONNECT && code != ERROR_HOST_LOOKUP && code != ERROR_TIMEOUT) return;
             if (!Prefs.webDohOn(WebBrowserActivity.this)) return;
             String h = req.getUrl().getHost();
@@ -1295,9 +1304,16 @@ public class WebBrowserActivity extends AppCompatActivity {
         }
 
         @Override
+        public void onReceivedHttpError(WebView view, WebResourceRequest req, WebResourceResponse res) {
+            if (req.isForMainFrame()) NetLog.add("trang: " + req.getUrl().getHost() + " trả " + res.getStatusCode()
+                    + (res.getReasonPhrase() == null ? "" : " " + res.getReasonPhrase()) + route(req.getUrl().getHost()));
+        }
+
+        @Override
         public void onPageStarted(WebView view, String u, Bitmap favicon) {
             if (u == null || u.equals("about:blank")) return;
             t.page = u;
+            t.loadStart = System.currentTimeMillis();
             if (!t.docStart) view.evaluateJavascript(pageScripts, null);
             if (t != active) {
                 if (!sameDocument(t.url, u)) { t.media = new LinkedHashMap<>(); t.shares = new ArrayList<>(); t.code = JavCode.find(u); }
@@ -1324,6 +1340,11 @@ public class WebBrowserActivity extends AppCompatActivity {
         @Override
         public void onPageFinished(WebView view, String u) {
             if (!t.docStart) view.evaluateJavascript(pageScripts, null);
+            if (u != null && u.startsWith("http") && t.loadStart > 0) {
+                String h = android.net.Uri.parse(u).getHost();
+                NetLog.add("trang: " + h + " tải xong " + (System.currentTimeMillis() - t.loadStart) + " ms" + route(h));
+                t.loadStart = 0;
+            }
             if (t == active) {
                 progress.setVisibility(View.GONE);
                 view.postDelayed(() -> fitShort(view), 600);

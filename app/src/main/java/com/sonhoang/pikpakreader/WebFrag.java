@@ -151,7 +151,12 @@ final class WebFrag {
             String host = colon > 0 ? target.substring(0, colon) : target;
             int port = colon > 0 ? Integer.parseInt(target.substring(colon + 1)) : 443;
             if (host.startsWith("[") && host.endsWith("]")) host = host.substring(1, host.length() - 1);
+            long t0 = System.currentTimeMillis();
             up = connect(host, port);
+            String how = WebDoh.on(app, host) ? "DNS riêng" : "DNS máy";
+            if (up == null) NetLog.add("tách gói: " + host + " không nối được (" + how + ", " + (System.currentTimeMillis() - t0) + " ms)");
+            else NetLog.now("tg:" + host, "tách gói: " + host + " nối được " + (System.currentTimeMillis() - t0) + " ms (" + how + ", "
+                    + up.getInetAddress().getHostAddress() + ")");
             if (up == null) {
                 cout.write("HTTP/1.1 502 Bad Gateway\r\nConnection: close\r\n\r\n".getBytes(StandardCharsets.US_ASCII));
                 client.close();

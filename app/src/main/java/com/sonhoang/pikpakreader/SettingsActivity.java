@@ -224,6 +224,8 @@ public class SettingsActivity extends AppCompatActivity {
                 "Phiên bản, người build, mã nguồn mở", null, false, () -> AboutSheet.show(this)));
         Ui.addRow(this, g, Ui.row(this, R.drawable.ic_bug, "Log lỗi gần nhất", null, null, false,
                 () -> SettingsDialog.lastCrash(this)));
+        Ui.addRow(this, g, Ui.row(this, R.drawable.ic_info, "Nhật ký mạng",
+                "Trình duyệt, tách gói và trình phát đã gọi máy chủ nào, kết quả ra sao", null, false, () -> NetLog.show(this)));
     }
 
     private static final String[] FRAGMA_TABS = {"Orbit", "Liquid", "Bubble"};

@@ -72,7 +72,16 @@ final class HlsProxy {
         Film was = current;
         if (was != null) was.closed = true;
         current = f;
-        String[] got = HlsGrab.fetch(f.net, url);
+        long t0 = System.currentTimeMillis();
+        String[] got;
+        try {
+            got = HlsGrab.fetch(f.net, url);
+        } catch (IOException e) {
+            NetLog.add("trình phát: danh sách " + HlsGrab.safe(url) + " lỗi sau " + (System.currentTimeMillis() - t0) + " ms: " + e.getMessage());
+            throw e;
+        }
+        NetLog.add("trình phát: mở danh sách " + HlsGrab.safe(url) + " " + (System.currentTimeMillis() - t0) + " ms"
+                + (f.net.routes() > 1 ? " (tách gói đang bật)" : " (đi thẳng)"));
         if (!got[0].contains("#EXTM3U") && !got[0].contains("#EXTINF")) return null;
         return LocalServer.url(new Playlist(f, url, got));
     }
@@ -229,7 +238,7 @@ final class HlsProxy {
     }
 
     /** Fetches, decrypts and cleans a piece into a file of the film's folder (once, even when asked twice at once). */
-    private static java.io.File load(Film f, HlsGrab.Seg s, boolean raw) throws Exception {
+    private static java.io.File load(Film f, HlsGrab.Seg s, boolean raw, int idx) throws Exception {
         String k = key(s);
         synchronized (f.kept) {
             java.io.File have = f.kept.get(k);
@@ -243,7 +252,22 @@ final class HlsProxy {
                 if (have != null && have.isFile()) return have;
             }
             try {
-                byte[] d = HlsGrab.bytes(f.net, s, f.keys);
+                long t0 = System.currentTimeMillis();
+                HlsGrab.Step log = new HlsGrab.Step() {
+                    @Override public void at(int a, int b, long c) { }
+                    @Override public void log(String line) { NetLog.add("trình phát: " + line); }
+                };
+                byte[] d;
+                try {
+                    d = fetchPiece(f, s, idx, log);
+                } catch (Exception e) {
+                    NetLog.add("trình phát: mảnh " + idx + " (" + HlsGrab.host(s.url) + ") không lấy được sau "
+                            + (System.currentTimeMillis() - t0) + " ms: " + e.getMessage());
+                    throw e;
+                }
+                Integer way = HlsGrab.WAYS.get(HlsGrab.host(s.url));
+                NetLog.add("trình phát: mảnh " + idx + " " + (d.length / 1024) + " KB trong " + (System.currentTimeMillis() - t0) + " ms ("
+                        + HlsGrab.wayName(f.net, way == null ? 0 : way) + ", " + HlsGrab.host(s.url) + ")");
                 int o = raw ? 0 : HlsGrab.tsStart(d);
                 java.io.File out;
                 synchronized (f.kept) { out = new java.io.File(f.dir, "p" + (f.n++) + ".bin"); }
@@ -253,6 +277,14 @@ final class HlsProxy {
             } finally {
                 f.busy.remove(k);
             }
+        }
+    }
+
+    /** A piece, every way in turn ({@link HlsGrab#bytes}), with the ways tried written to "Nhật ký mạng". */
+    private static byte[] fetchPiece(Film f, HlsGrab.Seg s, int idx, HlsGrab.Step log) throws Exception {
+        for (int t = 0; ; t++) {
+            try { return HlsGrab.anyWay(f.net, s, f.keys, idx, log, t + 1); }
+            catch (HlsGrab.Refused e) { if (t >= 2) throw e; Thread.sleep(1500L * (t + 1)); }
         }
     }
 
@@ -270,7 +302,7 @@ final class HlsProxy {
 
         private java.io.File file() throws IOException {
             try {
-                return load(f, s, raw);
+                return load(f, s, raw, index);
             } catch (IOException e) {
                 throw e;
             } catch (Exception e) {
@@ -284,7 +316,8 @@ final class HlsProxy {
             if (all != null) for (int n = index + 1; n <= index + 2 && n < all.size(); n++) {
                 HlsGrab.Seg next = all.get(n);
                 if (f.busy.containsKey(key(next))) continue;
-                AHEAD.execute(() -> { try { load(f, next, raw); } catch (Throwable ignored) { } });
+                int nn = n;
+                AHEAD.execute(() -> { try { load(f, next, raw, nn); } catch (Throwable ignored) { } });
             }
             return file.length();
         }

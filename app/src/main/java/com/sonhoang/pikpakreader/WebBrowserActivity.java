@@ -683,6 +683,21 @@ public class WebBrowserActivity extends AppCompatActivity {
         return ms < 0 ? "" : " sau " + (ms < 10_000 ? ms + " ms" : ms / 1000 + " s");
     }
 
+    /**
+     * A file of the page (script, player, a request the page sends) that failed, for "Nhật ký mạng" (15bn, Sơn 26/12:
+     * the page opened over HTTP/3 but its player's Play did nothing, and the log showed only the page itself).
+     * The same server, kind and error are written once in 5 minutes.
+     */
+    private void subLog(WebResourceRequest req, String what) {
+        android.net.Uri uri = req.getUrl();
+        String host = uri.getHost();
+        String m = req.getMethod() == null ? "GET" : req.getMethod().toUpperCase(Locale.ROOT);
+        String path = uri.getPath() == null ? "" : uri.getPath();
+        if (path.length() > 50) path = path.substring(0, 47) + "…";
+        String kind = m.equals("GET") || m.equals("HEAD") ? "lấy" : "gửi " + m;
+        NetLog.now("sub:" + host + "|" + m + "|" + what, "file con: " + host + path + " (" + kind + ") " + what + route(host));
+    }
+
     /** How the browser goes to a server now, for "Nhật ký mạng". */
     private String route(String host) {
         return " (" + (WebFrag.webViewOn() && !WebFrag.direct(host) ? "qua tách gói" : WebFrag.direct(host) ? "đi thẳng, HTTP/3" : "đi thẳng") + (host != null && WebDoh.on(this, host) ? ", DNS riêng" : "") + ")";
@@ -1238,6 +1253,12 @@ public class WebBrowserActivity extends AppCompatActivity {
                 App.MAIN.post(() -> mediaFound(t, u, referer, cookie));
             }
             if (WebQuic.wants(req)) return viaQuic(req);
+            if (WebFrag.direct(reqHost)) {
+                // a request that sends data cannot go over HTTP/3 here (WebView gives no body): it goes the usual way
+                String m = req.getMethod() == null ? "GET" : req.getMethod().toUpperCase(Locale.ROOT);
+                if (!m.equals("GET") && !m.equals("HEAD")) NetLog.now("post:" + reqHost, "file con: " + reqHost
+                        + " trang gửi dữ liệu (" + m + "), không qua HTTP/3 được, đi đường thường (có thể bị cắt)");
+            }
             return WebDoh.on(WebBrowserActivity.this, reqHost) && !WebFrag.direct(reqHost) ? viaDoh(req) : null;
         }
 
@@ -1261,6 +1282,7 @@ public class WebBrowserActivity extends AppCompatActivity {
             int code = err.getErrorCode();
             if (req.isForMainFrame()) NetLog.add("trang: " + req.getUrl().getHost() + " lỗi " + err.getDescription()
                     + took(t.since(req.getUrl().toString())) + route(req.getUrl().getHost()));
+            else subLog(req, "lỗi " + err.getDescription());
             if (req.isForMainFrame()) {
                 String dh = req.getUrl().getHost(), du = req.getUrl().toString();
                 if (WebFrag.takeReload(dh)) {
@@ -1339,6 +1361,7 @@ public class WebBrowserActivity extends AppCompatActivity {
         public void onReceivedHttpError(WebView view, WebResourceRequest req, WebResourceResponse res) {
             if (req.isForMainFrame()) NetLog.add("trang: " + req.getUrl().getHost() + " trả " + res.getStatusCode()
                     + (res.getReasonPhrase() == null ? "" : " " + res.getReasonPhrase()) + route(req.getUrl().getHost()));
+            else subLog(req, "trả " + res.getStatusCode());
         }
 
         @Override

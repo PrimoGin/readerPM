@@ -31,6 +31,40 @@ import java.util.concurrent.ConcurrentHashMap;
 final class WebQuic {
     private WebQuic() {}
 
+    /**
+     * Files of the page loaded over HTTP/3, counted per server and code and written to "Nhật ký mạng" about every
+     * 10 s while they come (15bn): one line per server, not one per file.
+     */
+    private static final Map<String, Map<String, int[]>> COUNTS = new ConcurrentHashMap<>();
+    private static final java.util.concurrent.ScheduledExecutorService TICK =
+            java.util.concurrent.Executors.newSingleThreadScheduledExecutor(r -> {
+                Thread t = new Thread(r, "webquic-log");
+                t.setDaemon(true);
+                return t;
+            });
+    private static final java.util.concurrent.atomic.AtomicBoolean PENDING = new java.util.concurrent.atomic.AtomicBoolean();
+
+    private static void count(String host, String what) {
+        COUNTS.computeIfAbsent(host, k -> new ConcurrentHashMap<>()).computeIfAbsent(what, k -> new int[1])[0]++;
+        if (PENDING.compareAndSet(false, true)) TICK.schedule(WebQuic::flush, 10, java.util.concurrent.TimeUnit.SECONDS);
+    }
+
+    private static void flush() {
+        PENDING.set(false);
+        for (String host : new java.util.ArrayList<>(COUNTS.keySet())) {
+            Map<String, int[]> m = COUNTS.remove(host);
+            if (m == null || m.isEmpty()) continue;
+            StringBuilder b = new StringBuilder();
+            int n = 0;
+            for (Map.Entry<String, int[]> e : m.entrySet()) {
+                if (b.length() > 0) b.append(", ");
+                b.append(e.getKey()).append(" × ").append(e.getValue()[0]);
+                n += e.getValue()[0];
+            }
+            NetLog.add("file con qua HTTP/3: " + host + " " + n + " file (" + b + ")");
+        }
+    }
+
     /** One engine per server: a QUIC hint can only be given when the engine is built. */
     private static final Map<String, CronetEngine> ENGINES = new ConcurrentHashMap<>();
     private static volatile boolean broken;
@@ -109,9 +143,17 @@ final class WebQuic {
             if (main) NetLog.add("trang (qua HTTP/3): " + host + " không tải được sau " + (System.currentTimeMillis() - t0)
                     + " ms: " + ex.getClass().getSimpleName() + (ex.getMessage() == null ? "" : " " + ex.getMessage())
                     + ", để trình duyệt tự thử");
+            else {
+                count(host, "lỗi " + ex.getClass().getSimpleName());
+                String path = req.getUrl().getPath() == null ? "" : req.getUrl().getPath();
+                if (path.length() > 50) path = path.substring(0, 47) + "…";
+                NetLog.now("quicx:" + host + "|" + ex.getClass().getSimpleName(), "file con qua HTTP/3: " + host + path
+                        + " lỗi " + ex.getClass().getSimpleName() + (ex.getMessage() == null ? "" : " " + ex.getMessage()));
+            }
             return null;
         }
         if (main) NetLog.add("trang (qua HTTP/3): " + host + " trả " + code + " sau " + (System.currentTimeMillis() - t0) + " ms");
+        else count(host, "mã " + code);
         CookieManager cm = CookieManager.getInstance();
         Map<String, List<String>> fields = h.getHeaderFields();
         if (fields != null) for (Map.Entry<String, List<String>> x : fields.entrySet()) {

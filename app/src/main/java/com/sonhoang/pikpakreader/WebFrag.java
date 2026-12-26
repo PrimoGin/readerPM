@@ -32,12 +32,14 @@ final class WebFrag {
     private WebFrag() {}
 
     /** How the first packet is cut. */
-    static final String[] MODES = {"both", "tcp", "tls", "many"};
+    static final String[] MODES = {"both", "tcp", "tls", "many", "slow", "slow2"};
     static final String[] MODE_NAMES = {
             "Tách bản ghi TLS và gói TCP giữa tên trang (nên thử trước)",
             "Chỉ tách gói TCP giữa tên trang",
             "Chỉ tách bản ghi TLS giữa tên trang",
-            "Tách tên trang thành nhiều gói nhỏ (chậm hơn chút)"};
+            "Tách tên trang thành nhiều gói nhỏ (chậm hơn chút)",
+            "Tách như cách đầu, nghỉ 0,3 giây giữa hai phần",
+            "Tách gói TCP thành ba phần, nghỉ 0,5 giây giữa mỗi phần"};
 
     private static volatile ServerSocket server;
     private static volatile Context app;
@@ -172,7 +174,8 @@ final class WebFrag {
             java.util.concurrent.atomic.AtomicLong sent = new java.util.concurrent.atomic.AtomicLong(hello.length),
                     got = new java.util.concurrent.atomic.AtomicLong();
             long opened = System.currentTimeMillis();
-            up = greet(host, port, up, hello, client, got);
+            String[] used = new String[1];
+            up = greet(host, port, up, hello, client, got, used);
             if (up == null) { closeQuietly(client); return; }
             client.setSoTimeout(TICK_MS);
             up.setSoTimeout(TICK_MS);
@@ -189,6 +192,9 @@ final class WebFrag {
             pipe(client, up, last, sent);
             try { down.await(2, java.util.concurrent.TimeUnit.SECONDS); } catch (InterruptedException ignored) { }
             long ms = System.currentTimeMillis() - opened;
+            // the browser sends its next records only once the server's whole answer came: if it sent nothing after
+            // the greeting, the handshake was cut, and this way does not really pass on this network
+            if (used[0] != null && sent.get() <= hello.length) cutBeforeHandshake(name, used[0], got.get());
             String line = "tách gói: đường tới " + name + " đóng sau " + ms / 1000 + " s, nhận " + kb(got.get()) + ", gửi " + kb(sent.get());
             if (got.get() < 16 * 1024 && ms > 20_000) NetLog.add(line + " (nhận rất ít: gói của máy chủ có thể bị mất dọc đường)");
             else NetLog.now("tgx:" + name, line);
@@ -245,14 +251,39 @@ final class WebFrag {
     /** Per server and kind of network: the way of splitting that last got an answer (Sơn 26/12). */
     private static final java.util.Map<String, String> WORKED = new java.util.concurrent.ConcurrentHashMap<>();
 
-    /** The ways tried in turn: the chosen one first, then the others, then the greeting as it is, unsplit. */
-    static java.util.List<String> order(String chosen, String remembered) {
+    /**
+     * Per server and kind of network: ways that got an answer to the greeting but whose connection was then cut
+     * before the handshake ended (Sơn 26/12, Wi-Fi: 1–3 KB of the server's answer, then cut or silent). Skipped by
+     * the next connections; when every way is in it, it is emptied and all are tried again.
+     */
+    private static final java.util.Map<String, java.util.Set<String>> BAD = new java.util.concurrent.ConcurrentHashMap<>();
+
+    /** The ways tried in turn: the remembered one, the chosen one, the others, then unsplit; never one known bad. */
+    static java.util.List<String> order(String chosen, String remembered, java.util.Set<String> bad) {
         java.util.List<String> o = new java.util.ArrayList<>();
         if (remembered != null) o.add(remembered);
         if (!o.contains(chosen)) o.add(chosen);
         for (String m : MODES) if (!o.contains(m)) o.add(m);
         o.add("plain");
+        if (bad != null && !bad.isEmpty()) {
+            java.util.List<String> good = new java.util.ArrayList<>(o);
+            good.removeAll(bad);
+            if (!good.isEmpty()) return good;
+            bad.clear();   // every way was cut once: try them all again
+        }
         return o;
+    }
+
+    static java.util.List<String> order(String chosen, String remembered) { return order(chosen, remembered, null); }
+
+    /** A connection ended before the browser said anything after its greeting: the handshake never finished. */
+    static void cutBeforeHandshake(String host, String mode, long got) {
+        if (mode == null || got <= 0) return;
+        String key = host + "|" + netKind();
+        BAD.computeIfAbsent(key, k -> java.util.concurrent.ConcurrentHashMap.newKeySet()).add(mode);
+        WORKED.remove(key, mode);
+        NetLog.add("tách gói: " + host + " bị cắt giữa lúc bắt tay khi tách kiểu " + mode + " (nhận " + kb(got)
+                + "): lần sau trên mạng này thử kiểu khác");
     }
 
     /** "wifi" or "mobile" (or "other"): a way that works on one network may not on another. */
@@ -274,7 +305,7 @@ final class WebFrag {
      * for the server on this kind of network. Returns the connection that answered, or null.
      */
     private static Socket greet(String host, int port, Socket up, byte[] hello, Socket client,
-                                java.util.concurrent.atomic.AtomicLong got) throws IOException {
+                                java.util.concurrent.atomic.AtomicLong got, String[] used) throws IOException {
         boolean tls = hello.length > 5 && (hello[0] & 0xff) == 0x16;
         if (!tls) {   // not TLS: the rest of the request is still with the browser, so no answer can come yet
             up.getOutputStream().write(hello);
@@ -283,7 +314,7 @@ final class WebFrag {
         }
         String key = host + "|" + netKind();
         String chosen = app == null ? "both" : Prefs.webFragMode(app);
-        java.util.List<String> ways = order(chosen, WORKED.get(key));
+        java.util.List<String> ways = order(chosen, WORKED.get(key), BAD.get(key));
         byte[] buf = new byte[16384];
         for (int i = 0; i < ways.size(); i++) {
             String mode = ways.get(i);
@@ -298,6 +329,7 @@ final class WebFrag {
                     got.addAndGet(n);
                     client.getOutputStream().write(buf, 0, n);
                     client.getOutputStream().flush();
+                    used[0] = mode;
                     String was = WORKED.put(key, mode);
                     if (i > 0 || (was != null && !was.equals(mode)))
                         NetLog.add("tách gói: " + host + " được khi tách kiểu " + mode + " (sau " + i + " kiểu không trả lời), từ nay dùng kiểu này trên mạng này");
@@ -353,6 +385,21 @@ final class WebFrag {
                 writeTcp(out, b.toByteArray(), 0, b.size());
                 break;
             }
+            case "slow": {   // as "both", with a pause: some filters stop waiting for the rest of the greeting
+                byte[][] r = tlsSplit(rec, cut);
+                writeTcp(out, r[0], 0, r[0].length);
+                pause(300);
+                writeTcp(out, r[1], 0, r[1].length);
+                break;
+            }
+            case "slow2": {   // one record in three TCP pieces (record header, up to mid-name, rest), half a second apart
+                writeTcp(out, rec, 0, 5);
+                pause(500);
+                writeTcp(out, rec, 5, cut);
+                pause(500);
+                writeTcp(out, rec, cut, rec.length);
+                break;
+            }
             case "many": {
                 int start = sni == null ? 5 : sni[0];
                 int end = sni == null ? Math.min(rec.length, 40) : sni[0] + sni[1];
@@ -367,6 +414,10 @@ final class WebFrag {
                 writeTcp(out, r[1], 0, r[1].length);
             }
         }
+    }
+
+    private static void pause(long ms) {
+        try { Thread.sleep(ms); } catch (InterruptedException e) { Thread.currentThread().interrupt(); }
     }
 
     private static void writeTcp(OutputStream out, byte[] b, int from, int to) throws IOException {

@@ -11,7 +11,7 @@ public final class FragTest {
 
     public static void main(String[] a) throws Exception {
         WebFrag.quietMs = 800;
-        java.lang.reflect.Method greet = WebFrag.class.getDeclaredMethod("greet", String.class, int.class, Socket.class, byte[].class, Socket.class, java.util.concurrent.atomic.AtomicLong.class);
+        java.lang.reflect.Method greet = WebFrag.class.getDeclaredMethod("greet", String.class, int.class, Socket.class, byte[].class, Socket.class, java.util.concurrent.atomic.AtomicLong.class, String[].class);
         greet.setAccessible(true);
         byte[] hello = new byte[300];
         hello[0] = 0x16; hello[1] = 3; hello[2] = 1; hello[3] = 1; hello[4] = (byte) 39;   // record of 295 bytes
@@ -45,7 +45,7 @@ public final class FragTest {
         Socket browser = new Socket("127.0.0.1", side.getLocalPort());
         Socket client = side.accept();
         Socket up = new Socket("127.0.0.1", srv.getLocalPort());
-        Socket ans = (Socket) greet.invoke(null, "127.0.0.1", srv.getLocalPort(), up, hello, client, new java.util.concurrent.atomic.AtomicLong());
+        Socket ans = (Socket) greet.invoke(null, "127.0.0.1", srv.getLocalPort(), up, hello, client, new java.util.concurrent.atomic.AtomicLong(), new String[1]);
         browser.setSoTimeout(2000);
         byte[] b = new byte[2];
         int n = browser.getInputStream().read(b);
@@ -56,17 +56,21 @@ public final class FragTest {
         int before = conns.get();
         Socket browser2 = new Socket("127.0.0.1", side.getLocalPort());
         Socket client2 = side.accept();
-        Socket ans2 = (Socket) greet.invoke(null, "127.0.0.1", srv.getLocalPort(), new Socket("127.0.0.1", srv.getLocalPort()), hello, client2, new java.util.concurrent.atomic.AtomicLong());
+        Socket ans2 = (Socket) greet.invoke(null, "127.0.0.1", srv.getLocalPort(), new Socket("127.0.0.1", srv.getLocalPort()), hello, client2, new java.util.concurrent.atomic.AtomicLong(), new String[1]);
         browser2.setSoTimeout(2000);
         int n2 = browser2.getInputStream().read(b);
         chk("lần sau dùng ngay kiểu đã được (1 kết nối)", ans2 != null && n2 == 2 && conns.get() == before + 1);
         // not TLS: passed at once, without waiting for an answer
         long t0 = System.currentTimeMillis();
-        Socket ans3 = (Socket) greet.invoke(null, "127.0.0.1", srv.getLocalPort(), new Socket("127.0.0.1", srv.getLocalPort()), "GET /".getBytes(), client2, new java.util.concurrent.atomic.AtomicLong());
+        Socket ans3 = (Socket) greet.invoke(null, "127.0.0.1", srv.getLocalPort(), new Socket("127.0.0.1", srv.getLocalPort()), "GET /".getBytes(), client2, new java.util.concurrent.atomic.AtomicLong(), new String[1]);
         chk("không phải TLS: gửi đi ngay, không chờ", ans3 != null && System.currentTimeMillis() - t0 < 300);
         // order of the ways
         chk("thứ tự: kiểu đã nhớ, kiểu đã chọn, các kiểu khác, cuối cùng không tách",
-                WebFrag.order("both", "many").toString().equals("[many, both, tcp, tls, plain]"));
+                WebFrag.order("both", "many").toString().equals("[many, both, tcp, tls, slow, slow2, plain]"));
+        java.util.Set<String> cut = new java.util.HashSet<>(java.util.Arrays.asList("both", "many"));
+        chk("kiểu bị cắt giữa lúc bắt tay thì bỏ qua", WebFrag.order("both", null, cut).toString().equals("[tcp, tls, slow, slow2, plain]"));
+        java.util.Set<String> all = new java.util.HashSet<>(WebFrag.order("both", null));
+        chk("kiểu nào cũng bị cắt thì thử lại tất cả", WebFrag.order("both", null, all).size() == 7 && all.isEmpty());
         System.out.println("TỔNG: " + ok + " đúng, " + bad + " sai");
         System.exit(bad == 0 ? 0 : 1);
     }

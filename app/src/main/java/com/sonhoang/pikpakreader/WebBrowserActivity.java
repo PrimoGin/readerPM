@@ -207,7 +207,7 @@ public class WebBrowserActivity extends AppCompatActivity {
         }
 
         WebAdBlock.init(this);
-        pageScripts = WebAdBlock.pageJs(this) + HELPER_JS;
+        pageScripts = WebAdBlock.pageJs(this) + HELPER_JS + captureJs(this);
         live = this;
         swClient();
         // packet-splitting proxy (passes carrier blocking by site name); pages restored before it is ready load again
@@ -601,6 +601,75 @@ public class WebBrowserActivity extends AppCompatActivity {
         public void media(String u, String referer) {
             String cookie = CookieManager.getInstance().getCookie(u);
             App.MAIN.post(() -> mediaFound(t, u, referer, cookie));
+        }
+
+        /**
+         * A video link the page's own scripts asked for (capture.js, as the iPhone app): also a list with no .m3u8 in
+         * its address, known by its answer (#EXTM3U) or its type (mpegurl). {@code page} is the frame that asked.
+         */
+        @JavascriptInterface
+        public void found(String u, String type, String page) {
+            if (u == null || !u.startsWith("http")) return;
+            if (type != null && type.toLowerCase(Locale.ROOT).contains("mpegurl")) streams.add(u);
+            String cookie = CookieManager.getInstance().getCookie(u);
+            String ref = page != null && page.startsWith("http") ? page : null;
+            App.MAIN.post(() -> mediaFound(t, u, ref, cookie));
+        }
+
+        /** A list that lives only in the page (blob:): kept and served from the phone when its pieces have full addresses. */
+        @JavascriptInterface
+        public void foundText(String text, String page) {
+            String u = savedList(text);
+            if (u == null) return;
+            streams.add(u);
+            String ref = page != null && page.startsWith("http") ? page : null;
+            App.MAIN.post(() -> mediaFound(t, u, ref, ""));
+        }
+    }
+
+    /** The page script that finds video links (assets/capture.js, from the iPhone app's CaptureScript). */
+    private static String captureJs(android.content.Context c) {
+        try (java.io.InputStream in = c.getAssets().open("capture.js")) {
+            return new String(HlsGrab.readAll(in), java.nio.charset.StandardCharsets.UTF_8);
+        } catch (java.io.IOException e) {
+            return "";
+        }
+    }
+
+    private static final Map<Integer, String> SAVED_LISTS = java.util.Collections.synchronizedMap(new java.util.HashMap<>());
+
+    /**
+     * A playlist found only as text in the page (a blob: list) kept on the phone and served at a local address, or
+     * null when it is no HLS list or a piece's address is relative (relative to a blob it leads nowhere).
+     */
+    static String savedList(String text) {
+        if (text == null || text.length() > 4_000_000 || !text.trim().startsWith("#EXTM3U")) return null;
+        for (String line : text.split("\\r?\\n")) {
+            String l = line.trim();
+            if (l.isEmpty()) continue;
+            if (l.startsWith("#")) {
+                int k = l.indexOf("URI=\"");
+                if (k >= 0 && !l.startsWith("http", k + 5)) return null;
+                continue;
+            }
+            if (!l.startsWith("http://") && !l.startsWith("https://")) return null;
+        }
+        Integer key = text.hashCode();
+        String known = SAVED_LISTS.get(key);
+        if (known != null) return known;
+        byte[] b = text.getBytes(java.nio.charset.StandardCharsets.UTF_8);
+        try {
+            String u = LocalServer.url(new LocalServer.Source() {
+                @Override public long size() { return b.length; }
+                @Override public java.io.InputStream open(long offset) {
+                    return new java.io.ByteArrayInputStream(b, (int) Math.min(offset, b.length), b.length - (int) Math.min(offset, b.length));
+                }
+                @Override public String name() { return "danh-sach-trong-trang.m3u8"; }
+            });
+            if (SAVED_LISTS.size() < 50) SAVED_LISTS.put(key, u);
+            return u;
+        } catch (java.io.IOException e) {
+            return null;
         }
     }
 

@@ -1108,10 +1108,24 @@ public class WebBrowserActivity extends AppCompatActivity {
                     if (a == null) return null;
                     Tab t = a.active;
                     String page = t == null ? null : t.page;
-                    if (page == null || page.isEmpty() || !a.adOn(page)) return null;
-                    WebResourceResponse r = WebAdBlock.check(req, page, (char) 0);
-                    if (r != null) t.blocked.incrementAndGet();
-                    return r;
+                    if (page == null || page.isEmpty()) return null;
+                    WebResourceResponse r = a.adOn(page) ? WebAdBlock.check(req, page, (char) 0) : null;
+                    if (r != null) { t.blocked.incrementAndGet(); return r; }
+                    // a page with a service worker fetches its video through it, and those requests never reach
+                    // the tab's own shouldInterceptRequest: look for video links here too (Sơn 26/12: a page that
+                    // once showed the download button no longer did, likely once its worker was installed)
+                    String u = req.getUrl().toString();
+                    if (isMedia(u)) {
+                        String ref = null;
+                        Map<String, String> h = req.getRequestHeaders();
+                        if (h != null) for (Map.Entry<String, String> e : h.entrySet())
+                            if ("referer".equalsIgnoreCase(e.getKey())) { ref = e.getValue(); break; }
+                        String referer = ref == null || ref.isEmpty() ? page : ref;
+                        String cookie = CookieManager.getInstance().getCookie(u);
+                        keepHeaders(u, h);
+                        App.MAIN.post(() -> a.mediaFound(t, u, referer, cookie));
+                    }
+                    return null;
                 }
             });
             swSet = true;

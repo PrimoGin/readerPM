@@ -1,17 +1,17 @@
 # HANDOFF – readerPM
 
-Tài liệu bàn giao cho phiên làm việc sau. Viết ngày 16/12/2026, cập nhật lần cuối **26/12/2026 12:45 trên nhánh `claude/project-thread-4u05yu`** (đọc mục 0 trước). Ban đầu viết đối chiếu giữa phiên build cũ trên claude.ai ("Ứng dụng APK đọc file PikPak", 266 lượt, đọc hết từ lượt 0 đến 265) và mã nguồn trong repo lúc này.
+Tài liệu bàn giao cho phiên làm việc sau. Viết ngày 16/12/2026, cập nhật lần cuối **26/12/2026 12:55 trên nhánh `claude/project-thread-4u05yu`** (đọc mục 0 trước). Ban đầu viết đối chiếu giữa phiên build cũ trên claude.ai ("Ứng dụng APK đọc file PikPak", 266 lượt, đọc hết từ lượt 0 đến 265) và mã nguồn trong repo lúc này.
 
 > Không có token, mật khẩu hay khoá nào trong file này. Chỉ ghi **tên** secret.
 
 ---
 
-## 0. Bắt đầu ở đây (cập nhật 26/12/2026 12:45) – đọc trước nhất
+## 0. Bắt đầu ở đây (cập nhật 26/12/2026 12:55) – đọc trước nhất
 
-### ▶ Trạng thái mới nhất (26/12/2026 12:45) – đọc cái này trước
+### ▶ Trạng thái mới nhất (26/12/2026 12:55) – đọc cái này trước
 - **Bản chính (tag `latest`):** **4.8.2** (versionCode 55), `main` = `dfb98d8`, 20/12/2026. Chưa gộp gì mới vào `main`; chỉ gộp/phát hành khi Sơn nói.
 - **Bản thử hiện tại (tag `test`):** run `51790647257`, commit `723317b`, 25/12/2026 20:16, `readerPM-arm64-v8a.apk` 93.705.816 byte, cùng chứng chỉ (SHA-256 `c7506ac4…a676`). Gồm 15at → 15ay (Sơn 20:01: "Làm rồi build luôn"). Đã mở dex, có mã mới ("vòng hỏi lại", "máy chủ nói", "đi thẳng"). Chưa thử trên máy. Bản thử trước: run `51787682415`, `43959e5` (19:52, 93.702.504 byte).
-- **26/12 12:06 Sơn gửi 2 nhật ký của phim Sơn thử trên `723317b`:** lượt 25/12 23:42 xong 708 MB, chỉ 1 mảnh 404 (máy chủ báo code=4008 not found) và được ở vòng hỏi lại 1. Lượt 22:58 nhiều mảnh 404 ngay đầu, IP khác (một nút cache khác); nhật ký Sơn dán bị cắt nên chưa rõ kết quả. Có vẻ nút cache chưa có mảnh, hỏi lại sau là được: vòng hỏi lại làm đúng việc. Sơn cũng báo **có trang không bắt được link video nữa** (app iPhone vẫn bắt được) → mục **15az**, đã viết, **CHƯA dựng**, chờ Sơn nói build. 12:13 Sơn gửi video màn hình: trang tải bình thường và **phim phát được** nhưng không hiện mục tải (Xem/Tải), nên nghi vấn tải lại trang của 15az không phải nguyên nhân của trang này. Nguyên nhân có lẽ: Android chỉ bắt link theo đuôi địa chỉ (.m3u8, .mp4…), iOS bắt cả theo nội dung trả về (`CaptureScript.swift`). 12:14 Sơn hỏi đã so với iOS chưa (iOS cùng trang vẫn hiện HLS): đã chuyển cách bắt link của iOS sang Android, mục **15ba**, **CHƯA dựng**, chờ Sơn nói build.
+- **26/12 12:06 Sơn gửi 2 nhật ký của phim Sơn thử trên `723317b`:** lượt 25/12 23:42 xong 708 MB, chỉ 1 mảnh 404 (máy chủ báo code=4008 not found) và được ở vòng hỏi lại 1. Lượt 22:58 nhiều mảnh 404 ngay đầu, IP khác (một nút cache khác); nhật ký Sơn dán bị cắt nên chưa rõ kết quả. Có vẻ nút cache chưa có mảnh, hỏi lại sau là được: vòng hỏi lại làm đúng việc. Sơn cũng báo **có trang không bắt được link video nữa** (app iPhone vẫn bắt được) → mục **15az**, đã viết, **CHƯA dựng**, chờ Sơn nói build. 12:13 Sơn gửi video màn hình: trang tải bình thường và **phim phát được** nhưng không hiện mục tải (Xem/Tải), nên nghi vấn tải lại trang của 15az không phải nguyên nhân của trang này. Nguyên nhân có lẽ: Android chỉ bắt link theo đuôi địa chỉ (.m3u8, .mp4…), iOS bắt cả theo nội dung trả về (`CaptureScript.swift`). 12:14 Sơn hỏi đã so với iOS chưa (iOS cùng trang vẫn hiện HLS): đã chuyển cách bắt link của iOS sang Android, mục **15ba**, **CHƯA dựng**, chờ Sơn nói build. 12:19 Sơn: trước đây Android vẫn bắt được trang này (không nhớ bản thử nào). Rà lại: phần bắt link không đổi từ 17/12 (chỉ thêm chép header ở 15ay); tìm ra một lỗ hổng cũ: yêu cầu đi qua service worker của trang không được dò link (mục **15bb**), hợp với "trước bắt được, giờ không". Đã sửa, chưa dựng.
 - **Nhật ký từ `43959e5` (Sơn 20:00):** link không hết hạn (đọc lại danh sách y như cũ), 1 luồng cũng vậy. Các mảnh nằm trên kho ảnh của một CDN lớn (đuôi .png), trả 404 kèm JSON ~250 byte lúc có lúc không: một mảnh lần đầu 404, 11 giây sau được; ba mảnh bị bỏ sau ~15 giây. Trang vẫn phát phim bình thường từ đầu. → mục **15ay**.
 - **Sơn thử `3f3f90b` (19:00–19:36):** phim không còn chết sau 8 lần, nhưng dòng tải cứ hiện "Link hết hạn, đang mở lại trang" (từ 28%, 198/701 MB), cả khi đặt 1 luồng. Link danh sách không có token hay hạn dùng; mở thẳng thì gặp trang chặn của Cloudflare. Nghi máy chủ từ chối theo tốc độ chứ không phải hết hạn: mục **15ax** thêm nhật ký tải, tự chậm lại, ghi đúng lý do.
 - **Làm hôm 25/12 (Claude Duet; phiên Claude chat hết hạn mức từ chiều 24/12):**
@@ -20,6 +20,7 @@ Tài liệu bàn giao cho phiên làm việc sau. Viết ngày 16/12/2026, cập
   - **15av:** chỉnh phụ đề (sớm muộn, cỡ chữ, vị trí), bảng tên riêng khi dịch, phụ đề song song (bản dịch trên, tiếng gốc nhỏ dưới) như iOS.
   - **Bài thử:** `tools/tests/hls/run.sh` (cách chạy ở 15au), 44/44 đạt (15ax thêm 10, 15ay thêm 5, 15az thêm 1).
   - **15aw:** sửa app văng ở viên "Chuẩn bị phụ đề" (`WaitCard`, log Sơn gửi 18:30) và 2 chỗ cùng kiểu. Bản `3f3f90b` và mọi bản từ 15w (20/12, gồm 4.8 → 4.8.2) đều còn lỗi này; có trong bản thử mới.
+  - **15bb (chưa dựng):** dò link video cả ở các yêu cầu đi qua service worker của trang.
   - **15ba (chưa dựng):** bắt link video như iOS: script chèn vào mọi khung trước khi trang chạy, nhận ra danh sách HLS theo nội dung (#EXTM3U) và kiểu file, thẻ video, blob:, Worker (`assets/capture.js`).
   - **15az (chưa dựng):** sửa nghi vấn trang không bắt được link (trình duyệt không tải lại trang đầu khi proxy tách gói đã do việc tải bật trước), nhật ký mỗi mảnh một dòng, vòng hỏi lại kéo dài khi còn lấy được mảnh.
   - **15ay:** mảnh 404 để dành, hỏi lại 6 vòng (~6 phút) rồi mới bỏ; hỏi như trang (chép header trang gửi, 404 cũng thử không Referer); đổi đường qua tách gói / đi thẳng, nhớ cách được theo từng máy chủ; nhật ký ghi cách, đường, IP, lời báo lỗi của máy chủ.
@@ -34,13 +35,13 @@ Tài liệu bàn giao cho phiên làm việc sau. Viết ngày 16/12/2026, cập
 
 Mục này viết để một chat Claude mới (claude.ai, không có bộ nhớ của kênh) làm tiếp được một mình. Đọc mục 0 → 1 → 14, rồi mục 15 (từ 15j trở đi là phần phụ đề AI; phát hành 4.6.7 → 4.7: mục 17; 15v → 15al đã vào 4.8 → 4.8.2; 15am, 15an, 15ao chỉ ở bản thử). Chữ "CHƯA dựng" trong tiêu đề các mục cũ là lúc viết; bảng các lần dựng dưới đây ghi mục nào vào bản nào. Dự án trình phát máy tính PlayerM: mục 16 (repo riêng `PrimoGin/PlayerM`).
 
-**Câu mở đầu Sơn dán vào chat mới:** "Anh đang làm app Android readerPM. Repo PrimoGin/readerPM, nhánh claude/project-thread-4u05yu. Em đọc HANDOFF.md ở gốc nhánh đó (mục 0, 1, 14 và 15j–15ba) rồi làm tiếp với anh. Nhớ: viết tiếng Việt, bàn với anh trước, chỉ dựng bản khi anh nói build; commit chưa dựng thì thêm [skip ci]; bản chính là 4.8.2, phần 15am–15ba chưa gộp main." Nếu chat không đọc được repo thì Sơn tải `HANDOFF.md` từ nhánh này rồi gửi kèm.
+**Câu mở đầu Sơn dán vào chat mới:** "Anh đang làm app Android readerPM. Repo PrimoGin/readerPM, nhánh claude/project-thread-4u05yu. Em đọc HANDOFF.md ở gốc nhánh đó (mục 0, 1, 14 và 15j–15bb) rồi làm tiếp với anh. Nhớ: viết tiếng Việt, bàn với anh trước, chỉ dựng bản khi anh nói build; commit chưa dựng thì thêm [skip ci]; bản chính là 4.8.2, phần 15am–15bb chưa gộp main." Nếu chat không đọc được repo thì Sơn tải `HANDOFF.md` từ nhánh này rồi gửi kèm.
 
 **Đang ở đâu**
 - **Nhánh làm việc:** `claude/project-thread-4u05yu` trên repo `PrimoGin/readerPM` (công khai từ 25/12). Tách từ `main` 4.6.6 (`ed0bb4b`) ngày 17/12; mỗi lần phát hành (4.6.7 → 4.8.2) đã đẩy nhánh vào `main`; nay có thêm 15am → 15av chưa gộp. Mọi việc từ 17/12 chiều tới nay nằm ở đây. Các mục 0b, 3, 13 nhắc nhánh `claude/project-thread-28civd` là chuyện cũ: nhánh đó đã gộp vào `main` khi phát hành 4.6.6.
 - **Bản chính thức (tag `latest`, app tự cập nhật từ đây):** **4.8.2** (versionCode 55), phát hành 20/12/2026 ~15:45, `main` = `dfb98d8`. Bản kế: Sơn chọn số (có thể 4.8.3/56). Các lần phát hành: 4.8.1/54 (`e2c6fbe`, 20/12, 15ak), 4.8/53 (`9da9d0c`, 20/12, 15v–15aj), 4.7/52 (`f30a613`, 19/12 ~23:00, 15u), 4.6.9/51 (`09d41d0`, 15t), 4.6.8/50 (`728dd12`, 15s), 4.6.7/49 (`505157d`, 19/12, 15 → 15r; mục 17), 4.6.6/48 (17/12).
 - **Bản thử mới nhất (tag `test`, pre-release trên repo public `PrimoGin/readerPM-Public-APK`):** run `51790647257`, commit `723317b` (25/12 20:16, 93.705.816 byte, 15ap → 15ay); trước đó `43959e5` (19:52), `3f3f90b` (18:25), `cb782c3` (24/12 11:04). Chứng chỉ phải là SHA-256 `c7506ac4b341d6f2e858e56e09cdb2d4c0b76cc1335640d8775efb762896a676`. Trong release `test` còn sót file `readerPM-armeabi-v7a.apk` cũ ngày 17/12 (không dùng).
-- **Mọi mục 15a → 15av đã dựng** (bản thử hoặc phát hành); 15am → 15av chỉ ở bản thử. 15aw, 15ax: dựng ở `43959e5`; 15ay ở `723317b`; chỉ ở bản thử. **15az, 15ba đã viết, chưa dựng.**
+- **Mọi mục 15a → 15av đã dựng** (bản thử hoặc phát hành); 15am → 15av chỉ ở bản thử. 15aw, 15ax: dựng ở `43959e5`; 15ay ở `723317b`; chỉ ở bản thử. **15az, 15ba, 15bb đã viết, chưa dựng.**
 
 **Các lần dựng bản thử trên nhánh này** (đều lên tag `test`, cùng chứng chỉ):
 
@@ -110,11 +111,11 @@ CI (bước "Mô hình nhận giọng lên release asr-models" và "Bộ dịch 
 **Việc còn mở (25/12/2026)**
 1. Chờ Sơn thử bản thử mới (15at → 15ay, xem đầu mục) và gửi nhật ký tải của phim đang dừng. Từ các bản trước vẫn chưa có phản hồi: Giao diện Fragma (15ao), mô hình nghe mới (15am, 15ap), bộ dịch mới (15ar, 15as); nếu đổi Groq → Hy-MT3 vẫn thoát app thì xin "Log lỗi gần nhất".
 2. Chờ phản hồi trên máy: 4.8.2 (phim web trên VLC), viên báo torrent, vào phim torrent nhanh, số seed/leech.
-3. Trang không bắt được link: đã viết 15ba (bắt link như iOS) và 15az; dựng khi Sơn nói build, rồi Sơn thử lại trang đó.
+3. Trang không bắt được link: đã viết 15bb (service worker), 15ba (bắt link như iOS) và 15az; dựng khi Sơn nói build, rồi Sơn thử lại trang đó.
 4. Sơn chưa trả lời: trình phát mặc định riêng cho video web (và VLC lỗi link web thì tự sang ExoPlayer); Groq/Gemini có tắt "dự phòng chéo" không.
 5. Thanh tab tự ẩn khi cuộn: Sơn chọn "Giữ như cũ" (21/12 21:41), không thêm công tắc.
 6. **Để sau:** lọc nhạc nền GTCRN (đã có DPDFNet ở 15am, chỉ làm nếu vẫn nghe kém). Không thêm Dolphin, không cần Zipformer Nhật/Hàn. Hy-MT3 dùng bảng tên riêng; mở lại trang cho việc tải có tiếng tách riêng; tự sang tập kế (iOS có, Sơn chưa hỏi cho Android).
-7. Gộp nhánh vào `main` và phát hành bản mới (15am–15ba): **chỉ khi Sơn nói rõ** (cách làm ở mục 14).
+7. Gộp nhánh vào `main` và phát hành bản mới (15am–15bb): **chỉ khi Sơn nói rõ** (cách làm ở mục 14).
 8. Dọn tên nội bộ cũ (`Theme.PikPakReader`, giao diện JS "PikPakReader", `rootProject.name`): Sơn chưa chọn, để nguyên. Package id không bao giờ đổi.
 9. Việc của Sơn: xoá secret `GEMINI_TEST_KEY` và khoá Gemini tạm; xoá nhánh `thu-cohere-nano` nếu muốn; bật xác thực 2 lớp GitHub trước **29/01/2027**.
 
@@ -917,6 +918,12 @@ Trang trong video của Sơn phát được mà Android không thấy link: hợ
 **Đã làm:** `app/src/main/assets/capture.js` = script của iOS, chỉ đổi chỗ báo về: `__rpm.found(link, kiểu, khung)` và `__rpm.foundText(danh sách, khung)` (cờ `__rpmC`, vì trên Android `__rpm` là cầu JS). Nạp vào `pageScripts` (chèn mọi khung trước khi trang chạy). `Bridge.found`: kiểu mpegurl thì đánh dấu là luồng HLS (`streams`), rồi thêm vào danh sách video như link bắt được trước đây (Referer = khung đã xin, như iOS). `Bridge.foundText` → `savedList`: danh sách blob: mà mọi mảnh (và `URI=` của khoá) có địa chỉ đầy đủ thì phục vụ từ máy qua `LocalServer` (`http://127.0.0.1:…/danh-sach-trong-trang.m3u8`), địa chỉ tương đối thì bỏ (không có gốc để ghép). Việc tải từ danh sách blob: chỉ tiếp được khi app còn mở (địa chỉ trên máy mất khi app đóng). Sửa script thì sửa cả bản iOS (ghi chú đầu file).
 - Bài thử: `node tools/tests/capture/run.js` (Node 18+): danh sách không đuôi .m3u8 nhận ra theo #EXTM3U, ảnh thường không báo, thẻ video gán src, danh sách blob: gửi về dạng chữ: 4/4. Bài thử HLS vẫn 44/44 (không đổi).
 - Chỉ điện thoại mới thấy: trang thật có hiện mục tải (Xem/Tải) hay không.
+
+### 15bb. Dò link cả ở yêu cầu đi qua service worker (26/12/2026 12:19–12:55; Sơn: "sao lúc trước trang này android vẫn bắt đc mà"; CHƯA dựng)
+**Rà lịch sử** (Sơn không nhớ bản thử nào bắt được): `isMedia`, `HELPER_JS` và nhánh dò link trong `TabClient.shouldInterceptRequest` không đổi từ 17/12 (`b2bffc7`). Từ 4.8.2 (`dfb98d8`) tới `723317b`, trong trình duyệt chỉ có thêm chép header trang (15ay, ghi lại rồi mới báo link, không bỏ link nào) và `WebFrag.forDownloads` (15au, xem 15az). Chặn quảng cáo (`WebAdBlock`, `AdBlock`), `WebDoh`, danh sách lọc trong `assets` đều không đổi. Video Sơn gửi: không có nút nào bị thanh tab che (đã xem khung cuối, cỡ thật). Vậy nhiều khả năng **không phải lỗi mới của mình, mà trang đổi cách phát** (chắc khoảng vừa, chưa thử được trên trang thật).
+**Lỗ hổng cũ tìm ra:** trang có service worker thì yêu cầu xin danh sách/mảnh do worker gửi đi **không** qua `TabClient.shouldInterceptRequest` mà qua `ServiceWorkerClientCompat.shouldInterceptRequest`; chỗ đó chỉ chặn quảng cáo, không dò link. Worker chỉ chạy từ lần vào trang thứ hai trở đi (lần đầu nó mới được cài), nên "lúc trước bắt được, giờ không" hợp với chuyện trang thêm worker hoặc worker đã cài trên máy Sơn.
+**Đã sửa:** trong `swClient()`, yêu cầu có đuôi video (`isMedia`) cũng được báo về tab đang mở như ở `TabClient` (Referer của yêu cầu, cookie, chép header), và vẫn chặn quảng cáo như cũ (kể cả khi tắt chặn quảng cáo thì vẫn dò link). Script bắt link kiểu iOS (15ba) bắt được cả trường hợp này vì nó nghe `fetch` của trang trước khi tới worker. Hai cách bổ sung nhau.
+- Biên dịch: không có lỗi mới. Chỉ điện thoại mới thấy.
 
 ## 16. PlayerM: trình phát cho máy tính (Windows), dự án mới (19/12/2026, đang bàn, chưa có mã)
 - **Sơn chốt (12:29–12:32):** làm một trình phát cho máy tính có (a) phụ đề AI theo các mô hình như readerPM, (b) phát phim từ NAS SMB, (c) phát phim PikPak, đăng nhập bằng ô nhỏ trong menu **Sửa** của trình phát. Máy của Sơn chạy **Windows**. Tách **repo mới** (Sơn tạo, gợi ý tên `PrimoGin/PlayerM`, private). Tên app: **PlayerM**.

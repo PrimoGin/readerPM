@@ -24,7 +24,13 @@ final class HlsProxy {
 
     private HlsProxy() { }
 
-    private static final ExecutorService AHEAD = Executors.newFixedThreadPool(3);
+    /**
+     * Pieces fetched ahead, side by side. Some servers give each connection only a trickle (Sơn 26/12, 4G: about
+     * 65 KB/s a piece, a film needs more), so several pieces come at once, as the downloads do; fewer than a
+     * download's 8 connections, so the site is not asked too hard.
+     */
+    private static final int AHEAD_PIECES = 5;
+    private static final ExecutorService AHEAD = Executors.newFixedThreadPool(AHEAD_PIECES);
 
     /** One film: its headers, AES keys, the local address of each piece, its pieces on disk. */
     private static final class Film {
@@ -35,7 +41,7 @@ final class HlsProxy {
         java.io.File dir;
         final Map<String, java.io.File> kept = new LinkedHashMap<String, java.io.File>(16, 0.75f, true) {
             @Override protected boolean removeEldestEntry(Map.Entry<String, java.io.File> e) {
-                if (size() <= 10) return false;
+                if (size() <= 16) return false;   // the pieces fetched ahead must not push out the one being played
                 //noinspection ResultOfMethodCallIgnored
                 e.getValue().delete();
                 return true;
@@ -44,6 +50,8 @@ final class HlsProxy {
         /** Pieces being fetched now, so two readers (VLC, the read-ahead) never fetch the same one twice. */
         final Map<String, Object> busy = new ConcurrentHashMap<>();
         int n;
+        /** The piece the player asked for last, for the pieces fetched ahead. */
+        volatile int at;
         /** The player was closed: nothing more is fetched. */
         volatile boolean closed;
     }
@@ -311,15 +319,22 @@ final class HlsProxy {
         }
 
         @Override public long size() throws IOException {
-            java.io.File file = file();
-            // the next two pieces, so the film does not stop between them
-            if (all != null) for (int n = index + 1; n <= index + 2 && n < all.size(); n++) {
-                HlsGrab.Seg next = all.get(n);
-                if (f.busy.containsKey(key(next))) continue;
-                int nn = n;
-                AHEAD.execute(() -> { try { load(f, next, raw, nn); } catch (Throwable ignored) { } });
+            // the next pieces, asked before this one arrives, so they come side by side and the film does not stop
+            if (all != null) {
+                f.at = index;
+                for (int n = index + 1; n <= index + AHEAD_PIECES && n < all.size(); n++) {
+                    HlsGrab.Seg next = all.get(n);
+                    if (f.busy.containsKey(key(next))) continue;
+                    synchronized (f.kept) { if (f.kept.containsKey(key(next))) continue; }
+                    int nn = n;
+                    AHEAD.execute(() -> {
+                        // the player moved on (a seek): a piece no longer near it is not fetched
+                        if (f.closed || nn <= f.at || nn > f.at + AHEAD_PIECES + 1) return;
+                        try { load(f, next, raw, nn); } catch (Throwable ignored) { }
+                    });
+                }
             }
-            return file.length();
+            return file().length();
         }
 
         @Override public InputStream open(long offset) throws IOException {

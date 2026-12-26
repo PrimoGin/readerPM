@@ -441,7 +441,7 @@ public class VlcPlayerActivity extends AppCompatActivity {
         if (ref != null && !ref.isEmpty()) media.addOption(":http-referrer=" + ref);
         media.addOption(":network-caching=" + vlcCaching());
         int lvl = Prefs.bufferLevel(this);
-        if (lvl > 0) {
+        if (lvl > 0 && webUrl == null) {   // through HlsProxy the pieces are fetched ahead there
             // read ahead in a native buffer (KiB): keeps going through short signal drops
             media.addOption(":prefetch-buffer-size=" + (lvl == 1 ? 153600 : 307200));
             media.addOption(":prefetch-read-size=1048576");
@@ -480,6 +480,10 @@ public class VlcPlayerActivity extends AppCompatActivity {
 
     /** Milliseconds VLC waits/buffers before starting and after a stall (VLC allows up to 60 s). */
     private int vlcCaching() {
+        // a film through HlsProxy: VLC waits for this much film before it starts, and on a server that gives each
+        // connection a trickle 20 s took over a minute (Sơn 26/12, ExoPlayer starts after ~2.5 s); HlsProxy fetches
+        // the next pieces ahead by itself, so VLC starts like ExoPlayer
+        if (webUrl != null) return 3000;
         return new int[]{3000, 20000, 60000}[Prefs.bufferLevel(this)];
     }
 

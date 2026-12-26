@@ -88,6 +88,8 @@ dependencies {
     implementation 'commons-net:commons-net:3.11.1'
     implementation 'com.squareup.okhttp3:okhttp:4.12.0'
     implementation 'com.squareup.okhttp3:okhttp-dnsoverhttps:4.12.0'
+    // Chrome's network library: pages a Wi-Fi filter cuts over TCP are loaded over HTTP/3 (15bm)
+    implementation 'org.chromium.net:cronet-embedded:119.6045.31'
     implementation 'androidx.work:work-runtime:2.9.1'
     // torrents watched on the phone
     implementation 'org.libtorrent4j:libtorrent4j:2.1.0-39'

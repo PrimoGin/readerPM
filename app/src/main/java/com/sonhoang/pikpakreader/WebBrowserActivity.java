@@ -685,7 +685,7 @@ public class WebBrowserActivity extends AppCompatActivity {
 
     /** How the browser goes to a server now, for "Nhật ký mạng". */
     private String route(String host) {
-        return " (" + (WebFrag.webViewOn() && !WebFrag.direct(host) ? "qua tách gói" : "đi thẳng") + (host != null && WebDoh.on(this, host) ? ", DNS riêng" : "") + ")";
+        return " (" + (WebFrag.webViewOn() && !WebFrag.direct(host) ? "qua tách gói" : WebFrag.direct(host) ? "đi thẳng, HTTP/3" : "đi thẳng") + (host != null && WebDoh.on(this, host) ? ", DNS riêng" : "") + ")";
     }
 
     /** Where a stream comes from, for the list: its server, or "lấy từ trang" and its pieces' server for a list kept on the phone. */
@@ -1216,6 +1216,7 @@ public class WebBrowserActivity extends AppCompatActivity {
                 t.kinds.clear();
                 preScripts(t, u);
                 // a server cut with every way of splitting goes straight: the app's own load would go through the proxy (15bl)
+                if (WebQuic.wants(req)) return viaQuic(req);   // cut with every way of splitting: over HTTP/3 (15bm)
                 return WebDoh.on(WebBrowserActivity.this, reqHost) && !WebFrag.direct(reqHost) ? viaDoh(req) : null;
             }
             String page = t.page;
@@ -1236,7 +1237,14 @@ public class WebBrowserActivity extends AppCompatActivity {
                 keepHeaders(u, h);
                 App.MAIN.post(() -> mediaFound(t, u, referer, cookie));
             }
+            if (WebQuic.wants(req)) return viaQuic(req);
             return WebDoh.on(WebBrowserActivity.this, reqHost) && !WebFrag.direct(reqHost) ? viaDoh(req) : null;
+        }
+
+        /** Loads the request over HTTP/3 with Cronet (15bm): its server is cut with every way of splitting on this network. */
+        private WebResourceResponse viaQuic(WebResourceRequest req) {
+            String ua = baseUa == null ? null : t.desktop ? desktopUa(baseUa) : mobileUa(baseUa);
+            return WebQuic.fetch(WebBrowserActivity.this, req, ua);
         }
 
         /** Loads the request through AdGuard DNS (the carrier blocks this site by DNS). */

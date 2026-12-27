@@ -164,6 +164,8 @@ public class WebBrowserActivity extends AppCompatActivity {
         /** The current page came through AdGuard DNS; the last address that failed even that way. */
         volatile boolean viaDoh;
         String dohFailed;
+        /** "Kiểu nguyên bản" (15bq): no script of ours in its pages, no ad blocking, WebView's own user agent. */
+        volatile boolean plain;
         android.graphics.Bitmap thumb;
         long used;
         /** Addresses the page script saw go to XHR / fetch ('x') or a beacon ('p'), for the filters' request types. */
@@ -384,9 +386,15 @@ public class WebBrowserActivity extends AppCompatActivity {
         return mobileUa(ua).replaceAll("\\(Linux; Android[^)]*\\)", "(X11; Linux x86_64)").replace(" Mobile Safari", " Safari");
     }
 
-    private static void applyDesktop(WebView w, boolean on) {
+    /** The name this tab's pages, and the app's own loads for them, give to servers. */
+    private static String uaOf(Tab t) {
+        return baseUa == null ? null : t.desktop ? desktopUa(baseUa) : t.plain ? baseUa : mobileUa(baseUa);
+    }
+
+    private static void applyDesktop(WebView w, Tab t) {
+        boolean on = t.desktop;
         WebSettings s = w.getSettings();
-        s.setUserAgentString(on ? desktopUa(baseUa) : mobileUa(baseUa));
+        s.setUserAgentString(uaOf(t));
         s.setUseWideViewPort(true);
         s.setLoadWithOverviewMode(on);
     }
@@ -412,16 +420,16 @@ public class WebBrowserActivity extends AppCompatActivity {
         s.setAllowFileAccess(false);
         s.setAllowContentAccess(false);
         s.setMixedContentMode(WebSettings.MIXED_CONTENT_COMPATIBILITY_MODE);
-        applyDesktop(w, t.desktop);
+        applyDesktop(w, t);
         CookieManager.getInstance().setAcceptCookie(true);
         CookieManager.getInstance().setAcceptThirdPartyCookies(w, true);
-        w.addJavascriptInterface(new Bridge(t), "__rpm");
+        if (!t.plain) w.addJavascriptInterface(new Bridge(t), "__rpm");
         t.docStart = false;
         t.slHost = null;
         t.slJs = false;
         t.slHandle = null;
         try {
-            if (WebViewFeature.isFeatureSupported(WebViewFeature.DOCUMENT_START_SCRIPT)) {
+            if (!t.plain && WebViewFeature.isFeatureSupported(WebViewFeature.DOCUMENT_START_SCRIPT)) {
                 WebViewCompat.addDocumentStartJavaScript(w, pageScripts, Collections.singleton("*"));
                 t.docStart = true;
             }
@@ -635,7 +643,7 @@ public class WebBrowserActivity extends AppCompatActivity {
         @JavascriptInterface
         public String quicSend(String key, String id, String method, String url, String headersJson, String bodyB64, String pageUrl) {
             if (!WebQuic.KEY.equals(key) || id == null || id.length() > 64) return "0";
-            String ua = baseUa == null ? null : t.desktop ? desktopUa(baseUa) : mobileUa(baseUa);
+            String ua = uaOf(t);
             return WebQuic.send(getApplicationContext(), id, method, url, headersJson, bodyB64, pageUrl, ua) ? "1" : "0";
         }
 
@@ -1270,7 +1278,7 @@ public class WebBrowserActivity extends AppCompatActivity {
                     Tab t = a.active;
                     String page = t == null ? null : t.page;
                     if (page == null || page.isEmpty()) return null;
-                    WebResourceResponse r = a.adOn(page) && !isCheck(req.getUrl()) ? WebAdBlock.check(req, page, (char) 0) : null;
+                    WebResourceResponse r = !t.plain && a.adOn(page) && !isCheck(req.getUrl()) ? WebAdBlock.check(req, page, (char) 0) : null;
                     if (r != null) { t.blocked.incrementAndGet(); return r; }
                     // a page with a service worker fetches its video through it, and those requests never reach
                     // the tab's own shouldInterceptRequest: look for video links here too (Sơn 26/12: a page that
@@ -1318,7 +1326,7 @@ public class WebBrowserActivity extends AppCompatActivity {
             }
             String page = t.page;
             Character kind = t.kinds.remove(u);
-            WebResourceResponse r = adOn(page) && !isCheck(req.getUrl()) ? WebAdBlock.check(req, page, kind == null ? (char) 0 : kind) : null;
+            WebResourceResponse r = !t.plain && adOn(page) && !isCheck(req.getUrl()) ? WebAdBlock.check(req, page, kind == null ? (char) 0 : kind) : null;
             if (r != null) {
                 t.blocked.incrementAndGet();
                 return r;
@@ -1346,13 +1354,13 @@ public class WebBrowserActivity extends AppCompatActivity {
 
         /** Loads the request over HTTP/3 with Cronet (15bm): its server is cut with every way of splitting on this network. */
         private WebResourceResponse viaQuic(WebResourceRequest req) {
-            String ua = baseUa == null ? null : t.desktop ? desktopUa(baseUa) : mobileUa(baseUa);
+            String ua = uaOf(t);
             return WebQuic.fetch(WebBrowserActivity.this, req, ua);
         }
 
         /** Loads the request through AdGuard DNS (the carrier blocks this site by DNS). */
         private WebResourceResponse viaDoh(WebResourceRequest req) {
-            String ua = baseUa == null ? null : t.desktop ? desktopUa(baseUa) : mobileUa(baseUa);
+            String ua = uaOf(t);
             WebResourceResponse r = WebDoh.fetch(WebBrowserActivity.this, req, ua);
             if (r != null && req.isForMainFrame()) t.viaDoh = true;
             return r;
@@ -1452,7 +1460,7 @@ public class WebBrowserActivity extends AppCompatActivity {
             if (u == null || u.equals("about:blank")) return;
             t.page = u;
             t.starts.putIfAbsent(u, System.currentTimeMillis());
-            if (!t.docStart) view.evaluateJavascript(pageScripts, null);
+            if (!t.docStart && !t.plain) view.evaluateJavascript(pageScripts, null);
             if (t != active) {
                 if (!sameDocument(t.url, u)) { t.media = new LinkedHashMap<>(); t.shares = new ArrayList<>(); t.code = JavCode.find(u); }
                 t.url = u;
@@ -1472,12 +1480,12 @@ public class WebBrowserActivity extends AppCompatActivity {
 
         @Override
         public void onPageCommitVisible(WebView view, String u) {
-            if (!t.docStart) view.evaluateJavascript(pageScripts, null);
+            if (!t.docStart && !t.plain) view.evaluateJavascript(pageScripts, null);
         }
 
         @Override
         public void onPageFinished(WebView view, String u) {
-            if (!t.docStart) view.evaluateJavascript(pageScripts, null);
+            if (!t.docStart && !t.plain) view.evaluateJavascript(pageScripts, null);
             if (u != null && u.startsWith("http") && t.starts.containsKey(u)) {
                 String h = android.net.Uri.parse(u).getHost();
                 NetLog.add("trang: " + h + " xong" + took(t.since(u)) + route(h));
@@ -2872,13 +2880,18 @@ public class WebBrowserActivity extends AppCompatActivity {
             sh.add(pinned ? R.drawable.ic_star : R.drawable.ic_star_border,
                     pinned ? "Bỏ ghim khỏi trang đầu" : "Ghim vào trang đầu", this::toggleBookmark);
             sh.add(R.drawable.ic_search, "Tìm trong trang", this::showFind);
-            sh.add(R.drawable.ic_visibility_off, "Chọn phần tử để ẩn", this::startPicker0);
+            if (!active.plain) sh.add(R.drawable.ic_visibility_off, "Chọn phần tử để ẩn", this::startPicker0);
             sh.toggle(R.drawable.ic_desktop, "Trang web cho máy tính", null, active.desktop, this::setDesktop);
+            sh.toggle(R.drawable.ic_globe, "Mở lại kiểu nguyên bản", active.plain
+                            ? "Thẻ này đang không chặn quảng cáo, không bắt link theo nội dung"
+                            : "Cho trang báo trình duyệt không được hỗ trợ; tạm tắt chặn quảng cáo ở thẻ này",
+                    active.plain, this::setPlain);
         }
         String host = Uri.parse(currentUrl).getHost();
         boolean on = Prefs.webAdblockOn(this) && (!page || host == null || !AdBlock.allowedSite(this, host));
         sh.add(R.drawable.ic_shield, "Chặn quảng cáo",
-                !on ? "Đang tắt" + (Prefs.webAdblockOn(this) ? " trên trang này" : "")
+                active != null && active.plain && page ? "Đang tắt: thẻ này mở kiểu nguyên bản"
+                        : !on ? "Đang tắt" + (Prefs.webAdblockOn(this) ? " trên trang này" : "")
                         : page && active != null ? "Trang này: đã chặn " + active.blocked.get() + " mục · " + WebAdBlock.status()
                         : WebAdBlock.status(),
                 null, false, this::adblockSheet);
@@ -2916,9 +2929,29 @@ public class WebBrowserActivity extends AppCompatActivity {
     private void setDesktop(boolean on) {
         active.desktop = on;
         if (web == null) return;
-        applyDesktop(web, on);
+        applyDesktop(web, active);
         userAgent = web.getSettings().getUserAgentString();
         web.reload();
+    }
+
+    /** Our scripts and the bridge cannot be taken out of a WebView in use: the tab gets a new one, and loads its page again. */
+    private void setPlain(boolean on) {
+        Tab t = active;
+        if (t == null || web == null) return;
+        closeFind();
+        picking = false;
+        t.plain = on;
+        String u = currentUrl;
+        web = null;
+        host.removeAllViews();
+        destroyView(t);
+        t.w = openView(t);
+        web = t.w;
+        host.addView(web);
+        web.onResume();
+        userAgent = web.getSettings().getUserAgentString();
+        canGoBack = canGoForward = false;
+        if (!u.isEmpty()) web.loadUrl(u);
     }
 
     private void historySheet() {

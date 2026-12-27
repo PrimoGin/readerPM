@@ -9,7 +9,7 @@ Tài liệu bàn giao cho phiên làm việc sau. Viết ngày 16/12/2026, cập
 ## 0. Bắt đầu ở đây (cập nhật 26/12/2026 12:55) – đọc trước nhất
 
 ### ▶ Trạng thái mới nhất (26/12/2026 18:40) – đọc cái này trước
-- **28/12 06:45** Đã viết xong gói cho bản kế (mục **15bs**), CHƯA dựng, chờ Sơn nói build.
+- **28/12 06:45** Đã viết xong gói cho bản kế (mục **15bs**, thêm **15bt** sửa SubtitleCat), CHƯA dựng, chờ Sơn nói build.
 - **28/12 05:46** Sơn báo 4.9 không qua được ô kiểm tra Cloudflare ("Trình duyệt không được hỗ trợ") → mục **15bq**: đã sửa, **bản thử hiện tại (tag `test`)** run `52184946290`, commit `e965e3f`, arm64 96.609.559 B; số bản vẫn 4.9/56, phải tải cài tay. **06:08 Sơn thử: trang kiểm tra của Cloudflare và trang bị kẹt đều vào được.** Chưa báo: trang phim còn hiện mục Xem/Tải không. Chưa vào `main`.
 - **28/12 05:40** Phiên Claude chat đọc lại HANDOFF, chưa sửa mã. Đang chờ Sơn chọn việc kế và báo kết quả thử 4.9.
 - **Bản chính (tag `latest`):** **4.9** (versionCode 56), `main` = `2d781a8`, phát hành 26/12/2026 18:37 (Sơn 18:34: "em build vào nhánh chính 4.9"), run `51941900557`. Gồm mọi mục 15am → 15bp (gộp thẳng từ nhánh `claude/project-thread-4u05yu`, 104 commit + commit tăng số bản). APK arm64 96.607.919 B, chứng chỉ trùng, có trong `latest` của cả hai repo. Trước đó 4.8.2/55 (`dfb98d8`, 20/12). Repo `PrimoGin/readerPM` đang **công khai** (kiểm lại 28/12; readerPM-iOS và PlayerM cũng công khai).
@@ -1129,6 +1129,11 @@ Không lấy: danh sách ~3.590 câu bịa tiếng Nhật (chủ yếu lỗi ri�
 4. **VLC sang bản kế** (`offerNext`, `playNext`): như ExoPlayer, thẻ đếm 5 giây, chạm để phát ngay, vuốt để đóng. Mở trình phát mới, giữ Phụ đề AI, tốc độ, khung hình, hẹn giờ tắt. Chỉ phim PikPak có nhiều bản/tập trong Thư viện (như ExoPlayer; NAS chưa có ở cả hai).
 5. **Phim web lỗi trên VLC → ExoPlayer: đã có từ 20/12** (`toExo`), mục "Việc còn mở" số 4 ghi nhầm. Chỉ thêm: VLC tự kết thúc khi chưa phát được giây nào cũng coi là lỗi (trước đó VLC thoát luôn). Hẹn giờ tắt của VLC không còn mất khi trình phát mở lại phim.
 **Đã soát:** javac với lớp giả (bắt được 1 lỗi thứ tự khai báo, đã sửa). Chưa biên dịch bằng Android SDK, chưa thử trên máy.
+
+### 15bt. SubtitleCat báo "chưa có phụ đề" dù trang có (28/12/2026 06:53, Sơn gửi video; ĐÃ SỬA, CHƯA dựng)
+App 4.9 tìm "HMN-637" báo chưa có, trang web có 3 bản. `SubCat.search` chỉ nhận link có `/subs/` trong thuộc tính href; trang ghi `subs/…` (không có gạch chéo đầu) thì bỏ hết. (Chưa xem được HTML gốc của trang từ máy làm việc: đây là suy từ bài thử, mã cũ ra 0 bản đúng ở kiểu đó, 3 bản ở hai kiểu kia.)
+Sửa: `results()` đọc địa chỉ đầy đủ (`absUrl`) theo mẫu `/subs/<số>/….html`, kiểu nào cũng nhận; trang nói có N bản mà app không đọc được thì báo đúng vậy, không báo "chưa có"; địa chỉ có chữ Hán được mã hoá; nhận mã `es-419`.
+Đề xuất, chờ Sơn: "Tìm trên SubtitleCat" ngay trong danh sách phụ đề của VLC và ExoPlayer (cả phim web, phim trên máy).
 
 ## 16. PlayerM: trình phát cho máy tính (Windows), dự án mới (19/12/2026, đang bàn, chưa có mã)
 - **Sơn chốt (12:29–12:32):** làm một trình phát cho máy tính có (a) phụ đề AI theo các mô hình như readerPM, (b) phát phim từ NAS SMB, (c) phát phim PikPak, đăng nhập bằng ô nhỏ trong menu **Sửa** của trình phát. Máy của Sơn chạy **Windows**. Tách **repo mới** (Sơn tạo, gợi ý tên `PrimoGin/PlayerM`, private). Tên app: **PlayerM**.

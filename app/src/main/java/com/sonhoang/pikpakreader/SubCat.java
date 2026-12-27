@@ -45,15 +45,22 @@ public final class SubCat {
     }
 
     static List<Result> search(String code) throws Exception {
-        Document d = page(HOST + "/index.php?search=" + URLEncoder.encode(code, "UTF-8"));
+        return results(page(HOST + "/index.php?search=" + URLEncoder.encode(code, "UTF-8")));
+    }
+
+    /** A subtitle's own page, however the site writes the link ("subs/889/…", "/subs/889/…" or in full). */
+    private static final Pattern SUB_PAGE = Pattern.compile("/subs/\\d+/[^?#]+\\.html?(?:[?#].*)?$", Pattern.CASE_INSENSITIVE);
+    private static final Pattern FOUND = Pattern.compile("(\\d[\\d,.]*)\\s+subtitles?\\s+found", Pattern.CASE_INSENSITIVE);
+
+    static List<Result> results(Document d) throws Exception {
         List<Result> out = new ArrayList<>();
         Set<String> seen = new HashSet<>();
-        for (Element a : d.select("a[href*=/subs/]")) {
+        for (Element a : d.select("a[href]")) {
             String href = a.absUrl("href");
-            if (!href.toLowerCase(Locale.ROOT).endsWith(".html") || !seen.add(href)) continue;
+            if (!SUB_PAGE.matcher(href).find() || !seen.add(href)) continue;
             Result r = new Result();
             r.title = a.text().trim();
-            r.url = href.replace(" ", "%20");
+            r.url = ascii(href);
             Element row = a.closest("tr");
             String text = row != null ? row.text() : a.parent() != null ? a.parent().text() : "";
             StringBuilder info = new StringBuilder();
@@ -66,7 +73,17 @@ public final class SubCat {
             r.info = info.toString();
             if (!r.title.isEmpty()) out.add(r);
         }
+        // the site says it has some and none was read here: its page changed, which is not "no subtitles"
+        Matcher f = FOUND.matcher(d.text());
+        if (out.isEmpty() && f.find() && !f.group(1).replaceAll("[,.]", "").matches("0+"))
+            throw new Exception("trang có " + f.group(1) + " bản nhưng app không đọc được danh sách");
         return out;
+    }
+
+    /** An address with spaces or letters like 繁中 in it, written the way servers take it. */
+    private static String ascii(String u) {
+        try { return new java.net.URI(u.replace(" ", "%20")).toASCIIString(); }
+        catch (Exception e) { return u.replace(" ", "%20"); }
     }
 
     private static String label(String code) {
@@ -81,7 +98,7 @@ public final class SubCat {
             case "id": return "Tiếng Indonesia";
             case "ms": return "Tiếng Mã Lai";
             case "fr": return "Tiếng Pháp";
-            case "es": return "Tiếng Tây Ban Nha";
+            case "es": case "es-419": return "Tiếng Tây Ban Nha";
             case "de": return "Tiếng Đức";
             case "ru": return "Tiếng Nga";
             case "pt": case "pt-br": return "Tiếng Bồ Đào Nha";
@@ -91,10 +108,13 @@ public final class SubCat {
 
     /** Languages offered as ready .srt files on a subtitle page; Vietnamese, English, Chinese, Japanese first. */
     static List<Lang> languages(String pageUrl) throws Exception {
-        Document d = page(pageUrl);
+        return languages(page(pageUrl));
+    }
+
+    static List<Lang> languages(Document d) {
         List<Lang> out = new ArrayList<>();
         Set<String> seen = new HashSet<>();
-        Pattern p = Pattern.compile("-([A-Za-z]{2,3}(?:-[A-Za-z]{2,4})?)\\.srt$");
+        Pattern p = Pattern.compile("-([A-Za-z]{2,3}(?:-[A-Za-z0-9]{2,4})?)\\.srt$", Pattern.CASE_INSENSITIVE);
         for (Element a : d.select("a[href]")) {
             String raw = a.attr("href");
             if (!raw.toLowerCase(Locale.ROOT).endsWith(".srt")) continue;
@@ -106,7 +126,7 @@ public final class SubCat {
             Lang l = new Lang();
             l.code = code;
             l.label = label(code);
-            l.url = abs.replace(" ", "%20");
+            l.url = ascii(abs);
             out.add(l);
         }
         String[] order = {"vi", "en", "zh-cn", "zh", "zh-tw", "ja", "ko", "th"};

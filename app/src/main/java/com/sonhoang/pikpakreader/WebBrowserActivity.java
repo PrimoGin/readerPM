@@ -217,7 +217,7 @@ public class WebBrowserActivity extends AppCompatActivity {
         }
 
         WebAdBlock.init(this);
-        pageScripts = WebAdBlock.pageJs(this) + HELPER_JS + captureJs(this);
+        pageScripts = notInCheck(WebAdBlock.pageJs(this) + "\n" + HELPER_JS + "\n" + captureJs(this));
         live = this;
         swClient();
         // packet-splitting proxy (passes carrier blocking by site name); pages restored before it is ready load again
@@ -1196,6 +1196,27 @@ public class WebBrowserActivity extends AppCompatActivity {
         return quicJsText;
     }
 
+    /**
+     * Cloudflare's "are you human" box refuses a browser whose own functions were replaced ("Trình duyệt không được
+     * hỗ trợ", Sơn 28/12; capture.js replaces fetch, Worker… since 4.9). Our scripts stay out of its frame, and of the
+     * frames inside it that have no address (about:blank, srcdoc). The box itself is left to the person to answer.
+     */
+    static String notInCheck(String js) {
+        return "(function(){var L=location,A=L.ancestorOrigins,o=/^https?:/.test(L.href)?L.origin:"
+                + "self.origin&&self.origin!=='null'?self.origin:A&&A.length?A[0]:'';"
+                + "if(/^https:\\/\\/([a-z0-9-]+\\.)*challenges\\.cloudflare\\.com$/i.test(o)"
+                + "||L.pathname.indexOf('/cdn-cgi/challenge-platform/')===0)return;\n" + js + "\n})();";
+    }
+
+    /** A request of Cloudflare's check: never blocked by the ad filters. */
+    static boolean isCheck(Uri u) {
+        String h = u.getHost(), p = u.getPath();
+        if (h == null) return false;
+        h = h.toLowerCase(Locale.ROOT);
+        return h.equals("challenges.cloudflare.com") || h.endsWith(".challenges.cloudflare.com")
+                || p != null && p.startsWith("/cdn-cgi/challenge-platform/");
+    }
+
     /** The ad-blocking page script and the helper (video links, page info): every page and frame. */
     private String pageScripts = "";
 
@@ -1249,7 +1270,7 @@ public class WebBrowserActivity extends AppCompatActivity {
                     Tab t = a.active;
                     String page = t == null ? null : t.page;
                     if (page == null || page.isEmpty()) return null;
-                    WebResourceResponse r = a.adOn(page) ? WebAdBlock.check(req, page, (char) 0) : null;
+                    WebResourceResponse r = a.adOn(page) && !isCheck(req.getUrl()) ? WebAdBlock.check(req, page, (char) 0) : null;
                     if (r != null) { t.blocked.incrementAndGet(); return r; }
                     // a page with a service worker fetches its video through it, and those requests never reach
                     // the tab's own shouldInterceptRequest: look for video links here too (Sơn 26/12: a page that
@@ -1297,7 +1318,7 @@ public class WebBrowserActivity extends AppCompatActivity {
             }
             String page = t.page;
             Character kind = t.kinds.remove(u);
-            WebResourceResponse r = adOn(page) ? WebAdBlock.check(req, page, kind == null ? (char) 0 : kind) : null;
+            WebResourceResponse r = adOn(page) && !isCheck(req.getUrl()) ? WebAdBlock.check(req, page, kind == null ? (char) 0 : kind) : null;
             if (r != null) {
                 t.blocked.incrementAndGet();
                 return r;

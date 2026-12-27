@@ -9,7 +9,7 @@ Tài liệu bàn giao cho phiên làm việc sau. Viết ngày 16/12/2026, cập
 ## 0. Bắt đầu ở đây (cập nhật 26/12/2026 12:55) – đọc trước nhất
 
 ### ▶ Trạng thái mới nhất (26/12/2026 18:40) – đọc cái này trước
-- **28/12 05:46** Sơn báo 4.9 không qua được ô kiểm tra Cloudflare ("Trình duyệt không được hỗ trợ") → mục **15bq**, chưa sửa, chờ Sơn chọn.
+- **28/12 05:46** Sơn báo 4.9 không qua được ô kiểm tra Cloudflare ("Trình duyệt không được hỗ trợ") → mục **15bq**: đã sửa mã, chưa dựng.
 - **28/12 05:40** Phiên Claude chat đọc lại HANDOFF, chưa sửa mã. Đang chờ Sơn chọn việc kế và báo kết quả thử 4.9.
 - **Bản chính (tag `latest`):** **4.9** (versionCode 56), `main` = `2d781a8`, phát hành 26/12/2026 18:37 (Sơn 18:34: "em build vào nhánh chính 4.9"), run `51941900557`. Gồm mọi mục 15am → 15bp (gộp thẳng từ nhánh `claude/project-thread-4u05yu`, 104 commit + commit tăng số bản). APK arm64 96.607.919 B, chứng chỉ trùng, có trong `latest` của cả hai repo. Trước đó 4.8.2/55 (`dfb98d8`, 20/12). Repo `PrimoGin/readerPM` đang **công khai** (kiểm lại 28/12; readerPM-iOS và PlayerM cũng công khai).
 - **26/12 12:37 Sơn thử `3d90c90`: trang đó đã bắt được link.** Hai chỗ chưa ổn: mục tải và nhật ký ghi "127.0.0.1", và nút X ở dòng tải không bấm được (dòng đã huỷ hiện dấu X chỉ là biểu tượng; bấm vào dòng mở nhật ký, phải "Xoá các mục đã xong"). Sơn hỏi cách tải bên iOS có giống không. → mục **15bc**, dựng ở `62161a2`.
@@ -1098,14 +1098,18 @@ Sơn hỏi có xem được nhật ký mạng không. Trước đây app chỉ c
 2. `quicsend.js`: fetch lấy phương thức và địa chỉ trước (không đọc thân), hỏi `quicOk`; không được thì gọi `fetch` gốc nguyên vẹn. XHR hỏi `quicOk` ở `open`; không được thì không bọc. Nếu đã đọc thân mà `quicSend` vẫn trả "0" (mạng vừa đổi): fetch gọi lại bản gốc (trừ khi đầu vào là `Request`, thân đã bị đọc), XHR gọi `send` gốc với thân cũ.
 - Thử bằng node: lúc cho phép đi HTTP/3 → qua app; lúc không → `fetch` gốc được gọi đúng 1 lần, cả với `Request`. Biên dịch không lỗi mới.
 
-### 15bq. Ô kiểm tra Cloudflare báo "Trình duyệt không được hỗ trợ" (28/12/2026 05:46, bản 4.9; CHƯA sửa, chờ Sơn chọn)
+### 15bq. Ô kiểm tra Cloudflare báo "Trình duyệt không được hỗ trợ" (28/12/2026 05:46, bản 4.9; ĐÃ SỬA phần 1, CHƯA dựng)
 **Sơn báo (ảnh):** trên Wi-Fi, một trang hiện ô Cloudflare với chữ đó; trình duyệt khác vào bình thường.
 **Đã thấy trong mã (chưa chứng minh trên máy là nguyên nhân):**
 1. `capture.js` (15ba, có từ 4.9, 4.8.2 không có) chèn vào MỌI khung, kể cả khung `challenges.cloudflare.com`, và thay `fetch`, `XMLHttpRequest.open`, `Worker`, `URL.createObjectURL`. Chạy thử bằng node: cả 4 hàm không còn là bản gốc. Tài liệu Cloudflare dặn không sửa hành vi gốc của trình duyệt. Nghi nhiều nhất.
 2. `rpm/adblock.js`, `HELPER_JS` và chặn quảng cáo cũng không chừa khung này.
 3. Khung này có thể do app tự tải hộ (`viaDoh` khi bật DNS riêng cho mọi trang, `viaQuic`) thay vì trình duyệt.
 4. `mobileUa` bỏ dấu WebView trong tên trình duyệt, có từ trước 4.8.2; tên này có thể không khớp phần còn lại WebView tự khai.
-**Đề xuất:** chừa hẳn `challenges.cloudflare.com` (không chèn mã, không chặn, không tải hộ); trang có ô này thì có lựa chọn mở lại không chèn mã, tên trình duyệt thật. Người dùng vẫn tự bấm ô. KHÔNG tự giải ô, KHÔNG giả dấu vết trình duyệt khác.
+**05:54 Sơn thử:** bản cũ vào bình thường; bỏ hết danh sách lọc vẫn lỗi; trang kiểm tra của Cloudflare cũng báo "Unsupported Environment", ghi rõ không phải do tên trình duyệt.
+**Đã làm:** `WebBrowserActivity.notInCheck` bọc mọi mã app chèn: không chạy trong `*.challenges.cloudflare.com`, khung con không địa chỉ của nó, và `/cdn-cgi/challenge-platform/`; `isCheck`: không chặn quảng cáo với yêu cầu tới đó. Tải hộ (DNS riêng, HTTP/3) và tên trình duyệt GIỮ như cũ. Trang chính chứa ô vẫn có mã của app (để bắt link).
+**Bài thử:** `NODE_PATH=/opt/npm-tools/node_modules node tools/tests/capture/frames.js` (Chrome thật, 8 khung + bắt link) đạt hết; chạy với `OLD=1` (như 4.9) thì khung Cloudflare có mã của app. Chưa thử được với Cloudflare thật (máy làm việc không vào được).
+**Chưa làm, chờ Sơn:** nút "Mở lại kiểu nguyên bản" (phòng khi mã ở trang chính cũng bị soi).
+**Đề xuất ban đầu:** chừa hẳn `challenges.cloudflare.com` (không chèn mã, không chặn, không tải hộ); trang có ô này thì có lựa chọn mở lại không chèn mã, tên trình duyệt thật. Người dùng vẫn tự bấm ô. KHÔNG tự giải ô, KHÔNG giả dấu vết trình duyệt khác.
 
 ## 16. PlayerM: trình phát cho máy tính (Windows), dự án mới (19/12/2026, đang bàn, chưa có mã)
 - **Sơn chốt (12:29–12:32):** làm một trình phát cho máy tính có (a) phụ đề AI theo các mô hình như readerPM, (b) phát phim từ NAS SMB, (c) phát phim PikPak, đăng nhập bằng ô nhỏ trong menu **Sửa** của trình phát. Máy của Sơn chạy **Windows**. Tách **repo mới** (Sơn tạo, gợi ý tên `PrimoGin/PlayerM`, private). Tên app: **PlayerM**.

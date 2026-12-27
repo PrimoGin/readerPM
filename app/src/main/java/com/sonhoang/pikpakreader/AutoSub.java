@@ -594,20 +594,8 @@ final class AutoSub implements SubEngine {
                 }
             }
 
-            SileroVadModelConfig sc = new SileroVadModelConfig();
-            sc.setModel(vadPack.file(ctx, "silero_vad.onnx").getAbsolutePath());
-            // films: talk over music is quieter to the detector, and a short "Yes." or a long sentence is still a line
-            sc.setThreshold(0.4f);
-            sc.setMinSilenceDuration(0.5f);
-            sc.setMinSpeechDuration(0.2f);
-            sc.setWindowSize(512);
-            sc.setMaxSpeechDuration(15f);
-            VadModelConfig vc = new VadModelConfig();
-            vc.setSileroVadModelConfig(sc);
-            vc.setSampleRate(RATE);
-            vc.setNumThreads(1);
-            vc.setProvider("cpu");
-            vad = new Vad(null, vc);
+            vadPath = vadPack.file(ctx, "silero_vad.onnx").getAbsolutePath();
+            vad = makeVad(shortLines());
             return true;
         } catch (Throwable e) {
             loadError = e.getMessage() != null ? e.getMessage() : e.getClass().getSimpleName();
@@ -765,6 +753,48 @@ final class AutoSub implements SubEngine {
         para = false;
         try { if (old != null) old.release(); } catch (Throwable ignored) { }
         if ("haas".equals(kind)) redoAhead("haas");
+    }
+
+    private String vadPath;
+    /** The voice detector in use cuts for Japanese. */
+    private boolean vadShort;
+
+    /**
+     * Japanese talk runs on without a pause: past 4 s the detector takes a much shorter one, so a line ends where
+     * the speaker does. Measured 28/12 on 5 recordings: longest line 12.1 -> 6.8 s, Haas-ja just as right; 3 s hurt.
+     */
+    private boolean shortLines() { return !viet && "ja".equals(heardLang); }
+
+    private Vad makeVad(boolean ja) {
+        SileroVadModelConfig sc = new SileroVadModelConfig();
+        sc.setModel(vadPath);
+        // films: talk over music is quieter to the detector, and a short "Yes." or a long sentence is still a line
+        sc.setThreshold(0.4f);
+        sc.setMinSilenceDuration(0.5f);
+        sc.setMinSpeechDuration(0.2f);
+        sc.setWindowSize(512);
+        sc.setMaxSpeechDuration(ja ? 4f : 15f);
+        VadModelConfig vc = new VadModelConfig();
+        vc.setSileroVadModelConfig(sc);
+        vc.setSampleRate(RATE);
+        vc.setNumThreads(1);
+        vc.setProvider("cpu");
+        Vad v = new Vad(null, vc);
+        vadShort = ja;
+        return v;
+    }
+
+    /** The film's language came to be known: the detector for it, taken up between two lines. */
+    private void fitVad() {
+        if (vad == null || shortLines() == vadShort || vadBase >= 0 && vad.isSpeechDetected()) return;
+        if (vadBase >= 0) {
+            finishSegments(true);
+            endRange();
+        }
+        if (shortLines() == vadShort) return;
+        Vad old = vad;
+        vad = makeVad(shortLines());
+        try { old.release(); } catch (Throwable ignored) { }
     }
 
     /** A line through DPDFNet; the line as it was when that fails. */
@@ -938,6 +968,7 @@ final class AutoSub implements SubEngine {
     }
 
     private void take(Chunk c) {
+        fitVad();
         if (expectMs >= 0 && Math.abs(c.pos - expectMs) > 400) {
             // a jump: finish what was heard before it and start counting again here
             finishSegments(true);
@@ -1155,6 +1186,8 @@ final class AutoSub implements SubEngine {
         // words a listener made out of music ("The."), whichever listener heard them
         if (!any || HeardText.noise(t, viet ? "vi" : heardLang)) return;
         String sp = spoken == null ? "" : spoken.replaceAll("[<|>]", "");
+        if (HeardText.sounds(t) && Prefs.aiSkipSounds(ctx)) return;
+        t = HeardText.tidy(t);
         List<String> parts = split(t);
         int total = 0;
         for (String p : parts) total += p.length();
@@ -1346,7 +1379,8 @@ final class AutoSub implements SubEngine {
             for (Line l : batch) { texts.add(l.text); spoken.add(l.spoken); }
             try {
                 boolean local = localTr;
-                String[] out = local ? LocalMt.translate(ctx, context, texts, spoken, lang, () -> closed || !localTr)
+                String[] out = local ? LocalMt.translate(ctx, context, texts, spoken, lang,
+                                NameList.load(ctx, nameKey), () -> closed || !localTr)
                         : named(context, texts);
                 synchronized (this) {
                     for (int i = 0; i < batch.size(); i++) {

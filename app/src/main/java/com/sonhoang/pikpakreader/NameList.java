@@ -15,7 +15,7 @@ import java.util.Map;
 /**
  * Names and terms the translation must always write one way ("Lý Tiêu Dao"), one list per film or series of the
  * library so every episode shares it; films of web pages share one list (the iPhone app's NameList). Sent with the
- * instructions to Gemini and Groq.
+ * instructions to Gemini, Groq and Hy-MT3.
  */
 final class NameList {
 
@@ -98,6 +98,20 @@ final class NameList {
         return " The viewer has fixed how these names and terms must be written in the translation, as JSON of original "
                 + "to translation; always use exactly these, also when the original is misheard or spelled a little "
                 + "differently: " + o + ".";
+    }
+
+    /** Hy-MT3 is small: only the names in these lines, in the words its makers give for terms ("" with none). */
+    static String terms(List<Name> names, String text, boolean zh) {
+        if (names == null || names.isEmpty() || text == null) return "";
+        String all = text.toLowerCase(Locale.ROOT);
+        StringBuilder b = new StringBuilder();
+        int n = 0;
+        for (Name x : names) {
+            if (n >= 12 || !all.contains(x.original.toLowerCase(Locale.ROOT))) continue;
+            b.append(x.original).append(zh ? " 翻译成 " : " translates to ").append(x.translated).append('\n');
+            n++;
+        }
+        return n == 0 ? "" : (zh ? "参考下面的翻译：\n" : "Reference the following translations:\n") + b + "\n";
     }
 
     /** Originals whose writing changed between two lists (added, removed or written otherwise). */

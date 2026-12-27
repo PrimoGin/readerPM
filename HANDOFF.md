@@ -9,6 +9,7 @@ Tài liệu bàn giao cho phiên làm việc sau. Viết ngày 16/12/2026, cập
 ## 0. Bắt đầu ở đây (cập nhật 26/12/2026 12:55) – đọc trước nhất
 
 ### ▶ Trạng thái mới nhất (26/12/2026 18:40) – đọc cái này trước
+- **28/12 06:45** Đã viết xong gói cho bản kế (mục **15bs**), CHƯA dựng, chờ Sơn nói build.
 - **28/12 05:46** Sơn báo 4.9 không qua được ô kiểm tra Cloudflare ("Trình duyệt không được hỗ trợ") → mục **15bq**: đã sửa, **bản thử hiện tại (tag `test`)** run `52184946290`, commit `e965e3f`, arm64 96.609.559 B; số bản vẫn 4.9/56, phải tải cài tay. **06:08 Sơn thử: trang kiểm tra của Cloudflare và trang bị kẹt đều vào được.** Chưa báo: trang phim còn hiện mục Xem/Tải không. Chưa vào `main`.
 - **28/12 05:40** Phiên Claude chat đọc lại HANDOFF, chưa sửa mã. Đang chờ Sơn chọn việc kế và báo kết quả thử 4.9.
 - **Bản chính (tag `latest`):** **4.9** (versionCode 56), `main` = `2d781a8`, phát hành 26/12/2026 18:37 (Sơn 18:34: "em build vào nhánh chính 4.9"), run `51941900557`. Gồm mọi mục 15am → 15bp (gộp thẳng từ nhánh `claude/project-thread-4u05yu`, 104 commit + commit tăng số bản). APK arm64 96.607.919 B, chứng chỉ trùng, có trong `latest` của cả hai repo. Trước đó 4.8.2/55 (`dfb98d8`, 20/12). Repo `PrimoGin/readerPM` đang **công khai** (kiểm lại 28/12; readerPM-iOS và PlayerM cũng công khai).
@@ -158,9 +159,9 @@ CI (bước "Mô hình nhận giọng lên release asr-models" và "Bộ dịch 
 1. Chờ Sơn thử bản thử mới (15at → 15ay, xem đầu mục) và gửi nhật ký tải của phim đang dừng. Từ các bản trước vẫn chưa có phản hồi: Giao diện Fragma (15ao), mô hình nghe mới (15am, 15ap), bộ dịch mới (15ar, 15as); nếu đổi Groq → Hy-MT3 vẫn thoát app thì xin "Log lỗi gần nhất".
 2. Chờ phản hồi trên máy: 4.8.2 (phim web trên VLC), viên báo torrent, vào phim torrent nhanh, số seed/leech.
 3. Trang không bắt được link: đã bắt được ở `3d90c90` (Sơn 26/12 12:37). 15bc (chữ 127.0.0.1, nút X, lưu danh sách vào máy) và 15bd (phát danh sách lấy từ trang) đã dựng ở `62161a2`: ExoPlayer phát được; VLC chưa. 15be, 15bf dựng ở `fd81351`, chờ Sơn thử.
-4. Sơn chưa trả lời: trình phát mặc định riêng cho video web (và VLC lỗi link web thì tự sang ExoPlayer); Groq/Gemini có tắt "dự phòng chéo" không.
+4. Sơn chưa trả lời: trình phát mặc định riêng cho video web (VLC lỗi link web thì tự sang ExoPlayer: đã có); Groq/Gemini có tắt "dự phòng chéo" không.
 5. Thanh tab tự ẩn khi cuộn: Sơn chọn "Giữ như cũ" (21/12 21:41), không thêm công tắc.
-6. **Để sau:** lọc nhạc nền GTCRN (đã có DPDFNet ở 15am, chỉ làm nếu vẫn nghe kém). Không thêm Dolphin, không cần Zipformer Nhật/Hàn. Hy-MT3 dùng bảng tên riêng; mở lại trang cho việc tải có tiếng tách riêng; tự sang tập kế (iOS có, Sơn chưa hỏi cho Android).
+6. **Để sau:** lọc nhạc nền GTCRN (đã có DPDFNet ở 15am, chỉ làm nếu vẫn nghe kém). Không thêm Dolphin, không cần Zipformer Nhật/Hàn. mở lại trang cho việc tải có tiếng tách riêng; lọc giọng thì thầm WhisperSeg (15br, đo riêng trước); NAS tự sang tập kế.
 7. Gộp nhánh vào `main` và phát hành bản mới (sau 4.9): **chỉ khi Sơn nói rõ** (cách làm ở mục 14).
 8. Dọn tên nội bộ cũ (`Theme.PikPakReader`, giao diện JS "PikPakReader", `rootProject.name`): Sơn chưa chọn, để nguyên. Package id không bao giờ đổi.
 9. Việc của Sơn: xoá secret `GEMINI_TEST_KEY` và khoá Gemini tạm; xoá nhánh `thu-cohere-nano` nếu muốn; bật xác thực 2 lớp GitHub trước **29/01/2027**.
@@ -1120,6 +1121,14 @@ Sơn đã chọn "hướng 2": gom thêm rồi phát hành một lần (VLC tự
 3. TEN VAD: sherpa-onnx 2.0.4 có sẵn `TenVadModelConfig`; mới là phương án, chưa đo.
 4. WhisperSeg (`TransWithAI/Whisper-Vad-EncDec-ASMR-onnx`, MIT, ~119 MB, học ~500 giờ ASMR Nhật, hợp tiếng thì thầm): sherpa không chạy sẵn, phải tự tính mel và gọi ONNX Runtime; chưa đo tốc độ.
 Không lấy: danh sách ~3.590 câu bịa tiếng Nhật (chủ yếu lỗi riêng của Whisper, app không dùng Whisper); nghe 2 lượt rồi ghép (quá nặng khi vừa xem vừa nghe).
+
+### 15bs. Gom cho bản kế: dọn chữ Nhật, câu ngắn, tên riêng cho Hy-MT3, VLC sang bản kế (28/12/2026 06:13–06:45; Sơn duyệt danh sách; ĐÃ VIẾT, CHƯA dựng)
+1. **Dọn chữ** (`HeardText.tidy`): giữ 2 lần cho âm/cụm lặp nhiều lần. **Bỏ dòng chỉ có tiếng rên, thở** (`HeardText.sounds`, `Prefs.aiSkipSounds`, để sẵn BẬT): công tắc ở Cài đặt → Xem phim → Phụ đề → Phụ đề AI trên máy. "はい", "うん", "いい", "ええ", câu hỏi "え？" được giữ. Chỉ áp dụng cho phần nghe mới. Bài thử: `tools/tests/heard/T.java` (biên dịch cùng `HeardText.java`).
+2. **Câu tiếng Nhật ngắn hơn** (`makeVad`, `fitVad`): khi biết phim là tiếng Nhật, bộ dò giọng đổi giới hạn 15 s → 4 s (mềm: quá 4 s thì nhận chỗ nghỉ ngắn hơn, không cắt giữa chữ). Đo 5 đoạn ReazonSpeech (50 s) bằng sherpa 2.0.4: câu dài nhất 12,1 → 6,8 s; Haas-ja sai 5,1% → 5,1%, SenseVoice 11,1% → 11,1%; 3 s thì xấu đi (6,6%, 14,6%). Mẫu nhỏ, là giọng đọc rõ, chưa phải phim.
+3. **Bảng tên riêng cho Hy-MT3** (`NameList.terms`, mẫu thuật ngữ trong README Hy-MT3; chỉ tên có trong câu, tối đa 12). Thử bằng đúng tệp GGUF + llama.cpp b12939: không bảng đúng 1/8 tên, có bảng 8/8, số câu vẫn khớp (Trung, Nhật, Anh → Việt).
+4. **VLC sang bản kế** (`offerNext`, `playNext`): như ExoPlayer, thẻ đếm 5 giây, chạm để phát ngay, vuốt để đóng. Mở trình phát mới, giữ Phụ đề AI, tốc độ, khung hình, hẹn giờ tắt. Chỉ phim PikPak có nhiều bản/tập trong Thư viện (như ExoPlayer; NAS chưa có ở cả hai).
+5. **Phim web lỗi trên VLC → ExoPlayer: đã có từ 20/12** (`toExo`), mục "Việc còn mở" số 4 ghi nhầm. Chỉ thêm: VLC tự kết thúc khi chưa phát được giây nào cũng coi là lỗi (trước đó VLC thoát luôn). Hẹn giờ tắt của VLC không còn mất khi trình phát mở lại phim.
+**Đã soát:** javac với lớp giả (bắt được 1 lỗi thứ tự khai báo, đã sửa). Chưa biên dịch bằng Android SDK, chưa thử trên máy.
 
 ## 16. PlayerM: trình phát cho máy tính (Windows), dự án mới (19/12/2026, đang bàn, chưa có mã)
 - **Sơn chốt (12:29–12:32):** làm một trình phát cho máy tính có (a) phụ đề AI theo các mô hình như readerPM, (b) phát phim từ NAS SMB, (c) phát phim PikPak, đăng nhập bằng ô nhỏ trong menu **Sửa** của trình phát. Máy của Sơn chạy **Windows**. Tách **repo mới** (Sơn tạo, gợi ý tên `PrimoGin/PlayerM`, private). Tên app: **PlayerM**.

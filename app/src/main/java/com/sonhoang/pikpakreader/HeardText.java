@@ -16,6 +16,50 @@ final class HeardText {
         return letters.codePoints().noneMatch(c -> asian(c) || Character.isDigit(c)) && words(text) <= 2;
     }
 
+    /** One sound held on ("ああああああ" -> "ああ"), and a word or phrase said over and over by a listener stuck in a loop (WhisperJAV's idea). */
+    private static final java.util.regex.Pattern HELD = java.util.regex.Pattern.compile("([\\u3041-\\u3096\\u30A1-\\u30FA\\u554A])\\1{2,}");
+    private static final java.util.regex.Pattern LONG = java.util.regex.Pattern.compile("([ー〜～])\\1+");
+    private static final java.util.regex.Pattern LOOP = java.util.regex.Pattern.compile("([^\\d\\s、。，,.!?！？…・]{2,12}?[、。，,!！…・\\s]*)\\1{3,}");
+    private static final java.util.regex.Pattern BEAT = java.util.regex.Pattern.compile("([\\u3041-\\u3096\\u30A1-\\u30FA\\u554A]{1,2}[っッ]?[、。，,!！…・\\s]+)\\1{2,}");
+
+    /** The line without what a listener repeats: shorter to read, and to translate. Only for lines in Asian writing. */
+    static String tidy(String text) {
+        if (text == null || text.codePoints().noneMatch(HeardText::asian)) return text;
+        String t = HELD.matcher(text).replaceAll("$1$1");
+        t = LONG.matcher(t).replaceAll("$1");
+        t = BEAT.matcher(t).replaceAll("$1$1");
+        t = LOOP.matcher(t).replaceAll("$1$1");
+        return t.trim();
+    }
+
+    /** One breath or moan in Japanese (or 啊 in Chinese). Words that look alike stay out: はい, いい, うん, ええ, いえ, へえ… */
+    private static final java.util.regex.Pattern SOUND = java.util.regex.Pattern.compile(
+            "[はひふへほ]?(?:[あぁ]{1,}|[うぅ]{1,}|[おぉ]{1,}|[ぃ]{1,}|[ぇ]{1,}|い{3,}|え{3,})[んっ]{0,3}|[んっ]{1,}|[はふひ][っ]+|[はふひ]|啊+");
+    private static final java.util.Set<String> WORDS = new java.util.HashSet<>(java.util.Arrays.asList(
+            "うん", "ううん", "ほう", "ほお", "おお", "おっ", "はう", "ふん", "ひあ", "へあ"));
+
+    /** Only breathing and moaning, no word: a line the viewer may leave out. A question ("え？", "ん？") is talk. */
+    static boolean sounds(String text) {
+        if (text == null || text.indexOf('?') >= 0 || text.indexOf('？') >= 0) return false;
+        boolean any = false;
+        for (String w : text.split("[^\\p{L}\\p{N}ー〜～]+")) {
+            String k = hiragana(w.replaceAll("[ー〜～]", ""));
+            if (k.isEmpty()) continue;
+            if (WORDS.contains(k) || !SOUND.matcher(k).matches()) return false;
+            any = true;
+        }
+        return any;
+    }
+
+    private static String hiragana(String t) {
+        StringBuilder b = new StringBuilder(t.length());
+        for (int i = 0; i < t.length(); i++) {
+            char c = t.charAt(i);
+            b.append(c >= 0x30A1 && c <= 0x30F6 ? (char) (c - 0x60) : c);
+        }
+        return b.toString();
+    }
+
     /** Clear enough to count as proof that the film speaks {@code lang}: short lines are often taken for another language. */
     static boolean sure(String text, String lang) {
         if (text == null || lang == null) return false;

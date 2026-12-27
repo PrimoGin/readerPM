@@ -558,6 +558,9 @@ public class SettingsActivity extends AppCompatActivity {
         note("DPDFNet của Ceva, giấy phép Apache 2.0. Có ích với phim hành động, phim nhiều nhạc; phim thoại yên tĩnh thì không cần.");
 
         LinearLayout g = group();
+        Ui.addRow(this, g, Ui.switchRow(this, R.drawable.ic_visibility_off, "Bỏ dòng chỉ có tiếng rên, thở",
+                "Phim tiếng Nhật: dòng không có lời nói (ああ、んっ…) không hiện và không tốn lượt dịch · áp dụng cho phần nghe từ lúc này",
+                Prefs.aiSkipSounds(this), v -> Prefs.setAiSkipSounds(this, v)));
         Ui.addRow(this, g, Ui.switchRow(this, R.drawable.ic_globe, "Nghe trước phim web",
                 "Phim trên trang web (HLS): tải trước tiếng tối đa 20 phút từ bản nhẹ nhất để dịch kịp · tốn thêm dữ liệu mạng, nên tắt khi xem bằng 4G",
                 Prefs.aiWebAhead(this), v -> Prefs.setAiWebAhead(this, v)));

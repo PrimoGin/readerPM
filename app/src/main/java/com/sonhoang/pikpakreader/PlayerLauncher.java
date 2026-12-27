@@ -251,7 +251,7 @@ public final class PlayerLauncher {
                     .putExtra("resume", resume)
                     .putStringArrayListExtra("subUrls", subUrls)
                     .putStringArrayListExtra("subNames", subNames);
-            if (!vlc && e != null && e.videos.size() > 1 && !Stream.isNas(e)) {
+            if (e != null && e.videos.size() > 1 && !Stream.isNas(e)) {
                 // the next version / episode plays when this one ends
                 ArrayList<String> ids = new ArrayList<>(), names = new ArrayList<>();
                 boolean after = false;

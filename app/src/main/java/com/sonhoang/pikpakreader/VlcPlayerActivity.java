@@ -124,6 +124,15 @@ public class VlcPlayerActivity extends AppCompatActivity {
             url = savedInstanceState.getString("url", url);
             triedFallback = savedInstanceState.getBoolean("fb", false);
             scaleIndex = savedInstanceState.getInt("scale", 0);
+        } else {
+            // the next episode carries on as the one before (playNext)
+            aiTarget = getIntent().getStringExtra("ai");
+            scaleIndex = Math.floorMod(getIntent().getIntExtra("scale", 0), SCALES.length);
+            speedIndex = Math.floorMod(getIntent().getIntExtra("speed", 0), SPEEDS.length);
+            sleepAt = getIntent().getLongExtra("sleepAt", 0);
+            if (speedIndex != 0) speedBtn.setText(PlayerGestures.label(SPEEDS[speedIndex]));
+            if (sleepAt > System.currentTimeMillis())
+                ((TextView) findViewById(R.id.btnSleep)).setText((sleepAt - System.currentTimeMillis() + 59_999) / 60_000 + "'");
         }
         title.setText(name == null ? "" : name);
         pipReceiver = Pip.listen(this, this::togglePlay);
@@ -224,6 +233,7 @@ public class VlcPlayerActivity extends AppCompatActivity {
             sleepIndex = (sleepIndex + 1) % SLEEP_MIN.length;
             handler.removeCallbacks(sleepStop);
             int m = SLEEP_MIN[sleepIndex];
+            sleepAt = m > 0 ? System.currentTimeMillis() + m * 60_000L : 0;
             if (m > 0) {
                 handler.postDelayed(sleepStop, m * 60_000L);
                 sleepBtn.setText(m + "'");
@@ -245,9 +255,15 @@ public class VlcPlayerActivity extends AppCompatActivity {
 
     private static final int[] SLEEP_MIN = {0, 15, 30, 45, 60, 90};
     private int sleepIndex = 0;
+    /** When the sleep timer pauses (0: off): kept over a reopened film and into the next episode. */
+    private long sleepAt;
+    /** The card "Bản tiếp theo…" while it counts down. */
+    private TextView nextCard;
     private final Runnable sleepStop = () -> {
         if (mp != null && mp.isPlaying()) mp.pause();
         sleepIndex = 0;
+        sleepAt = 0;
+        if (nextCard != null) { finish(); return; }
         ((TextView) findViewById(R.id.btnSleep)).setText("");
         hint("Đã tạm dừng theo hẹn giờ");
     };
@@ -342,7 +358,7 @@ public class VlcPlayerActivity extends AppCompatActivity {
         super.onStop();
         stopAi();
         release();
-        if (Pip.active(this)) finish();   // the small window was closed
+        if (nextCard != null || Pip.active(this)) finish();   // left during the countdown, or the small window was closed
     }
 
     private android.content.BroadcastReceiver pipReceiver;
@@ -402,6 +418,11 @@ public class VlcPlayerActivity extends AppCompatActivity {
 
     private void start() {
         if (mp != null || url == null || wrapping) return;
+        played = false;
+        if (sleepAt > 0) {   // release() clears the handler: the sleep timer goes on
+            handler.removeCallbacks(sleepStop);
+            handler.postDelayed(sleepStop, Math.max(0, sleepAt - System.currentTimeMillis()));
+        }
         // a list taken from the page (kept on the phone): its pieces often sit behind a picture's header, which VLC
         // cannot read, so it goes through HlsProxy from the start, as every HLS film does on the iPhone (Sơn 26/12)
         if (!triedProxy && WebBrowserActivity.pageList(url)) {
@@ -529,6 +550,7 @@ public class VlcPlayerActivity extends AppCompatActivity {
             case MediaPlayer.Event.TimeChanged:
                 long t = ev.getTimeChanged();
                 aiPos = t;
+                if (t > 0) played = true;
                 if (length <= 0) {
                     length = mp.getLength();
                     if (length > 0) dur.setText(MovieActivity.time(length));
@@ -542,39 +564,133 @@ public class VlcPlayerActivity extends AppCompatActivity {
                 loading.setVisibility(View.GONE);
                 break;
             case MediaPlayer.Event.EndReached:
+                if (!played && getIntent().getBooleanExtra("web", false)) {
+                    // a web film VLC gives up at once ends with no error at all: the same way out as an error
+                    failed();
+                    break;
+                }
                 if (fileId != null) Prefs.saveResume(this, fileId, movieKey, length, length);
                 resumeAt = 0;
-                finish();
+                if (!offerNext()) finish();
                 break;
             case MediaPlayer.Event.EncounteredError:
-                if (pipe != null) { aiFailed(); break; }
-                if (!triedFallback && fallback != null && !fallback.isEmpty() && !fallback.equals(url)) {
-                    triedFallback = true;
-                    resumeAt = mp.getTime();
-                    url = fallback;
-                    handler.post(() -> { release(); start(); });
-                } else if (!triedProxy && url != null && url.startsWith("http") && (!url.startsWith("http://127.0.0.1") || WebBrowserActivity.pageList(url))) {
-                    // an HLS film with pieces VLC cannot read (a picture's header in front, AES…): clean it on the way
-                    triedProxy = true;
-                    webUrl = url;
-                    long at = mp.getTime() > 0 ? mp.getTime() : resumeAt;
-                    String ref = getIntent().getStringExtra("referer"), ua = getIntent().getStringExtra("ua"),
-                            ck = getIntent().getStringExtra("cookie");
-                    App.bg(() -> HlsProxy.wrap(this, webUrl, ref, ua, ck), local -> {
-                        if (isFinishing() || isDestroyed()) return;
-                        if (local == null) { toExo(at); return; }
-                        url = local;
-                        resumeAt = at;
-                        release();
-                        start();
-                    }, e -> toExo(at));
-                } else {
-                    toExo(mp.getTime() > 0 ? mp.getTime() : resumeAt);
-                }
+                failed();
                 break;
             default:
                 break;
         }
+    }
+
+    /** VLC showed some of the film since it was opened. */
+    private boolean played;
+
+    /** VLC cannot read the film: the other link, then HlsProxy, then ExoPlayer. */
+    private void failed() {
+        if (pipe != null) { aiFailed(); return; }
+        if (!triedFallback && fallback != null && !fallback.isEmpty() && !fallback.equals(url)) {
+            triedFallback = true;
+            resumeAt = mp.getTime();
+            url = fallback;
+            handler.post(() -> { release(); start(); });
+        } else if (!triedProxy && url != null && url.startsWith("http") && (!url.startsWith("http://127.0.0.1") || WebBrowserActivity.pageList(url))) {
+            // an HLS film with pieces VLC cannot read (a picture's header in front, AES…): clean it on the way
+            triedProxy = true;
+            webUrl = url;
+            long at = mp.getTime() > 0 ? mp.getTime() : resumeAt;
+            String ref = getIntent().getStringExtra("referer"), ua = getIntent().getStringExtra("ua"),
+                    ck = getIntent().getStringExtra("cookie");
+            App.bg(() -> HlsProxy.wrap(this, webUrl, ref, ua, ck), local -> {
+                if (isFinishing() || isDestroyed()) return;
+                if (local == null) { toExo(at); return; }
+                url = local;
+                resumeAt = at;
+                release();
+                start();
+            }, e -> toExo(at));
+        } else {
+            toExo(mp.getTime() > 0 ? mp.getTime() : resumeAt);
+        }
+    }
+
+    /** The film's next episode, when this one ends: a card with a 5-second countdown, as in ExoPlayer. False: nothing follows. */
+    private boolean offerNext() {
+        ArrayList<String> ids = getIntent().getStringArrayListExtra("nextIds"), names = getIntent().getStringArrayListExtra("nextNames");
+        if (ids == null || ids.isEmpty() || nextCard != null || Pip.active(this)) return false;
+        String label = names != null && !names.isEmpty() ? names.get(0) : "";
+        float d = getResources().getDisplayMetrics().density;
+        TextView card = new TextView(this);
+        nextCard = card;
+        card.setTextColor(0xFFFFFFFF);
+        card.setTextSize(14);
+        card.setTypeface(null, android.graphics.Typeface.BOLD);
+        card.setBackgroundResource(R.drawable.bg_badge_dark);
+        card.setPadding((int) (16 * d), (int) (12 * d), (int) (16 * d), (int) (12 * d));
+        card.setMaxWidth((int) (320 * d));
+        card.setMaxLines(4);
+        android.widget.FrameLayout.LayoutParams lp = new android.widget.FrameLayout.LayoutParams(-2, -2,
+                android.view.Gravity.BOTTOM | android.view.Gravity.END);
+        lp.setMargins(0, 0, (int) (24 * d), (int) (90 * d));
+        ((android.widget.FrameLayout) findViewById(R.id.root)).addView(card, lp);
+        loading.setVisibility(View.GONE);
+        int[] left = {5};
+        Runnable[] tick = new Runnable[1];
+        tick[0] = () -> {
+            if (nextCard != card || isFinishing()) return;
+            if (left[0] <= 0) { card.setOnTouchListener(null); card.setOnClickListener(null); playNext(ids, names); return; }
+            Ui.lead(card, R.drawable.ic_play_fill, 0xFFFFFFFF, 16, "Bản tiếp theo sau " + left[0] + " giây\n" + label
+                    + "\nChạm để phát ngay · vuốt đi để đóng");
+            left[0]--;
+            handler.postDelayed(tick[0], 1000);
+        };
+        card.setOnClickListener(v -> { left[0] = 0; handler.removeCallbacks(tick[0]); tick[0].run(); });
+        card.setOnTouchListener(new View.OnTouchListener() {
+            float x0;
+            @Override public boolean onTouch(View v, MotionEvent e) {
+                if (e.getActionMasked() == MotionEvent.ACTION_DOWN) x0 = e.getRawX();
+                if (e.getActionMasked() == MotionEvent.ACTION_UP && Math.abs(e.getRawX() - x0) > 60 * d) { finish(); return true; }
+                return false;
+            }
+        });
+        tick[0].run();
+        return true;
+    }
+
+    /** Opens the next episode in a new player, so nothing of this film (subtitles, chapters, sound copy) is left in it. */
+    private void playNext(ArrayList<String> ids, ArrayList<String> names) {
+        nextCard.setText("Đang mở bản tiếp theo…");
+        PikPakApi.Share sh = (PikPakApi.Share) getIntent().getSerializableExtra("share");
+        String id = ids.get(0);
+        App.bg(() -> sh == null ? App.api(this).getFile(id) : App.api(this).shareFile(sh, id), f -> {
+            if (isFinishing() || isDestroyed()) return;
+            String link = f.bestLink(false);
+            if (link == null || link.isEmpty()) {
+                Toast.makeText(this, "PikPak chưa cấp link cho bản tiếp theo", Toast.LENGTH_LONG).show();
+                finish();
+                return;
+            }
+            android.content.Intent i = new android.content.Intent(getIntent())
+                    .putExtra("url", link)
+                    .putExtra("fallback", f.bestLink(true))
+                    .putExtra("fileId", f.id)
+                    .putExtra("orig", f.originalLink())
+                    .putExtra("name", Library.stripExt(f.name))
+                    .putExtra("resume", Prefs.resumeMs(this, f.id))
+                    .putStringArrayListExtra("nextIds", new ArrayList<>(ids.subList(1, ids.size())))
+                    .putStringArrayListExtra("nextNames", names == null || names.isEmpty() ? new ArrayList<>()
+                            : new ArrayList<>(names.subList(1, names.size())))
+                    .putExtra("scale", scaleIndex)
+                    .putExtra("speed", speedIndex)
+                    .putExtra("sleepAt", sleepAt);
+            if (aiTarget != null) i.putExtra("ai", aiTarget);
+            else i.removeExtra("ai");
+            startActivity(i);
+            finish();
+            overridePendingTransition(0, 0);
+        }, e -> {
+            if (isFinishing() || isDestroyed()) return;
+            Toast.makeText(this, "Không mở được bản tiếp theo: " + App.errorText(e), Toast.LENGTH_LONG).show();
+            finish();
+        });
     }
 
     /** VLC could not play this web film: ExoPlayer takes it over at the same place (Sơn 20/12). */

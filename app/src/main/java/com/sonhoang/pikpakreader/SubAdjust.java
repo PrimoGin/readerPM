@@ -186,7 +186,7 @@ final class SubAdjust {
         box.setOrientation(LinearLayout.VERTICAL);
         box.setPadding(dp * 20, dp * 4, dp * 20, 0);
         box.addView(note(a, "Mỗi dòng một tên: tên gốc trong phụ đề = tên anh muốn trong bản dịch. Dùng chung cho cả bộ phim; "
-                + "phim trên web dùng chung một bảng. Gửi kèm cho Gemini và Groq (Hy-MT3 trên máy chưa dùng bảng này)."));
+                + "phim trên web dùng chung một bảng. Dùng cho cả Gemini, Groq và Hy-MT3 trên máy."));
         box.addView(ed);
         new AlertDialog.Builder(a).setTitle("Bảng tên riêng").setView(box)
                 .setPositiveButton("Lưu", (d, w) -> {

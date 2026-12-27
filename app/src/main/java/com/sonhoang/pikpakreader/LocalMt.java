@@ -84,7 +84,7 @@ final class LocalMt {
      * the subtitle shows the spoken line and it is not tried again.
      */
     static String[] translate(Context c, List<Gemini.Item> context, List<String> lines, List<String> spoken,
-                              String target, BooleanSupplier stop) throws IOException {
+                              String target, List<NameList.Name> names, BooleanSupplier stop) throws IOException {
         synchronized (LOCK) {
             stopped = false;
             long h = open(c);
@@ -103,7 +103,7 @@ final class LocalMt {
                 if (idx.size() > 1) {
                     StringBuilder src = new StringBuilder();
                     for (int i : idx) src.append(src.length() == 0 ? "" : "\n" + SEP + "\n").append(oneLine(lines.get(i)));
-                    String r = run(h, prompt(src.toString(), target, zh, true, bg), 64 + src.length() * 2, 0.7f);
+                    String r = run(h, NameList.terms(names, src.toString(), zh) + prompt(src.toString(), target, zh, true, bg), 64 + src.length() * 2, 0.7f);
                     checkStop(stop);
                     if (r != null) {
                         String[] rows = r.split(java.util.regex.Pattern.quote(SEP), -1);
@@ -114,7 +114,7 @@ final class LocalMt {
                     // one line, with the lines before it
                     int i = idx.get(0);
                     String src = oneLine(lines.get(i));
-                    String r = run(h, prompt(src, target, zh, false, bg), 32 + src.length() * 3, 0f);
+                    String r = run(h, NameList.terms(names, src, zh) + prompt(src, target, zh, false, bg), 32 + src.length() * 3, 0f);
                     checkStop(stop);
                     if (r != null) out[i] = clean(r.replace('\n', ' '));
                 }
@@ -123,7 +123,7 @@ final class LocalMt {
                     if (out[i] != null && !bad(src, out[i])) continue;
                     checkStop(stop);
                     // on its own, with the surest words
-                    String r = run(h, prompt(src, target, zh, false, ""), 32 + src.length() * 3, 0f);
+                    String r = run(h, NameList.terms(names, src, zh) + prompt(src, target, zh, false, ""), 32 + src.length() * 3, 0f);
                     checkStop(stop);
                     if (r == null) throw new IOException("Hy-MT3 không dịch được câu này");
                     String t = clean(r.replace('\n', ' '));

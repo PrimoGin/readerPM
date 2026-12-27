@@ -88,6 +88,9 @@ public final class Prefs {
 
     /** Phụ đề AI: clean each line with DPDFNet (noise, music) before it is heard (Sơn 20/12). */
     public static boolean aiDenoise(Context c) { return sp(c).getBoolean("ai_denoise", true); }
+    /** Phụ đề AI: lines that are only breathing or moaning are left out (Sơn 28/12: a switch, on). */
+    public static boolean aiSkipSounds(Context c) { return sp(c).getBoolean("ai_skip_sounds", true); }
+    public static void setAiSkipSounds(Context c, boolean v) { sp(c).edit().putBoolean("ai_skip_sounds", v).apply(); }
     public static void setAiDenoise(Context c, boolean v) { sp(c).edit().putBoolean("ai_denoise", v).apply(); }
 
     /** Phụ đề AI: read a web film's (HLS) sound ahead of the picture, costs extra data (Sơn 19/12). */

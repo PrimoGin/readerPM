@@ -1112,6 +1112,15 @@ Sơn hỏi có xem được nhật ký mạng không. Trước đây app chỉ c
 **05:59 Sơn chọn "1" (thêm nút rồi dựng):** ⋮ → "Mở lại kiểu nguyên bản" (`Tab.plain`, `setPlain`): WebView mới, không chèn mã, không cầu `__rpm`, không chặn quảng cáo, tên WebView thật (`uaOf`; đang bật "cho máy tính" thì vẫn tên máy tính); tải lại trang, mất lịch sử lùi của thẻ. Theo từng thẻ, không lưu qua lần mở app sau. Bắt link theo đuôi địa chỉ và chặn cửa sổ bật lên vẫn chạy.
 **Đề xuất ban đầu:** chừa hẳn `challenges.cloudflare.com` (không chèn mã, không chặn, không tải hộ); trang có ô này thì có lựa chọn mở lại không chèn mã, tên trình duyệt thật. Người dùng vẫn tự bấm ô. KHÔNG tự giải ô, KHÔNG giả dấu vết trình duyệt khác.
 
+### 15br. Xem dự án WhisperJAV (28/12/2026 06:10, Sơn gửi link; CHƯA làm, chờ Sơn chọn)
+Sơn đã chọn "hướng 2": gom thêm rồi phát hành một lần (VLC tự sang tập kế; bảng tên riêng cho Hy-MT3; phim web lỗi VLC thì sang ExoPlayer; 15bq đã xong).
+`meizhong986/WhisperJAV` (MIT, Python, máy tính): bộ làm phụ đề tiếng Nhật, không nhúng nguyên vào app được. Đọc mã ở `18d29a5`. Có thể mượn:
+1. Dọn lặp (`modules/repetition_cleaner.py`): "ああああ" → "ああ", cụm lặp 3–4 lần gọn lại; dòng chỉ có tiếng thở/rên thì bỏ. `HeardText` của app chưa có.
+2. Câu Nhật dài tối đa 4 s (họ đo trên 7 cảnh phim truyền hình, 305 câu: cuối câu khớp hơn 10–24%, chữ gần như không đổi; dưới 4 s thì hại chữ). App: `setMaxSpeechDuration(15f)`.
+3. TEN VAD: sherpa-onnx 2.0.4 có sẵn `TenVadModelConfig`; mới là phương án, chưa đo.
+4. WhisperSeg (`TransWithAI/Whisper-Vad-EncDec-ASMR-onnx`, MIT, ~119 MB, học ~500 giờ ASMR Nhật, hợp tiếng thì thầm): sherpa không chạy sẵn, phải tự tính mel và gọi ONNX Runtime; chưa đo tốc độ.
+Không lấy: danh sách ~3.590 câu bịa tiếng Nhật (chủ yếu lỗi riêng của Whisper, app không dùng Whisper); nghe 2 lượt rồi ghép (quá nặng khi vừa xem vừa nghe).
+
 ## 16. PlayerM: trình phát cho máy tính (Windows), dự án mới (19/12/2026, đang bàn, chưa có mã)
 - **Sơn chốt (12:29–12:32):** làm một trình phát cho máy tính có (a) phụ đề AI theo các mô hình như readerPM, (b) phát phim từ NAS SMB, (c) phát phim PikPak, đăng nhập bằng ô nhỏ trong menu **Sửa** của trình phát. Máy của Sơn chạy **Windows**. Tách **repo mới** (Sơn tạo, gợi ý tên `PrimoGin/PlayerM`, private). Tên app: **PlayerM**.
 - **Hướng kỹ thuật em đề xuất (Sơn chưa phản đối):** Java/Kotlin desktop, dùng lại lõi của readerPM (`PikPakApi`, `NasFs`/smbj, `AutoSub`, `ModelPack`, `Gemini`, `LocalMt`); phát bằng libVLC qua vlcj; lấy tiếng phim cho AI bằng ffmpeg (thay MediaCodec của Android); sherpa-onnx và llama.cpp bản Windows x64; đóng gói `.exe` bằng jpackage, kèm sẵn Java và VLC (~150–200 MB); dựng bằng GitHub Actions runner Windows, đăng lên release riêng. Mô hình AI tải từ release `asr-models`/`mt-models` của readerPM-Public-APK như bản điện thoại. Mật khẩu PikPak/NAS lưu mã hoá bằng Windows DPAPI.

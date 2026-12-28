@@ -333,7 +333,7 @@ final class SubFile {
             String[] p = l.substring(9).split(",", fields);
             if (p.length <= Math.max(iText, Math.max(iStart, iEnd))) continue;
             long s = time(p[iStart].trim()), e = time(p[iEnd].trim());
-            String x = p[iText].replaceAll("\\{[^}]*}", "").replace("\\N", " ").replace("\\n", " ").replace("\\h", " ");
+            String x = p[iText].replaceAll("\\{[^}]*\\}", "").replace("\\N", " ").replace("\\n", " ").replace("\\h", " ");
             x = clean(x);
             if (s >= 0 && e > s && !x.isEmpty()) out.add(new Cue(s, e, x));
         }
@@ -366,9 +366,10 @@ final class SubFile {
         }
     }
 
+    // Android refuses a pattern with a bare "}" (desktop Java takes it): tools/tests/regex/check.py looks for them
     /** Drops tags (<i>, <font …>, {\an8}) and extra spaces. */
     private static String clean(String s) {
-        return s.replaceAll("<[^>]{0,200}>", "").replaceAll("\\{\\\\[^}]*}", "").replace("&nbsp;", " ")
+        return s.replaceAll("<[^>]{0,200}>", "").replaceAll("\\{\\\\[^}]*\\}", "").replace("&nbsp;", " ")
                 .replace("&amp;", "&").replace("&lt;", "<").replace("&gt;", ">").replaceAll("\\s+", " ").trim();
     }
 }

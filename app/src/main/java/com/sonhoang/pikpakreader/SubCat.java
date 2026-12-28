@@ -88,8 +88,12 @@ public final class SubCat {
         return out;
     }
 
-    /** Reads the pages of the first results side by side, so the list can say which have Vietnamese; those first. */
-    static void readLanguages(List<Result> list) {
+    /** Reads the pages of the first results side by side, so the list can say which have Vietnamese. A Japanese
+     *  film ({@code japanese}): versions written from Japanese first, then Chinese, English last (Sơn 28/12), as the
+     *  closest to translate from; other films: those with Vietnamese first.
+     */
+    static void readLanguages(List<Result> list, boolean japanese) {
+        if (japanese) list.sort((x, y) -> Integer.compare(place(x), place(y)));
         java.util.concurrent.ExecutorService ex = java.util.concurrent.Executors.newFixedThreadPool(4);
         try {
             List<java.util.concurrent.Callable<Void>> jobs = new ArrayList<>();
@@ -101,7 +105,12 @@ public final class SubCat {
         } finally {
             ex.shutdownNow();
         }
-        list.sort((x, y) -> Boolean.compare(hasVi(y), hasVi(x)));
+        if (!japanese) list.sort((x, y) -> Boolean.compare(hasVi(y), hasVi(x)));
+    }
+
+    private static int place(Result r) {
+        String c = codeOf(r.from);
+        return c.equals("ja") ? 0 : c.equals("zh") ? 1 : c.equals("en") ? 3 : 2;
     }
 
     static boolean hasVi(Result r) { return r.langs != null && of(r.langs, "vi") != null; }
@@ -123,11 +132,11 @@ public final class SubCat {
         return c.isEmpty() ? from : c.equals("zh") ? "tiếng Trung" : label(c).toLowerCase(Locale.ROOT);
     }
 
-    /** What to translate into Vietnamese from: the language it was written in, else English, else what there is. */
+    /** What to translate into Vietnamese from: the language it was written in, else Japanese, Chinese, English, else what there is. */
     static Lang source(List<Lang> langs, String from) {
         String c = codeOf(from);
         Lang l = c.isEmpty() ? null : of(langs, c);
-        if (l == null) l = of(langs, "en");
+        for (String k : new String[]{"ja", "zh", "en"}) if (l == null) l = of(langs, k);
         if (l == null) for (Lang x : langs) if (!x.code.equalsIgnoreCase("vi")) return x;
         return l;
     }
@@ -454,7 +463,7 @@ public final class SubCat {
             List<Result> list = search(q.code);
             if (!list.isEmpty()) {
                 App.MAIN.post(() -> wait.setMessage("Có " + list.size() + " bản, đang xem bản nào có tiếng Việt…"));
-                readLanguages(list);
+                readLanguages(list, JavCode.find(q.code) != null);
             }
             return list;
         }, list -> {
@@ -464,8 +473,9 @@ public final class SubCat {
                 return;
             }
             Ui.Sheet sh = new Ui.Sheet(a).header("SubtitleCat · " + q.code, list.size() + " bản phụ đề", null, 0);
+            boolean ja = JavCode.find(q.code) != null;
             for (Result r : list) sh.add(R.drawable.ic_subtitles, r.title,
-                    (r.langs == null ? "" : hasVi(r) ? "Có tiếng Việt · " : "Chưa có tiếng Việt · ") + r.info,
+                    (ja && r == list.get(0) && place(r) == 0 ? "Nên chọn để dịch · " : "") + (r.langs == null ? "" : hasVi(r) ? "Có tiếng Việt · " : "Chưa có tiếng Việt · ") + r.info,
                     hasVi(r) ? "VI" : null, false, () -> chooseLanguage(a, r, q));
             sh.show();
         }, e -> {

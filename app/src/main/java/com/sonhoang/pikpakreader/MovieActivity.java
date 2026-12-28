@@ -479,9 +479,9 @@ public class MovieActivity extends BaseActivity {
         sh.group()
                 .add(R.drawable.ic_search, "Tìm trên SubtitleCat", "Có tiếng Việt, dịch máy khi chưa có", null, false, () -> {
                     String c = Prefs.metaCode(this, entry);
-                    SubCat.pick(this, c != null ? c : entry.name(), entry.key, id -> {
+                    SubCat.pick(this, c != null ? c : entry.name(), entry.key, (sub, live) -> {
                         LocalSubs.attach(this, entry);
-                        for (PikPakApi.PFile x : entry.subs) if (x.id.equals(id)) chosenSub = x;
+                        for (PikPakApi.PFile x : entry.subs) if (x.id.equals(sub.id)) chosenSub = x;
                         renderVersions();
                     });
                 })

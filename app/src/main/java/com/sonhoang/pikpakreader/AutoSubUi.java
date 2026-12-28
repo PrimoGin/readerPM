@@ -252,6 +252,16 @@ final class AutoSubUi {
         });
     }
 
+    /** The file just found on SubtitleCat is the one to translate: no question which. */
+    static void pickSub(String key, String fileName) { PICKED.put(key, "f:" + fileName); }
+
+    /** {@code list} with {@code extra} behind it (either may be null). */
+    static java.util.ArrayList<String> with(java.util.List<String> list, String extra) {
+        java.util.ArrayList<String> out = list == null ? new java.util.ArrayList<>() : new java.util.ArrayList<>(list);
+        if (extra != null) out.add(extra);
+        return out;
+    }
+
     /** Which subtitle was picked per film while the app runs, so a restart (another translator) doesn't ask again. */
     private static final java.util.Map<String, String> PICKED = new java.util.concurrent.ConcurrentHashMap<>();
 

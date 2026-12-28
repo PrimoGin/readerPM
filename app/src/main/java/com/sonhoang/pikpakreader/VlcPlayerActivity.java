@@ -831,13 +831,48 @@ public class VlcPlayerActivity extends AppCompatActivity {
         if (mp == null) return;
         MediaPlayer.TrackDescription[] tracks = mp.getSpuTracks();
         if (tracks == null || tracks.length == 0) {
-            Toast.makeText(this, "Video này không có phụ đề", Toast.LENGTH_SHORT).show();
+            new AlertDialog.Builder(this).setTitle("Video này không có phụ đề")
+                    .setPositiveButton("Tìm trên SubtitleCat", (d, w) -> findSub())
+                    .setNegativeButton("Đóng", null).show();
             return;
         }
         pickTrack("Phụ đề", tracks, mp.getSpuTrack(), id -> {
             mp.setSpuTrack(id);
             mp.setSpuDelay(SubLook.offset(this, spuKey()) * 1000);
         });
+    }
+
+    /** A file from SubtitleCat being translated as the film plays: not shown by itself. */
+    private PikPakApi.PFile catSub;
+
+    /** Looks for a subtitle on SubtitleCat without leaving the film (Sơn 28/12). */
+    private void findSub() {
+        SubCat.ask(this, getIntent().getStringExtra("name"), movieKey, NameList.key(movieKey, url), this::addSub);
+    }
+
+    private void addSub(PikPakApi.PFile f, boolean translate) {
+        if (isFinishing() || isDestroyed()) return;
+        if (translate) {
+            catSub = f;
+            AutoSubUi.pickSub(fileId != null && !fileId.isEmpty() ? fileId : url, f.name);
+            if (AutoSub.SUB_VI.equals(aiTarget)) restartAi();
+            else setAi(AutoSub.SUB_VI);
+            return;
+        }
+        ArrayList<String> urls = AutoSubUi.with(null, f.webContentLink), names = AutoSubUi.with(null, f.name),
+                was = getIntent().getStringArrayListExtra("subNames");
+        if (subUrls != null) for (int i = 0; i < subUrls.size(); i++) {
+            if (f.webContentLink.equals(subUrls.get(i))) continue;
+            urls.add(subUrls.get(i));
+            names.add(was != null && i < was.size() ? was.get(i) : "Phụ đề " + (i + 1));
+        }
+        subUrls = urls;
+        getIntent().putStringArrayListExtra("subUrls", urls).putStringArrayListExtra("subNames", names);
+        MediaPlayer before = mp;
+        if (aiTarget != null) setAi(null);
+        if (mp == null || mp != before) return;      // opened again meanwhile, with the new file in its list
+        mp.addSlave(IMedia.Slave.Type.Subtitle, Uri.parse(f.webContentLink), true);
+        handler.postDelayed(() -> { if (mp != null) mp.setSpuDelay(SubLook.offset(this, spuKey()) * 1000); }, 800);
     }
 
     /** Place of the playing sound track among the film's sound tracks ("off" not counted), -1 unknown. */
@@ -884,13 +919,14 @@ public class VlcPlayerActivity extends AppCompatActivity {
             names[i] = tracks[i].id == -1 ? "Tắt" : AutoSub.subLabel(tracks[i].name);
             if (tracks[i].id == current) checked = i;
         }
-        new AlertDialog.Builder(this)
+        AlertDialog.Builder b = new AlertDialog.Builder(this)
                 .setTitle(t)
                 .setSingleChoiceItems(names, checked, (d, w) -> {
                     set.set(tracks[w].id);
                     d.dismiss();
-                })
-                .show();
+                });
+        if ("Phụ đề".equals(t)) b.setPositiveButton("Tìm trên SubtitleCat", (d, w) -> findSub());
+        b.show();
     }
 
     /** Every jump in the video goes through here, so the AI subtitles count from the right place. */
@@ -950,6 +986,7 @@ public class VlcPlayerActivity extends AppCompatActivity {
         }
         AutoSubUi.addItems(m, aiTarget, this::setAi, this::restartAi, AutoSub.filmKey(url, fileId != null && !fileId.isEmpty() ? fileId : url));
         m.divider();
+        m.item(R.drawable.ic_search, 0, "Tìm trên SubtitleCat", "Phụ đề có sẵn trên mạng, có tiếng Việt", false, false, this::findSub);
         m.item(R.drawable.ic_subtitles, 0, "Chỉnh phụ đề", "Sớm muộn, cỡ chữ, vị trí, tên riêng", false, false,
                 () -> SubAdjust.show(this, adjust));
         m.item(R.drawable.ic_settings, 0, "Cài đặt phụ đề trên máy", null, false, false, () -> AutoSubUi.openSettings(this));
@@ -1049,7 +1086,8 @@ public class VlcPlayerActivity extends AppCompatActivity {
         aiSubLoading = token;
         final String key = fileId != null && !fileId.isEmpty() ? fileId : url;
         ArrayList<String> names = getIntent().getStringArrayListExtra("subNames");
-        AutoSubUi.startFromSubs(this, url, subUrls, names, key, movieKey,
+        AutoSubUi.startFromSubs(this, url, AutoSubUi.with(subUrls, catSub == null ? null : catSub.webContentLink),
+                AutoSubUi.with(names, catSub == null ? null : catSub.name), key, movieKey,
                 () -> !isFinishing() && aiSubLoading == token && ai == null && target.equals(aiTarget),
                 (src, cues) -> {
                     aiSubLoading = null;

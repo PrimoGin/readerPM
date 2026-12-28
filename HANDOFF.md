@@ -1122,7 +1122,7 @@ Sơn đã chọn "hướng 2": gom thêm rồi phát hành một lần (VLC tự
 4. WhisperSeg (`TransWithAI/Whisper-Vad-EncDec-ASMR-onnx`, MIT, ~119 MB, học ~500 giờ ASMR Nhật, hợp tiếng thì thầm): sherpa không chạy sẵn, phải tự tính mel và gọi ONNX Runtime; chưa đo tốc độ.
 Không lấy: danh sách ~3.590 câu bịa tiếng Nhật (chủ yếu lỗi riêng của Whisper, app không dùng Whisper); nghe 2 lượt rồi ghép (quá nặng khi vừa xem vừa nghe).
 
-### 15bs. Gom cho bản kế: dọn chữ Nhật, câu ngắn, tên riêng cho Hy-MT3, VLC sang bản kế (28/12/2026 06:13–06:45; Sơn duyệt danh sách; ĐÃ VIẾT, CHƯA dựng)
+### 15bs. Gom cho bản kế: dọn chữ Nhật, câu ngắn, tên riêng cho Hy-MT3, VLC sang bản kế (28/12/2026 06:13–06:45; Sơn duyệt danh sách; dựng bản thử 28/12)
 1. **Dọn chữ** (`HeardText.tidy`): giữ 2 lần cho âm/cụm lặp nhiều lần. **Bỏ dòng chỉ có tiếng rên, thở** (`HeardText.sounds`, `Prefs.aiSkipSounds`, để sẵn BẬT): công tắc ở Cài đặt → Xem phim → Phụ đề → Phụ đề AI trên máy. "はい", "うん", "いい", "ええ", câu hỏi "え？" được giữ. Chỉ áp dụng cho phần nghe mới. Bài thử: `tools/tests/heard/T.java` (biên dịch cùng `HeardText.java`).
 2. **Câu tiếng Nhật ngắn hơn** (`makeVad`, `fitVad`): khi biết phim là tiếng Nhật, bộ dò giọng đổi giới hạn 15 s → 4 s (mềm: quá 4 s thì nhận chỗ nghỉ ngắn hơn, không cắt giữa chữ). Đo 5 đoạn ReazonSpeech (50 s) bằng sherpa 2.0.4: câu dài nhất 12,1 → 6,8 s; Haas-ja sai 5,1% → 5,1%, SenseVoice 11,1% → 11,1%; 3 s thì xấu đi (6,6%, 14,6%). Mẫu nhỏ, là giọng đọc rõ, chưa phải phim.
 3. **Bảng tên riêng cho Hy-MT3** (`NameList.terms`, mẫu thuật ngữ trong README Hy-MT3; chỉ tên có trong câu, tối đa 12). Thử bằng đúng tệp GGUF + llama.cpp b12939: không bảng đúng 1/8 tên, có bảng 8/8, số câu vẫn khớp (Trung, Nhật, Anh → Việt).
@@ -1130,10 +1130,14 @@ Không lấy: danh sách ~3.590 câu bịa tiếng Nhật (chủ yếu lỗi ri�
 5. **Phim web lỗi trên VLC → ExoPlayer: đã có từ 20/12** (`toExo`), mục "Việc còn mở" số 4 ghi nhầm. Chỉ thêm: VLC tự kết thúc khi chưa phát được giây nào cũng coi là lỗi (trước đó VLC thoát luôn). Hẹn giờ tắt của VLC không còn mất khi trình phát mở lại phim.
 **Đã soát:** javac với lớp giả (bắt được 1 lỗi thứ tự khai báo, đã sửa). Chưa biên dịch bằng Android SDK, chưa thử trên máy.
 
-### 15bt. SubtitleCat báo "chưa có phụ đề" dù trang có (28/12/2026 06:53, Sơn gửi video; ĐÃ SỬA, CHƯA dựng)
+### 15bt. SubtitleCat báo "chưa có phụ đề" dù trang có (28/12/2026 06:53, Sơn gửi video; dựng bản thử 28/12)
 App 4.9 tìm "HMN-637" báo chưa có, trang web có 3 bản. `SubCat.search` chỉ nhận link có `/subs/` trong thuộc tính href; trang ghi `subs/…` (không có gạch chéo đầu) thì bỏ hết. (Chưa xem được HTML gốc của trang từ máy làm việc: đây là suy từ bài thử, mã cũ ra 0 bản đúng ở kiểu đó, 3 bản ở hai kiểu kia.)
 Sửa: `results()` đọc địa chỉ đầy đủ (`absUrl`) theo mẫu `/subs/<số>/….html`, kiểu nào cũng nhận; trang nói có N bản mà app không đọc được thì báo đúng vậy, không báo "chưa có"; địa chỉ có chữ Hán được mã hoá; nhận mã `es-419`.
-Đề xuất, chờ Sơn: "Tìm trên SubtitleCat" ngay trong danh sách phụ đề của VLC và ExoPlayer (cả phim web, phim trên máy).
+**Thêm ba việc (07:10 Sơn: "Ok dựng đi rồi build"):**
+1. Danh sách kết quả ghi "Có/Chưa có tiếng Việt" và đưa bản có tiếng Việt lên đầu: đọc trước trang của tối đa 8 bản, 4 trang cùng lúc, chờ tối đa 12 s (`readLanguages`).
+2. Trang chi tiết phim: "Dịch bằng Gemini/Groq" cả file (`online`): 40 câu/lượt, có bảng tên riêng, huỷ được; câu bị chặn hoặc hết lượt thì Google dịch phần đó và báo số câu. Dịch từ tiếng gốc của bản (Nhật, Trung…), không có thì từ tiếng Anh. Tên file có số của trang để hai bản không đè nhau.
+3. Trong trình phát (VLC, ExoPlayer; cả phim web, phim trên máy): menu **AI → "Tìm trên SubtitleCat"**; VLC có thêm nút trong bảng Phụ đề. Mã lấy từ tên phim, sửa được (`SubCat.ask`, `findSub`, `addSub`). Chọn "Dịch bằng … khi xem" thì chạy "Dịch phụ đề có sẵn" (`catSub`). ExoPlayer mở lại phim đúng chỗ để nhận file mới. Phim không có trong Thư viện lưu phụ đề ở `cat_<mã>`.
+Bảng Phụ đề của ExoPlayer là của media3, không thêm nút được nên chỉ có ở menu AI.
 
 ## 16. PlayerM: trình phát cho máy tính (Windows), dự án mới (19/12/2026, đang bàn, chưa có mã)
 - **Sơn chốt (12:29–12:32):** làm một trình phát cho máy tính có (a) phụ đề AI theo các mô hình như readerPM, (b) phát phim từ NAS SMB, (c) phát phim PikPak, đăng nhập bằng ô nhỏ trong menu **Sửa** của trình phát. Máy của Sơn chạy **Windows**. Tách **repo mới** (Sơn tạo, gợi ý tên `PrimoGin/PlayerM`, private). Tên app: **PlayerM**.

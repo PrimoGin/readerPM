@@ -319,6 +319,13 @@ public class PlayerActivity extends AppCompatActivity {
         fallback = null;
         triedFallback = false;
         fileId = "local:" + url;
+        catSub = null;
+        if (subUrls != null) {   // found for the file before, not for this one
+            subUrls = null;
+            subNames = null;
+            getIntent().removeExtra("subUrls");
+            getIntent().removeExtra("subNames");
+        }
         resumeAt = Prefs.resumeMs(this, fileId);
         String n = qNames != null && i < qNames.size() ? qNames.get(i) : null;
         getIntent().putExtra("url", url).putExtra("fileId", fileId).putExtra("name", n);
@@ -554,10 +561,45 @@ public class PlayerActivity extends AppCompatActivity {
             m.item(R.drawable.ic_translate, 0, "Dịch sang tiếng Anh", null, "en".equals(aiTarget), false, () -> setAi("en"));
         }
         AutoSubUi.addItems(m, aiTarget, this::setAi, this::restartAi, AutoSub.filmKey(url, fileId != null && !fileId.isEmpty() ? fileId : url));
+        m.item(R.drawable.ic_search, 0, "Tìm trên SubtitleCat", "Phụ đề có sẵn trên mạng, có tiếng Việt", false, false, this::findSub);
         m.item(R.drawable.ic_subtitles, 0, "Chỉnh phụ đề", "Sớm muộn, cỡ chữ, vị trí, tên riêng", false, false,
                 () -> SubAdjust.show(this, adjust));
         m.item(R.drawable.ic_settings, 0, "Cài đặt phụ đề trên máy", null, false, false, () -> AutoSubUi.openSettings(this));
         m.show(anchor, false, false);
+    }
+
+    /** A file from SubtitleCat being translated as the film plays: not shown by itself. */
+    private PikPakApi.PFile catSub;
+
+    /** Looks for a subtitle on SubtitleCat without leaving the film (Sơn 28/12). */
+    private void findSub() {
+        SubCat.ask(this, getIntent().getStringExtra("name"), movieKey, NameList.key(movieKey, url), this::addSub);
+    }
+
+    private void addSub(PikPakApi.PFile f, boolean translate) {
+        if (isFinishing() || isDestroyed()) return;
+        if (translate) {
+            catSub = f;
+            AutoSubUi.pickSub(fileId != null && !fileId.isEmpty() ? fileId : url, f.name);
+            if (AutoSub.SUB_VI.equals(aiTarget)) restartAi();
+            else setAi(AutoSub.SUB_VI);
+            return;
+        }
+        ArrayList<String> urls = AutoSubUi.with(null, f.webContentLink), names = AutoSubUi.with(null, f.name),
+                was = getIntent().getStringArrayListExtra("subNames");
+        if (subUrls != null) for (int i = 0; i < subUrls.size(); i++) {
+            if (f.webContentLink.equals(subUrls.get(i))) continue;
+            urls.add(subUrls.get(i));
+            names.add(was != null && i < was.size() ? was.get(i) : "Phụ đề " + (i + 1));
+        }
+        subUrls = urls;
+        getIntent().putStringArrayListExtra("subUrls", urls).putStringArrayListExtra("subNames", names);
+        subNames = names;
+        stopAi();
+        aiTarget = null;
+        if (player == null) return;                  // hidden: opens with it when the screen is back
+        release();                                   // ExoPlayer takes a new subtitle file only when it opens the film
+        start();
     }
 
     private void setAi(String target) {
@@ -633,7 +675,8 @@ public class PlayerActivity extends AppCompatActivity {
         aiSubLoading = token;
         final String key = fileId != null && !fileId.isEmpty() ? fileId : url;
         ArrayList<String> names = getIntent().getStringArrayListExtra("subNames");
-        AutoSubUi.startFromSubs(this, url, subUrls, names, key, movieKey,
+        AutoSubUi.startFromSubs(this, url, AutoSubUi.with(subUrls, catSub == null ? null : catSub.webContentLink),
+                AutoSubUi.with(names, catSub == null ? null : catSub.name), key, movieKey,
                 () -> !isFinishing() && aiSubLoading == token && ai == null && target.equals(aiTarget),
                 (src, cues) -> {
                     aiSubLoading = null;

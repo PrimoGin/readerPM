@@ -63,7 +63,7 @@ Tài liệu bàn giao cho phiên làm việc sau. Viết ngày 16/12/2026, cập
 - **Chờ Sơn thử bản thử mới:** tải lại phim đang dừng **từ trang** (để app chép được header trang gửi; việc tải cũ không có), để chạy hết các vòng hỏi lại (~6 phút sau khi các mảnh khác xong), rồi chạm vào dòng → "Sao chép nhật ký" gửi lại; "Chỉnh phụ đề" trên VLC và ExoPlayer; bật dịch xem tiếng gốc dưới bản dịch, thêm thử bảng tên riêng.
 - **Repo `PrimoGin/readerPM` đang CÔNG KHAI** (Sơn chuyển 25/12 ~18:22 để GitHub Actions chạy miễn phí; lần đầu bị chặn vì thanh toán). Ai cũng đọc được HANDOFF và mã: không ghi chuyện riêng của Sơn, không ghi khoá, mật khẩu, token.
 - **Nhánh:** làm việc trên `claude/project-thread-4u05yu`. Nhánh `claude/project-thread-uvudqd` đã gộp vào đây, giữ nguyên. Nhánh `thu-cohere-nano` chỉ có bài thử dịch, Sơn xoá được. Nhắc Sơn xoá secret `GEMINI_TEST_KEY` và khoá Gemini tạm nếu chưa xoá.
-- **Bản iPhone** ở repo `PrimoGin/readerPM-iOS` và phiên riêng; phiên này chỉ làm Android. Handoff chung về dịch và nghe AI: `docs/HANDOFF-dich-va-nghe-AI.md`.
+- **Bản iPhone** ở repo `PrimoGin/readerPM-iOS` và phiên riêng; phiên này chỉ làm Android. Handoff chung về dịch và nghe AI: `docs/HANDOFF-dich-va-nghe-AI.md`. Việc ngày 28/12 cần đưa sang iOS: `docs/HANDOFF-iOS-28-12.md`.
 - **Ranh giới đã chốt với Sơn (20/12):** không gắn Torrentio, kho Stremio hay bộ tìm torrent; không đăng nhập TorBox bằng phiên web để lách API trả phí.
 - Lịch sử từng đợt (15am → 15as, các bản thử 21/12 → 24/12, danh sách gom 20/12) nằm ở mục 15 và bảng các lần dựng dưới đây.
 
@@ -1140,7 +1140,7 @@ Sửa: `results()` đọc địa chỉ đầy đủ (`absUrl`) theo mẫu `/subs
 3. Trong trình phát (VLC, ExoPlayer; cả phim web, phim trên máy): menu **AI → "Tìm trên SubtitleCat"**; VLC có thêm nút trong bảng Phụ đề. Mã lấy từ tên phim, sửa được (`SubCat.ask`, `findSub`, `addSub`). Chọn "Dịch bằng … khi xem" thì chạy "Dịch phụ đề có sẵn" (`catSub`). ExoPlayer mở lại phim đúng chỗ để nhận file mới. Phim không có trong Thư viện lưu phụ đề ở `cat_<mã>`.
 Bảng Phụ đề của ExoPlayer là của media3, không thêm nút được nên chỉ có ở menu AI.
 
-### 15bu. Kiểu chữ phụ đề (28/12/2026 07:26–07:45; Sơn duyệt mô phỏng, thêm đổ bóng, phông; ĐÃ VIẾT, CHƯA dựng)
+### 15bu. Kiểu chữ phụ đề (28/12/2026 07:26–07:45; Sơn duyệt mô phỏng, thêm đổ bóng, phông; dựng bản thử 28/12)
 Sơn thử `0dc5c68`: "Tạm thời ok rồi", đang gom lỗi để dựng một lần. SubtitleCat hiện được ở cả VLC và ExoPlayer (ảnh).
 "Chỉnh phụ đề" có thêm ô xem trước và mục **Kiểu chữ**, dùng chung mọi phim, cả hai trình phát: Màu (7), Phông (của máy + 5 phông có đủ chữ Việt ở `assets/fonts`, giấy phép OFL), Nét, Viền, Đổ bóng, Nền đen (0–100%). Mặc định: trắng, viền vừa, bóng nhẹ, KHÔNG nền.
 - `SubText`: TextView tự vẽ viền + bóng. Dùng cho phụ đề AI, và cho phụ đề của phim/file trong ExoPlayer (`filmCues` lấy từ `onCues`); chữ có chỗ riêng trên hình hoặc phụ đề ảnh vẫn do `SubtitleView` vẽ (đã đặt cùng màu, viền, phông).

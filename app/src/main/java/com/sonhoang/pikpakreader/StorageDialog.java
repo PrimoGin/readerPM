@@ -147,7 +147,7 @@ public final class StorageDialog {
             java.io.File base = AppDirs.base(a);
             long media = MediaCache.totalBytes(a);
             long img = SettingsDialog.size(new java.io.File(base, "img"));
-            long other = SettingsDialog.size(AppDirs.metaDir(a)) + SettingsDialog.size(new java.io.File(base, "subs"));
+            long other = SettingsDialog.size(AppDirs.metaDir(a)) + SettingsDialog.size(LocalSubs.dir(a));
             long web = SettingsDialog.size(a.getCacheDir()) + SettingsDialog.size(SettingsDialog.webDataDir(a));
             long ai = SettingsDialog.size(AppDirs.keep(a, "models")) + SettingsDialog.size(AppDirs.keep(a, "autosub"));
             long rest = SettingsDialog.size(AppDirs.sub(a, "torrent")) + SettingsDialog.size(AppDirs.sub(a, "torrent-files"))

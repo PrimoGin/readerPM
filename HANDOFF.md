@@ -9,6 +9,7 @@ Tài liệu bàn giao cho phiên làm việc sau. Viết ngày 16/12/2026, cập
 ## 0. Bắt đầu ở đây (cập nhật 26/12/2026 12:55) – đọc trước nhất
 
 ### ▶ Trạng thái mới nhất (26/12/2026 18:40) – đọc cái này trước
+- **28/12 09:45** Đã viết: mọi phụ đề về `Download/readerPM/Phu de`, trình phát tự lấy (mục **15bx**), CHƯA dựng.
 - **28/12 09:20 Bản thử hiện tại (tag `test`):** run `52207470770`, commit `0a0242d`, arm64 96.941.366 B, cùng chứng chỉ; số bản vẫn 4.9/56 (tải cài tay). Thêm 15bv, 15bw. Chờ Sơn thử dịch lúc đang xem; phát hành 4.9.1/57 khi Sơn nói.
 - **28/12 Bản thử trước:** run `52198062080`, commit `6f7c417`, arm64 96.940.986 B, cùng chứng chỉ; số bản vẫn 4.9/56 (tải cài tay). Thêm 15bu (kiểu chữ phụ đề). Chờ Sơn thử; phát hành 4.9.1/57 khi Sơn nói. Bàn giao cho iOS: `docs/HANDOFF-iOS-28-12.md`.
 - **28/12 07:35 Bản thử trước:** run `52193334301`, commit `0dc5c68`, arm64 96.620.115 B, cùng chứng chỉ; số bản vẫn 4.9/56 (tải cài tay). Gồm 15bq, 15bs, 15bt. 07:26 Sơn: tạm ổn, đang gom lỗi. 15bu ở bản sau; phát hành 4.9.1/57 khi Sơn nói.
@@ -1157,6 +1158,15 @@ Sơn thử `0dc5c68`: "Tạm thời ok rồi", đang gom lỗi để dựng mộ
 
 ### 15bw. SubtitleCat: ưu tiên tiếng Nhật → Trung → Anh cuối (28/12/2026 09:08, Sơn yêu cầu; dựng bản thử 28/12)
 Phim có mã Nhật (`JavCode.find`): bản từ tiếng Nhật lên đầu (bản đầu ghi "Nên chọn để dịch"), rồi Trung, tiếng khác, Anh cuối; vẫn ghi có/chưa có tiếng Việt. Phim không có mã: giữ như cũ, bản có tiếng Việt lên đầu. Trong một bản: dịch từ tiếng gốc của bản đó, không có thì Nhật → Trung → Anh.
+
+### 15bx. Mọi phụ đề về một thư mục `Download/readerPM/Phu de` (28/12/2026 09:26, Sơn yêu cầu: không để trong Android/data, một thư mục, trình phát tự lấy; ĐÃ VIẾT, CHƯA dựng)
+Trước: `cache/subs/<phim>/` (trình dọn dẹp xoá được), `files/autosub/*.srt`, cạnh file phim. Nay tất cả qua `LocalSubs` (viết lại):
+- **Thư mục:** thử ghi vào Tải xuống; máy không cho thì tạm để `files/subs` và chuyển sang khi ghi được. File cũ ở hai chỗ trên tự chuyển lúc mở app. `.srt` cạnh phim trên máy từ trước thì để yên. `files/autosub/*.json` (câu đã nghe, đã dịch dở) giữ chỗ cũ.
+- **Tìm phụ đề của phim** (`fits`): theo ghi chú lúc lưu (prefs `sub_notes`), mã phim trong tên file, rồi tên phim. File Sơn tự chép vào cũng nhận. Tiếng Việt trước, rồi file mới nhất.
+- **Trình phát** (`forPlayer`, gọi trong `onCreate` của VLC và ExoPlayer, và khi sang file kế): tự thêm tối đa 12 file, hiện file đầu; phim web, NAS, trên máy đều vậy. Chọn "Không dùng phụ đề" thì không tự lấy (`subsOff`).
+- **Hết chồng chữ:** khi phụ đề AI hoặc bản dịch bắt đầu hiện thì phụ đề của trình phát ẩn đi, tắt AI thì hiện lại (`spuHidden`, `aiShown`).
+- Cài đặt → Xem phim → Phụ đề → "Thư mục phụ đề": số file, chép đường dẫn, hoặc cấp quyền. Mục xoá trong Bộ nhớ đệm đổi lời nhắc.
+- Mục 2 (nút Lưu ra Tải xuống) không cần nữa vì file đã nằm ở đó. Thử 16 trường hợp bằng file thật trên máy tính đạt. Chưa thử trên HarmonyOS.
 
 ## 16. PlayerM: trình phát cho máy tính (Windows), dự án mới (19/12/2026, đang bàn, chưa có mã)
 - **Sơn chốt (12:29–12:32):** làm một trình phát cho máy tính có (a) phụ đề AI theo các mô hình như readerPM, (b) phát phim từ NAS SMB, (c) phát phim PikPak, đăng nhập bằng ô nhỏ trong menu **Sửa** của trình phát. Máy của Sơn chạy **Windows**. Tách **repo mới** (Sơn tạo, gợi ý tên `PrimoGin/PlayerM`, private). Tên app: **PlayerM**.

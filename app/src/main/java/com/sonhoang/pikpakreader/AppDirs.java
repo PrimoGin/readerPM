@@ -13,7 +13,7 @@ import java.io.OutputStream;
  *   media/  video kept by "Tải tạm" and while watching
  *   img/    covers and thumbnails
  *   meta/   movie metadata
- *   subs/   subtitles downloaded from the web
+ *   (subtitles: Download/readerPM/Phu de, see LocalSubs)
  */
 public final class AppDirs {
 

@@ -29,6 +29,7 @@ public class App extends Application {
         api(this);
         AppDirs.migrate(this);
         dropGeckoProfile();
+        IO.execute(() -> { try { LocalSubs.dir(this); } catch (Throwable ignored) { } });   // subtitles kept elsewhere before move to their one folder
         IO.execute(() -> { try { MovieIndex.size(this); } catch (Throwable ignored) { } });   // read the movie index early, off the UI thread
     }
 

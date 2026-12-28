@@ -1795,7 +1795,7 @@ final class AutoSub implements SubEngine {
             srt = sb.toString();
             srtSaved = true;
             dirty = true;
-            String base = title == null || title.isEmpty() ? "phim" : title.replaceAll("\\.[A-Za-z0-9]{2,4}$", "");
+            String base = LocalSubs.base(title);
             // the model is in the name, so the subtitle list tells SenseVoice's file from Parakeet's and Zipformer's
             // (files from before 19/12/2026 have no model in the name: their label names no model)
             name = base.replaceAll("[\\\\/:*?\"<>|]", "_") + (cues ? ".dich." : ".ai.")
@@ -1809,21 +1809,7 @@ final class AutoSub implements SubEngine {
 
     private String writeSrt(String name, byte[] data) {
         try {
-            if (movieKey != null && !movieKey.isEmpty()) {
-                LocalSubs.save(ctx, movieKey, name, data);
-                return name + " (trong danh sách phụ đề của phim)";
-            }
-            File video = null;
-            if (url != null && url.startsWith("file:")) video = new File(Uri.parse(url).getPath());
-            else if (url != null && url.startsWith("/")) video = new File(url);
-            if (video != null && video.getParentFile() != null && video.getParentFile().canWrite()) {
-                File f = new File(video.getParentFile(), name);
-                try (FileOutputStream o = new FileOutputStream(f)) { o.write(data); }
-                return f.getAbsolutePath();
-            }
-            File f = new File(AppDirs.keep(ctx, "autosub"), name);
-            try (FileOutputStream o = new FileOutputStream(f)) { o.write(data); }
-            return f.getAbsolutePath();
+            return (LocalSubs.inDownload(ctx) ? LocalSubs.SHOWN + "/" : "") + LocalSubs.save(ctx, movieKey, title, name, data).name;
         } catch (Exception e) {
             return null;
         }

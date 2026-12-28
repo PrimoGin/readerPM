@@ -114,6 +114,7 @@ public class VlcPlayerActivity extends AppCompatActivity {
         fileId = getIntent().getStringExtra("fileId");
         movieKey = getIntent().getStringExtra("movieKey");
         name = getIntent().getStringExtra("name");
+        LocalSubs.forPlayer(this, getIntent(), movieKey, name);
         subUrls = getIntent().getStringArrayListExtra("subUrls");
         resumeAt = getIntent().getLongExtra("resume", 0);
         if (savedInstanceState != null) {
@@ -416,6 +417,7 @@ public class VlcPlayerActivity extends AppCompatActivity {
     private void start() {
         if (mp != null || url == null || wrapping) return;
         played = false;
+        spuHidden = -2;
         if (sleepAt > 0) {   // release() clears the handler: the sleep timer goes on
             handler.removeCallbacks(sleepStop);
             handler.postDelayed(sleepStop, Math.max(0, sleepAt - System.currentTimeMillis()));
@@ -1022,6 +1024,8 @@ public class VlcPlayerActivity extends AppCompatActivity {
     }
 
     private void stopAi() {
+        if (spuHidden >= 0 && mp != null && mp.getSpuTrack() == -1) mp.setSpuTrack(spuHidden);
+        spuHidden = -2;
         SubEngine a = ai;
         ai = null;
         aiSubLoading = null;
@@ -1094,7 +1098,7 @@ public class VlcPlayerActivity extends AppCompatActivity {
                     ai = a;
                     a.setOffset(SubLook.offset(this, aiKey()));
                     Toast.makeText(this, "Đang dịch phụ đề \"" + src.name + "\" (" + cues.size()
-                            + " câu). Phụ đề gốc của trình phát vẫn hiện nếu đang bật", Toast.LENGTH_LONG).show();
+                            + " câu)", Toast.LENGTH_LONG).show();
                 },
                 () -> {
                     if (aiSubLoading != token) return;
@@ -1147,6 +1151,8 @@ public class VlcPlayerActivity extends AppCompatActivity {
     /** The subtitle VLC shows from the film or a file. */
     private String spuKey() { return SubLook.key(film(), "spu:" + (mp != null ? mp.getSpuTrack() : -1)); }
 
+    /** The film's subtitle track put away while the AI's words show (-2: none was). */
+    private int spuHidden = -2;
     private int aiBottom;
     /** The subtitle track to choose again once the film opened again (-2: none). */
     private int spuWanted = -2;
@@ -1187,7 +1193,14 @@ public class VlcPlayerActivity extends AppCompatActivity {
     private final AiSubtitle.View aiView = new AiSubtitle.View() {
         @Override public void show(String text) { show(text, null); }
 
-        @Override public void show(String text, String original) { SubLook.show(aiText, text, original); }
+        @Override public void show(String text, String original) {
+            // the AI's words are here: the subtitle under them goes, or the two lie over each other
+            if (text != null && !text.isEmpty() && spuHidden == -2 && mp != null) {
+                spuHidden = mp.getSpuTrack();
+                if (spuHidden != -1) mp.setSpuTrack(-1);
+            }
+            SubLook.show(aiText, text, original);
+        }
 
         @Override public void note(String msg) { Toast.makeText(VlcPlayerActivity.this, msg, Toast.LENGTH_LONG).show(); }
 

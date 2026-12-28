@@ -39,7 +39,7 @@ public final class SettingsDialog {
     static void cacheDialog(Activity a, Runnable changed) {
         final java.io.File img = new java.io.File(AppDirs.base(a), "img");
         final java.io.File meta = AppDirs.metaDir(a);
-        final java.io.File subs = new java.io.File(AppDirs.base(a), "subs");
+        final java.io.File subs = LocalSubs.dir(a);
         final java.io.File webCache = a.getCacheDir();
         final java.io.File webData = webDataDir(a);
         App.bg(() -> new long[]{MediaCache.totalBytes(a), size(img), size(meta), size(subs),
@@ -47,7 +47,7 @@ public final class SettingsDialog {
                 size(AppDirs.keep(a, "autosub")), sizeAll(TorrentStream.leftovers(a)), sizeAll(DownloadService.orphanTmp(a)),
                 sizeAll(tgFiles(a)), size(new java.io.File(webCache, "updates"))}, s -> {
             String[] names = {"Video tạm (Ngoại tuyến)", "Ảnh bìa và ảnh thu nhỏ", "Metadata phim",
-                    "Phụ đề đã tải", "Cache duyệt web (giữ đăng nhập các trang)",
+                    "Phụ đề (" + LocalSubs.SHOWN + ")", "Cache duyệt web (giữ đăng nhập các trang)",
                     "Toàn bộ dữ liệu duyệt web (cache, cookie, đăng nhập)",
                     "Phụ đề AI đã nghe", "Torrent còn sót (không thuộc torrent đang chạy)",
                     "File tải dở bị bỏ lại (không còn trong danh sách tải)",
@@ -95,7 +95,7 @@ public final class SettingsDialog {
                 if (pick.isEmpty()) { Toast.makeText(a, "Anh chọn mục cần xoá trước", Toast.LENGTH_SHORT).show(); return; }
                 StringBuilder warn = new StringBuilder();
                 if (pick.contains(2)) warn.append("\n\nThông tin phim sẽ phải tải lại từ web, phim không còn tìm thấy sẽ mất thông tin.");
-                if (pick.contains(3)) warn.append("\n\nPhụ đề đã tải sẽ phải tìm lại.");
+                if (pick.contains(3)) warn.append("\n\nMọi file trong thư mục phụ đề sẽ mất: đã tải, đã dịch, và file anh tự chép vào.");
                 if (pick.contains(6)) warn.append("\n\nPhim đã nghe sẽ phải nghe lại từ đầu khi bật phụ đề AI.");
                 if (pick.contains(9)) warn.append("\n\nTelegram vẫn đăng nhập; video, ảnh sẽ tải lại khi mở.");
                 if (pick.contains(5)) warn.append("\n\nCác trang web sẽ bị đăng xuất.");
@@ -123,7 +123,7 @@ public final class SettingsDialog {
             case 0: MediaCache.clearAll(a); Prefs.clearOffline(a); break;
             case 1: wipe(img); break;
             case 2: MetaFetcher.clearCache(a); break;
-            case 3: wipe(subs); break;
+            case 3: LocalSubs.clear(a); break;
             case 6: wipe(AppDirs.keep(a, "autosub")); break;
             case 7: for (java.io.File f : TorrentStream.leftovers(a)) { wipe(f); f.delete(); } break;
             case 8: for (java.io.File f : DownloadService.orphanTmp(a)) { wipe(f); f.delete(); } break;

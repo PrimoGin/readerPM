@@ -74,7 +74,7 @@ public final class Stream {
             String url = LocalServer.url(LocalServer.nasFile(n, v.nasPath, v.size));
             ArrayList<String> su = new ArrayList<>(), sn = new ArrayList<>();
             if (e != null) {
-                for (PikPakApi.PFile s : LocalSubs.list(a, e.key)) { su.add(s.webContentLink); sn.add(s.name); }
+                for (PikPakApi.PFile s : LocalSubs.list(a, e.key, e.name())) { su.add(s.webContentLink); sn.add(s.name); }
                 List<PikPakApi.PFile> side = new ArrayList<>();
                 for (PikPakApi.PFile s : e.subs) if (s.nasPath != null) side.add(s);
                 side.sort((x, y) -> Integer.compare(subRank(x.name), subRank(y.name)));

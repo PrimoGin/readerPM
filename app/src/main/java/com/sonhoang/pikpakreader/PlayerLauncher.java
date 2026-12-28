@@ -92,7 +92,7 @@ public final class PlayerLauncher {
             } else if (e != null && !e.subs.isEmpty()) {
                 subs.add(e.subs.get(0));
             }
-            act.resolveAll(subs, resolvedSubs -> launch(act, e, file, chosen, resolvedSubs));
+            act.resolveAll(subs, resolvedSubs -> launch(act, e, file, chosen, resolvedSubs, sub != null && NO_SUB.equals(sub.id)));
         });
     }
 
@@ -211,11 +211,11 @@ public final class PlayerLauncher {
             subs.add(e.subs.get(0));
         }
         final String chosen = p;
-        act.resolveAll(subs, resolvedSubs -> launch(act, e, file, chosen, resolvedSubs));
+        act.resolveAll(subs, resolvedSubs -> launch(act, e, file, chosen, resolvedSubs, sub != null && NO_SUB.equals(sub.id)));
     }
 
     private static void launch(BaseActivity act, Library.Entry e, PikPakApi.PFile file, String player,
-                               List<PikPakApi.PFile> subs) {
+                               List<PikPakApi.PFile> subs, boolean subsOff) {
         String key = e != null && e.type == Library.MOVIE ? e.key : "file:" + file.id;
         String title = e != null && e.type == Library.MOVIE && e.code != null ? e.code : Library.stripExt(file.name);
         if (e != null && e.type == Library.MOVIE) {
@@ -249,6 +249,7 @@ public final class PlayerLauncher {
                     .putExtra("orig", file.originalLink())
                     .putExtra("movieKey", key)
                     .putExtra("resume", resume)
+                    .putExtra("subsOff", subsOff)
                     .putStringArrayListExtra("subUrls", subUrls)
                     .putStringArrayListExtra("subNames", subNames);
             if (e != null && e.videos.size() > 1 && !Stream.isNas(e)) {

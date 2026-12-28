@@ -188,6 +188,17 @@ public class LocalFilesActivity extends BaseActivity {
         return c.checkSelfPermission(Manifest.permission.READ_EXTERNAL_STORAGE) == PackageManager.PERMISSION_GRANTED;
     }
 
+    /** The phone's page for "Quản lý tất cả file", from any screen. */
+    static void openAllFiles(android.app.Activity a) {
+        if (Build.VERSION.SDK_INT < 30) { a.requestPermissions(new String[]{Manifest.permission.READ_EXTERNAL_STORAGE}, 1); return; }
+        for (Intent i : new Intent[]{
+                new Intent(Settings.ACTION_MANAGE_APP_ALL_FILES_ACCESS_PERMISSION, Uri.parse("package:" + a.getPackageName())),
+                new Intent(Settings.ACTION_MANAGE_ALL_FILES_ACCESS_PERMISSION)}) {
+            try { a.startActivity(i); return; } catch (Exception ignored) { }
+        }
+        Ui.snack(a, "Máy không cho bật quyền này");
+    }
+
     private void askAllFiles() {
         if (Build.VERSION.SDK_INT < 30) { askRead.launch(Manifest.permission.READ_EXTERNAL_STORAGE); return; }
         Intent[] tries = {

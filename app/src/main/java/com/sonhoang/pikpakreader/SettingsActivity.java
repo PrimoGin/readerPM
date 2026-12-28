@@ -445,9 +445,21 @@ public class SettingsActivity extends AppCompatActivity {
                         + (Groq.hasKey(this) ? " · Groq dự phòng" : "");
         Ui.addRow(this, g, Ui.row(this, R.drawable.ic_translate, "Dịch phụ đề", tr, null, false,
                 () -> openPage("sub_translate")));
+        boolean all = LocalFilesActivity.allFiles(this);
+        Ui.addRow(this, g, Ui.row(this, R.drawable.ic_folder, "Thư mục phụ đề",
+                (LocalSubs.inDownload(this) ? LocalSubs.SHOWN : "Trong bộ nhớ riêng của app (máy chưa cho ghi vào Tải xuống)")
+                        + " · " + LocalSubs.count(this) + " file" + (all ? " · bấm để chép đường dẫn" : " · bấm để cấp quyền, đọc được cả file anh tự chép vào"),
+                null, false, () -> {
+                    if (!all) { LocalFilesActivity.openAllFiles(this); return; }
+                    ((android.content.ClipboardManager) getSystemService(CLIPBOARD_SERVICE)).setPrimaryClip(
+                            android.content.ClipData.newPlainText("path", LocalSubs.dir(this).getAbsolutePath()));
+                    Toasts.show(this, "Đã chép: " + LocalSubs.dir(this).getAbsolutePath());
+                }));
         Ui.addRow(this, g, Ui.row(this, R.drawable.ic_folder, "Thư mục mô hình",
                 App.humanSize(ModelPack.allOnDisk(this)) + " trên máy · xem, mở, xoá từng mô hình", null, false,
                 () -> openPage("sub_models")));
+        note("Mở phim là trình phát tự lấy phụ đề trong thư mục này theo mã phim hoặc tên phim. File .srt, .ass, .vtt anh tự chép vào "
+                + "cũng dùng được: đặt tên có mã phim (HMN-637 abc.srt) hoặc trùng tên phim.");
         note("Trong trình phát (ExoPlayer hoặc VLC) bấm nút AI để bật phụ đề: mục PikPak dùng máy chủ PikPak, "
                 + "mục Trên máy dùng mô hình đã tải ở đây.");
     }

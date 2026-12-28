@@ -206,6 +206,7 @@ public class PlayerActivity extends AppCompatActivity {
         fallback = getIntent().getStringExtra("fallback");
         fileId = getIntent().getStringExtra("fileId");
         movieKey = getIntent().getStringExtra("movieKey");
+        LocalSubs.forPlayer(this, getIntent(), movieKey, getIntent().getStringExtra("name"));
         subUrls = getIntent().getStringArrayListExtra("subUrls");
         subNames = getIntent().getStringArrayListExtra("subNames");
         resumeAt = getIntent().getLongExtra("resume", 0);
@@ -334,6 +335,9 @@ public class PlayerActivity extends AppCompatActivity {
         resumeAt = Prefs.resumeMs(this, fileId);
         String n = qNames != null && i < qNames.size() ? qNames.get(i) : null;
         getIntent().putExtra("url", url).putExtra("fileId", fileId).putExtra("name", n);
+        LocalSubs.forPlayer(this, getIntent(), movieKey, n);
+        subUrls = getIntent().getStringArrayListExtra("subUrls");
+        subNames = getIntent().getStringArrayListExtra("subNames");
         nextShown = false;
         start();
         if (n != null) Toast.makeText(this, n, Toast.LENGTH_SHORT).show();
@@ -620,6 +624,8 @@ public class PlayerActivity extends AppCompatActivity {
     }
 
     private void stopAi() {
+        aiShown = false;
+        if (!filmPlain && view != null && view.getSubtitleView() != null) view.getSubtitleView().setVisibility(View.VISIBLE);
         SubEngine a = ai;
         ai = null;
         aiSubLoading = null;
@@ -693,7 +699,7 @@ public class PlayerActivity extends AppCompatActivity {
                     ai = a;
                     a.setOffset(SubLook.offset(this, aiKey()));
                     Toast.makeText(this, "Đang dịch phụ đề \"" + src.name + "\" (" + cues.size()
-                            + " câu). Phụ đề gốc của trình phát vẫn hiện nếu đang bật", Toast.LENGTH_LONG).show();
+                            + " câu)", Toast.LENGTH_LONG).show();
                 },
                 () -> {
                     if (aiSubLoading != token) return;
@@ -751,6 +757,10 @@ public class PlayerActivity extends AppCompatActivity {
         return SubLook.key(AutoSub.filmKey(url, fileId != null && !fileId.isEmpty() ? fileId : url), "ai:" + aiTarget);
     }
 
+    /** The AI has shown words since it was turned on. */
+    private boolean aiShown;
+    private boolean filmPlain = true;
+
     /** The film's own subtitle words, drawn by the app. */
     private SubText filmText;
 
@@ -765,8 +775,10 @@ public class PlayerActivity extends AppCompatActivity {
             String t = c.text.toString().trim();
             if (!t.isEmpty()) b.append(b.length() > 0 ? "\n" : "").append(t);
         }
-        if (sv != null) sv.setVisibility(plain ? View.INVISIBLE : View.VISIBLE);
-        SubLook.show(filmText, plain ? b.toString() : "", null);
+        filmPlain = plain;
+        // while the AI's words show, the film's own stay away, or the two lie over each other
+        if (sv != null) sv.setVisibility(plain || aiShown ? View.INVISIBLE : View.VISIBLE);
+        SubLook.show(filmText, plain && !aiShown ? b.toString() : "", null);
     }
 
     /** Size and height for the app's own subtitles and ExoPlayer's (the film's own, a file). */
@@ -815,6 +827,11 @@ public class PlayerActivity extends AppCompatActivity {
 
         @Override public void show(String text, String original) {
             if (aiText == null) return;
+            if (!aiShown && text != null && !text.isEmpty()) {
+                aiShown = true;
+                if (filmText != null) filmText.setVisibility(View.GONE);
+                if (view != null && view.getSubtitleView() != null) view.getSubtitleView().setVisibility(View.INVISIBLE);
+            }
             SubLook.show(aiText, text, original);
         }
 

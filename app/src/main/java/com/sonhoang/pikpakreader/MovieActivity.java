@@ -473,7 +473,7 @@ public class MovieActivity extends BaseActivity {
             boolean local = LocalSubs.isLocal(p);
             if (local) hasLocal = true;
             boolean on = chosenSub != null && chosenSub.id.equals(p.id);
-            sh.add(R.drawable.ic_subtitles, p.name, local ? "Đã tải về máy" : "Trong PikPak", on ? "✓" : null, false,
+            sh.add(R.drawable.ic_subtitles, p.name, local ? "Trong " + LocalSubs.SHOWN : "Trong PikPak", on ? "✓" : null, false,
                     () -> { chosenSub = p; renderVersions(); });
         }
         sh.group()
@@ -487,7 +487,7 @@ public class MovieActivity extends BaseActivity {
                 })
                 .add(R.drawable.ic_globe, "Tìm trên Subtitle Nexus", "Mở trang trong app", null, false, this::searchSubtitles);
         if (hasLocal) sh.group().add(R.drawable.ic_delete, "Xoá phụ đề đã tải", null, null, true, () -> {
-            LocalSubs.deleteAll(this, entry.key);
+            LocalSubs.deleteAll(this, entry.key, entry.name());
             if (LocalSubs.isLocal(chosenSub)) chosenSub = null;
             LocalSubs.attach(this, entry);
             renderVersions();

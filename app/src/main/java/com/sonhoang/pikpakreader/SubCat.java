@@ -401,7 +401,7 @@ public final class SubCat {
 
     /** What is being looked for, and where it goes. */
     private static final class Ask {
-        String code, movieKey, nameKey;
+        String code, movieKey, nameKey, film;
         /** Asked from a player: Gemini / Groq translate while the film plays, not the whole file first. */
         boolean live;
         Done done;
@@ -429,7 +429,8 @@ public final class SubCat {
                     if (s.isEmpty()) return;
                     Ask q = new Ask();
                     q.code = s;
-                    q.movieKey = movieKey != null && !movieKey.isEmpty() ? movieKey : "cat_" + s;
+                    q.movieKey = movieKey;
+                    q.film = film;
                     q.nameKey = nameKey;
                     q.live = true;
                     q.done = done;
@@ -532,7 +533,7 @@ public final class SubCat {
     /** The site's number is in the name: two versions of one film never take each other's place (or saved translation). */
     private static PikPakApi.PFile keep(Activity a, Ask q, Lang l, String what, byte[] data) throws Exception {
         Matcher m = Pattern.compile("/subs/(\\d+)/").matcher(l.url);
-        return LocalSubs.save(a, q.movieKey, q.code + " · SubtitleCat" + (m.find() ? " " + m.group(1) : "") + " · " + what + ".srt", data);
+        return LocalSubs.save(a, q.movieKey, q.film, q.code + " · SubtitleCat" + (m.find() ? " " + m.group(1) : "") + " · " + what + ".srt", data);
     }
 
     private static void fetch(Activity a, Lang l, boolean translate, Ask q) {

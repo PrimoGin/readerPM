@@ -271,6 +271,24 @@ public final class LocalSubs {
         return file(f);
     }
 
+    /** Another name for a file of the folder; it stays with its film. Null when that name is taken or refused. */
+    static File rename(Context c, File f, String to) {
+        String name = to == null ? "" : to.trim().replaceAll("[\\\\/:*?\"<>|\\p{Cntrl}]", "_");
+        int dot = f.getName().lastIndexOf('.');
+        if (!isSub(name)) name += f.getName().substring(Math.max(0, dot));
+        File t = new File(f.getParentFile(), name);
+        if (name.startsWith(".") || t.exists() || !f.renameTo(t)) return null;
+        String was = notes(c).getString(f.getName(), null);
+        SharedPreferences.Editor e = notes(c).edit().remove(f.getName());
+        if (was != null) e.putString(name, was);
+        e.apply();
+        return t;
+    }
+
+    static void delete(Context c, File f) {
+        if (f.delete()) notes(c).edit().remove(f.getName()).apply();
+    }
+
     static void deleteAll(Context c, String movieKey, String title) {
         SharedPreferences.Editor e = notes(c).edit();
         for (PikPakApi.PFile p : list(c, movieKey, title)) {

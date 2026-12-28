@@ -9,6 +9,7 @@ Tài liệu bàn giao cho phiên làm việc sau. Viết ngày 16/12/2026, cập
 ## 0. Bắt đầu ở đây (cập nhật 26/12/2026 12:55) – đọc trước nhất
 
 ### ▶ Trạng thái mới nhất (26/12/2026 18:40) – đọc cái này trước
+- **28/12 10:25** Sửa "Thư mục phụ đề" bấm là mở (mục **15bz**), CHƯA dựng.
 - **28/12 Bản thử hiện tại (tag `test`):** run `52213315576`, commit `4ed7495`, arm64 96.956.854 B, cùng chứng chỉ; số bản vẫn 4.9/56 (tải cài tay). Thêm 15bx, 15by. Chờ Sơn thử; phát hành 4.9.1/57 khi Sơn nói.
 - **28/12 09:20 Bản thử trước:** run `52207470770`, commit `0a0242d`, arm64 96.941.366 B, cùng chứng chỉ; số bản vẫn 4.9/56 (tải cài tay). Thêm 15bv, 15bw. Chờ Sơn thử dịch lúc đang xem; phát hành 4.9.1/57 khi Sơn nói.
 - **28/12 Bản thử trước:** run `52198062080`, commit `6f7c417`, arm64 96.940.986 B, cùng chứng chỉ; số bản vẫn 4.9/56 (tải cài tay). Thêm 15bu (kiểu chữ phụ đề). Chờ Sơn thử; phát hành 4.9.1/57 khi Sơn nói. Bàn giao cho iOS: `docs/HANDOFF-iOS-28-12.md`.
@@ -1182,6 +1183,9 @@ Sơn: VLC chỉ hiện "Track 1, Track 2", không rõ tên; muốn so hai phụ 
 - "Mở thư mục phụ đề": danh sách mọi file, có ô lọc, "File ở nơi khác…" thì chép vào thư mục. File tên không có mã được ghi nhớ cho phim đó (`LocalSubs.tie`).
 - AI → "Dịch phụ đề đang xem": dịch đúng file đang hiện, không hỏi lại. SubtitleCat chuyển từ menu AI sang bảng Phụ đề.
 - Thử trên máy tính: tìm câu theo giờ, tên file, tên rãnh (15/15). Chưa thử trên máy.
+
+### 15bz. Cài đặt → Thư mục phụ đề: bấm là mở (28/12/2026 10:14, Sơn báo chỉ chép được đường dẫn; ĐÃ SỬA, CHƯA dựng)
+Mở bằng trình quản lý file của app (`LocalFilesActivity`, `dir`). Bấm hoặc giữ một file: Xem chữ, Đổi tên (`LocalSubs.rename`, giữ ghi nhớ phim), Gửi, Mở bằng app khác, Xoá. Chép đường dẫn chuyển vào ⋮. Chưa có quyền thì có thêm dòng "Cấp quyền đọc file". Sơn báo máy đã có quyền và thư mục nằm ở Tải xuống.
 
 ## 16. PlayerM: trình phát cho máy tính (Windows), dự án mới (19/12/2026, đang bàn, chưa có mã)
 - **Sơn chốt (12:29–12:32):** làm một trình phát cho máy tính có (a) phụ đề AI theo các mô hình như readerPM, (b) phát phim từ NAS SMB, (c) phát phim PikPak, đăng nhập bằng ô nhỏ trong menu **Sửa** của trình phát. Máy của Sơn chạy **Windows**. Tách **repo mới** (Sơn tạo, gợi ý tên `PrimoGin/PlayerM`, private). Tên app: **PlayerM**.

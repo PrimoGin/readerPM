@@ -448,13 +448,12 @@ public class SettingsActivity extends AppCompatActivity {
         boolean all = LocalFilesActivity.allFiles(this);
         Ui.addRow(this, g, Ui.row(this, R.drawable.ic_folder, "Thư mục phụ đề",
                 (LocalSubs.inDownload(this) ? LocalSubs.SHOWN : "Trong bộ nhớ riêng của app (máy chưa cho ghi vào Tải xuống)")
-                        + " · " + LocalSubs.count(this) + " file" + (all ? " · bấm để chép đường dẫn" : " · bấm để cấp quyền, đọc được cả file anh tự chép vào"),
-                null, false, () -> {
-                    if (!all) { LocalFilesActivity.openAllFiles(this); return; }
-                    ((android.content.ClipboardManager) getSystemService(CLIPBOARD_SERVICE)).setPrimaryClip(
-                            android.content.ClipData.newPlainText("path", LocalSubs.dir(this).getAbsolutePath()));
-                    Toasts.show(this, "Đã chép: " + LocalSubs.dir(this).getAbsolutePath());
-                }));
+                        + " · " + LocalSubs.count(this) + " file · bấm để mở", null, false,
+                () -> startActivity(new android.content.Intent(this, LocalFilesActivity.class)
+                        .putExtra("dir", LocalSubs.dir(this).getAbsolutePath())
+                        .putExtra("title", "Thư mục phụ đề"))));
+        if (!all) Ui.addRow(this, g, Ui.row(this, R.drawable.ic_key, "Cấp quyền đọc file",
+                "Để app thấy cả file phụ đề anh tự chép vào thư mục trên", null, false, () -> LocalFilesActivity.openAllFiles(this)));
         Ui.addRow(this, g, Ui.row(this, R.drawable.ic_folder, "Thư mục mô hình",
                 App.humanSize(ModelPack.allOnDisk(this)) + " trên máy · xem, mở, xoá từng mô hình", null, false,
                 () -> openPage("sub_models")));

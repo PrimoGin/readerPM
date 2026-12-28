@@ -164,6 +164,11 @@ public class LocalFilesActivity extends BaseActivity {
                     if (dir != null) openDir(dir);
                     else if (tree != null) openDoc();
                 });
+        if (dir != null) m.item(R.drawable.ic_link, 0, "Chép đường dẫn", dir.getAbsolutePath(), false, false, () -> {
+            ((android.content.ClipboardManager) getSystemService(CLIPBOARD_SERVICE)).setPrimaryClip(
+                    android.content.ClipData.newPlainText("path", dir.getAbsolutePath()));
+            Ui.snack(this, "Đã chép đường dẫn");
+        });
         View anchor = findViewById(30);
         if (anchor == null) anchor = getWindow().getDecorView();
         m.show(anchor, false, true);
@@ -438,10 +443,66 @@ public class LocalFilesActivity extends BaseActivity {
             else openDir(new File(f.uri.getPath()));
             return;
         }
+        if (subtitle(f)) { subSheet(f); return; }
         DlFolder.open(this, f, new ArrayList<>(rows));
     }
 
+    /** A subtitle in the app's own subtitle folder: no other app is needed to read, rename or delete it. */
+    private boolean subtitle(DlFolder.F f) {
+        return fixedRoot != null && !f.dir && SubDeck.readable(f.name) && "file".equals(f.uri.getScheme())
+                && fixedRoot.equals(LocalSubs.dir(this));
+    }
+
+    private void subSheet(DlFolder.F f) {
+        File file = new File(f.uri.getPath());
+        new Ui.Sheet(this).header(SubDeck.label(f.name)[0], f.name, null, 0)
+                .add(R.drawable.ic_subtitles, "Xem chữ", "Đọc thử trong app", null, false, () -> readSub(f))
+                .add(R.drawable.ic_edit, "Đổi tên", "Có mã phim trong tên thì phim đó tự lấy", null, false, () -> renameSub(file))
+                .add(R.drawable.ic_share, "Gửi", null, null, false, () -> DlFolder.share(this, f))
+                .add(R.drawable.ic_link, "Mở bằng app khác", null, null, false, () -> DlFolder.openWith(this, f))
+                .group()
+                .add(R.drawable.ic_delete, "Xoá", null, null, true, () -> new androidx.appcompat.app.AlertDialog.Builder(this)
+                        .setMessage("Xoá phụ đề này?\n" + f.name)
+                        .setPositiveButton("Xoá", (d, w) -> { LocalSubs.delete(this, file); openDir(dir); })
+                        .setNegativeButton("Huỷ", null).show())
+                .show();
+    }
+
+    private void readSub(DlFolder.F f) {
+        App.bg(() -> {
+            List<SubFile.Cue> cues = SubFile.load(this, new SubFile.Source("f:" + f.name, f.name, "", f.uri.toString(), -1), null);
+            List<String> out = new ArrayList<>();
+            for (SubFile.Cue c : cues) out.add(MovieActivity.time(c.start) + "   " + c.text);
+            return out;
+        }, lines -> {
+            if (isFinishing()) return;
+            if (lines.isEmpty()) { Ui.snack(this, "File này không có câu nào đọc được"); return; }
+            android.widget.ListView lv = new android.widget.ListView(this);
+            lv.setFastScrollEnabled(true);
+            lv.setAdapter(new android.widget.ArrayAdapter<>(this, android.R.layout.simple_list_item_1, lines));
+            new androidx.appcompat.app.AlertDialog.Builder(this).setTitle(SubDeck.label(f.name)[0] + " · " + lines.size() + " câu")
+                    .setView(lv).setPositiveButton("Đóng", null).show();
+        }, e -> Ui.snack(this, "Không đọc được: " + App.errorText(e)));
+    }
+
+    private void renameSub(File file) {
+        android.widget.EditText ed = new android.widget.EditText(this);
+        String n = file.getName();
+        ed.setText(n.substring(0, n.lastIndexOf('.')));
+        FrameLayout pad = new FrameLayout(this);
+        pad.setPadding(Ui.dp(this, 20), Ui.dp(this, 8), Ui.dp(this, 20), 0);
+        pad.addView(ed);
+        new androidx.appcompat.app.AlertDialog.Builder(this).setTitle("Đổi tên phụ đề").setView(pad)
+                .setPositiveButton("Lưu", (d, w) -> {
+                    if (ed.getText().toString().trim().isEmpty()) return;
+                    if (LocalSubs.rename(this, file, ed.getText().toString()) == null) Ui.snack(this, "Không đổi được, có thể đã có file trùng tên");
+                    openDir(dir);
+                })
+                .setNegativeButton("Huỷ", null).show();
+    }
+
     private void hold(DlFolder.F f) {
+        if (subtitle(f)) { subSheet(f); return; }
         if ("action/tree".equals(f.mime)) {
             new Ui.Sheet(this).title(f.name)
                     .add(R.drawable.ic_delete, "Bỏ khỏi danh sách", () -> {

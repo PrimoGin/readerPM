@@ -1184,8 +1184,8 @@ Sơn: VLC chỉ hiện "Track 1, Track 2", không rõ tên; muốn so hai phụ 
 - AI → "Dịch phụ đề đang xem": dịch đúng file đang hiện, không hỏi lại. SubtitleCat chuyển từ menu AI sang bảng Phụ đề.
 - Thử trên máy tính: tìm câu theo giờ, tên file, tên rãnh (15/15). Chưa thử trên máy.
 
-### 15bz. Cài đặt → Thư mục phụ đề: bấm là mở (28/12/2026 10:14, Sơn báo chỉ chép được đường dẫn; ĐÃ SỬA, CHƯA dựng)
-Mở bằng trình quản lý file của app (`LocalFilesActivity`, `dir`). Bấm hoặc giữ một file: Xem chữ, Đổi tên (`LocalSubs.rename`, giữ ghi nhớ phim), Gửi, Mở bằng app khác, Xoá. Chép đường dẫn chuyển vào ⋮. Chưa có quyền thì có thêm dòng "Cấp quyền đọc file". Sơn báo máy đã có quyền và thư mục nằm ở Tải xuống.
+### 15bz. Cài đặt → Thư mục phụ đề: bấm là mở (28/12/2026 10:14, Sơn báo chỉ chép được đường dẫn; vào 4.9.1)
+Mở bằng trình quản lý file của app (`LocalFilesActivity`, `dir`). Bấm hoặc giữ một file: Xem chữ, Đổi tên (`LocalSubs.rename`, giữ ghi nhớ phim), Gửi, Mở bằng app khác, Xoá. Chép đường dẫn chuyển vào ⋮. Chưa có quyền thì có thêm dòng "Cấp quyền đọc file". Sơn báo máy đã có quyền và thư mục nằm ở Tải xuống. Vào 4.9.1.
 
 ## 16. PlayerM: trình phát cho máy tính (Windows), dự án mới (19/12/2026, đang bàn, chưa có mã)
 - **Sơn chốt (12:29–12:32):** làm một trình phát cho máy tính có (a) phụ đề AI theo các mô hình như readerPM, (b) phát phim từ NAS SMB, (c) phát phim PikPak, đăng nhập bằng ô nhỏ trong menu **Sửa** của trình phát. Máy của Sơn chạy **Windows**. Tách **repo mới** (Sơn tạo, gợi ý tên `PrimoGin/PlayerM`, private). Tên app: **PlayerM**.

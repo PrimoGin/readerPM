@@ -69,5 +69,11 @@ Viết từ phiên Android. Mã gốc ở repo `PrimoGin/readerPM`, nhánh `clau
 
 Nguồn không phải tiếng Trung thì dùng `Reference the following translations:` và `A translates to B`. Đo: không bảng đúng 1/8 tên, có bảng 8/8.
 
+## 7. Thêm sau buổi sáng (đã vào Android 4.9.1)
+- **Bảng Phụ đề riêng, tách khỏi AI** (J`SubDeck.java`): app tự đọc và vẽ file .srt .ass .vtt thay cho trình phát. Nhờ vậy có tên thật, đổi bản ngay, **so sánh hai bản** (A màu đã chọn ở trên, B vàng ở dưới, nút đổi A / B), chỉnh sớm muộn được với mọi file. Phụ đề nằm trong phim vẫn do trình phát vẽ, chỉ liệt kê theo ngôn ngữ. VLC báo giờ thưa (Android khoảng 4 lần mỗi giây) nên phải tự đếm ở giữa.
+- **Một thư mục phụ đề** (J`LocalSubs.java`), mở phim là tự lấy: khớp theo mã phim trong tên file, rồi tên phim, rồi ghi nhớ lúc lưu. "Iron Man" không được lấy của "Iron Man 2". Tiếng Việt hiện trước. Trên iOS thư mục hợp lý là thư mục của app trong ứng dụng Tệp.
+- **Chữ AI hiện thì phụ đề thường ẩn**, tắt AI thì hiện lại.
+- Android chưa có phản hồi trên máy cho mục 7 lúc viết.
+
 ## Câu mở đầu để Sơn dán vào phiên iOS
 "Anh đang làm app readerPM cho iPhone, repo PrimoGin/readerPM-iOS. Em đọc HANDOFF.md của repo đó và file HANDOFF-iOS-28-12.md anh gửi kèm. Đối chiếu với mã iOS, báo anh mục nào đã có, mục nào thiếu, rồi bàn trước khi làm. Viết tiếng Việt, chỉ dựng khi anh nói build."

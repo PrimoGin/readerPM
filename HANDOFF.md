@@ -9,14 +9,15 @@ Tài liệu bàn giao cho phiên làm việc sau. Viết ngày 16/12/2026, cập
 ## 0. Bắt đầu ở đây (cập nhật 26/12/2026 12:55) – đọc trước nhất
 
 ### ▶ Trạng thái mới nhất (26/12/2026 18:40) – đọc cái này trước
-- **28/12 10:25** Sửa "Thư mục phụ đề" bấm là mở (mục **15bz**), CHƯA dựng.
+- **Bản chính (tag `latest`): 4.9.1** (versionCode 57), `main` = `e928784`, phát hành 28/12/2026 (Sơn 10:19: "Build 4.9.1 đi em"), run `52216295762` (bản thử cùng commit: `52216023479`). Gồm 15bq → 15bz. APK arm64 96.960.534 B, cùng chứng chỉ, có ở `latest` cả hai repo.
+- **Chưa có phản hồi trên máy cho 4.9.1:** giờ chữ trên VLC (app tự vẽ, 15by), so sánh hai bản, dịch phụ đề đang xem (15bv), phụ đề AI phim Nhật (15bs), VLC sang tập kế (15bs), thư mục phụ đề bấm là mở (15bz, chưa dựng thử riêng).
 - **28/12 Bản thử hiện tại (tag `test`):** run `52213315576`, commit `4ed7495`, arm64 96.956.854 B, cùng chứng chỉ; số bản vẫn 4.9/56 (tải cài tay). Thêm 15bx, 15by. Chờ Sơn thử; phát hành 4.9.1/57 khi Sơn nói.
 - **28/12 09:20 Bản thử trước:** run `52207470770`, commit `0a0242d`, arm64 96.941.366 B, cùng chứng chỉ; số bản vẫn 4.9/56 (tải cài tay). Thêm 15bv, 15bw. Chờ Sơn thử dịch lúc đang xem; phát hành 4.9.1/57 khi Sơn nói.
 - **28/12 Bản thử trước:** run `52198062080`, commit `6f7c417`, arm64 96.940.986 B, cùng chứng chỉ; số bản vẫn 4.9/56 (tải cài tay). Thêm 15bu (kiểu chữ phụ đề). Chờ Sơn thử; phát hành 4.9.1/57 khi Sơn nói. Bàn giao cho iOS: `docs/HANDOFF-iOS-28-12.md`.
 - **28/12 07:35 Bản thử trước:** run `52193334301`, commit `0dc5c68`, arm64 96.620.115 B, cùng chứng chỉ; số bản vẫn 4.9/56 (tải cài tay). Gồm 15bq, 15bs, 15bt. 07:26 Sơn: tạm ổn, đang gom lỗi. 15bu ở bản sau; phát hành 4.9.1/57 khi Sơn nói.
 - **28/12 05:46** Sơn báo 4.9 không qua được ô kiểm tra Cloudflare ("Trình duyệt không được hỗ trợ") → mục **15bq**: đã sửa, bản thử run `52184946290`, commit `e965e3f`, arm64 96.609.559 B; số bản vẫn 4.9/56, phải tải cài tay. **06:08 Sơn thử: trang kiểm tra của Cloudflare và trang bị kẹt đều vào được.** Chưa báo: trang phim còn hiện mục Xem/Tải không. Chưa vào `main`.
 - **28/12 05:40** Phiên Claude chat đọc lại HANDOFF, chưa sửa mã. Đang chờ Sơn chọn việc kế và báo kết quả thử 4.9.
-- **Bản chính (tag `latest`):** **4.9** (versionCode 56), `main` = `2d781a8`, phát hành 26/12/2026 18:37 (Sơn 18:34: "em build vào nhánh chính 4.9"), run `51941900557`. Gồm mọi mục 15am → 15bp (gộp thẳng từ nhánh `claude/project-thread-4u05yu`, 104 commit + commit tăng số bản). APK arm64 96.607.919 B, chứng chỉ trùng, có trong `latest` của cả hai repo. Trước đó 4.8.2/55 (`dfb98d8`, 20/12). Repo `PrimoGin/readerPM` đang **công khai** (kiểm lại 28/12; readerPM-iOS và PlayerM cũng công khai).
+- **Bản chính trước:** **4.9** (versionCode 56), `main` = `2d781a8`, phát hành 26/12/2026 18:37 (Sơn 18:34: "em build vào nhánh chính 4.9"), run `51941900557`. Gồm mọi mục 15am → 15bp (gộp thẳng từ nhánh `claude/project-thread-4u05yu`, 104 commit + commit tăng số bản). APK arm64 96.607.919 B, chứng chỉ trùng, có trong `latest` của cả hai repo. Trước đó 4.8.2/55 (`dfb98d8`, 20/12). Repo `PrimoGin/readerPM` đang **công khai** (kiểm lại 28/12; readerPM-iOS và PlayerM cũng công khai).
 - **26/12 12:37 Sơn thử `3d90c90`: trang đó đã bắt được link.** Hai chỗ chưa ổn: mục tải và nhật ký ghi "127.0.0.1", và nút X ở dòng tải không bấm được (dòng đã huỷ hiện dấu X chỉ là biểu tượng; bấm vào dòng mở nhật ký, phải "Xoá các mục đã xong"). Sơn hỏi cách tải bên iOS có giống không. → mục **15bc**, dựng ở `62161a2`.
 - **26/12 12:52 Sơn: link lấy từ trang không phát được bằng trình phát của app.** VLC thoát luôn; ExoPlayer đọc được độ dài (1:59:04) rồi báo ERROR_CODE_IO_NETWORK_CONNECTION_FAILED. → mục **15bd**, dựng ở `62161a2`.
 - **26/12 12:59 Sơn: trang vừa bắt link không vào được nữa** (ERR_TIMED_OUT trên Wi‑Fi). Cùng bản `3d90c90` vào được lúc 12:37; chuyển 4G thì vào được → lúc đầu đoán Wi‑Fi bị trang hoặc nhà mạng chặn tạm; **nguyên nhân chưa rõ** (xem 15bg). App iOS cũng đang không vào được cả Google, kênh iOS đang xem.
@@ -73,7 +74,7 @@ Tài liệu bàn giao cho phiên làm việc sau. Viết ngày 16/12/2026, cập
 
 Mục này viết để một chat Claude mới (claude.ai, không có bộ nhớ của kênh) làm tiếp được một mình. Đọc mục 0 → 1 → 14, rồi mục 15 (từ 15j trở đi là phần phụ đề AI; phát hành 4.6.7 → 4.7: mục 17; 15v → 15al đã vào 4.8 → 4.8.2; 15am, 15an, 15ao chỉ ở bản thử). Chữ "CHƯA dựng" trong tiêu đề các mục cũ là lúc viết; bảng các lần dựng dưới đây ghi mục nào vào bản nào. Dự án trình phát máy tính PlayerM: mục 16 (repo riêng `PrimoGin/PlayerM`).
 
-**Câu mở đầu Sơn dán vào chat mới:** "Anh đang làm app Android readerPM. Repo PrimoGin/readerPM, nhánh claude/project-thread-4u05yu. Em đọc HANDOFF.md ở gốc nhánh đó (mục 0, 1, 14 và 15j–15bp) rồi làm tiếp với anh. Nhớ: viết tiếng Việt, bàn với anh trước, chỉ dựng bản khi anh nói build; commit chưa dựng thì thêm [skip ci]; bản chính là 4.9, phần tới 15bp đã vào 4.9 trên main." Nếu chat không đọc được repo thì Sơn tải `HANDOFF.md` từ nhánh này rồi gửi kèm.
+**Câu mở đầu Sơn dán vào chat mới:** "Anh đang làm app Android readerPM. Repo PrimoGin/readerPM, nhánh claude/project-thread-4u05yu. Em đọc HANDOFF.md ở gốc nhánh đó (mục 0, 1, 14 và 15j–15bp) rồi làm tiếp với anh. Nhớ: viết tiếng Việt, bàn với anh trước, chỉ dựng bản khi anh nói build; commit chưa dựng thì thêm [skip ci]; bản chính là 4.9.1, phần tới 15bz đã vào 4.9.1 trên main." Nếu chat không đọc được repo thì Sơn tải `HANDOFF.md` từ nhánh này rồi gửi kèm.
 
 **Đang ở đâu**
 - **Nhánh làm việc:** `claude/project-thread-4u05yu` trên repo `PrimoGin/readerPM` (private; từng công khai 25/12). Tách từ `main` 4.6.6 (`ed0bb4b`) ngày 17/12; mỗi lần phát hành (4.6.7 → 4.9) đã đẩy nhánh vào `main`; 4.9 (26/12) gồm tới 15bp. Mọi việc từ 17/12 chiều tới nay nằm ở đây. Các mục 0b, 3, 13 nhắc nhánh `claude/project-thread-28civd` là chuyện cũ: nhánh đó đã gộp vào `main` khi phát hành 4.6.6.
@@ -135,6 +136,7 @@ Mục này viết để một chat Claude mới (claude.ai, không có bộ nh�
 | 52198062080 | 6f7c417 | 15bu: kiểu chữ phụ đề (bản thử) | 96.940.986 B |
 | 52207470770 | 0a0242d | 15bv, 15bw: dịch phụ đề lúc đang xem, SubtitleCat Nhật → Trung → Anh (bản thử) | 96.941.366 B |
 | 52213315576 | 4ed7495 | 15bx, 15by: một thư mục phụ đề, bảng Phụ đề riêng, so sánh hai bản (bản thử) | 96.956.854 B |
+| 52216023479 (+ main 52216295762) | e928784 | **Phát hành 4.9.1**/57 (15bq → 15bz) | 96.960.534 B |
 
 (Các run lỗi biên dịch, đã sửa ngay ở run sau: `50141845962`, `50450154415`, `50511689443`, `50592492747`, `50605471693`. Cột APK để trống là chưa ghi cỡ lúc đó.)
 
@@ -174,7 +176,7 @@ CI (bước "Mô hình nhận giọng lên release asr-models" và "Bộ dịch 
 8. Dọn tên nội bộ cũ (`Theme.PikPakReader`, giao diện JS "PikPakReader", `rootProject.name`): Sơn chưa chọn, để nguyên. Package id không bao giờ đổi.
 9. Việc của Sơn: xoá secret `GEMINI_TEST_KEY` và khoá Gemini tạm; xoá nhánh `thu-cohere-nano` nếu muốn; bật xác thực 2 lớp GitHub trước **29/01/2027**.
 
-**Quy tắc của Sơn (nhắc lại, chi tiết mục 1):** viết tiếng Việt; bàn trước mọi câu hỏi, **chỉ dựng khi Sơn nói "build"**; mọi commit chưa muốn dựng phải có `[skip ci]` (push không có nó là dựng và đăng lên tag `test`); `latest` giữ bản đang phát hành (nay 4.9) và không đụng `main` cho tới khi Sơn bảo gộp/phát hành; không đổi package id `com.sonhoang.pikpakreader` hay khoá ký `app/pikpak-reader.jks`; không ghi token, mật khẩu, khoá API vào file; ghi mỗi đợt việc vào HANDOFF này kèm commit và run.
+**Quy tắc của Sơn (nhắc lại, chi tiết mục 1):** viết tiếng Việt; bàn trước mọi câu hỏi, **chỉ dựng khi Sơn nói "build"**; mọi commit chưa muốn dựng phải có `[skip ci]` (push không có nó là dựng và đăng lên tag `test`); `latest` giữ bản đang phát hành (nay 4.9.1) và không đụng `main` cho tới khi Sơn bảo gộp/phát hành; không đổi package id `com.sonhoang.pikpakreader` hay khoá ký `app/pikpak-reader.jks`; không ghi token, mật khẩu, khoá API vào file; ghi mỗi đợt việc vào HANDOFF này kèm commit và run.
 
 ---
 
@@ -603,7 +605,7 @@ Sơn nhờ rà soát cả app ("Rà soát lại xem cần làm gì và thêm gì
 2. **Lấy mã:** repo `PrimoGin/readerPM` (công khai từ 25/12), nhánh **`claude/project-thread-4u05yu`** (từ 18/12/2026; trước đó là `28civd`, nay đã nằm trong `main`). Chat thường có thể không có quyền repo; khi đó Sơn tải zip nhánh này từ GitHub và gửi file cần sửa, hoặc dùng Claude Code gắn repo.
 3. **Sửa mã:** mọi commit thêm `[skip ci]` nếu chưa muốn build (mỗi push đều kích hoạt build).
 4. **Build thử (khi Sơn nói "build"):** push lên nhánh `claude/…` không có `[skip ci]`, hoặc chạy tay workflow "Build APK" (Actions > Build APK > Run workflow, chọn nhánh). Bản thử lên **tag `test`** (pre-release) của `readerPM-Public-APK`; app không tự mời cập nhật lên bản thử, Sơn tải APK trong trang release đó và cài đè.
-5. **Phát hành chính thức (bản kế tiếp, chỉ khi Sơn bảo gộp/phát hành):** tăng versionCode/versionName trong `app/build.gradle` (đang 56/"4.9", bản kế có thể 57/"4.9.1", Sơn chọn số), gộp nhánh `claude/project-thread-4u05yu` vào `main` rồi push: workflow xoá APK cũ trong `latest`, đăng release `latest` ở cả hai repo bằng secret `PUBLIC_REPO_TOKEN`, app trên máy Sơn sẽ mời cập nhật. Ghi chú phát hành viết dạng gạch đầu dòng.
+5. **Phát hành chính thức (bản kế tiếp, chỉ khi Sơn bảo gộp/phát hành):** tăng versionCode/versionName trong `app/build.gradle` (đang 57/"4.9.1", Sơn chọn số bản kế), gộp nhánh `claude/project-thread-4u05yu` vào `main` rồi push: workflow xoá APK cũ trong `latest`, đăng release `latest` ở cả hai repo bằng secret `PUBLIC_REPO_TOKEN`, app trên máy Sơn sẽ mời cập nhật. Ghi chú phát hành viết dạng gạch đầu dòng.
 6. **Soát lỗi không cần build:** đã quen dùng `javac` với jar `android-all` (Robolectric) cộng vài lớp androidx giả lập; JS chạy `node --check` và thử trong jsdom. Lỗi ở các file khác do thiếu stub là bình thường. Từ phụ đề AI: thêm `classes.jar` của sherpa-onnx 2.0.3 (lấy trong file `.aar` ở release GitHub của k2-fsa), jar OkHttp, và lớp `TdApi`/`Client` của TDLib vào classpath; so số lỗi từng file với lần trước, chỉ lỗi thiếu stub (media3, libvlc, androidx) là chấp nhận được. Sau khi dựng: tải APK ở tag `test`, kiểm cỡ, chứng chỉ (đọc APK Signing Block, SHA-256 chứng chỉ đầu phải là `c7506ac4…a676`) và tìm chuỗi code mới trong `classes*.dex`.
 7. **Ghi lại** mỗi đợt việc vào HANDOFF này (mục mới dưới mục 13 hoặc mục 8), kèm commit và run id khi build.
 

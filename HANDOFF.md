@@ -9,8 +9,8 @@ Tài liệu bàn giao cho phiên làm việc sau. Viết ngày 16/12/2026, cập
 ## 0. Bắt đầu ở đây (cập nhật 26/12/2026 12:55) – đọc trước nhất
 
 ### ▶ Trạng thái mới nhất (26/12/2026 18:40) – đọc cái này trước
-- **28/12 09:45** Đã viết: mọi phụ đề về `Download/readerPM/Phu de`, trình phát tự lấy (mục **15bx**), CHƯA dựng.
-- **28/12 09:20 Bản thử hiện tại (tag `test`):** run `52207470770`, commit `0a0242d`, arm64 96.941.366 B, cùng chứng chỉ; số bản vẫn 4.9/56 (tải cài tay). Thêm 15bv, 15bw. Chờ Sơn thử dịch lúc đang xem; phát hành 4.9.1/57 khi Sơn nói.
+- **28/12 Bản thử hiện tại (tag `test`):** run `52213315576`, commit `4ed7495`, arm64 96.956.854 B, cùng chứng chỉ; số bản vẫn 4.9/56 (tải cài tay). Thêm 15bx, 15by. Chờ Sơn thử; phát hành 4.9.1/57 khi Sơn nói.
+- **28/12 09:20 Bản thử trước:** run `52207470770`, commit `0a0242d`, arm64 96.941.366 B, cùng chứng chỉ; số bản vẫn 4.9/56 (tải cài tay). Thêm 15bv, 15bw. Chờ Sơn thử dịch lúc đang xem; phát hành 4.9.1/57 khi Sơn nói.
 - **28/12 Bản thử trước:** run `52198062080`, commit `6f7c417`, arm64 96.940.986 B, cùng chứng chỉ; số bản vẫn 4.9/56 (tải cài tay). Thêm 15bu (kiểu chữ phụ đề). Chờ Sơn thử; phát hành 4.9.1/57 khi Sơn nói. Bàn giao cho iOS: `docs/HANDOFF-iOS-28-12.md`.
 - **28/12 07:35 Bản thử trước:** run `52193334301`, commit `0dc5c68`, arm64 96.620.115 B, cùng chứng chỉ; số bản vẫn 4.9/56 (tải cài tay). Gồm 15bq, 15bs, 15bt. 07:26 Sơn: tạm ổn, đang gom lỗi. 15bu ở bản sau; phát hành 4.9.1/57 khi Sơn nói.
 - **28/12 05:46** Sơn báo 4.9 không qua được ô kiểm tra Cloudflare ("Trình duyệt không được hỗ trợ") → mục **15bq**: đã sửa, bản thử run `52184946290`, commit `e965e3f`, arm64 96.609.559 B; số bản vẫn 4.9/56, phải tải cài tay. **06:08 Sơn thử: trang kiểm tra của Cloudflare và trang bị kẹt đều vào được.** Chưa báo: trang phim còn hiện mục Xem/Tải không. Chưa vào `main`.
@@ -133,6 +133,7 @@ Mục này viết để một chat Claude mới (claude.ai, không có bộ nh�
 | 52193334301 | 0dc5c68 | 15bs, 15bt: SubtitleCat, phụ đề Nhật, tên riêng Hy-MT3, VLC sang tập kế (bản thử) | 96.620.115 B |
 | 52198062080 | 6f7c417 | 15bu: kiểu chữ phụ đề (bản thử) | 96.940.986 B |
 | 52207470770 | 0a0242d | 15bv, 15bw: dịch phụ đề lúc đang xem, SubtitleCat Nhật → Trung → Anh (bản thử) | 96.941.366 B |
+| 52213315576 | 4ed7495 | 15bx, 15by: một thư mục phụ đề, bảng Phụ đề riêng, so sánh hai bản (bản thử) | 96.956.854 B |
 
 (Các run lỗi biên dịch, đã sửa ngay ở run sau: `50141845962`, `50450154415`, `50511689443`, `50592492747`, `50605471693`. Cột APK để trống là chưa ghi cỡ lúc đó.)
 

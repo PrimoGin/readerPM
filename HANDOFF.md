@@ -1168,6 +1168,11 @@ Trước: `cache/subs/<phim>/` (trình dọn dẹp xoá được), `files/autosu
 - Cài đặt → Xem phim → Phụ đề → "Thư mục phụ đề": số file, chép đường dẫn, hoặc cấp quyền. Mục xoá trong Bộ nhớ đệm đổi lời nhắc.
 - Mục 2 (nút Lưu ra Tải xuống) không cần nữa vì file đã nằm ở đó. Thử 16 trường hợp bằng file thật trên máy tính đạt. Chưa thử trên HarmonyOS.
 
+### 15by. Bảng Phụ đề riêng, tách khỏi AI, so sánh hai bản (28/12/2026 09:36, Sơn yêu cầu; CHƯA viết, đã cho xem mô phỏng, chờ duyệt)
+Sơn: VLC chỉ hiện "Track 1, Track 2", không rõ tên; muốn so hai phụ đề; tách phụ đề thường khỏi phụ đề AI; thêm nút chọn phụ đề mở thư mục.
+Đã xem: VLC có sẵn `btnSub`, nhưng cùng hình với `btnAi`. VLC tự đặt tên rãnh cho file gắn ngoài.
+Đề xuất: hai trình phát dùng chung một bảng "Phụ đề" (nút CC) và menu "AI" riêng. **App tự vẽ mọi file .srt/.ass/.vtt** (`SubFile` đọc, `SubText` vẽ), không đưa vào VLC/ExoPlayer nữa: có tên thật, đổi bản ngay, hiện hai bản cùng lúc (A trắng, B vàng), VLC đổi được phông và kiểu ngay, ExoPlayer chỉnh sớm muộn được. Phụ đề nằm trong phim vẫn do trình phát vẽ, tên theo ngôn ngữ. "Mở thư mục phụ đề" mở danh sách mọi file trong `Phu de`. .ass mất vị trí và màu riêng khi app vẽ.
+
 ## 16. PlayerM: trình phát cho máy tính (Windows), dự án mới (19/12/2026, đang bàn, chưa có mã)
 - **Sơn chốt (12:29–12:32):** làm một trình phát cho máy tính có (a) phụ đề AI theo các mô hình như readerPM, (b) phát phim từ NAS SMB, (c) phát phim PikPak, đăng nhập bằng ô nhỏ trong menu **Sửa** của trình phát. Máy của Sơn chạy **Windows**. Tách **repo mới** (Sơn tạo, gợi ý tên `PrimoGin/PlayerM`, private). Tên app: **PlayerM**.
 - **Hướng kỹ thuật em đề xuất (Sơn chưa phản đối):** Java/Kotlin desktop, dùng lại lõi của readerPM (`PikPakApi`, `NasFs`/smbj, `AutoSub`, `ModelPack`, `Gemini`, `LocalMt`); phát bằng libVLC qua vlcj; lấy tiếng phim cho AI bằng ffmpeg (thay MediaCodec của Android); sherpa-onnx và llama.cpp bản Windows x64; đóng gói `.exe` bằng jpackage, kèm sẵn Java và VLC (~150–200 MB); dựng bằng GitHub Actions runner Windows, đăng lên release riêng. Mô hình AI tải từ release `asr-models`/`mt-models` của readerPM-Public-APK như bản điện thoại. Mật khẩu PikPak/NAS lưu mã hoá bằng Windows DPAPI.

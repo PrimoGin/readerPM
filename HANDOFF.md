@@ -1150,11 +1150,11 @@ Sơn thử `0dc5c68`: "Tạm thời ok rồi", đang gom lỗi để dựng mộ
 - VLC: `SubLook.vlc` thêm `--freetype-*` lúc mở; phim tự mở lại sau 1,5 s. Phông: VLC chỉ dùng của máy. Phụ đề .ass do libass vẽ, giữ kiểu riêng.
 - Chưa đụng: trình phát thu nhỏ (`MiniPlayer`). Chưa biên dịch bằng Android SDK, chưa thử trên máy.
 
-### 15bv. "Dịch phụ đề có sẵn" báo "Syntax error in regexp pattern" (28/12/2026 08:43, Sơn gửi ảnh, bản `6f7c417`; ĐÃ SỬA, CHƯA dựng)
+### 15bv. "Dịch phụ đề có sẵn" báo "Syntax error in regexp pattern" (28/12/2026 08:43, Sơn gửi ảnh, bản `6f7c417`; đã sửa, dựng bản thử 28/12)
 `SubFile.clean` và `parseAss` có mẫu với dấu `}` không gạch chéo: Java trên máy tính nhận, Android (ICU) từ chối. Có từ 18/12 (`ade65ad`): từ đó "Dịch phụ đề có sẵn" (15m) và "Dịch bằng … khi xem" (15bt) hỏng với MỌI file phụ đề. Sửa 2 mẫu; rà 224 mẫu trong app, không còn chỗ nào. Thêm `python3 tools/tests/regex/check.py`, chạy trước mỗi lần dựng. Thử đọc .srt và .ass trên máy tính đạt.
 **08:56 Sơn:** để gom lần sau dựng. Báo thêm: xem phim web thì bị, xem từ thư viện PikPak thì không. Đọc mã: mọi đường dịch trong trình phát đều qua `SubFile.load`, không phân biệt web hay PikPak; đường không dính là "Dịch bằng Gemini" ở trang chi tiết phim (`SubCat.online`), phụ đề tải sẵn, và máy tự nghe. **09:03 Sơn xác nhận:** phim PikPak cũng lỗi y vậy nếu dịch lúc đang xem. Đúng nguyên nhân trên, một chỗ sửa cho cả hai; bản sau thử lại cả hai loại phim.
 
-### 15bw. SubtitleCat: ưu tiên tiếng Nhật → Trung → Anh cuối (28/12/2026 09:08, Sơn yêu cầu; ĐÃ VIẾT, CHƯA dựng)
+### 15bw. SubtitleCat: ưu tiên tiếng Nhật → Trung → Anh cuối (28/12/2026 09:08, Sơn yêu cầu; dựng bản thử 28/12)
 Phim có mã Nhật (`JavCode.find`): bản từ tiếng Nhật lên đầu (bản đầu ghi "Nên chọn để dịch"), rồi Trung, tiếng khác, Anh cuối; vẫn ghi có/chưa có tiếng Việt. Phim không có mã: giữ như cũ, bản có tiếng Việt lên đầu. Trong một bản: dịch từ tiếng gốc của bản đó, không có thì Nhật → Trung → Anh.
 
 ## 16. PlayerM: trình phát cho máy tính (Windows), dự án mới (19/12/2026, đang bàn, chưa có mã)

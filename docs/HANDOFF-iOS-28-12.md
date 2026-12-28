@@ -28,11 +28,13 @@ Viết từ phiên Android. Mã gốc ở repo `PrimoGin/readerPM`, nhánh `clau
 - Trang ghi "N subtitles found" với N > 0 mà không đọc được bản nào thì báo "không đọc được danh sách", đừng báo "chưa có".
 - **Ngôn ngữ của một bản:** link kết thúc bằng `-<mã>.srt` (`vi`, `en`, `zh-CN`, `es-419`…). Có link là tải được ngay (nút DOWNLOAD xanh); nút TRANSLATE vàng thì bỏ qua.
 - Đọc trước trang của tối đa 8 bản (4 trang cùng lúc, chờ tối đa 12 giây) để ghi "Có tiếng Việt" và đưa lên đầu.
-- **Dịch khi chưa có hoặc muốn hay hơn:** từ tiếng gốc của bản ("translated from Japanese"), không có thì tiếng Anh.
+- **Dịch khi chưa có hoặc muốn hay hơn:** từ tiếng gốc của bản ("translated from Japanese"), không có thì theo thứ tự ở dưới.
   - Đang xem phim: tải bản gốc rồi chạy "dịch phụ đề có sẵn", xem được ngay.
   - Ngoài trang chi tiết: dịch cả file bằng Gemini/Groq, 40 câu mỗi lượt, gửi kèm 6 câu trước và bảng tên riêng, huỷ được. Nhóm bị chặn hoặc hết lượt thì Google dịch phần đó và báo số câu.
 - **Tên file phải có số của trang** (`HMN-637 · SubtitleCat 889 · Tiếng Anh.srt`), không thì hai bản đè nhau và dùng nhầm bản dịch đã lưu.
 - Mở được ngay trong trình phát; mã lấy từ tên phim và cho sửa.
+
+- **Thứ tự bản (Sơn chọn):** phim có mã Nhật thì xếp bản từ tiếng Nhật trước, rồi Trung, tiếng khác, Anh cuối cùng. Phim không có mã thì bản có tiếng Việt lên đầu. Trong một bản: dịch từ tiếng gốc của nó, không có thì Nhật → Trung → Anh.
 
 ## 3. Kiểu chữ phụ đề (J`SubText.java`, `SubLook.java`, `SubAdjust.java`)
 - Lưu chung cho mọi phim. **Mặc định:** trắng, viền vừa, bóng nhẹ, KHÔNG nền đen (Sơn không thích nền đen).

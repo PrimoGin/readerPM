@@ -39,10 +39,10 @@ final class AutoSubUi {
                 () -> set.on(AutoSub.TO_VI));
         m.item(R.drawable.ic_translate, 0, "Dịch sang tiếng Anh", tr, AutoSub.TO_EN.equals(current), false,
                 () -> set.on(AutoSub.TO_EN));
-        String own = (local ? "Hy-MT3" : cn) + " dịch phụ đề có sẵn của phim (file phụ đề, hoặc trong file phim trên máy)";
-        m.item(R.drawable.ic_translate, 0, "Dịch phụ đề có sẵn sang tiếng Việt", own, AutoSub.SUB_VI.equals(current), false,
+        String own = (local ? "Hy-MT3" : cn) + " dịch file đang chọn ở nút Phụ đề (CC), hoặc phụ đề trong file phim trên máy";
+        m.item(R.drawable.ic_translate, 0, "Dịch phụ đề đang xem sang tiếng Việt", own, AutoSub.SUB_VI.equals(current), false,
                 () -> set.on(AutoSub.SUB_VI));
-        m.item(R.drawable.ic_translate, 0, "Dịch phụ đề có sẵn sang tiếng Anh", own, AutoSub.SUB_EN.equals(current), false,
+        m.item(R.drawable.ic_translate, 0, "Dịch phụ đề đang xem sang tiếng Anh", own, AutoSub.SUB_EN.equals(current), false,
                 () -> set.on(AutoSub.SUB_EN));
         android.content.Context pc = m.context();
         String asian = filmKey == null ? null : AutoSub.asianFilm(pc, filmKey);

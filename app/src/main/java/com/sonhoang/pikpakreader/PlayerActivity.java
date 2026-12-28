@@ -51,7 +51,7 @@ public class PlayerActivity extends AppCompatActivity {
         rotate = new PlayerRotate(this);
         view = new PlayerView(this);
         view.setBackgroundColor(0xFF000000);
-        view.setShowSubtitleButton(true);
+        view.setShowSubtitleButton(false);      // our own CC button opens the panel both players have
         if (Fragma.part(this, Fragma.PLAYER)) fragmaControls();
         android.widget.FrameLayout root = new android.widget.FrameLayout(this);
         // brightness / volume drags and the speed ring
@@ -164,6 +164,12 @@ public class PlayerActivity extends AppCompatActivity {
                 android.view.Gravity.BOTTOM | android.view.Gravity.CENTER_HORIZONTAL);
         fl.setMargins(mp * 3, 0, mp * 3, mp * 2);
         root.addView(filmText, 1, fl);
+        deck = new SubDeck(this, root, 1, deckHost);
+        ccButton();
+        swapBtn = toolText("Đổi A / B", mp);
+        swapBtn.setVisibility(View.GONE);
+        swapBtn.setOnClickListener(v -> deck.swap());
+        tools.addView(swapBtn, toolLp(mp));
         aiText.post(this::applyLook);
         android.widget.ImageView lock = new android.widget.ImageView(this);
         lock.setImageResource(R.drawable.ic_lock);
@@ -184,6 +190,7 @@ public class PlayerActivity extends AppCompatActivity {
             } else {
                 lock.setAlpha(1f);
                 for (int k = 0; k < tools.getChildCount(); k++) tools.getChildAt(k).setVisibility(View.VISIBLE);
+                swapBtn.setVisibility(deck.compares() ? View.VISIBLE : View.GONE);
                 view.showController();
             }
         });
@@ -209,6 +216,7 @@ public class PlayerActivity extends AppCompatActivity {
         LocalSubs.forPlayer(this, getIntent(), movieKey, getIntent().getStringExtra("name"));
         subUrls = getIntent().getStringArrayListExtra("subUrls");
         subNames = getIntent().getStringArrayListExtra("subNames");
+        deck.set(subUrls, subNames);
         resumeAt = getIntent().getLongExtra("resume", 0);
         if (savedInstanceState == null) aiTarget = getIntent().getStringExtra("ai");   // carried over from VLC
         if (savedInstanceState != null) {
@@ -338,6 +346,7 @@ public class PlayerActivity extends AppCompatActivity {
         LocalSubs.forPlayer(this, getIntent(), movieKey, n);
         subUrls = getIntent().getStringArrayListExtra("subUrls");
         subNames = getIntent().getStringArrayListExtra("subNames");
+        deck.set(subUrls, subNames);
         nextShown = false;
         start();
         if (n != null) Toast.makeText(this, n, Toast.LENGTH_SHORT).show();
@@ -498,6 +507,7 @@ public class PlayerActivity extends AppCompatActivity {
             List<MediaItem.SubtitleConfiguration> subs = new ArrayList<>();
             for (int i = 0; i < subUrls.size(); i++) {
                 String n = subNames != null && i < subNames.size() ? subNames.get(i) : "Phụ đề " + (i + 1);
+                if (SubDeck.readable(n)) continue;      // drawn by the app (SubDeck)
                 subs.add(new MediaItem.SubtitleConfiguration.Builder(Uri.parse(subUrls.get(i)))
                         .setMimeType(subtitleMime(n))
                         .setLabel(AutoSub.subLabel(n))
@@ -507,6 +517,7 @@ public class PlayerActivity extends AppCompatActivity {
             item.setSubtitleConfigurations(subs);
         }
         player.setMediaItem(item.build());
+        textOff(deck.on());
         if (resumeAt > 0) player.seekTo(resumeAt);
         player.setPlayWhenReady(true);
         player.prepare();
@@ -573,15 +584,98 @@ public class PlayerActivity extends AppCompatActivity {
             m.item(R.drawable.ic_translate, 0, "Dịch sang tiếng Anh", null, "en".equals(aiTarget), false, () -> setAi("en"));
         }
         AutoSubUi.addItems(m, aiTarget, this::setAi, this::restartAi, AutoSub.filmKey(url, fileId != null && !fileId.isEmpty() ? fileId : url));
-        m.item(R.drawable.ic_search, 0, "Tìm trên SubtitleCat", "Phụ đề có sẵn trên mạng, có tiếng Việt", false, false, this::findSub);
         m.item(R.drawable.ic_subtitles, 0, "Chỉnh phụ đề", "Sớm muộn, cỡ chữ, vị trí, tên riêng", false, false,
                 () -> SubAdjust.show(this, adjust));
         m.item(R.drawable.ic_settings, 0, "Cài đặt phụ đề trên máy", null, false, false, () -> AutoSubUi.openSettings(this));
         m.show(anchor, false, false);
     }
 
+    /** The subtitle files, drawn by the app. */
+    private SubDeck deck;
+
+    /** Our CC button in the place of the player's own, which is dead when the film has no subtitle inside. */
+    private void ccButton() {
+        float d = getResources().getDisplayMetrics().density;
+        android.widget.ImageView cc = new android.widget.ImageView(this);
+        cc.setImageResource(R.drawable.ic_cc);
+        cc.setImageTintList(android.content.res.ColorStateList.valueOf(0xFFFFFFFF));
+        cc.setContentDescription("Phụ đề");
+        int p = Math.round(11 * d);
+        cc.setPadding(p, p, p, p);
+        cc.setOnClickListener(v -> deck.show());
+        View own = view.findViewById(androidx.media3.ui.R.id.exo_subtitle);
+        if (own != null && own.getParent() instanceof android.widget.LinearLayout) {
+            android.widget.LinearLayout row = (android.widget.LinearLayout) own.getParent();
+            row.addView(cc, row.indexOfChild(own), new android.widget.LinearLayout.LayoutParams(Math.round(48 * d), Math.round(48 * d)));
+        } else if (aiBtn != null && aiBtn.getParent() instanceof android.widget.LinearLayout) {
+            android.widget.LinearLayout row = (android.widget.LinearLayout) aiBtn.getParent();
+            cc.setBackgroundResource(R.drawable.bg_badge_dark);
+            row.addView(cc, row.indexOfChild(aiBtn), toolLp(Math.round(10 * d)));
+        }
+    }
+
+    /** ExoPlayer's own subtitles (inside the film) off or on. */
+    private void textOff(boolean off) {
+        if (player != null) player.setTrackSelectionParameters(player.getTrackSelectionParameters().buildUpon()
+                .setTrackTypeDisabled(C.TRACK_TYPE_TEXT, off).build());
+    }
+
+    private final SubDeck.Host deckHost = new SubDeck.Host() {
+        @Override public long position() { return player == null ? -1 : player.getCurrentPosition(); }
+
+        @Override public List<SubDeck.Track> tracks() {
+            List<SubDeck.Track> out = new ArrayList<>();
+            if (player == null) return out;
+            for (androidx.media3.common.Tracks.Group g : player.getCurrentTracks().getGroups()) {
+                if (g.getType() != C.TRACK_TYPE_TEXT) continue;
+                for (int i = 0; i < g.length; i++) {
+                    if (!g.isTrackSupported(i)) continue;
+                    androidx.media3.common.Format f = g.getTrackFormat(i);
+                    out.add(new SubDeck.Track(SubDeck.trackLabel(f.label, f.language, out.size() + 1), g.isTrackSelected(i),
+                            new androidx.media3.common.TrackSelectionOverride(g.getMediaTrackGroup(), i)));
+                }
+            }
+            return out;
+        }
+
+        @Override public void useTrack(SubDeck.Track t) {
+            if (player == null) return;
+            if (t == null) { textOff(true); return; }
+            player.setTrackSelectionParameters(player.getTrackSelectionParameters().buildUpon()
+                    .setTrackTypeDisabled(C.TRACK_TYPE_TEXT, false)
+                    .setOverrideForType((androidx.media3.common.TrackSelectionOverride) t.ref).build());
+        }
+
+        @Override public void filesOn(boolean on) { textOff(on); }
+
+        @Override public boolean aiWords() { return aiShown; }
+
+        @Override public void chosen() { if (aiTarget != null) setAi(null); }
+
+        @Override public void searchWeb() { findSub(); }
+
+        @Override public void pickFile() {
+            try { subPick.launch(new String[]{"*/*"}); }
+            catch (Exception e) { Toast.makeText(PlayerActivity.this, "Máy không có trình chọn file", Toast.LENGTH_SHORT).show(); }
+        }
+
+        @Override public void adjust() { SubAdjust.show(PlayerActivity.this, adjust); }
+
+        @Override public String film() { return AutoSub.filmKey(url, fileId != null && !fileId.isEmpty() ? fileId : url); }
+
+        @Override public void compared(boolean two) { if (swapBtn != null) swapBtn.setVisibility(two ? View.VISIBLE : View.GONE); }
+    };
+
+    private final androidx.activity.result.ActivityResultLauncher<String[]> subPick = registerForActivityResult(
+            new androidx.activity.result.contract.ActivityResultContracts.OpenDocument(),
+            u -> { if (deck != null) deck.bring(u, movieKey, getIntent().getStringExtra("name")); });
+
+    /** "A / B" while two subtitles are compared. */
+    private android.widget.TextView swapBtn;
+
     /** A file from SubtitleCat being translated as the film plays: not shown by itself. */
     private PikPakApi.PFile catSub;
+    private boolean catNow;
 
     /** Looks for a subtitle on SubtitleCat without leaving the film (Sơn 28/12). */
     private void findSub() {
@@ -590,32 +684,20 @@ public class PlayerActivity extends AppCompatActivity {
 
     private void addSub(PikPakApi.PFile f, boolean translate) {
         if (isFinishing() || isDestroyed()) return;
-        if (translate) {
-            catSub = f;
-            AutoSubUi.pickSub(fileId != null && !fileId.isEmpty() ? fileId : url, f.name);
-            if (AutoSub.SUB_VI.equals(aiTarget)) restartAi();
-            else setAi(AutoSub.SUB_VI);
-            return;
-        }
-        ArrayList<String> urls = AutoSubUi.with(null, f.webContentLink), names = AutoSubUi.with(null, f.name),
-                was = getIntent().getStringArrayListExtra("subNames");
-        if (subUrls != null) for (int i = 0; i < subUrls.size(); i++) {
-            if (f.webContentLink.equals(subUrls.get(i))) continue;
-            urls.add(subUrls.get(i));
-            names.add(was != null && i < was.size() ? was.get(i) : "Phụ đề " + (i + 1));
-        }
-        subUrls = urls;
-        getIntent().putStringArrayListExtra("subUrls", urls).putStringArrayListExtra("subNames", names);
-        subNames = names;
-        stopAi();
-        aiTarget = null;
-        if (player == null) return;                  // hidden: opens with it when the screen is back
-        release();                                   // ExoPlayer takes a new subtitle file only when it opens the film
-        start();
+        if (!translate) { deck.picked(f); return; }
+        catSub = f;
+        catNow = true;
+        AutoSubUi.pickSub(fileId != null && !fileId.isEmpty() ? fileId : url, f.name);
+        if (AutoSub.SUB_VI.equals(aiTarget)) restartAi();
+        else setAi(AutoSub.SUB_VI);
+        catNow = false;
     }
 
     private void setAi(String target) {
         if (java.util.Objects.equals(target, aiTarget) && (target == null || ai != null)) return;
+        // "phụ đề đang xem": the file on the screen, without asking which
+        if (AutoSub.fromSubs(target) && !catNow && deck != null && deck.name() != null)
+            AutoSubUi.pickSub(fileId != null && !fileId.isEmpty() ? fileId : url, deck.name());
         stopAi();
         aiTarget = target;
         if (target == null) { Toast.makeText(this, "Đã tắt Phụ đề AI", Toast.LENGTH_SHORT).show(); return; }
@@ -808,16 +890,21 @@ public class PlayerActivity extends AppCompatActivity {
     }
 
     private final SubAdjust.Host adjust = new SubAdjust.Host() {
-        @Override public String offsetKey() { return aiKey(); }
+        @Override public String offsetKey() { return !(ai instanceof AutoSub) && deck.on() ? deck.offsetKey() : aiKey(); }
 
-        @Override public void offsetChanged(long ms) { if (ai instanceof AutoSub) ((AutoSub) ai).setOffset(ms); }
+        @Override public void offsetChanged(long ms) {
+            if (ai instanceof AutoSub) ((AutoSub) ai).setOffset(ms);
+            else if (deck.on()) deck.setOffset(ms);
+        }
 
-        @Override public void lookChanged() { applyLook(); }
+        @Override public void lookChanged() { applyLook(); deck.look(); }
 
         @Override public AutoSub translator() { return ai instanceof AutoSub ? (AutoSub) ai : null; }
 
         @Override public String offsetNote() {
-            return "Áp cho phụ đề AI và phụ đề đang dịch. ExoPlayer chưa dời giờ được phụ đề có sẵn trong phim: "
+            if (deck.compares()) return "Áp cho bản A đang so sánh.";
+            if (deck.on() || ai instanceof AutoSub) return "Áp cho phụ đề đang hiện.";
+            return "Áp cho file phụ đề và phụ đề AI. ExoPlayer chưa dời giờ được phụ đề có sẵn trong phim: "
                     + "cần thì xem bằng VLC.";
         }
     };
@@ -878,10 +965,11 @@ public class PlayerActivity extends AppCompatActivity {
         }
     }
 
-    @Override protected void onStart() { super.onStart(); start(); }
+    @Override protected void onStart() { super.onStart(); start(); deck.start(); }
 
     @Override protected void onStop() {
         super.onStop();
+        deck.stop();
         release();
         // the small window was closed: end playback instead of leaving a hidden player around
         if (Pip.active(this)) finish();

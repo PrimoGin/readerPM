@@ -111,7 +111,8 @@
                 android:layout_height="44dp"
                 android:background="?attr/selectableItemBackgroundBorderless"
                 android:padding="10dp"
-                android:src="@drawable/ic_subtitles"
+                android:src="@drawable/ic_cc"
+                android:contentDescription="Phụ đề"
                 app:tint="@color/text" />
 
             <ImageView

@@ -191,6 +191,25 @@ public final class LocalSubs {
         return out;
     }
 
+    /** Every subtitle in the folder, the newest first. */
+    static List<PikPakApi.PFile> all(Context c) {
+        List<PikPakApi.PFile> out = new ArrayList<>();
+        File[] fs = dir(c).listFiles((d, n) -> isSub(n));
+        if (fs == null) return out;
+        java.util.Map<File, Long> at = new java.util.HashMap<>();
+        for (File f : fs) at.put(f, f.lastModified());
+        java.util.Arrays.sort(fs, (a, b) -> Long.compare(at.get(b), at.get(a)));
+        for (File f : fs) out.add(file(f));
+        return out;
+    }
+
+    /** A file whose name says nothing, chosen for this film by hand: found again the next time. */
+    static void tie(Context c, String name, String movieKey, String title) {
+        String note = note(movieKey, title);
+        if (note == null || JavCode.find(name) != null || notes(c).getString(name, null) != null) return;
+        notes(c).edit().putString(name, note).apply();
+    }
+
     private static PikPakApi.PFile file(File f) {
         PikPakApi.PFile p = new PikPakApi.PFile();
         p.id = PREFIX + f.getAbsolutePath();

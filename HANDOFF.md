@@ -1159,7 +1159,7 @@ Sơn thử `0dc5c68`: "Tạm thời ok rồi", đang gom lỗi để dựng mộ
 ### 15bw. SubtitleCat: ưu tiên tiếng Nhật → Trung → Anh cuối (28/12/2026 09:08, Sơn yêu cầu; dựng bản thử 28/12)
 Phim có mã Nhật (`JavCode.find`): bản từ tiếng Nhật lên đầu (bản đầu ghi "Nên chọn để dịch"), rồi Trung, tiếng khác, Anh cuối; vẫn ghi có/chưa có tiếng Việt. Phim không có mã: giữ như cũ, bản có tiếng Việt lên đầu. Trong một bản: dịch từ tiếng gốc của bản đó, không có thì Nhật → Trung → Anh.
 
-### 15bx. Mọi phụ đề về một thư mục `Download/readerPM/Phu de` (28/12/2026 09:26, Sơn yêu cầu: không để trong Android/data, một thư mục, trình phát tự lấy; ĐÃ VIẾT, CHƯA dựng)
+### 15bx. Mọi phụ đề về một thư mục `Download/readerPM/Phu de` (28/12/2026 09:26, Sơn yêu cầu: không để trong Android/data, một thư mục, trình phát tự lấy; dựng bản thử 28/12)
 Trước: `cache/subs/<phim>/` (trình dọn dẹp xoá được), `files/autosub/*.srt`, cạnh file phim. Nay tất cả qua `LocalSubs` (viết lại):
 - **Thư mục:** thử ghi vào Tải xuống; máy không cho thì tạm để `files/subs` và chuyển sang khi ghi được. File cũ ở hai chỗ trên tự chuyển lúc mở app. `.srt` cạnh phim trên máy từ trước thì để yên. `files/autosub/*.json` (câu đã nghe, đã dịch dở) giữ chỗ cũ.
 - **Tìm phụ đề của phim** (`fits`): theo ghi chú lúc lưu (prefs `sub_notes`), mã phim trong tên file, rồi tên phim. File Sơn tự chép vào cũng nhận. Tiếng Việt trước, rồi file mới nhất.
@@ -1168,10 +1168,19 @@ Trước: `cache/subs/<phim>/` (trình dọn dẹp xoá được), `files/autosu
 - Cài đặt → Xem phim → Phụ đề → "Thư mục phụ đề": số file, chép đường dẫn, hoặc cấp quyền. Mục xoá trong Bộ nhớ đệm đổi lời nhắc.
 - Mục 2 (nút Lưu ra Tải xuống) không cần nữa vì file đã nằm ở đó. Thử 16 trường hợp bằng file thật trên máy tính đạt. Chưa thử trên HarmonyOS.
 
-### 15by. Bảng Phụ đề riêng, tách khỏi AI, so sánh hai bản (28/12/2026 09:36, Sơn yêu cầu; CHƯA viết, đã cho xem mô phỏng, chờ duyệt)
+### 15by. Bảng Phụ đề riêng, tách khỏi AI, so sánh hai bản (28/12/2026 09:36, Sơn yêu cầu, 09:53 duyệt mô phỏng và chọn "2": làm luôn, dựng chung; dựng bản thử 28/12)
 Sơn: VLC chỉ hiện "Track 1, Track 2", không rõ tên; muốn so hai phụ đề; tách phụ đề thường khỏi phụ đề AI; thêm nút chọn phụ đề mở thư mục.
 Đã xem: VLC có sẵn `btnSub`, nhưng cùng hình với `btnAi`. VLC tự đặt tên rãnh cho file gắn ngoài.
 Đề xuất: hai trình phát dùng chung một bảng "Phụ đề" (nút CC) và menu "AI" riêng. **App tự vẽ mọi file .srt/.ass/.vtt** (`SubFile` đọc, `SubText` vẽ), không đưa vào VLC/ExoPlayer nữa: có tên thật, đổi bản ngay, hiện hai bản cùng lúc (A trắng, B vàng), VLC đổi được phông và kiểu ngay, ExoPlayer chỉnh sớm muộn được. Phụ đề nằm trong phim vẫn do trình phát vẽ, tên theo ngôn ngữ. "Mở thư mục phụ đề" mở danh sách mọi file trong `Phu de`. .ass mất vị trí và màu riêng khi app vẽ.
+**Đã làm:** `SubDeck.java` (đọc, vẽ, bảng chọn, so sánh), dùng ở cả hai trình phát qua `SubDeck.Host`.
+- File đọc được (.srt .ass .ssa .vtt) không còn đưa vào VLC (`addSlave`) hay ExoPlayer (`SubtitleConfiguration`). Loại khác (.sub, .sup) vẫn đưa cho trình phát.
+- Khi file đang hiện: VLC `setSpuTrack(-1)` (`syncSpu`, nhớ rãnh cũ ở `spuHidden`), ExoPlayer tắt loại TEXT (`textOff`). Khi chữ AI hiện thì file ẩn (`aiWords` / `aiShown`). Chọn gì trong bảng Phụ đề thì AI tắt.
+- VLC chỉ báo giờ 4 lần mỗi giây: ở giữa tự đếm theo tốc độ phát (`timeAt`, `timeWhen`).
+- Nút: VLC `btnSub` đổi hình `ic_cc`; ExoPlayer ẩn nút CC của media3, đặt nút của app vào đúng chỗ (`ccButton`).
+- So sánh: A màu đã chọn, B vàng (hoặc trắng nếu A vàng), nút "Đổi A / B". Sớm muộn lưu theo từng file, áp cho A.
+- "Mở thư mục phụ đề": danh sách mọi file, có ô lọc, "File ở nơi khác…" thì chép vào thư mục. File tên không có mã được ghi nhớ cho phim đó (`LocalSubs.tie`).
+- AI → "Dịch phụ đề đang xem": dịch đúng file đang hiện, không hỏi lại. SubtitleCat chuyển từ menu AI sang bảng Phụ đề.
+- Thử trên máy tính: tìm câu theo giờ, tên file, tên rãnh (15/15). Chưa thử trên máy.
 
 ## 16. PlayerM: trình phát cho máy tính (Windows), dự án mới (19/12/2026, đang bàn, chưa có mã)
 - **Sơn chốt (12:29–12:32):** làm một trình phát cho máy tính có (a) phụ đề AI theo các mô hình như readerPM, (b) phát phim từ NAS SMB, (c) phát phim PikPak, đăng nhập bằng ô nhỏ trong menu **Sửa** của trình phát. Máy của Sơn chạy **Windows**. Tách **repo mới** (Sơn tạo, gợi ý tên `PrimoGin/PlayerM`, private). Tên app: **PlayerM**.

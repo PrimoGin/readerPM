@@ -108,6 +108,21 @@ public class VlcPlayerActivity extends AppCompatActivity {
         ((android.widget.FrameLayout) findViewById(R.id.root)).addView(aiText, 1, al);
         aiBottom = al.bottomMargin;
         aiText.post(() -> SubLook.place(aiText, 18, aiBottom));
+        deck = new SubDeck(this, findViewById(R.id.root), 1, deckHost);
+        swapBtn = new TextView(this);
+        swapBtn.setText("Đổi A / B");
+        swapBtn.setTextColor(0xFFFFFFFF);
+        swapBtn.setTextSize(14);
+        swapBtn.setGravity(android.view.Gravity.CENTER);
+        swapBtn.setBackgroundResource(R.drawable.bg_badge_dark);
+        swapBtn.setPadding(dp * 14, 0, dp * 14, 0);
+        swapBtn.setVisibility(View.GONE);
+        swapBtn.setOnClickListener(v -> { deck.swap(); scheduleHide(); });
+        android.widget.FrameLayout.LayoutParams wl = new android.widget.FrameLayout.LayoutParams(-2, dp * 44,
+                android.view.Gravity.TOP | android.view.Gravity.END);
+        wl.topMargin = dp * 72;
+        wl.rightMargin = dp * 24;
+        ((android.view.ViewGroup) controls).addView(swapBtn, wl);
 
         url = getIntent().getStringExtra("url");
         fallback = getIntent().getStringExtra("fallback");
@@ -116,6 +131,7 @@ public class VlcPlayerActivity extends AppCompatActivity {
         name = getIntent().getStringExtra("name");
         LocalSubs.forPlayer(this, getIntent(), movieKey, name);
         subUrls = getIntent().getStringArrayListExtra("subUrls");
+        deck.set(subUrls, getIntent().getStringArrayListExtra("subNames"));
         resumeAt = getIntent().getLongExtra("resume", 0);
         if (savedInstanceState != null) {
             resumeAt = savedInstanceState.getLong("pos", resumeAt);
@@ -144,7 +160,7 @@ public class VlcPlayerActivity extends AppCompatActivity {
             FragmaPlayer.style(this, findViewById(R.id.rew), playPause, findViewById(R.id.fwd), seek);
             FragmaPlayer.glassRow(this, (View) playPause.getParent());
         }
-        findViewById(R.id.btnSub).setOnClickListener(v -> chooseSpu());
+        findViewById(R.id.btnSub).setOnClickListener(v -> { deck.show(); scheduleHide(); });
         View linkBtn = findViewById(R.id.btnLink);
         if (getIntent().getBooleanExtra("web", false)) {
             linkBtn.setVisibility(View.VISIBLE);
@@ -349,11 +365,13 @@ public class VlcPlayerActivity extends AppCompatActivity {
     protected void onStart() {
         super.onStart();
         start();
+        deck.start();
     }
 
     @Override
     protected void onStop() {
         super.onStop();
+        deck.stop();
         stopAi();
         release();
         if (nextCard != null || Pip.active(this)) finish();   // left during the countdown, or the small window was closed
@@ -418,6 +436,8 @@ public class VlcPlayerActivity extends AppCompatActivity {
         if (mp != null || url == null || wrapping) return;
         played = false;
         spuHidden = -2;
+        timeAt = resumeAt;
+        timeWhen = android.os.SystemClock.elapsedRealtime();
         if (sleepAt > 0) {   // release() clears the handler: the sleep timer goes on
             handler.removeCallbacks(sleepStop);
             handler.postDelayed(sleepStop, Math.max(0, sleepAt - System.currentTimeMillis()));
@@ -484,7 +504,10 @@ public class VlcPlayerActivity extends AppCompatActivity {
         media.release();
         if (subUrls != null) {
             for (int i = 0; i < subUrls.size(); i++) {
-                mp.addSlave(IMedia.Slave.Type.Subtitle, Uri.parse(subUrls.get(i)), i == 0);
+                // files the app reads are drawn by it (SubDeck); VLC gets only what it alone can show
+                ArrayList<String> sn = getIntent().getStringArrayListExtra("subNames");
+                if (sn != null && i < sn.size() && SubDeck.readable(sn.get(i))) continue;
+                mp.addSlave(IMedia.Slave.Type.Subtitle, Uri.parse(subUrls.get(i)), i == 0 && !deck.on());
             }
         }
         if (pipe == null) seekedToResume = resumeAt <= 0;
@@ -524,6 +547,9 @@ public class VlcPlayerActivity extends AppCompatActivity {
                     spuWanted = -2;
                 }
                 if (mp != null) mp.setSpuDelay(SubLook.offset(this, spuKey()) * 1000);
+                syncSpu();
+                handler.postDelayed(this::syncSpu, 600);       // VLC picks the film's own a moment later
+                handler.postDelayed(this::syncSpu, 2000);
                 if (ai != null) ai.resume();
                 if (pipe != null && !aiWatchPosted) { aiWatchPosted = true; handler.postDelayed(aiWatch, 12_000); }
                 if (!seekedToResume) {
@@ -550,6 +576,8 @@ public class VlcPlayerActivity extends AppCompatActivity {
             case MediaPlayer.Event.TimeChanged:
                 long t = ev.getTimeChanged();
                 aiPos = t;
+                timeAt = t;
+                timeWhen = android.os.SystemClock.elapsedRealtime();
                 if (t > 0) played = true;
                 if (length <= 0) {
                     length = mp.getLength();
@@ -827,23 +855,82 @@ public class VlcPlayerActivity extends AppCompatActivity {
         handler.postDelayed(hideControls, 4000);
     }
 
-    private void chooseSpu() {
+    /** The subtitle files, drawn by the app. */
+    private SubDeck deck;
+    /** VLC tells the time four times a second: in between it is counted. */
+    private long timeAt, timeWhen;
+
+    /** The film's own subtitle gives way to a file or to the AI's words, and comes back after them. */
+    private void syncSpu() {
         if (mp == null) return;
-        MediaPlayer.TrackDescription[] tracks = mp.getSpuTracks();
-        if (tracks == null || tracks.length == 0) {
-            new AlertDialog.Builder(this).setTitle("Video này không có phụ đề")
-                    .setPositiveButton("Tìm trên SubtitleCat", (d, w) -> findSub())
-                    .setNegativeButton("Đóng", null).show();
-            return;
+        int cur = mp.getSpuTrack();
+        if (deck.on() || aiWords) {
+            if (cur != -1) { spuHidden = cur; mp.setSpuTrack(-1); }
+        } else if (spuHidden >= 0) {
+            if (cur == -1) mp.setSpuTrack(spuHidden);
+            spuHidden = -2;
         }
-        pickTrack("Phụ đề", tracks, mp.getSpuTrack(), id -> {
-            mp.setSpuTrack(id);
-            mp.setSpuDelay(SubLook.offset(this, spuKey()) * 1000);
-        });
     }
+
+    private final SubDeck.Host deckHost = new SubDeck.Host() {
+        @Override public long position() {
+            if (mp == null) return -1;
+            if (!mp.isPlaying()) return timeAt;
+            return timeAt + Math.round(Math.min(1000, android.os.SystemClock.elapsedRealtime() - timeWhen) * mp.getRate());
+        }
+
+        @Override public java.util.List<SubDeck.Track> tracks() {
+            java.util.List<SubDeck.Track> out = new ArrayList<>();
+            MediaPlayer.TrackDescription[] ts = mp == null ? null : mp.getSpuTracks();
+            int cur = mp == null ? -1 : mp.getSpuTrack();
+            if (ts != null) for (MediaPlayer.TrackDescription t : ts)
+                if (t.id != -1) out.add(new SubDeck.Track(SubDeck.trackLabel(t.name, langIn(t.name), out.size() + 1), t.id == cur, t.id));
+            return out;
+        }
+
+        /** "Track 2 - [Vietnamese]": what is in the brackets. */
+        private String langIn(String name) {
+            int i = name == null ? -1 : name.lastIndexOf('['), j = name == null ? -1 : name.lastIndexOf(']');
+            return i >= 0 && j > i ? name.substring(i + 1, j) : "";
+        }
+
+        @Override public void useTrack(SubDeck.Track t) {
+            spuHidden = -2;
+            if (mp == null) return;
+            mp.setSpuTrack(t == null ? -1 : (Integer) t.ref);
+            mp.setSpuDelay(SubLook.offset(VlcPlayerActivity.this, spuKey()) * 1000);
+        }
+
+        @Override public void filesOn(boolean on) { syncSpu(); }
+
+        @Override public boolean aiWords() { return aiWords; }
+
+        @Override public void chosen() { if (aiTarget != null) setAi(null); }
+
+        @Override public void searchWeb() { findSub(); }
+
+        @Override public void pickFile() {
+            try { subPick.launch(new String[]{"*/*"}); }
+            catch (Exception e) { Toast.makeText(VlcPlayerActivity.this, "Máy không có trình chọn file", Toast.LENGTH_SHORT).show(); }
+        }
+
+        @Override public void adjust() { SubAdjust.show(VlcPlayerActivity.this, adjust); }
+
+        @Override public String film() { return AutoSub.filmKey(url, fileId != null && !fileId.isEmpty() ? fileId : url); }
+
+        @Override public void compared(boolean two) { if (swapBtn != null) swapBtn.setVisibility(two ? View.VISIBLE : View.GONE); }
+    };
+
+    private final androidx.activity.result.ActivityResultLauncher<String[]> subPick = registerForActivityResult(
+            new androidx.activity.result.contract.ActivityResultContracts.OpenDocument(),
+            u -> { if (deck != null) deck.bring(u, movieKey, getIntent().getStringExtra("name")); });
+
+    /** "A / B" while two subtitles are compared. */
+    private TextView swapBtn;
 
     /** A file from SubtitleCat being translated as the film plays: not shown by itself. */
     private PikPakApi.PFile catSub;
+    private boolean catNow;
 
     /** Looks for a subtitle on SubtitleCat without leaving the film (Sơn 28/12). */
     private void findSub() {
@@ -852,27 +939,13 @@ public class VlcPlayerActivity extends AppCompatActivity {
 
     private void addSub(PikPakApi.PFile f, boolean translate) {
         if (isFinishing() || isDestroyed()) return;
-        if (translate) {
-            catSub = f;
-            AutoSubUi.pickSub(fileId != null && !fileId.isEmpty() ? fileId : url, f.name);
-            if (AutoSub.SUB_VI.equals(aiTarget)) restartAi();
-            else setAi(AutoSub.SUB_VI);
-            return;
-        }
-        ArrayList<String> urls = AutoSubUi.with(null, f.webContentLink), names = AutoSubUi.with(null, f.name),
-                was = getIntent().getStringArrayListExtra("subNames");
-        if (subUrls != null) for (int i = 0; i < subUrls.size(); i++) {
-            if (f.webContentLink.equals(subUrls.get(i))) continue;
-            urls.add(subUrls.get(i));
-            names.add(was != null && i < was.size() ? was.get(i) : "Phụ đề " + (i + 1));
-        }
-        subUrls = urls;
-        getIntent().putStringArrayListExtra("subUrls", urls).putStringArrayListExtra("subNames", names);
-        MediaPlayer before = mp;
-        if (aiTarget != null) setAi(null);
-        if (mp == null || mp != before) return;      // opened again meanwhile, with the new file in its list
-        mp.addSlave(IMedia.Slave.Type.Subtitle, Uri.parse(f.webContentLink), true);
-        handler.postDelayed(() -> { if (mp != null) mp.setSpuDelay(SubLook.offset(this, spuKey()) * 1000); }, 800);
+        if (!translate) { deck.picked(f); return; }
+        catSub = f;
+        catNow = true;
+        AutoSubUi.pickSub(fileId != null && !fileId.isEmpty() ? fileId : url, f.name);
+        if (AutoSub.SUB_VI.equals(aiTarget)) restartAi();
+        else setAi(AutoSub.SUB_VI);
+        catNow = false;
     }
 
     /** Place of the playing sound track among the film's sound tracks ("off" not counted), -1 unknown. */
@@ -919,14 +992,13 @@ public class VlcPlayerActivity extends AppCompatActivity {
             names[i] = tracks[i].id == -1 ? "Tắt" : AutoSub.subLabel(tracks[i].name);
             if (tracks[i].id == current) checked = i;
         }
-        AlertDialog.Builder b = new AlertDialog.Builder(this)
+        new AlertDialog.Builder(this)
                 .setTitle(t)
                 .setSingleChoiceItems(names, checked, (d, w) -> {
                     set.set(tracks[w].id);
                     d.dismiss();
-                });
-        if ("Phụ đề".equals(t)) b.setPositiveButton("Tìm trên SubtitleCat", (d, w) -> findSub());
-        b.show();
+                })
+                .show();
     }
 
     /** Every jump in the video goes through here, so the AI subtitles count from the right place. */
@@ -934,6 +1006,8 @@ public class VlcPlayerActivity extends AppCompatActivity {
         if (mp == null) return;
         mp.setTime(t);
         aiPos = t;
+        timeAt = t;
+        timeWhen = android.os.SystemClock.elapsedRealtime();
         if (pipe != null) pipe.seeked(t);
         if (ai != null) ai.seeked(t);
     }
@@ -986,7 +1060,6 @@ public class VlcPlayerActivity extends AppCompatActivity {
         }
         AutoSubUi.addItems(m, aiTarget, this::setAi, this::restartAi, AutoSub.filmKey(url, fileId != null && !fileId.isEmpty() ? fileId : url));
         m.divider();
-        m.item(R.drawable.ic_search, 0, "Tìm trên SubtitleCat", "Phụ đề có sẵn trên mạng, có tiếng Việt", false, false, this::findSub);
         m.item(R.drawable.ic_subtitles, 0, "Chỉnh phụ đề", "Sớm muộn, cỡ chữ, vị trí, tên riêng", false, false,
                 () -> SubAdjust.show(this, adjust));
         m.item(R.drawable.ic_settings, 0, "Cài đặt phụ đề trên máy", null, false, false, () -> AutoSubUi.openSettings(this));
@@ -997,6 +1070,9 @@ public class VlcPlayerActivity extends AppCompatActivity {
 
     private void setAi(String target) {
         if (java.util.Objects.equals(target, aiTarget) && (target == null || ai != null)) return;
+        // "phụ đề đang xem": the file on the screen, without asking which
+        if (AutoSub.fromSubs(target) && !catNow && deck != null && deck.name() != null)
+            AutoSubUi.pickSub(fileId != null && !fileId.isEmpty() ? fileId : url, deck.name());
         stopAi();
         boolean copying = pipe != null;
         aiTarget = target;
@@ -1024,8 +1100,8 @@ public class VlcPlayerActivity extends AppCompatActivity {
     }
 
     private void stopAi() {
-        if (spuHidden >= 0 && mp != null && mp.getSpuTrack() == -1) mp.setSpuTrack(spuHidden);
-        spuHidden = -2;
+        aiWords = false;
+        syncSpu();
         SubEngine a = ai;
         ai = null;
         aiSubLoading = null;
@@ -1151,7 +1227,9 @@ public class VlcPlayerActivity extends AppCompatActivity {
     /** The subtitle VLC shows from the film or a file. */
     private String spuKey() { return SubLook.key(film(), "spu:" + (mp != null ? mp.getSpuTrack() : -1)); }
 
-    /** The film's subtitle track put away while the AI's words show (-2: none was). */
+    /** The AI has shown words since it was turned on. */
+    private boolean aiWords;
+    /** The film's subtitle track put away while a file or the AI's words show (-2: none was). */
     private int spuHidden = -2;
     private int aiBottom;
     /** The subtitle track to choose again once the film opened again (-2: none). */
@@ -1164,15 +1242,17 @@ public class VlcPlayerActivity extends AppCompatActivity {
     };
 
     private final SubAdjust.Host adjust = new SubAdjust.Host() {
-        @Override public String offsetKey() { return ai instanceof AutoSub ? aiKey() : spuKey(); }
+        @Override public String offsetKey() { return ai instanceof AutoSub ? aiKey() : deck.on() ? deck.offsetKey() : spuKey(); }
 
         @Override public void offsetChanged(long ms) {
             if (ai instanceof AutoSub) ((AutoSub) ai).setOffset(ms);
+            else if (deck.on()) deck.setOffset(ms);
             else if (mp != null) mp.setSpuDelay(ms * 1000);
         }
 
         @Override public void lookChanged() {
             SubLook.place(aiText, 18, aiBottom);
+            deck.look();
             // the film's own subtitles: VLC takes a new size only when it opens, so it opens again at the same place
             handler.removeCallbacks(restyle);
             if (!(ai instanceof AutoSub) && mp != null && mp.getSpuTrack() != -1) handler.postDelayed(restyle, 1500);
@@ -1181,12 +1261,12 @@ public class VlcPlayerActivity extends AppCompatActivity {
         @Override public AutoSub translator() { return ai instanceof AutoSub ? (AutoSub) ai : null; }
 
         @Override public String offsetNote() {
-            return ai instanceof AutoSub ? "Áp cho phụ đề AI đang hiện." : "Áp cho phụ đề đang bật của trình phát.";
+            return ai instanceof AutoSub ? "Áp cho phụ đề AI đang hiện." : deck.compares() ? "Áp cho bản A đang so sánh." : "Áp cho phụ đề đang bật.";
         }
 
         @Override public String lookNote() {
-            return "Phụ đề có sẵn trong phim: chỉnh xong phim tự mở lại đúng chỗ để nhận kiểu mới; phông chữ thì VLC chỉ dùng của máy. "
-                    + "Phụ đề AI đổi ngay, đủ mọi mục. Phụ đề dạng ảnh không đổi được.";
+            return "File phụ đề và phụ đề AI đổi ngay. Phụ đề có sẵn trong phim: chỉnh xong phim tự mở lại đúng chỗ để nhận kiểu mới; phông chữ thì VLC chỉ dùng của máy. "
+                    + "Phụ đề dạng ảnh không đổi được.";
         }
     };
 
@@ -1195,10 +1275,7 @@ public class VlcPlayerActivity extends AppCompatActivity {
 
         @Override public void show(String text, String original) {
             // the AI's words are here: the subtitle under them goes, or the two lie over each other
-            if (text != null && !text.isEmpty() && spuHidden == -2 && mp != null) {
-                spuHidden = mp.getSpuTrack();
-                if (spuHidden != -1) mp.setSpuTrack(-1);
-            }
+            if (!aiWords && text != null && !text.isEmpty()) { aiWords = true; syncSpu(); }
             SubLook.show(aiText, text, original);
         }
 

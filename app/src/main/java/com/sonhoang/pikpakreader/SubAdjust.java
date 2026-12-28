@@ -31,7 +31,7 @@ final class SubAdjust {
         /** Which subtitle of which film the offset is kept for. */
         String offsetKey();
         void offsetChanged(long ms);
-        /** Size, height or "both lines" changed. */
+        /** Size, height, letters or "both lines" changed. */
         void lookChanged();
         /** The translating engine, or null when nothing is translated. */
         AutoSub translator();
@@ -47,6 +47,26 @@ final class SubAdjust {
         box.setOrientation(LinearLayout.VERTICAL);
         box.setPadding(dp * 20, dp * 8, dp * 20, dp * 8);
         Handler ui = new Handler(Looper.getMainLooper());
+
+        // what it will look like, on something like a film's picture
+        SubText look = new SubText(a);
+        look.setPadding(dp * 8, dp * 3, dp * 8, dp * 3);
+        LinearLayout scene = new LinearLayout(a);
+        scene.setGravity(Gravity.CENTER);
+        scene.setMinimumHeight(dp * 84);
+        scene.setPadding(dp * 6, dp * 6, dp * 6, dp * 6);
+        android.graphics.drawable.GradientDrawable pic = new android.graphics.drawable.GradientDrawable(
+                android.graphics.drawable.GradientDrawable.Orientation.TL_BR, new int[]{0xFFE8D3B0, 0xFF6E8FA3, 0xFF2C3440});
+        pic.setCornerRadius(dp * 12);
+        scene.setBackground(pic);
+        scene.addView(look, new LinearLayout.LayoutParams(-2, -2));
+        Runnable show = () -> {
+            look.style();
+            look.setTextSize(Math.min(34, 18 * SubLook.size(a) / 100f));
+            look.setText("Phụ đề sẽ hiện như thế này");
+        };
+        show.run();
+        Runnable changed = () -> { show.run(); h.lookChanged(); };
 
         // words earlier or later
         box.addView(head(a, "Chữ sớm hay muộn"));
@@ -96,6 +116,33 @@ final class SubAdjust {
         String on = h.offsetNote();
         if (on != null) box.addView(note(a, on));
 
+        // the letters
+        LinearLayout style = new LinearLayout(a);
+        style.setOrientation(LinearLayout.VERTICAL);
+        box.addView(style);
+        Runnable[] fill = new Runnable[1];
+        fill[0] = () -> {
+            style.removeAllViews();
+            style.addView(head(a, "Kiểu chữ"));
+            Runnable again = () -> { changed.run(); fill[0].run(); };
+            int color = SubLook.color(a), at = 0;
+            for (int i = 0; i < SubLook.COLORS.length; i++) if (SubLook.COLORS[i] == color) at = i;
+            style.addView(row(a, "Màu", SubLook.COLOR_NAMES, SubLook.COLORS, null, at, i -> { SubLook.setColor(a, SubLook.COLORS[i]); again.run(); }));
+            style.addView(row(a, "Phông", SubLook.FONT_NAMES, null, SubLook.FONTS, java.util.Arrays.asList(SubLook.FONTS).indexOf(SubLook.font(a)),
+                    i -> { SubLook.setFont(a, SubLook.FONTS[i]); again.run(); }));
+            style.addView(row(a, "Nét", new String[]{"Thường", "Đậm"}, null, null, SubLook.bold(a) ? 1 : 0, i -> { SubLook.setBold(a, i == 1); again.run(); }));
+            style.addView(row(a, "Viền", new String[]{"Không", "Vừa", "Dày"}, null, null, SubLook.outline(a), i -> { SubLook.setOutline(a, i); again.run(); }));
+            style.addView(row(a, "Đổ bóng", new String[]{"Không", "Nhẹ", "Đậm"}, null, null, SubLook.shadow(a), i -> { SubLook.setShadow(a, i); again.run(); }));
+            int[] boxes = {0, 25, 50, 75, 100};
+            int bx = 0;
+            for (int i = 0; i < boxes.length; i++) if (SubLook.box(a) >= boxes[i]) bx = i;
+            style.addView(row(a, "Nền đen", new String[]{"Không", "25%", "50%", "75%", "Đặc"}, null, null, bx, i -> { SubLook.setBox(a, boxes[i]); again.run(); }));
+            Button plain = flat(a, "Về kiểu chữ thường");
+            plain.setOnClickListener(v -> { SubLook.usualLetters(a); again.run(); });
+            style.addView(plain);
+        };
+        fill[0].run();
+
         // size and height
         box.addView(head(a, "Cỡ và chỗ của chữ"));
         TextView sizeT = Ui.text(a, "", 15, a.getColor(R.color.text));
@@ -123,7 +170,7 @@ final class SubAdjust {
                 if (!user) return;
                 if (s == size) SubLook.setSize(a, SubLook.SIZE_MIN + p * 10); else SubLook.setLift(a, p * 2);
                 words.run();
-                h.lookChanged();
+                changed.run();
             }
             @Override public void onStartTrackingTouch(SeekBar s) { }
             @Override public void onStopTrackingTouch(SeekBar s) { }
@@ -137,7 +184,7 @@ final class SubAdjust {
             size.setProgress((100 - SubLook.SIZE_MIN) / 10);
             lift.setProgress(0);
             words.run();
-            h.lookChanged();
+            changed.run();
         });
         box.addView(usual);
         String ln = h.lookNote();
@@ -163,7 +210,14 @@ final class SubAdjust {
 
         ScrollView sv = new ScrollView(a);
         sv.addView(box);
-        new AlertDialog.Builder(a).setTitle("Chỉnh phụ đề").setView(sv).setPositiveButton("Xong", null).show();
+        // the sample stays in sight while the rest scrolls
+        LinearLayout all = new LinearLayout(a);
+        all.setOrientation(LinearLayout.VERTICAL);
+        LinearLayout.LayoutParams sl = new LinearLayout.LayoutParams(-1, -2);
+        sl.setMargins(dp * 20, dp * 10, dp * 20, 0);
+        all.addView(scene, sl);
+        all.addView(sv, new LinearLayout.LayoutParams(-1, 0, 1));
+        new AlertDialog.Builder(a).setTitle("Chỉnh phụ đề").setView(all).setPositiveButton("Xong", null).show();
     }
 
     private static String namesLabel(Activity a, String key) {
@@ -196,6 +250,53 @@ final class SubAdjust {
                     if (done != null) done.run();
                 })
                 .setNegativeButton("Huỷ", null).show();
+    }
+
+    private interface Pick { void on(int i); }
+
+    /** A name and its choices side by side (they slide when there are many); the one in use is filled. */
+    private static View row(Activity a, String name, String[] labels, int[] dots, String[] fonts, int now, Pick pick) {
+        int dp = Math.round(a.getResources().getDisplayMetrics().density);
+        LinearLayout r = new LinearLayout(a);
+        r.setGravity(Gravity.CENTER_VERTICAL);
+        r.addView(Ui.text(a, name, 13, a.getColor(R.color.text2)), new LinearLayout.LayoutParams(dp * 62, -2));
+        LinearLayout in = new LinearLayout(a);
+        View chosen = null;
+        for (int i = 0; i < labels.length; i++) {
+            int k = i;
+            boolean on = i == now;
+            TextView c = Ui.text(a, labels[i], 14, a.getColor(on ? R.color.text : R.color.text2));
+            c.setGravity(Gravity.CENTER);
+            c.setMinHeight(dp * 40);
+            c.setPadding(dp * 12, 0, dp * 12, 0);
+            if (fonts != null) c.setTypeface(SubLook.face(a, fonts[i]));
+            android.graphics.drawable.GradientDrawable bg = new android.graphics.drawable.GradientDrawable();
+            bg.setCornerRadius(dp * 12);
+            bg.setColor(a.getColor(R.color.surface));
+            bg.setStroke(on ? dp * 2 : Math.max(1, dp / 2), a.getColor(on ? R.color.accent : R.color.text2));
+            c.setBackground(bg);
+            if (dots != null) {
+                android.graphics.drawable.GradientDrawable d = new android.graphics.drawable.GradientDrawable();
+                d.setShape(android.graphics.drawable.GradientDrawable.OVAL);
+                d.setColor(dots[i]);
+                d.setSize(dp * 14, dp * 14);
+                c.setCompoundDrawablesRelativeWithIntrinsicBounds(d, null, null, null);
+                c.setCompoundDrawablePadding(dp * 6);
+            }
+            c.setContentDescription(name + ": " + labels[i] + (on ? ", đang chọn" : ""));
+            c.setOnClickListener(v -> { if (k != now) pick.on(k); });
+            LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(-2, dp * 40);
+            lp.setMargins(0, dp * 4, dp * 8, dp * 4);
+            in.addView(c, lp);
+            if (on) chosen = c;
+        }
+        android.widget.HorizontalScrollView hs = new android.widget.HorizontalScrollView(a);
+        hs.setHorizontalScrollBarEnabled(false);
+        hs.addView(in);
+        View see = chosen;
+        if (see != null) hs.post(() -> hs.scrollTo(Math.max(0, see.getLeft() - dp * 40), 0));
+        r.addView(hs, new LinearLayout.LayoutParams(0, -2, 1));
+        return r;
     }
 
     private static TextView head(Activity a, String t) {

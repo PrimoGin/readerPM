@@ -9,7 +9,7 @@ Tài liệu bàn giao cho phiên làm việc sau. Viết ngày 16/12/2026, cập
 ## 0. Bắt đầu ở đây (cập nhật 26/12/2026 12:55) – đọc trước nhất
 
 ### ▶ Trạng thái mới nhất (26/12/2026 18:40) – đọc cái này trước
-- **28/12 07:35 Bản thử hiện tại (tag `test`):** run `52193334301`, commit `0dc5c68`, arm64 96.620.115 B, cùng chứng chỉ; số bản vẫn 4.9/56 (tải cài tay). Gồm 15bq, 15bs, 15bt. 07:26 Sơn: tạm ổn, đang gom lỗi. Chờ duyệt 15bu; phát hành 4.9.1/57 khi Sơn nói.
+- **28/12 07:35 Bản thử hiện tại (tag `test`):** run `52193334301`, commit `0dc5c68`, arm64 96.620.115 B, cùng chứng chỉ; số bản vẫn 4.9/56 (tải cài tay). Gồm 15bq, 15bs, 15bt. 07:26 Sơn: tạm ổn, đang gom lỗi. 15bu đã viết, chưa dựng; phát hành 4.9.1/57 khi Sơn nói.
 - **28/12 05:46** Sơn báo 4.9 không qua được ô kiểm tra Cloudflare ("Trình duyệt không được hỗ trợ") → mục **15bq**: đã sửa, bản thử run `52184946290`, commit `e965e3f`, arm64 96.609.559 B; số bản vẫn 4.9/56, phải tải cài tay. **06:08 Sơn thử: trang kiểm tra của Cloudflare và trang bị kẹt đều vào được.** Chưa báo: trang phim còn hiện mục Xem/Tải không. Chưa vào `main`.
 - **28/12 05:40** Phiên Claude chat đọc lại HANDOFF, chưa sửa mã. Đang chờ Sơn chọn việc kế và báo kết quả thử 4.9.
 - **Bản chính (tag `latest`):** **4.9** (versionCode 56), `main` = `2d781a8`, phát hành 26/12/2026 18:37 (Sơn 18:34: "em build vào nhánh chính 4.9"), run `51941900557`. Gồm mọi mục 15am → 15bp (gộp thẳng từ nhánh `claude/project-thread-4u05yu`, 104 commit + commit tăng số bản). APK arm64 96.607.919 B, chứng chỉ trùng, có trong `latest` của cả hai repo. Trước đó 4.8.2/55 (`dfb98d8`, 20/12). Repo `PrimoGin/readerPM` đang **công khai** (kiểm lại 28/12; readerPM-iOS và PlayerM cũng công khai).
@@ -1140,10 +1140,12 @@ Sửa: `results()` đọc địa chỉ đầy đủ (`absUrl`) theo mẫu `/subs
 3. Trong trình phát (VLC, ExoPlayer; cả phim web, phim trên máy): menu **AI → "Tìm trên SubtitleCat"**; VLC có thêm nút trong bảng Phụ đề. Mã lấy từ tên phim, sửa được (`SubCat.ask`, `findSub`, `addSub`). Chọn "Dịch bằng … khi xem" thì chạy "Dịch phụ đề có sẵn" (`catSub`). ExoPlayer mở lại phim đúng chỗ để nhận file mới. Phim không có trong Thư viện lưu phụ đề ở `cat_<mã>`.
 Bảng Phụ đề của ExoPlayer là của media3, không thêm nút được nên chỉ có ở menu AI.
 
-### 15bu. Kiểu chữ phụ đề (28/12/2026 07:26; Sơn hỏi bỏ nền đen hoặc cho tuỳ chỉnh; CHƯA viết, đã cho xem mô phỏng, chờ duyệt)
-Sơn thử `0dc5c68`: "Tạm thời ok rồi", để Sơn gom lỗi rồi dựng một lần. Phụ đề SubtitleCat đã hiện ở cả VLC và ExoPlayer (ảnh).
-Đề xuất thêm vào "Chỉnh phụ đề", dùng chung mọi phim và cả hai trình phát: Nền (Không / Mờ / Đen), Viền chữ (Không / Vừa / Dày), Màu (Trắng / Vàng / Xanh), Nét (Thường / Đậm). Mặc định: không nền, viền vừa, trắng.
-Cách làm: ExoPlayer `SubtitleView.setStyle(CaptionStyleCompat)` + `setApplyEmbeddedStyles(false)`; phụ đề app vẽ: TextView vẽ viền riêng, bỏ nền 0x66000000; VLC: tuỳ chọn `--freetype-*` lúc mở (phim tự mở lại như khi đổi cỡ).
+### 15bu. Kiểu chữ phụ đề (28/12/2026 07:26–07:45; Sơn duyệt mô phỏng, thêm đổ bóng, phông; ĐÃ VIẾT, CHƯA dựng)
+Sơn thử `0dc5c68`: "Tạm thời ok rồi", đang gom lỗi để dựng một lần. SubtitleCat hiện được ở cả VLC và ExoPlayer (ảnh).
+"Chỉnh phụ đề" có thêm ô xem trước và mục **Kiểu chữ**, dùng chung mọi phim, cả hai trình phát: Màu (7), Phông (của máy + 5 phông có đủ chữ Việt ở `assets/fonts`, giấy phép OFL), Nét, Viền, Đổ bóng, Nền đen (0–100%). Mặc định: trắng, viền vừa, bóng nhẹ, KHÔNG nền.
+- `SubText`: TextView tự vẽ viền + bóng. Dùng cho phụ đề AI, và cho phụ đề của phim/file trong ExoPlayer (`filmCues` lấy từ `onCues`); chữ có chỗ riêng trên hình hoặc phụ đề ảnh vẫn do `SubtitleView` vẽ (đã đặt cùng màu, viền, phông).
+- VLC: `SubLook.vlc` thêm `--freetype-*` lúc mở; phim tự mở lại sau 1,5 s. Phông: VLC chỉ dùng của máy. Phụ đề .ass do libass vẽ, giữ kiểu riêng.
+- Chưa đụng: trình phát thu nhỏ (`MiniPlayer`). Chưa biên dịch bằng Android SDK, chưa thử trên máy.
 
 ## 16. PlayerM: trình phát cho máy tính (Windows), dự án mới (19/12/2026, đang bàn, chưa có mã)
 - **Sơn chốt (12:29–12:32):** làm một trình phát cho máy tính có (a) phụ đề AI theo các mô hình như readerPM, (b) phát phim từ NAS SMB, (c) phát phim PikPak, đăng nhập bằng ô nhỏ trong menu **Sửa** của trình phát. Máy của Sơn chạy **Windows**. Tách **repo mới** (Sơn tạo, gợi ý tên `PrimoGin/PlayerM`, private). Tên app: **PlayerM**.

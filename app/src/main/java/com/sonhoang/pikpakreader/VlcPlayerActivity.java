@@ -95,12 +95,9 @@ public class VlcPlayerActivity extends AppCompatActivity {
                         android.view.ViewGroup.LayoutParams.MATCH_PARENT));
 
         int dp = Math.round(getResources().getDisplayMetrics().density);
-        aiText = new TextView(this);
-        aiText.setTextColor(0xFFFFFFFF);
+        aiText = new SubText(this);
         aiText.setTextSize(18);
         aiText.setGravity(android.view.Gravity.CENTER);
-        aiText.setShadowLayer(4f, 0f, 1f, 0xFF000000);
-        aiText.setBackgroundColor(0x66000000);
         aiText.setPadding(dp * 10, dp * 4, dp * 10, dp * 4);
         aiText.setMaxLines(3);
         aiText.setVisibility(View.GONE);
@@ -450,6 +447,7 @@ public class VlcPlayerActivity extends AppCompatActivity {
         // the film's own subtitles: size and height from "Chỉnh phụ đề" (VLC 3 takes them only when it opens)
         if (SubLook.size(this) != 100) opts.add("--sub-text-scale=" + SubLook.size(this));
         if (SubLook.lift(this) > 0) opts.add("--sub-margin=" + getResources().getDisplayMetrics().heightPixels * SubLook.lift(this) / 100);
+        SubLook.vlc(this, opts);
         libVLC = new LibVLC(this, opts);
         mp = new MediaPlayer(libVLC);
         mp.attachViews(videoLayout, null, true, false);
@@ -1181,7 +1179,8 @@ public class VlcPlayerActivity extends AppCompatActivity {
         }
 
         @Override public String lookNote() {
-            return "Phụ đề có sẵn trong phim: chỉnh xong phim tự mở lại đúng chỗ để đổi cỡ. Phụ đề dạng ảnh có thể không đổi.";
+            return "Phụ đề có sẵn trong phim: chỉnh xong phim tự mở lại đúng chỗ để nhận kiểu mới; phông chữ thì VLC chỉ dùng của máy. "
+                    + "Phụ đề AI đổi ngay, đủ mọi mục. Phụ đề dạng ảnh không đổi được.";
         }
     };
 

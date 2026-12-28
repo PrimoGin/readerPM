@@ -145,12 +145,9 @@ public class PlayerActivity extends AppCompatActivity {
         aiBtn.setContentDescription("Phụ đề AI");
         aiBtn.setOnClickListener(this::aiMenu);
         tools.addView(aiBtn, toolLp(mp));
-        aiText = new android.widget.TextView(this);
-        aiText.setTextColor(0xFFFFFFFF);
+        aiText = new SubText(this);
         aiText.setTextSize(18);
         aiText.setGravity(android.view.Gravity.CENTER);
-        aiText.setShadowLayer(4f, 0f, 1f, 0xFF000000);
-        aiText.setBackgroundColor(0x66000000);
         aiText.setPadding(mp, mp / 2, mp, mp / 2);
         aiText.setMaxLines(3);
         aiText.setVisibility(View.GONE);
@@ -159,6 +156,14 @@ public class PlayerActivity extends AppCompatActivity {
         al.setMargins(mp * 3, 0, mp * 3, mp * 9);
         root.addView(aiText, al);
         aiBottom = mp * 9;
+        // the film's own words in the same letters: Android's SubtitleView has only an outline or a shadow
+        filmText = new SubText(this);
+        filmText.setPadding(mp, mp / 2, mp, mp / 2);
+        filmText.setVisibility(View.GONE);
+        android.widget.FrameLayout.LayoutParams fl = new android.widget.FrameLayout.LayoutParams(-2, -2,
+                android.view.Gravity.BOTTOM | android.view.Gravity.CENTER_HORIZONTAL);
+        fl.setMargins(mp * 3, 0, mp * 3, mp * 2);
+        root.addView(filmText, 1, fl);
         aiText.post(this::applyLook);
         android.widget.ImageView lock = new android.widget.ImageView(this);
         lock.setImageResource(R.drawable.ic_lock);
@@ -437,6 +442,9 @@ public class PlayerActivity extends AppCompatActivity {
                 Pip.update(PlayerActivity.this, playing, s[0], s[1]);
                 if (ai != null) { if (playing) ai.resume(); else ai.pause(); }
             }
+
+            @Override
+            public void onCues(@NonNull androidx.media3.common.text.CueGroup g) { filmCues(g.cues); }
 
             @Override
             public void onPositionDiscontinuity(@NonNull Player.PositionInfo oldPos, @NonNull Player.PositionInfo newPos, int reason) {
@@ -743,11 +751,45 @@ public class PlayerActivity extends AppCompatActivity {
         return SubLook.key(AutoSub.filmKey(url, fileId != null && !fileId.isEmpty() ? fileId : url), "ai:" + aiTarget);
     }
 
+    /** The film's own subtitle words, drawn by the app. */
+    private SubText filmText;
+
+    /** The words ExoPlayer shows now: plain lines go to {@link #filmText}, pictures and placed words stay with its own view. */
+    private void filmCues(List<androidx.media3.common.text.Cue> cues) {
+        androidx.media3.ui.SubtitleView sv = view != null ? view.getSubtitleView() : null;
+        if (filmText == null) return;
+        StringBuilder b = new StringBuilder();
+        boolean plain = true;
+        for (androidx.media3.common.text.Cue c : cues) {
+            if (c.text == null || c.line != androidx.media3.common.text.Cue.DIMEN_UNSET) { plain = false; break; }
+            String t = c.text.toString().trim();
+            if (!t.isEmpty()) b.append(b.length() > 0 ? "\n" : "").append(t);
+        }
+        if (sv != null) sv.setVisibility(plain ? View.INVISIBLE : View.VISIBLE);
+        SubLook.show(filmText, plain ? b.toString() : "", null);
+    }
+
     /** Size and height for the app's own subtitles and ExoPlayer's (the film's own, a file). */
     private void applyLook() {
         SubLook.place(aiText, 18, aiBottom);
+        if (filmText != null) {
+            android.util.DisplayMetrics dm = getResources().getDisplayMetrics();
+            int h = view != null && view.getHeight() > 0 ? view.getHeight() : dm.heightPixels;
+            // as big and as high as ExoPlayer has them: parts of the screen's height
+            float px = Math.min(h, dm.widthPixels) * androidx.media3.ui.SubtitleView.DEFAULT_TEXT_SIZE_FRACTION;
+            SubLook.place(filmText, px / android.util.TypedValue.applyDimension(android.util.TypedValue.COMPLEX_UNIT_SP, 1, dm),
+                    Math.round(h * androidx.media3.ui.SubtitleView.DEFAULT_BOTTOM_PADDING_FRACTION));
+            filmText.setMaxLines(6);
+        }
         androidx.media3.ui.SubtitleView sv = view != null ? view.getSubtitleView() : null;
         if (sv != null) {
+            // still used for words with a place of their own on the picture
+            sv.setApplyEmbeddedStyles(false);
+            sv.setStyle(new androidx.media3.ui.CaptionStyleCompat(SubLook.color(this), Math.round(255 * SubLook.box(this) / 100f) << 24, 0,
+                    SubLook.outline(this) > 0 ? androidx.media3.ui.CaptionStyleCompat.EDGE_TYPE_OUTLINE
+                            : SubLook.shadow(this) > 0 ? androidx.media3.ui.CaptionStyleCompat.EDGE_TYPE_DROP_SHADOW
+                            : androidx.media3.ui.CaptionStyleCompat.EDGE_TYPE_NONE,
+                    0xFF000000, SubLook.face(this)));
             sv.setFractionalTextSize(androidx.media3.ui.SubtitleView.DEFAULT_TEXT_SIZE_FRACTION * SubLook.size(this) / 100f);
             sv.setBottomPaddingFraction(androidx.media3.ui.SubtitleView.DEFAULT_BOTTOM_PADDING_FRACTION + SubLook.lift(this) / 100f);
         }
@@ -813,6 +855,7 @@ public class PlayerActivity extends AppCompatActivity {
             resumeAt = player.getCurrentPosition();
             if (fileId != null) Prefs.saveResume(this, fileId, movieKey, resumeAt, player.getDuration());
             view.setPlayer(null);
+            if (filmText != null) filmText.setVisibility(View.GONE);
             player.release();
             player = null;
         }

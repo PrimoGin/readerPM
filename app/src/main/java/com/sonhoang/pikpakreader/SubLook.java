@@ -47,6 +47,59 @@ final class SubLook {
     static boolean both(Context c) { return sp(c).getBoolean("both", true); }
     static void setBoth(Context c, boolean v) { sp(c).edit().putBoolean("both", v).apply(); }
 
+    // ------------------------------------------------------------------ the letters (Sơn 28/12), for every film and both players
+
+    static final int[] COLORS = {0xFFFFFFFF, 0xFFFFE45C, 0xFFA8E6FF, 0xFF9BF6A5, 0xFFFFB3D1, 0xFFFFB366, 0xFFD0D0D0};
+    static final String[] COLOR_NAMES = {"Trắng", "Vàng", "Xanh trời", "Xanh lá", "Hồng", "Cam", "Xám"};
+    /** The fonts (assets/fonts, SIL Open Font License, all with Vietnamese); "" is the phone's own. */
+    static final String[] FONTS = {"", "be", "nunito", "oswald", "lora", "hand"};
+    static final String[] FONT_NAMES = {"Của máy", "Be Vietnam", "Nunito (tròn)", "Oswald (hẹp)", "Lora (có chân)", "Viết tay"};
+
+    static int color(Context c) { return sp(c).getInt("color", COLORS[0]) | 0xFF000000; }
+    static void setColor(Context c, int v) { sp(c).edit().putInt("color", v).apply(); }
+    /** Black behind the words, in percent. */
+    static int box(Context c) { return Math.max(0, Math.min(100, sp(c).getInt("box", 0))); }
+    static void setBox(Context c, int v) { sp(c).edit().putInt("box", v).apply(); }
+    /** 0 none, 1 usual, 2 thick. */
+    static int outline(Context c) { return Math.max(0, Math.min(2, sp(c).getInt("outline", 1))); }
+    static void setOutline(Context c, int v) { sp(c).edit().putInt("outline", v).apply(); }
+    /** 0 none, 1 light, 2 dark. */
+    static int shadow(Context c) { return Math.max(0, Math.min(2, sp(c).getInt("shadow", 1))); }
+    static void setShadow(Context c, int v) { sp(c).edit().putInt("shadow", v).apply(); }
+    static boolean bold(Context c) { return sp(c).getBoolean("bold", false); }
+    static void setBold(Context c, boolean v) { sp(c).edit().putBoolean("bold", v).apply(); }
+    static String font(Context c) { return sp(c).getString("font", ""); }
+    static void setFont(Context c, String v) { sp(c).edit().putString("font", v).apply(); }
+
+    private static final java.util.Map<String, Typeface> FACES = new java.util.concurrent.ConcurrentHashMap<>();
+
+    static Typeface face(Context c) { return face(c, font(c)); }
+
+    static Typeface face(Context c, String font) {
+        if (font == null || font.isEmpty()) return Typeface.DEFAULT;
+        Typeface t = FACES.get(font);
+        if (t == null) {
+            try { t = Typeface.createFromAsset(c.getApplicationContext().getAssets(), "fonts/" + font + ".ttf"); }
+            catch (RuntimeException e) { t = Typeface.DEFAULT; }
+            FACES.put(font, t);
+        }
+        return t;
+    }
+
+    static void usualLetters(Context c) {
+        sp(c).edit().remove("color").remove("box").remove("outline").remove("shadow").remove("bold").remove("font").apply();
+    }
+
+    /** The same letters for the subtitles VLC draws (its own font: libVLC takes no font of the app). */
+    static void vlc(Context c, java.util.List<String> opts) {
+        opts.add("--freetype-color=" + (color(c) & 0xFFFFFF));
+        if (bold(c)) opts.add("--freetype-bold");
+        opts.add("--freetype-background-opacity=" + Math.round(255 * box(c) / 100f));
+        opts.add("--freetype-outline-thickness=" + new int[]{0, 4, 6}[outline(c)]);
+        opts.add("--freetype-outline-opacity=" + (outline(c) == 0 ? 0 : 255));
+        opts.add("--freetype-shadow-opacity=" + new int[]{0, 128, 255}[shadow(c)]);
+    }
+
     static boolean usual(Context c) { return size(c) == 100 && lift(c) == 0; }
 
     /** Milliseconds the words of subtitle {@code key} come later (positive) or earlier (negative). */
@@ -123,6 +176,7 @@ final class SubLook {
     static void place(TextView tv, float baseSp, int baseBottom) {
         if (tv == null) return;
         Context c = tv.getContext();
+        if (tv instanceof SubText) ((SubText) tv).style();
         tv.setTextSize(baseSp * size(c) / 100f);
         tv.setMaxLines(both(c) ? 5 : 3);
         ViewGroup.LayoutParams lp = tv.getLayoutParams();

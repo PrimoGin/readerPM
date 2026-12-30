@@ -1252,6 +1252,12 @@ Mã 15cd vẫn cần SenseVoice cho phim nước ngoài (khoảng 12 câu đầu
 - Mỗi gói thêm `lid.bin` (4 MB): Nhật 45, Việt 43, Trung và Hàn 44, Anh-Nga-Ukraina 40 MB.
 - **Kho của Sơn:** lần dựng tới CI đưa 8 file `tinyasr-*` (5 gói, lid, silero, LICENSE) lên `asr-models` của readerPM-Public-APK; app chỉ tải từ đó. Trước lần dựng đó chưa có file nào.
 
+### 15cg. Sơn thử bản `3c6c090` (30/12/2026 15:51). CHƯA SỬA GÌ, chờ Sơn chọn
+Ổn: 1 (hai trình phát chạy bình thường), 6 (trình duyệt), 8 (mở từ Quản lý tệp), 9 (hết dính chữ, thử 1 phim). Chưa thử: 3 tai nghe và cuộc gọi, 4 lặp đoạn, 7 phụ đề của trang.
+- **2 màn hình khoá: "không được"**, chưa rõ hỏng ở bước nào (đã hỏi). Nghi: app chạy trong 卓易通, `MediaKeys.locked()` hỏi khoá máy của Android bên trong nên có thể luôn trả "không khoá" và phim bị nhả như cũ; hoặc thông báo phát nhạc không ra được màn khoá của HarmonyOS. Sơn cũng không cho app chạy nền. Chưa kiểm được.
+- **5 TinyASR nghe rồi dịch kém Cohere.** Đo lại: lần đo "bằng nhau" ở 15ce cho nghe CẢ CÂU, còn app cắt tiếng Nhật tối đa 4 giây (`makeVad`, 15br). CER 5 đoạn, 2 lượt, Tiny / Nano / Haas: mẩu 4 giây sạch 23,0 / 16,9 / 12,9; 8 giây sạch 10,6 / 10,1 / 9,3, ồn 10 dB 18,7 / 10,1 / 9,1; cả câu 6,6 / 6,6 / 4,5. Bài thử cắt ngang câu ở chỗ bất kỳ, app thì tìm chỗ ngắt nên ngoài đời đỡ hơn. `tools/tests/tinyasr/run8.py`.
+- Đề xuất: tiếng Nhật cắt tối đa 15 giây thay vì 4, cho cả ba bộ nghe; phải nghe lại phim đã nghe thì mới thấy khác.
+
 ## 16. PlayerM: trình phát cho máy tính (Windows), dự án mới (19/12/2026, đang bàn, chưa có mã)
 - **Sơn chốt (12:29–12:32):** làm một trình phát cho máy tính có (a) phụ đề AI theo các mô hình như readerPM, (b) phát phim từ NAS SMB, (c) phát phim PikPak, đăng nhập bằng ô nhỏ trong menu **Sửa** của trình phát. Máy của Sơn chạy **Windows**. Tách **repo mới** (Sơn tạo, gợi ý tên `PrimoGin/PlayerM`, private). Tên app: **PlayerM**.
 - **Hướng kỹ thuật em đề xuất (Sơn chưa phản đối):** Java/Kotlin desktop, dùng lại lõi của readerPM (`PikPakApi`, `NasFs`/smbj, `AutoSub`, `ModelPack`, `Gemini`, `LocalMt`); phát bằng libVLC qua vlcj; lấy tiếng phim cho AI bằng ffmpeg (thay MediaCodec của Android); sherpa-onnx và llama.cpp bản Windows x64; đóng gói `.exe` bằng jpackage, kèm sẵn Java và VLC (~150–200 MB); dựng bằng GitHub Actions runner Windows, đăng lên release riêng. Mô hình AI tải từ release `asr-models`/`mt-models` của readerPM-Public-APK như bản điện thoại. Mật khẩu PikPak/NAS lưu mã hoá bằng Windows DPAPI.

@@ -310,6 +310,38 @@ jobs:
             rm -rf $H haas-ja-*
           fi
 
+          # Haas-ja-v1.5 (18/12/2026, Apache-2.0), bản 4 bit của sherpa-onnx; bộ giải mã nối sẵn kiểu "intended" cho
+          # runtime 2.0.4 (tools/wrap_haas_ja.py). onnx/protobuf ghim bản để ra đúng sha256 trong ModelPack.
+          H5=sherpa-onnx-nemo-haas-ja-v1.5-int4
+          P5=haas-ja-v1.5
+          H5F="$P5-encoder.int4.onnx.gz $P5-encoder.int4.weights.gz $P5-decoder.int8.onnx $P5-joiner.int8.onnx $P5-LICENSE.txt"
+          if [ -n "$(for f in $H5F; do need $f && echo $f; done)" ]; then
+            curl -fsSL --retry 4 -o h5.tar.bz2 $B/asr-models/$H5.tar.bz2
+            chk d014f030941f2fb5743685f739773c6a5ce1a65a2843986d20a7f997a0dd8600 h5.tar.bz2
+            tar xjf h5.tar.bz2 && rm h5.tar.bz2
+            chk 988723e640db6731a6b362b2605018cd60b847c656a521c93f0ff47859b462ff $H5/encoder.int4.onnx
+            chk e2a15518a27915f00ad4d2ebbe1e179275e9687d150af751232871ed2cced000 $H5/encoder.int4.weights
+            chk 7c0b79d8e7191984aef2e41e30fd53e3e36c398ce8e9fbbbd621e11063064b2b $H5/joiner.int8.onnx
+            chk ec78b13c5d9f156cf0d5fdbd6b5aec5785680f319c92630c11d5d11b14b83a84 $H5/tokens.txt
+            python3 -m venv /tmp/onnx-env5 && /tmp/onnx-env5/bin/pip -q install onnx==1.24.0 protobuf==7.36.1
+            /tmp/onnx-env5/bin/python $GITHUB_WORKSPACE/tools/wrap_haas_ja.py $H5/decoder.int8.onnx $P5-decoder.int8.onnx
+            chk 89fcd645b0f276f909878d78ee4bcdad1c8dba6b28a8ae3c4deecec68f78b150 $P5-decoder.int8.onnx
+            mv $H5/joiner.int8.onnx $P5-joiner.int8.onnx
+            for x in encoder.int4.onnx encoder.int4.weights; do gzip -6 -n -c $H5/$x > $P5-$x.gz; rm $H5/$x; done
+            { echo "Haas-ja-v1.5 — Third Intelligence (https://huggingface.co/third-intelligence/Haas-ja-v1.5), Apache License 2.0."
+              echo "Files here: the 4-bit ONNX export by the sherpa-onnx project (Apache-2.0), release asset $H5.tar.bz2. CHANGED: the"
+              echo "decoder's mode input is wired to \"intended\" (tools/wrap_haas_ja.py); weights unchanged; encoder files gzipped."
+              echo; curl -fsSL --retry 4 $SHL; } > $P5-LICENSE.txt
+            up $H5F
+            rm -rf $H5 $P5-* /tmp/onnx-env5
+          fi
+
+          # Danh sách bản mới cho nút "Cập nhật" trong app (ModelNews đọc file này), chỉ tải lên khi có đổi
+          python3 $GITHUB_WORKSPACE/tools/check_models_json.py $GITHUB_WORKSPACE/ci/models.json "$(gh release view asr-models --repo $REPO --json assets -q '.assets[].name')"
+          curl -fsSL -o old-models.json https://github.com/$REPO/releases/download/asr-models/models.json || echo > old-models.json
+          cmp -s old-models.json $GITHUB_WORKSPACE/ci/models.json || gh release upload asr-models $GITHUB_WORKSPACE/ci/models.json --clobber --repo $REPO
+          rm -f old-models.json
+
           # Moonshine (Moonshine AI): tiếng Nhật, Hàn (tiny), Trung, Việt (base); bản quantized của sherpa-onnx (2026-02-27).
           # Mô hình không phải tiếng Anh theo Moonshine Community License (không thương mại) – Sơn dùng riêng.
           for spec in ja:tiny:86ece73812604b9b5f1274b4d1e6eec0d783b96088ff46d49e30a53f881cad73:9fcd9b71323a496b307e20dd305c4e9a1b533c7bedd6e4f660e974967dd60bb6 \

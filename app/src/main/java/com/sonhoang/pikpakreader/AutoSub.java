@@ -67,13 +67,13 @@ final class AutoSub implements SubEngine {
     static ModelPack pack(String target) { return VIET.equals(target) ? ModelPack.VIET : ModelPack.SENSEVOICE; }
 
     /**
-     * What Sơn chose to hear films with, when it is downloaded: "qwen3" or "nano" for every film, "tiny" (TinyASR, one
-     * small model a language; films of a language it has no model for go the automatic way); "" for the automatic choice.
+     * What Sơn chose to hear films with, when it is downloaded: "qwen3" or "nano" for every film, "haas" for every
+     * film as Japanese, "tiny" (TinyASR, one small model a language; films of a language it has no model for go the automatic way); "" for the automatic choice.
      */
     static String picked(Context c) {
         String a = Prefs.aiAsr(c);
         return "qwen3".equals(a) && ModelPack.QWEN3.ready(c) || "nano".equals(a) && ModelPack.NANO.ready(c)
-                || "tiny".equals(a) && ModelPack.anyTiny(c) ? a : "";
+                || "haas".equals(a) && ModelPack.HAAS.ready(c) || "tiny".equals(a) && ModelPack.anyTiny(c) ? a : "";
     }
 
     /** The model a film will need: the one Sơn chose for every film when it is there, else {@link #pack}. */
@@ -82,7 +82,8 @@ final class AutoSub implements SubEngine {
         // TinyASR needs no other model: a small detector that comes with it finds out the film's language
         if ("tiny".equals(p) && (!VIET.equals(target) || ModelPack.TINY_VI.ready(c)))
             return VIET.equals(target) ? ModelPack.TINY_VI : ModelPack.someTiny(c);
-        return "qwen3".equals(p) ? ModelPack.QWEN3 : "nano".equals(p) ? ModelPack.NANO : pack(target);
+        return "qwen3".equals(p) ? ModelPack.QWEN3 : "nano".equals(p) ? ModelPack.NANO
+                : "haas".equals(p) && !VIET.equals(target) ? ModelPack.HAAS : pack(target);
     }
 
     /**
@@ -262,14 +263,15 @@ final class AutoSub implements SubEngine {
         // so what SenseVoice heard (and its .srt) stays to compare with
         // never for a film SenseVoice heard as Chinese, Japanese or Korean: Parakeet would get it all wrong
         // Sơn chose one model to hear every film (Cài đặt › Phụ đề AI): Qwen3-ASR or Cohere Nano, kept apart
-        this.pick = cues ? "" : picked(ctx);
+        String pk = cues ? "" : picked(ctx);
+        this.pick = viet && "haas".equals(pk) ? "" : pk;      // it hears Japanese only
         this.tinyPick = "tiny".equals(pick);
         this.one = !pick.isEmpty() && !tinyPick;
         this.forcedPara = !cues && !viet && !one && !tinyPick && paraFilm(ctx, k) && ModelPack.PARAKEET.ready(ctx) && asianFilm(ctx, k) == null;
         // what each speech model heard is kept apart (SenseVoice keeps the old name, so its saved lines stay; "tiny2":
         // what TinyASR heard before it listened in pieces, 30/12/2026, had holes and is heard again)
         this.cacheFile = new File(AppDirs.keep(ctx, "autosub"),
-                sha1(cues ? "subs:" + k : one ? pick + ":" + k : tinyPick ? (viet ? "tiny-vi:" : "tiny2:") + k : viet ? "vi-zipformer:" + k : forcedPara ? "parakeet:" + k : k) + ".json");
+                sha1(cues ? "subs:" + k : one ? pick + ("haas".equals(pick) ? ModelPack.HAAS.version(ctx) : "") + ":" + k : tinyPick ? (viet ? "tiny-vi:" : "tiny2:") + k : viet ? "vi-zipformer:" + k : forcedPara ? "parakeet:" + k : k) + ".json");
         this.ahead = cues || allowAhead && (link != null || AudioAhead.suits(url) || AudioAhead.webAhead(ctx, url));
         if (!ahead && !cues && u.startsWith("http")) {
             // say why a web film is only heard while it plays (shown in the AI menu's status)
@@ -278,6 +280,7 @@ final class AutoSub implements SubEngine {
                     : u.contains(".m3u8") && !Ffmpeg.available(ctx) ? "bản này thiếu ffmpeg" : "link này không đọc trước được";
         }
         load();
+        if ("haas".equals(pick)) heardLang = "ja";
         long from = posMs;
         if (forcedPara) {
             // the language SenseVoice settled on for this film, if Parakeet hears it; else English
@@ -541,7 +544,7 @@ final class AutoSub implements SubEngine {
     private boolean ensureModel() {
         if (rec != null || tiny != null || ear != null) return true;
         if (loadError != null) return false;
-        CrashLog.mark(ctx, "mở mô hình nghe (" + ("nano".equals(pick) ? "Cohere Nano" : one ? "Qwen3-ASR" : tinyPick ? "TinyASR" : viet ? "Zipformer" : "SenseVoice và mô hình theo tiếng phim") + ")");
+        CrashLog.mark(ctx, "mở mô hình nghe (" + ("nano".equals(pick) ? "Cohere Nano" : "haas".equals(pick) ? "Haas-ja " + ModelPack.HAAS.version(ctx) : one ? "Qwen3-ASR" : tinyPick ? "TinyASR" : viet ? "Zipformer" : "SenseVoice và mô hình theo tiếng phim") + ")");
         try {
             // TinyASR: the language is known (kept from last time), or its own detector finds it out
             boolean asks = tinyPick && !viet && "auto".equals(heardLang);
@@ -549,9 +552,15 @@ final class AutoSub implements SubEngine {
                     : tinyPick && !viet ? ModelPack.someTiny(ctx) : viet ? ModelPack.VIET : ModelPack.SENSEVOICE;
             ModelPack vadPack = m;
             if (one) {
-                rec = makeAlt(pick, null);
+                if ("haas".equals(pick)) {
+                    vadPack = ModelPack.HAAS.file(ctx, "silero_vad.onnx").isFile() ? ModelPack.HAAS : ModelPack.SENSEVOICE;
+                    if (!vadPack.file(ctx, "silero_vad.onnx").isFile()) throw new IllegalStateException("cần cập nhật Haas-ja trong Cài đặt › Phụ đề");
+                    String tl = iso2(audioLang);
+                    if (!tl.isEmpty() && !"ja".equals(tl)) main.post(() -> ui.note("Bản âm thanh ghi " + langName(tl)
+                            + ", mà Haas-ja chỉ nghe được tiếng Nhật. Chữ sai thì đổi Bộ nghe trong menu Phụ đề AI"));
+                } else vadPack = "nano".equals(pick) ? ModelPack.NANO : ModelPack.QWEN3;
+                rec = makeAlt(pick, "haas".equals(pick) ? "ja" : null);
                 alt = pick;
-                vadPack = "nano".equals(pick) ? ModelPack.NANO : ModelPack.QWEN3;
                 if ("nano".equals(pick) && !viet && "auto".equals(heardLang)) {
                     // the audio track says the language: Nano is surer when told, most of all on short lines
                     String tl = iso2(audioLang);
@@ -828,9 +837,10 @@ final class AutoSub implements SubEngine {
             mc.setCohereTranscribe(q);
             mc.setTokens(m.file(ctx, "tokens.txt").getAbsolutePath());
         } else if ("haas".equals(kind)) {
+            haasLong = haasNew();
             ModelPack m = ModelPack.HAAS;
             OfflineTransducerModelConfig tc = new OfflineTransducerModelConfig();
-            tc.setEncoder(m.file(ctx, "encoder.int8.onnx").getAbsolutePath());
+            tc.setEncoder(m.file(ctx, haasNew() ? "encoder.int4.onnx" : "encoder.int8.onnx").getAbsolutePath());
             tc.setDecoder(m.file(ctx, "decoder.int8.onnx").getAbsolutePath());
             tc.setJoiner(m.file(ctx, "joiner.int8.onnx").getAbsolutePath());
             mc.setTransducer(tc);
@@ -865,19 +875,24 @@ final class AutoSub implements SubEngine {
         if ("haas".equals(kind)) redoAhead("haas");
     }
 
+    /** Haas-ja v1.5 or later is there: a 4-bit encoder, and as good with long lines as with short ones. */
+    private boolean haasNew() { return ModelPack.HAAS.file(ctx, "encoder.int4.onnx").isFile(); }
+
     private String vadPath;
     /** The voice detector in use cuts for Japanese. */
     private boolean vadShort;
+    /** {@link #haasNew} for the Haas-ja that hears now. */
+    private boolean haasLong;
 
     /**
      * Japanese talk runs on without a pause: past 4 s the detector takes a much shorter one, so a line ends where
      * the speaker does. Measured 28/12 on 5 recordings: longest line 12.1 -> 6.8 s, Haas-ja just as right; 3 s hurt.
      * Not for TinyASR and Cohere Nano, which hear better with more around the words (30/12, talk without pauses, wrong
-     * characters at 4 s -> 15 s: TinyASR 9.1 -> 6.1 %, Nano 8.7 -> 7.2 %; Haas-ja the other way, 5.3 -> 8.2 %). Heard
-     * while it plays, a line that long would come too late: short for every model then.
+     * characters at 4 s -> 15 s: TinyASR 9.1 -> 6.1 %, Nano 8.7 -> 7.2 %; Haas-ja v1.0 the other way, 5.3 -> 8.2 %,
+     * v1.5 the same at both and better in talk between people). Heard while it plays, a line that long would come too late: short for every model then.
      */
     private boolean shortLines() {
-        return !viet && "ja".equals(heardLang) && !(ahead && (tiny != null || "nano".equals(alt)));
+        return !viet && "ja".equals(heardLang) && !(ahead && (tiny != null || "nano".equals(alt) || "haas".equals(alt) && haasLong));
     }
 
     private Vad makeVad(boolean ja) {
@@ -1986,6 +2001,7 @@ final class AutoSub implements SubEngine {
     private String savedBy() {
         if (alt != null || para) return engineName();
         if ("nano".equals(pick)) return "Cohere Nano";
+        if ("haas".equals(pick)) return "Haas-ja";
         if ("qwen3".equals(pick)) return "Qwen3-ASR";
         if (viet) return tinyPick ? "TinyASR" : engineName();
         return "tiny".equals(cacheAsr) ? "TinyASR" : "haas".equals(cacheAsr) ? "Haas-ja" : "parakeet".equals(cacheAsr) ? "Parakeet" : engineName();

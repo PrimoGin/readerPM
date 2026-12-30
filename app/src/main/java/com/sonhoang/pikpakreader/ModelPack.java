@@ -43,6 +43,25 @@ final class ModelPack {
         }
     }
 
+    /**
+     * One version of a model. A newer one is downloaded into a folder of its own and the old one goes only when the new
+     * one is whole, so a film can be heard all the time.
+     */
+    static final class Edition {
+        /** Counts up: the higher one is newer. */
+        final int n;
+        /** "v1.5"; "" for a model that has had one version only. */
+        final String name;
+        /** Its folder inside the model's; "" is the model's folder itself. */
+        final String folder;
+        final String downloadSize, note;
+        final Part[] parts;
+        Edition(int n, String name, String folder, String downloadSize, String note, Part... parts) {
+            this.n = n; this.name = name; this.folder = folder; this.downloadSize = downloadSize; this.note = note;
+            this.parts = parts;
+        }
+    }
+
     // ------------------------------------------------------------------ the packs
 
     /** SenseVoice (Chinese, English, Japanese, Korean, Cantonese) + the Silero voice detector. */
@@ -138,21 +157,35 @@ final class ModelPack {
                     "178e6ab1e93f4e3f19fcaef52d7051c18fa948ada3546018881d6beee968d04a", true, 459_800_000L));
 
     /**
-     * Haas-ja-v1.0 (Third Intelligence, Apache-2.0; Parakeet-TDT with a Kimi Delta Attention prediction network),
-     * int8 export of sherpa-onnx (needs 2.0.4): the most exact open Japanese model of its makers' test. Used by
-     * itself once SenseVoice has settled a film on Japanese, as Parakeet is for English.
+     * Haas-ja (Third Intelligence, Apache-2.0; Parakeet-TDT with a Kimi Delta Attention prediction network): hears only
+     * Japanese. Used by itself once SenseVoice has settled a film on Japanese, as Parakeet is for English, or for every
+     * film when Sơn picks it. v1.5 (18/12/2026): sherpa-onnx's 4-bit export, decoder wired by tools/wrap_haas_ja.py to
+     * leave out "um" and false starts. Made-up talk, wrong characters against v1.0: 11.5 -> 8.6 % (15cl in HANDOFF).
      */
     static final ModelPack HAAS = new ModelPack("haas", "Haas-ja (tiếng Nhật)",
-            "nghe phim tiếng Nhật chính xác hơn SenseVoice, tự đổi sang khi phim là tiếng Nhật",
-            "asr-models", "khoảng 660 MB", "khoảng 660 MB",
-            Part.plain("haas-ja-tokens.txt", "tokens.txt", 28_704L,
-                    "ec78b13c5d9f156cf0d5fdbd6b5aec5785680f319c92630c11d5d11b14b83a84"),
-            Part.plain("haas-ja-decoder.int8.onnx", "decoder.int8.onnx", 3_999_407L,
-                    "908f927904f173b887df5c8b856a0111b813371f92971084ec8bc1eaff996dfa"),
-            Part.plain("haas-ja-joiner.int8.onnx", "joiner.int8.onnx", 3_057_993L,
-                    "bbd7583a0cad71cc5314d2076057cf7a36de62f9298f708211d9584a6dbbf196"),
-            Part.plain("haas-ja-encoder.int8.onnx", "encoder.int8.onnx", 652_283_116L,
-                    "3c9223f05eb8fb24901709c8b56cfe56459fa01f6702c824085ca16fd979e16f"));
+            "nghe phim tiếng Nhật chính xác hơn SenseVoice, tự đổi sang khi phim là tiếng Nhật", "asr-models",
+            new Edition(2, "v1.5", "v1.5", "khoảng 335 MB", "nghe hội thoại tốt hơn, nhẹ hơn, bỏ tiếng ậm ừ",
+                    SILERO,
+                    Part.plain("haas-ja-tokens.txt", "tokens.txt", 28_704L,
+                            "ec78b13c5d9f156cf0d5fdbd6b5aec5785680f319c92630c11d5d11b14b83a84"),
+                    Part.plain("haas-ja-v1.5-decoder.int8.onnx", "decoder.int8.onnx", 4_001_073L,
+                            "89fcd645b0f276f909878d78ee4bcdad1c8dba6b28a8ae3c4deecec68f78b150"),
+                    Part.plain("haas-ja-v1.5-joiner.int8.onnx", "joiner.int8.onnx", 3_057_993L,
+                            "7c0b79d8e7191984aef2e41e30fd53e3e36c398ce8e9fbbbd621e11063064b2b"),
+                    // the encoder's graph names its weights file: both keep their names, side by side
+                    new Part("haas-ja-v1.5-encoder.int4.onnx.gz", "encoder.int4.onnx", 41_939_117L,
+                            "988723e640db6731a6b362b2605018cd60b847c656a521c93f0ff47859b462ff", true, 37_347_118L),
+                    new Part("haas-ja-v1.5-encoder.int4.weights.gz", "encoder.int4.weights", 346_660_864L,
+                            "e2a15518a27915f00ad4d2ebbe1e179275e9687d150af751232871ed2cced000", true, 290_280_557L)),
+            new Edition(1, "v1.0", "", "khoảng 660 MB", "",
+                    Part.plain("haas-ja-tokens.txt", "tokens.txt", 28_704L,
+                            "ec78b13c5d9f156cf0d5fdbd6b5aec5785680f319c92630c11d5d11b14b83a84"),
+                    Part.plain("haas-ja-decoder.int8.onnx", "decoder.int8.onnx", 3_999_407L,
+                            "908f927904f173b887df5c8b856a0111b813371f92971084ec8bc1eaff996dfa"),
+                    Part.plain("haas-ja-joiner.int8.onnx", "joiner.int8.onnx", 3_057_993L,
+                            "bbd7583a0cad71cc5314d2076057cf7a36de62f9298f708211d9584a6dbbf196"),
+                    Part.plain("haas-ja-encoder.int8.onnx", "encoder.int8.onnx", 652_283_116L,
+                            "3c9223f05eb8fb24901709c8b56cfe56459fa01f6702c824085ca16fd979e16f")));
 
     private static final String MOON_TOKENS = "2870d843e14c1e187bf1913a521562a63b53933814bd7f2145120468f494a049";
 
@@ -253,8 +286,14 @@ final class ModelPack {
         void on(long got, long total, boolean done, String error);
     }
 
-    final String id, title, use, release, downloadSize, diskSize;
-    private final Part[] parts;
+    final String id, title, use, release;
+    /** The versions this app knows, the newest first. */
+    private final Edition[] own;
+    /** A newer one from {@link ModelNews}, or null. */
+    private volatile Edition offered;
+    /** One from there that is on the phone, read from its folder: known also when the list no longer has it. */
+    private volatile Edition kept;
+    private volatile boolean keptRead;
 
     private static final Handler MAIN = new Handler(Looper.getMainLooper());
     private final CopyOnWriteArrayList<Listener> listeners = new CopyOnWriteArrayList<>();
@@ -265,8 +304,74 @@ final class ModelPack {
 
     private ModelPack(String id, String title, String use, String release, String downloadSize, String diskSize,
                       Part... parts) {
-        this.id = id; this.title = title; this.use = use; this.release = release;
-        this.downloadSize = downloadSize; this.diskSize = diskSize; this.parts = parts;
+        this(id, title, use, release, new Edition(1, "", "", downloadSize, "", parts));
+    }
+
+    private ModelPack(String id, String title, String use, String release, Edition... own) {
+        this.id = id; this.title = title; this.use = use; this.release = release; this.own = own;
+    }
+
+    void offer(Edition e) { offered = e; }
+
+    /** The title without what stands in brackets. */
+    String shortTitle() { return title.replaceAll("\\s*\\(.*", ""); }
+
+    /** The version a download gets. */
+    Edition newest() {
+        Edition e = offered;
+        return e != null && e.n > own[0].n ? e : own[0];
+    }
+
+    String downloadSize() { return newest().downloadSize; }
+
+    /** The version in use: the newest one that is whole; null when there is none. */
+    private Edition active(Context c) {
+        if (!keptRead) readKept(c);
+        Edition best = null;
+        Edition[] more = {offered, kept};
+        for (Edition e : more) if (e != null && (best == null || e.n > best.n) && whole(c, e)) best = e;
+        for (Edition e : own) if ((best == null || e.n > best.n) && whole(c, e)) best = e;
+        return best;
+    }
+
+    /** The version in use ("v1.5"), "" when it has no name. */
+    String version(Context c) {
+        Edition e = active(c);
+        return e == null ? "" : e.name;
+    }
+
+    /** A newer version than the one on the phone, or null (also when none is there). */
+    Edition update(Context c) {
+        ModelNews.load(c);
+        Edition on = active(c), e = newest();
+        return on != null && e.n > on.n ? e : null;
+    }
+
+    private static final String KEPT = "edition.json";
+
+    private void readKept(Context c) {
+        keptRead = true;
+        File[] fs = dir(c).listFiles(File::isDirectory);
+        if (fs != null) for (File f : fs) try (InputStream in = new FileInputStream(new File(f, KEPT))) {
+            Edition e = ModelNews.edition(new org.json.JSONObject(PikPakApi.readAll(in)));
+            if (e != null && e.folder.equals(f.getName()) && (kept == null || e.n > kept.n)) kept = e;
+        } catch (Exception ignored) { }
+    }
+
+    private static void writeKept(File d, Edition e) throws Exception {
+        org.json.JSONArray a = new org.json.JSONArray();
+        for (Part p : e.parts) a.put(new org.json.JSONObject().put("asset", p.asset).put("local", p.local).put("size", p.size)
+                .put("sha256", p.sha).put("gz", p.gz).put("transfer", p.transfer));
+        AppDirs.writeAtomic(new File(d, KEPT), new org.json.JSONObject().put("n", e.n).put("name", e.name).put("size", e.downloadSize)
+                .put("note", e.note).put("parts", a).toString().getBytes(StandardCharsets.UTF_8));
+    }
+
+    private File dir(Context c, Edition e) { return e.folder.isEmpty() ? dir(c) : new File(dir(c), e.folder); }
+
+    private boolean whole(Context c, Edition e) {
+        File d = dir(c, e);
+        for (Part p : e.parts) if (!have(d, p)) return false;
+        return true;
     }
 
     /** The folder that holds every model: Android/data/…/files/models. */
@@ -318,12 +423,15 @@ final class ModelPack {
         return d;
     }
 
-    File file(Context c, String local) { return new File(dir(c), local); }
+    /** A file of the version in use. */
+    File file(Context c, String local) {
+        Edition e = active(c);
+        return new File(dir(c, e == null ? newest() : e), local);
+    }
 
     /** All files there and whole (each was checked by SHA-256 when it was downloaded). */
     boolean ready(Context c) {
-        for (Part p : parts) if (!have(dir(c), p)) return false;
-        return true;
+        return active(c) != null;
     }
 
     private static boolean have(File d, Part p) {
@@ -343,10 +451,23 @@ final class ModelPack {
     boolean downloading() { return job != null; }
 
     long onDisk(Context c) {
+        return size(dir(c));
+    }
+
+    private static long size(File d) {
         long n = 0;
-        File[] fs = dir(c).listFiles();
-        if (fs != null) for (File f : fs) n += f.length();
+        File[] fs = d.listFiles();
+        if (fs != null) for (File f : fs) n += f.isDirectory() ? size(f) : f.length();
         return n;
+    }
+
+    private static void wipe(File d) {
+        File[] fs = d.listFiles();
+        if (fs != null) for (File f : fs) {
+            if (f.isDirectory()) wipe(f);
+            //noinspection ResultOfMethodCallIgnored
+            f.delete();
+        }
     }
 
     /** For the settings row. */
@@ -356,10 +477,12 @@ final class ModelPack {
             return t > 0 ? "Đang tải " + Math.min(100, got * 100 / t) + "% (" + App.humanSize(got) + " / "
                     + App.humanSize(t) + ")" : "Đang tải…";
         }
-        if (ready(c)) return "Đã tải · " + App.humanSize(onDisk(c)) + " trên máy";
         String e = lastError;
+        Edition on = active(c);
+        if (on != null) return (e != null ? "Lỗi lần trước: " + e + " · " : "") + "Đã tải" + (on.name.isEmpty() ? "" : " bản " + on.name)
+                + " · " + App.humanSize(onDisk(c)) + " trên máy";
         long part = onDisk(c);
-        return (e != null ? "Lỗi lần trước: " + e + " · " : "") + "Chưa tải · tải về " + downloadSize
+        return (e != null ? "Lỗi lần trước: " + e + " · " : "") + "Chưa tải · tải về " + downloadSize()
                 + (part > 0 ? " · đã có " + App.humanSize(part) + ", tải tiếp từ đó" : "");
     }
 
@@ -372,17 +495,25 @@ final class ModelPack {
         Context c = ctx.getApplicationContext();
         cancel = false;
         lastError = null;
+        Edition want = newest();
         Thread t = new Thread(() -> {
             String err = null;
+            boolean whole = false;
             try {
-                fetchAll(c);
+                fetchAll(c, want);
+                if (want == offered) {
+                    writeKept(dir(c, want), want);
+                    kept = want;
+                }
+                whole = true;
+                dropOthers(c, want);
             } catch (Exception e) {
                 err = cancel ? null : App.errorText(e);
             } finally {
                 lastError = err;
                 job = null;
                 final String fe = err;
-                final boolean ok = ready(c);
+                final boolean ok = whole;
                 MAIN.post(() -> { for (Listener l : listeners) l.on(got, total, ok, fe); });
             }
         }, "model-download-" + id);
@@ -396,20 +527,34 @@ final class ModelPack {
     void delete(Context c) {
         cancel();
         if (this == HYMT) LocalMt.release();
+        wipe(dir(c));
+        kept = null;
+    }
+
+    /** The new version is whole: the old one's files go. (A film being heard with it keeps its open files.) */
+    private void dropOthers(Context c, Edition e) {
+        if (e.folder.isEmpty()) return;
         File[] fs = dir(c).listFiles();
-        if (fs != null) for (File f : fs) //noinspection ResultOfMethodCallIgnored
+        if (fs != null) for (File f : fs) {
+            if (f.getName().equals(e.folder)) continue;
+            if (f.isDirectory()) wipe(f);
+            //noinspection ResultOfMethodCallIgnored
             f.delete();
+        }
     }
 
     // ------------------------------------------------------------------ download
 
-    private void fetchAll(Context c) throws Exception {
+    private void fetchAll(Context c, Edition want) throws Exception {
+        Part[] parts = want.parts;
         OkHttpClient http = new OkHttpClient.Builder()
                 .connectTimeout(20, TimeUnit.SECONDS)
                 .readTimeout(60, TimeUnit.SECONDS)
                 .followRedirects(true)
                 .build();
-        File d = dir(c);
+        File d = dir(c, want);
+        //noinspection ResultOfMethodCallIgnored
+        d.mkdirs();
         long all = 0, have = 0;
         for (Part p : parts) {
             all += p.transfer;

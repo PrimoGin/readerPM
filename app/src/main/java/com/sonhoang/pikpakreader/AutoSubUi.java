@@ -71,13 +71,15 @@ final class AutoSubUi {
                 restart.run();
             });
 
-        if (ModelPack.QWEN3.ready(m.context()) || ModelPack.NANO.ready(m.context()) || ModelPack.anyTiny(m.context())) {
+        if (ModelPack.HAAS.ready(m.context()) || ModelPack.QWEN3.ready(m.context()) || ModelPack.NANO.ready(m.context()) || ModelPack.anyTiny(m.context())) {
             // Sơn 20/12: switch the hearing model to compare (each keeps its own lines and .srt)
             android.content.Context mc = m.context();
             String on = AutoSub.picked(mc);
             m.section("Bộ nghe");
             m.item(R.drawable.ic_subtitles, 0, "Tự chọn", "SenseVoice, rồi Parakeet / Haas-ja / Moonshine theo tiếng của phim",
                     on.isEmpty(), false, () -> hearBy(mc, "auto", current, restart));
+            if (ModelPack.HAAS.ready(mc)) m.item(R.drawable.ic_subtitles, 0, ("Haas-ja " + ModelPack.HAAS.version(mc)).trim(),
+                    "Chỉ cho phim tiếng Nhật, nghe luôn không cần nhận tiếng", "haas".equals(on), false, () -> hearBy(mc, "haas", current, restart));
             if (ModelPack.anyTiny(mc)) m.item(R.drawable.ic_subtitles, 0, "TinyASR", tinyNames(mc) + " · rất nhẹ, nhận bảng tên riêng",
                     "tiny".equals(on), false, () -> hearBy(mc, "tiny", current, restart));
             if (ModelPack.NANO.ready(mc)) m.item(R.drawable.ic_subtitles, 0, "Cohere Nano",
@@ -98,7 +100,7 @@ final class AutoSubUi {
                         : "Chưa có khoá Groq",
                 "groq".equals(eng), false, () -> choose(c, "groq", current, restart));
         m.item(R.drawable.ic_translate, 0, "Hy-MT3 trên máy", ModelPack.HYMT.ready(c) ? "Không cần mạng · chậm hơn Gemini"
-                : "Chưa tải (" + ModelPack.HYMT.downloadSize + ")", local, false, () -> choose(c, "local", current, restart));
+                : "Chưa tải (" + ModelPack.HYMT.downloadSize() + ")", local, false, () -> choose(c, "local", current, restart));
     }
 
     /** "Lưu phụ đề hiện có", while the phone's own subtitles are on: also for a film that is not done yet. */
@@ -131,7 +133,7 @@ final class AutoSubUi {
         if (engine.equals(LocalMt.engine(c))) return;
         if (local && !ModelPack.HYMT.ready(c)) {
             if (a != null) askDownload(a, ModelPack.HYMT, "Cần tải Hy-MT3",
-                    "Dịch trên máy cần tải Hy-MT3 một lần " + ModelPack.HYMT.downloadSize
+                    "Dịch trên máy cần tải Hy-MT3 một lần " + ModelPack.HYMT.downloadSize()
                             + " (nên dùng Wi-Fi). Tải xong thì chọn lại Hy-MT3 ở đây.");
             return;
         }
@@ -168,7 +170,7 @@ final class AutoSubUi {
         ModelPack asr = AutoSub.pack(a, target);
         if (!AutoSub.fromSubs(target) && !asr.ready(a)) {
             askDownload(a, asr, "Cần tải mô hình nhận giọng",
-                    "Phụ đề trên máy cần mô hình " + asr.title + " (" + asr.use + "), tải một lần " + asr.downloadSize
+                    "Phụ đề trên máy cần mô hình " + asr.title + " (" + asr.use + "), tải một lần " + asr.downloadSize()
                             + ". Không dùng nữa thì xoá trong Cài đặt › Phụ đề.");
             return false;
         }
@@ -176,7 +178,7 @@ final class AutoSubUi {
             if (LocalMt.chosen(a)) {
                 if (!ModelPack.HYMT.ready(a)) {
                     askDownload(a, ModelPack.HYMT, "Cần tải bộ dịch trên máy",
-                            "Anh chọn dịch trên máy bằng Hy-MT3, cần tải một lần " + ModelPack.HYMT.downloadSize
+                            "Anh chọn dịch trên máy bằng Hy-MT3, cần tải một lần " + ModelPack.HYMT.downloadSize()
                                     + " (nên dùng Wi-Fi). Hoặc chọn Gemini ở mục Bộ dịch trong menu này.");
                     return false;
                 }

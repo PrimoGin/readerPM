@@ -9,6 +9,7 @@ Tài liệu bàn giao cho phiên làm việc sau. Viết ngày 16/12/2026, cập
 ## 0. Bắt đầu ở đây (cập nhật 26/12/2026 12:55) – đọc trước nhất
 
 ### ▶ Trạng thái mới nhất (26/12/2026 18:40) – đọc cái này trước
+- **30/12 Đang dựng bản thử (Sơn 22:19):** Haas-ja v1.5, chọn thẳng Haas-ja, nút Cập nhật mô hình (15cm).
 - **30/12 20:44 Bản thử hiện tại (tag `test`):** run `52762101240`, commit `671ed41`, arm64 97.499.789 B, cùng chứng chỉ; số bản vẫn 4.9.1/57 (tải cài tay). Thêm TinyASR nghe từng mẩu (15ck). Sơn đã thử, kết quả ở cuối 15ck: khá hơn nhưng còn kém Cohere. Còn chờ thử tai nghe và cuộc gọi, lặp đoạn, phụ đề của trang. Chưa vào `main`.
 - **30/12 18:46 Bản thử trước:** run `52743000029`, commit `d381376`, arm64 97.498.961 B, cùng chứng chỉ; số bản vẫn 4.9.1/57 (tải cài tay). Thêm nút "Lưu phụ đề hiện có" (15ci). Sơn đã gửi file, kết quả ở 15cj: TinyASR nghe sót hơn nửa số chữ; chờ Sơn chọn cách sửa. Chưa vào `main`.
 - **30/12 16:30 Bản thử trước:** run `52721319647`, commit `2d5c7d8`, arm64 97.498.101 B, cùng chứng chỉ; số bản vẫn 4.9.1/57 (tải cài tay). Thêm: gỡ màn hình khoá (15cg), câu tiếng Nhật dài hơn cho TinyASR và Nano (15ch). Đã mở APK: không còn `PlayService`. **Chờ Sơn thử:** nghe lại phim Nhật bằng TinyASR, tai nghe và cuộc gọi, lặp đoạn, phụ đề của trang. Chưa vào `main`.
@@ -1306,6 +1307,14 @@ Mã 15cd vẫn cần SenseVoice cho phim nước ngoài (khoảng 12 câu đầu
 - Đo ở đây (mẫu nhỏ): 5 câu đọc rõ, chữ sai %, sạch/ồn 10/ồn 5: v1.0 4,5/4,5/4,5; v1.5 int8 6,1/4,5/4,5; v1.5 int4 4,5/4,5/4,5; Nano 6,6/6,6/6,6. Hội thoại ghép (`run15.py`, `run16.py`; mốc là chữ máy nghe từng lượt, không phải bản chép tay), câu 15 s: v1.0 11,5; v1.5 int8 10,5 (kiểu "intended" 7,2); v1.5 int4 8,8 (8,6); Nano 11,4. v1.5 nghe câu 15 s tốt hơn câu 4 s, nên nếu đổi thì `shortLines()` cho nó dùng 15 s.
 - Không có bản mới: sherpa-onnx (2.0.4), TinyASR (vẫn `c2e03f2`). sherpa-onnx bản sau 2.0.4 sẽ tự hỗ trợ TinyASR và Haas v1.5.
 - Mới nhưng chưa dùng được: Kanaria v1.0 (Parakeet Inc, 262 triệu tham số, tiếng Nhật, ngang Haas v1.0 mà nhanh hơn), chưa có trong sherpa-onnx.
+
+### 15cm. Haas-ja v1.5, chọn thẳng Haas-ja, nút "Cập nhật" mô hình, lịch dò (30/12/2026 22:19, Sơn: "Ok làm đi rồi build luôn nhé, mai anh test")
+- **Lịch dò:** việc hẹn giờ "Dò bản mới mô hình readerPM" (id `trig_01L5r8sLgPNjVTyj9t51W66H`), 7:34 sáng thứ Hai giờ VN, chỉ đọc và báo, so với `docs/MO-HINH.md`. **Đổi mô hình thì sửa file đó.**
+- **`ModelPack.Edition`:** một mô hình có nhiều bản. Bản mới tải vào thư mục con riêng (`models/haas/v1.5/`), đủ và đúng sha256 mới xoá bản cũ; tải đứt thì bản cũ vẫn chạy. `active()` chọn bản mới nhất đủ file. `onDisk` và `delete` giờ tính cả thư mục con (trước đây sót `tokenizer/` của Qwen3).
+- **`ModelNews`:** đọc `models.json` trên release `asr-models` (từ `ci/models.json`) khi mở trang mô hình trong Cài đặt, tối đa 2 lần mỗi ngày. Bản cùng kiểu thì không cần dựng app; cách làm ở `docs/MO-HINH.md`.
+- **Haas-ja v1.5:** bản 4 bit, tải khoảng 335 MB, 396 MB trên máy (v1.0: 660). Bộ giải mã bọc bằng `tools/wrap_haas_ja.py`, nối cứng "intended" (bỏ ậm ừ, nói vấp). ONNX Runtime 1.28.2 trong AAR có `MatMulNBits` (xem chuỗi trong .so), nhưng CHƯA chạy thử trên điện thoại. Đọc liền: sai 4,5–5,3% ở cả câu 4 s lẫn 15 s, nên `shortLines()` cho v1.5 dùng 15 s khi nghe trước; v1.0 giữ 4 s.
+- **Bộ nghe "Haas-ja"** (`ai_asr` = `haas`): phim nào cũng nghe như tiếng Nhật, không cần SenseVoice (bản v1.5 kèm bộ dò giọng); câu đã nghe giữ riêng theo bản. Bản âm thanh ghi tiếng khác thì nhắc một câu. "Tự chọn" vẫn tự dùng Haas-ja khi SenseVoice nhận ra tiếng Nhật.
+- Kiểm: lớp `ModelPack`, `ModelNews` thật với file thật (`tools/tests/models/`, cần gson của gradle): cập nhật, đứt mạng, bản từ danh sách, mục sai, xoá.
 
 ## 16. PlayerM: trình phát cho máy tính (Windows), dự án mới (19/12/2026, đang bàn, chưa có mã)
 - **Sơn chốt (12:29–12:32):** làm một trình phát cho máy tính có (a) phụ đề AI theo các mô hình như readerPM, (b) phát phim từ NAS SMB, (c) phát phim PikPak, đăng nhập bằng ô nhỏ trong menu **Sửa** của trình phát. Máy của Sơn chạy **Windows**. Tách **repo mới** (Sơn tạo, gợi ý tên `PrimoGin/PlayerM`, private). Tên app: **PlayerM**.

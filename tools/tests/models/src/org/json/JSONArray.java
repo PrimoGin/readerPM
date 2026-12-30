@@ -1,0 +1,1 @@
+package org.json; import com.google.gson.*; public class JSONArray { JsonArray a; public JSONArray(){a=new JsonArray();} JSONArray(JsonArray x){a=x;} public int length(){return a.size();} public JSONObject getJSONObject(int i) throws JSONException { return new JSONObject(a.get(i).getAsJsonObject()); } public JSONArray put(Object v){ a.add(((JSONObject)v).o); return this; } }

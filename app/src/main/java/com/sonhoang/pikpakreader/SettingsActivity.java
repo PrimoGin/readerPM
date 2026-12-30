@@ -420,6 +420,7 @@ public class SettingsActivity extends AppCompatActivity {
             if (!isFinishing()) build();
         };
         for (ModelPack m : ModelPack.ALL) m.listen(modelListen);
+        ModelNews.check(this, () -> { if (!isFinishing()) build(); });
     }
 
     private void note(String text) {
@@ -477,6 +478,12 @@ public class SettingsActivity extends AppCompatActivity {
                 () -> openPage("sub_local")));
     }
 
+    private String updateText(ModelPack m, ModelPack.Edition next) {
+        String on = m.version(this);
+        return (on.isEmpty() ? "" : "Đang dùng " + on + " · ") + "tải " + next.downloadSize + (next.note.isEmpty() ? "" : " · " + next.note)
+                + " · bản cũ vẫn dùng được tới khi tải xong";
+    }
+
     /** Download / stop and delete rows of one model. */
     private void modelRows(LinearLayout g, ModelPack m, String deleteNote) {
         boolean ready = m.ready(this), busy = m.downloading();
@@ -488,6 +495,9 @@ public class SettingsActivity extends AppCompatActivity {
                     else m.download(this);
                     build();
                 }));
+        ModelPack.Edition next = busy ? null : m.update(this);
+        if (next != null) Ui.addRow(this, g, Ui.row(this, R.drawable.ic_refresh, "Cập nhật " + m.shortTitle() + " lên " + next.name,
+                updateText(m, next), null, false, () -> { m.download(this); build(); }));
         long disk = m.onDisk(this);
         if (ready || disk > 0)
             Ui.addRow(this, g, Ui.row(this, R.drawable.ic_delete, "Xoá " + m.title,
@@ -505,6 +515,8 @@ public class SettingsActivity extends AppCompatActivity {
         note("Máy tự nghe tiếng phim và viết phụ đề, không cần PikPak. Phim trên máy, NAS, Telegram, torrent được nghe "
                 + "trước hình nên câu có sẵn khi tới; phim PikPak và phim web (HLS) cũng nghe trước tối đa 20 phút. Luồng phát trực tiếp "
                 + "hay trang không cho đọc trước thì câu hiện sau lời nói một chút.");
+        String news = ModelNews.waiting(this);
+        if (!news.isEmpty()) note("Có bản mới: " + news + ". Bấm Cập nhật ở mục của mô hình đó.");
         section("Phim tiếng Việt (Zipformer)");
         modelRows(group(), ModelPack.VIET, "Mục Phim tiếng Việt sẽ không chạy cho đến khi tải lại. Câu đã nghe của các phim vẫn giữ.");
         section("Phim nước ngoài (SenseVoice)");
@@ -521,7 +533,8 @@ public class SettingsActivity extends AppCompatActivity {
         section("Phim tiếng Nhật (Haas-ja, không bắt buộc)");
         modelRows(group(), ModelPack.HAAS, "Phim tiếng Nhật sẽ quay lại nghe bằng SenseVoice. Câu đã nghe của các phim vẫn giữ.");
         note("Có Haas-ja thì khi SenseVoice nhận ra phim nói tiếng Nhật, app tự chuyển sang Haas-ja và nghe lại từ chỗ đang xem "
-                + "(như Parakeet với tiếng Anh). Haas-ja-v1.0 của Third Intelligence, giấy phép Apache 2.0.");
+                + "(như Parakeet với tiếng Anh). Hoặc chọn thẳng Haas-ja ở Bộ nghe phim, khi đó phim nào cũng được nghe như "
+                + "tiếng Nhật và không cần SenseVoice. Haas-ja của Third Intelligence, giấy phép Apache 2.0.");
 
         // Sơn 23/12/2026: Cohere Nano, a third choice beside Qwen3-ASR
         section("Bộ nghe phim");
@@ -529,17 +542,19 @@ public class SettingsActivity extends AppCompatActivity {
         Ui.addRow(this, group(), Ui.row(this, R.drawable.ic_subtitles, "Bộ nghe phim",
                 one.isEmpty() ? "Tự chọn: SenseVoice, rồi Parakeet / Haas-ja / Moonshine theo tiếng của phim"
                         : "tiny".equals(one) ? "TinyASR · " + AutoSubUi.tinyNames(this) + " · phim tiếng khác thì tự chọn"
+                        : "haas".equals(one) ? "Haas-ja " + ModelPack.HAAS.version(this) + " · chỉ nghe được phim tiếng Nhật"
                         : ("nano".equals(one) ? "Cohere Nano" : "Qwen3-ASR") + " cho mọi phim (cả phim tiếng Việt)",
                 null, false, () -> new androidx.appcompat.app.AlertDialog.Builder(this).setTitle("Bộ nghe phim")
                         .setSingleChoiceItems(new String[]{"Tự chọn (SenseVoice, Parakeet, Haas-ja, Moonshine)",
                                 "Cohere Nano cho mọi phim", "Qwen3-ASR cho mọi phim",
-                                "TinyASR (các tiếng đã tải)"},
-                                "nano".equals(one) ? 1 : "qwen3".equals(one) ? 2 : "tiny".equals(one) ? 3 : 0, (d, w) -> {
+                                "TinyASR (các tiếng đã tải)", "Haas-ja (chỉ phim tiếng Nhật)"},
+                                "nano".equals(one) ? 1 : "qwen3".equals(one) ? 2 : "tiny".equals(one) ? 3 : "haas".equals(one) ? 4 : 0, (d, w) -> {
                             if (w == 1 && !ModelPack.NANO.ready(this)) Toasts.show(this, "Tải Cohere Nano ở dưới trước");
                             else if (w == 2 && !ModelPack.QWEN3.ready(this)) Toasts.show(this, "Tải Qwen3-ASR ở dưới trước");
                             else if (w == 3 && !ModelPack.anyTiny(this)) Toasts.show(this, TinyAsr.available()
                                     ? "Tải TinyASR ở dưới trước" : "Bản app này thiếu bộ chạy TinyASR");
-                            else Prefs.setAiAsr(this, w == 1 ? "nano" : w == 2 ? "qwen3" : w == 3 ? "tiny" : "auto");
+                            else if (w == 4 && !ModelPack.HAAS.ready(this)) Toasts.show(this, "Tải Haas-ja ở trên trước");
+                            else Prefs.setAiAsr(this, w == 1 ? "nano" : w == 2 ? "qwen3" : w == 3 ? "tiny" : w == 4 ? "haas" : "auto");
                             d.dismiss();
                             build();
                         })
@@ -701,14 +716,17 @@ public class SettingsActivity extends AppCompatActivity {
         g = group();
         for (ModelPack m : ModelPack.ALL) {
             long disk = m.onDisk(this);
-            String st = m.downloading() ? m.summary(this) : m.ready(this) ? "Đã tải · " + App.humanSize(disk)
-                    : disk > 0 ? "Tải dở · " + App.humanSize(disk) : "Chưa tải · " + m.downloadSize;
+            ModelPack.Edition next = m.downloading() ? null : m.update(this);
+            String st = m.downloading() ? m.summary(this) : m.ready(this) ? "Đã tải" + (" " + m.version(this)).replaceAll(" $", "") + " · "
+                    + App.humanSize(disk) + (next != null ? " · có bản mới " + next.name : "")
+                    : disk > 0 ? "Tải dở · " + App.humanSize(disk) : "Chưa tải · " + m.downloadSize();
             Ui.addRow(this, g, Ui.row(this, R.drawable.ic_folder, m.title + "  ·  " + m.id + "/", st + " · " + m.use,
                     null, false, () -> {
                         java.util.List<String> ol = new java.util.ArrayList<>();
                         ol.add("Mở thư mục");
                         if (m.downloading()) ol.add("Dừng tải");
                         else if (!m.ready(this)) ol.add(disk > 0 ? "Tải tiếp" : "Tải");
+                        else if (next != null) ol.add("Cập nhật");
                         if (disk > 0) ol.add("Xoá");
                         String[] opts = ol.toArray(new String[0]);
                         new androidx.appcompat.app.AlertDialog.Builder(this)
@@ -719,7 +737,7 @@ public class SettingsActivity extends AppCompatActivity {
                                         startActivity(new android.content.Intent(this, LocalFilesActivity.class)
                                                 .putExtra("dir", m.dir(this).getAbsolutePath()).putExtra("title", m.title));
                                     } else if (o.equals("Dừng tải")) { m.cancel(); build(); }
-                                    else if (o.equals("Tải") || o.equals("Tải tiếp")) { m.download(this); build(); }
+                                    else if (o.equals("Tải") || o.equals("Tải tiếp") || o.equals("Cập nhật")) { m.download(this); build(); }
                                     else if (o.equals("Xoá")) {
                                         new androidx.appcompat.app.AlertDialog.Builder(this)
                                                 .setTitle("Xoá " + m.title + "?")

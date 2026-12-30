@@ -1,0 +1,4 @@
+package okhttp3; import java.io.*; import java.util.concurrent.TimeUnit;
+public class OkHttpClient { public static long cutAfter=-1; public static class Builder{ public Builder connectTimeout(long a,TimeUnit u){return this;} public Builder readTimeout(long a,TimeUnit u){return this;} public Builder followRedirects(boolean b){return this;} public OkHttpClient build(){return new OkHttpClient();} }
+ public Call newCall(Request r){return new Call(r);}
+ public static class Call{ Request r; Call(Request r){this.r=r;} public Response execute() throws IOException { File f=new File("/tmp/mp/srv",r.url.substring(r.url.lastIndexOf('/')+1)); System.out.println("  GET "+f.getName()+" from "+r.from+(f.exists()?"":" 404")); if(!f.exists()) return new Response(404,null,0); InputStream in=new FileInputStream(f); in.skip(r.from); if(cutAfter>=0){ if(cutAfter==0) throw new IOException("mat mang"); cutAfter--; } return new Response(r.from>0?206:200,in,f.length()-r.from);} } }

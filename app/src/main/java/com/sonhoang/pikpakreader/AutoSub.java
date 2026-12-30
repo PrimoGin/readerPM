@@ -871,8 +871,13 @@ final class AutoSub implements SubEngine {
     /**
      * Japanese talk runs on without a pause: past 4 s the detector takes a much shorter one, so a line ends where
      * the speaker does. Measured 28/12 on 5 recordings: longest line 12.1 -> 6.8 s, Haas-ja just as right; 3 s hurt.
+     * Not for TinyASR and Cohere Nano, which hear better with more around the words (30/12, talk without pauses, wrong
+     * characters at 4 s -> 15 s: TinyASR 9.1 -> 6.1 %, Nano 8.7 -> 7.2 %; Haas-ja the other way, 5.3 -> 8.2 %). Heard
+     * while it plays, a line that long would come too late: short for every model then.
      */
-    private boolean shortLines() { return !viet && "ja".equals(heardLang); }
+    private boolean shortLines() {
+        return !viet && "ja".equals(heardLang) && !(ahead && (tiny != null || "nano".equals(alt)));
+    }
 
     private Vad makeVad(boolean ja) {
         SileroVadModelConfig sc = new SileroVadModelConfig();

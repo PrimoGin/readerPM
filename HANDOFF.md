@@ -1200,6 +1200,26 @@ Sơn thử 30/12 11:51 (ghi ở HANDOFF iOS mục 57): PikPak nghe và dịch tr
 **Android chưa có (đã tìm trong mã):** (1) dấu cách trên; (2) rút tai nghe, có cuộc gọi thì dừng phim, nút trên tai nghe và màn hình khoá (không có MediaSession, AudioFocus, BECOMING_NOISY); (3) phụ đề của trang web (`capture.js` không bắt `<track>`/.vtt, `HlsGrab` chỉ lấy tiếng trong EXT-X-MEDIA); (4) mở file video từ app Quản lý tệp (manifest chỉ nhận link PikPak, magnet, .torrent, chữ); (5) lặp một đoạn; (6) trình duyệt: kéo xuống tải lại, mở lại thẻ vừa đóng, cỡ chữ trang; (7) cửa sổ đăng nhập bật lên giữ `opener` (`onCreateWindow` chỉ lấy link rồi mở thẻ thường), tải file `blob:`, camera/micro (`onPermissionRequest`); (8) dịch trang; (9) chế độ đọc; (10) thẻ riêng tư; (11) thẻ phụ đề gọn; vạch chương khi không bật Fragma.
 **Đã có, khỏi làm:** nền sáng/theo máy, phim thu nhỏ, đã xem, gom bản cùng mã, xem gì hôm nay, file đăng nhập, hoàn tác xoá, hẹn giờ tắt, HTTP/3, tự sang tập kế, so sánh phụ đề, thư mục phụ đề.
 
+**Sơn 30/12 12:03:** thêm dấu x ở thanh địa chỉ (x trong ô xoá chữ, x ngoài ô thôi nhập, ↖ đưa gợi ý lên ô, x ở ô "Tìm trong trang"); xếp vào (6). 12:50: Sơn còn xem cần thêm gì, CHƯA chốt danh sách.
+
+### 15cc. Xem TinyASR của Telegram (30/12/2026 12:50, Sơn nhờ kiểm); ĐÃ ĐO Ở ĐÂY, CHƯA ĐƯA VÀO APP, chờ Sơn chọn
+`github.com/dkaraush/tinyasr` (`c2e03f2`, 29/12), Rust + C API, 38 gói cho 75 tiếng, 30–38 MB mỗi gói. **Giấy phép đổi từ GPL-3 sang Apache-2.0 ngày 29/12** (`ded454f`); trang Hugging Face và báo có thể còn ghi GPL. Chưa có thẻ phát hành, API còn đổi: phải ghim commit.
+**Bảng của họ, ReazonSpeech (tiếng Nhật từ truyền hình), CER:** Moonshine 5,56 · TinyASR 12,36 · Nano 13,67 · Whisper Large v3 16,16 · SenseVoice 23,59 · Qwen3-0.6B 28,05. Không có Haas-ja, Zipformer vi. Tiếng Việt FLEURS WER 6,78 (Nano 7,17, Moonshine 9,39).
+**Đo ở đây** (x86, 2 luồng, 5 đoạn ReazonSpeech, 50 giây; ít mẫu, chưa có phim thật, CHƯA đo trên điện thoại):
+| | sạch | ồn 10 dB (6 lượt) | thời gian / tiếng |
+|---|---|---|---|
+| Haas-ja | 4,5% | 4,5% | 0,13 |
+| TinyASR | 6,6% | 15,2% | 0,045 |
+| SenseVoice | 11,6% | 9,6% | 0,05 |
+- Phần kém khi ồn: ở lượt đã xem chữ ra thì mất trọn một đoạn 3–4 giây, các đoạn khác đúng y (nghi bộ dò giọng của nó bỏ qua). Nối 5 đoạn thành một: 6,6–13,6%.
+- RAM: chạy riêng 1 đoạn 68 MB; 20 phút tiếng 172–194 MB, trong đó khoảng 78 MB là tiếng do bài thử nạp sẵn. (Đừng dùng số RSS khi gọi từ Python: bị cộng RAM của tiến trình mẹ.)
+- Gợi ý tên riêng (`set_context`): "やんばるクイナ" → "ヤンバルクイナ" đúng. Có thể lấy tên phim, bảng tên riêng, tên diễn viên.
+- Tiếng Việt: 4 câu, chữ gần như trùng Zipformer nhưng có viết hoa và dấu câu; mất một chữ đầu câu ("Rồi"), thừa một dấu phẩy.
+- Kiểu nghe cả file trả khúc dài 12–18 giây, chỉ có giờ đầu/cuối khúc; phụ đề phải dùng kiểu `session` (có giờ từng chữ). Chưa thử.
+- Chưa biên dịch được cho Android ở đây (mạng chặn static.rust-lang.org), phải làm trên GitHub Actions.
+Bài đo: `tools/tests/tinyasr/` (đường dẫn trỏ /tmp, phải sửa lại khi chạy).
+**Đề xuất:** thêm TinyASR làm bộ nghe chọn tay cho phim Việt và phim Nhật, giữ Haas-ja là bộ chính xác nhất cho phim Nhật; đo phim thật trên máy rồi mới đổi mặc định.
+
 ## 16. PlayerM: trình phát cho máy tính (Windows), dự án mới (19/12/2026, đang bàn, chưa có mã)
 - **Sơn chốt (12:29–12:32):** làm một trình phát cho máy tính có (a) phụ đề AI theo các mô hình như readerPM, (b) phát phim từ NAS SMB, (c) phát phim PikPak, đăng nhập bằng ô nhỏ trong menu **Sửa** của trình phát. Máy của Sơn chạy **Windows**. Tách **repo mới** (Sơn tạo, gợi ý tên `PrimoGin/PlayerM`, private). Tên app: **PlayerM**.
 - **Hướng kỹ thuật em đề xuất (Sơn chưa phản đối):** Java/Kotlin desktop, dùng lại lõi của readerPM (`PikPakApi`, `NasFs`/smbj, `AutoSub`, `ModelPack`, `Gemini`, `LocalMt`); phát bằng libVLC qua vlcj; lấy tiếng phim cho AI bằng ffmpeg (thay MediaCodec của Android); sherpa-onnx và llama.cpp bản Windows x64; đóng gói `.exe` bằng jpackage, kèm sẵn Java và VLC (~150–200 MB); dựng bằng GitHub Actions runner Windows, đăng lên release riêng. Mô hình AI tải từ release `asr-models`/`mt-models` của readerPM-Public-APK như bản điện thoại. Mật khẩu PikPak/NAS lưu mã hoá bằng Windows DPAPI.

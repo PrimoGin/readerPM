@@ -347,6 +347,11 @@ jobs:
               chk ${spec##*:} $F; up $F; rm -f $F
             fi
           done
+          if need tinyasr-lid.bin.gz; then
+            curl -fsSL --retry 4 -o tinyasr-lid.bin.gz https://raw.githubusercontent.com/dkaraush/tinyasr/$TC/models/tinylid.bin.gz
+            chk 3c5a84e8ef21c8245f07a9fe1f3ea2c0bf1366b2a2db7ecc26668d491ecf8e79 tinyasr-lid.bin.gz
+            up tinyasr-lid.bin.gz; rm -f tinyasr-lid.bin.gz
+          fi
           if need tinyasr-silero_vad.onnx.gz || need tinyasr-LICENSE.txt; then
             curl -fsSL --retry 4 -o tinyasr-silero_vad.onnx.gz https://raw.githubusercontent.com/dkaraush/tinyasr/$TC/models/silero_vad.onnx.gz
             chk 4f4fd094f7d05a852d037c5c190c91fd2c0b87047f4f788da63ad7322e7fbc13 tinyasr-silero_vad.onnx.gz

@@ -79,8 +79,9 @@ final class AutoSub implements SubEngine {
     /** The model a film will need: the one Sơn chose for every film when it is there, else {@link #pack}. */
     static ModelPack pack(Context c, String target) {
         String p = picked(c);
-        // TinyASR hears a Vietnamese film by itself; for the others SenseVoice first finds out the language
-        if ("tiny".equals(p) && VIET.equals(target) && ModelPack.TINY_VI.ready(c)) return ModelPack.TINY_VI;
+        // TinyASR needs no other model: a small detector that comes with it finds out the film's language
+        if ("tiny".equals(p) && (!VIET.equals(target) || ModelPack.TINY_VI.ready(c)))
+            return VIET.equals(target) ? ModelPack.TINY_VI : ModelPack.someTiny(c);
         return "qwen3".equals(p) ? ModelPack.QWEN3 : "nano".equals(p) ? ModelPack.NANO : pack(target);
     }
 
@@ -526,7 +527,9 @@ final class AutoSub implements SubEngine {
             try { if (vad != null) vad.release(); } catch (Throwable ignored) { }
             try { if (rec != null) rec.release(); } catch (Throwable ignored) { }
             try { if (tiny != null) tiny.release(); } catch (Throwable ignored) { }
+            try { if (ear != null) ear.release(); } catch (Throwable ignored) { }
             tiny = null;
+            ear = null;
             try { if (denoiser != null) denoiser.release(); } catch (Throwable ignored) { }
             vad = null;
             rec = null;
@@ -535,11 +538,14 @@ final class AutoSub implements SubEngine {
     }
 
     private boolean ensureModel() {
-        if (rec != null || tiny != null) return true;
+        if (rec != null || tiny != null || ear != null) return true;
         if (loadError != null) return false;
         CrashLog.mark(ctx, "mở mô hình nghe (" + ("nano".equals(pick) ? "Cohere Nano" : one ? "Qwen3-ASR" : tinyPick ? "TinyASR" : viet ? "Zipformer" : "SenseVoice và mô hình theo tiếng phim") + ")");
         try {
-            ModelPack m = viet ? useTiny("vi") ? ModelPack.TINY_VI : ModelPack.VIET : ModelPack.SENSEVOICE;
+            // TinyASR: the language is known (kept from last time), or its own detector finds it out
+            boolean asks = tinyPick && !viet && "auto".equals(heardLang);
+            ModelPack m = useTiny(viet ? "vi" : heardLang) ? ModelPack.tinyFor(viet ? "vi" : heardLang)
+                    : tinyPick && !viet ? ModelPack.someTiny(ctx) : viet ? ModelPack.VIET : ModelPack.SENSEVOICE;
             ModelPack vadPack = m;
             if (one) {
                 rec = makeAlt(pick, null);
@@ -553,7 +559,7 @@ final class AutoSub implements SubEngine {
                         synchronized (this) { dirty = true; }
                     }
                 }
-            } else if (!m.ready(ctx)) throw new IllegalStateException("chưa tải mô hình nhận giọng " + m.title);
+            } else if (m == null || !m.ready(ctx)) throw new IllegalStateException("chưa tải mô hình nhận giọng " + (m == null ? "TinyASR" : m.title));
             if (!viet && !one) {
                 // the audio track says a European language SenseVoice doesn't know (French, German…): that is the
                 // film's language, and Parakeet hears it when it is there
@@ -561,11 +567,15 @@ final class AutoSub implements SubEngine {
                 if ("auto".equals(heardLang) && PK_LANGS.contains(tl) && !SV_LANGS.contains(tl)
                         && (ModelPack.PARAKEET.ready(ctx) || useTiny(tl))) {
                     heardLang = tl;
+                    asks = false;
                     synchronized (this) { dirty = true; }
                 }
             }
             if (one) {
                 // the chosen model is already there
+            } else if (asks) {
+                ear = new TinyAsr.Ear(m.file(ctx, "lid.bin").getAbsolutePath());
+                votes = new FilmLang();
             } else if (useTiny(viet ? "vi" : heardLang)) {
                 tiny = makeTiny(viet ? "vi" : heardLang);
                 alt = "tiny";
@@ -585,6 +595,8 @@ final class AutoSub implements SubEngine {
             } else if (useMoon(heardLang)) {
                 rec = makeAlt("moonshine", heardLang);
                 alt = "moonshine";
+            } else if (tinyPick && !viet) {
+                openFor(heardLang);         // a language TinyASR has no model for: whichever other one is there
             } else {
                 rec = makeRec(m, SV_LANGS.contains(heardLang) ? heardLang : "auto");
             }
@@ -696,6 +708,67 @@ final class AutoSub implements SubEngine {
     private final boolean tinyPick;
     /** TinyASR hearing now (then {@link #rec} is null). */
     private TinyAsr tiny;
+
+    /** Finds out the film's language for TinyASR; until it is known the lines wait in {@link #held}. */
+    private TinyAsr.Ear ear;
+    private FilmLang votes;
+    private static final class Held {
+        final float[] pcm; final long start, end; final int said;
+        Held(float[] pcm, long start, long end, int said) { this.pcm = pcm; this.start = start; this.end = end; this.said = said; }
+    }
+    private final List<Held> held = new ArrayList<>();
+    /** Lines wait for the language: what counts as heard has no words yet, so nothing is kept now. */
+    private volatile boolean undecided;
+
+    /** One more line, or no more to come ({@code now}): once the language is known, the lines that waited are heard. */
+    private void settle(boolean now) {
+        if (ear == null) return;
+        String l = votes.known(now);
+        if (l.isEmpty()) {
+            if (now || votes.full()) { held.clear(); undecided = false; votes = new FilmLang(); }     // no talk in it at all
+            return;
+        }
+        ear.release();
+        ear = null;
+        heardLang = l;
+        synchronized (this) { dirty = true; }
+        try {
+            openFor(l);
+        } catch (Throwable e) {
+            loadError = "Phim nói " + langName(l) + ", " + (e.getMessage() == null ? "chưa mở được bộ nghe" : e.getMessage());
+            main.post(() -> { if (!closed) ui.note(loadError); });
+        }
+        for (Held x : held) {
+            if (closed) break;
+            hearLine(x.pcm, x.start, x.end, x.said);
+        }
+        held.clear();
+        undecided = false;
+    }
+
+    /** The model for a language that is known: TinyASR's, else any other that hears it. */
+    private void openFor(String l) {
+        if (useTiny(l)) {
+            tiny = makeTiny(l);
+            alt = cacheAsr = "tiny";
+        } else if (usePara(l)) {
+            rec = makeRec(ModelPack.PARAKEET, l);
+            para = true;
+            cacheAsr = "parakeet";
+        } else if (useHaas(l)) {
+            rec = makeAlt("haas", "ja");
+            alt = cacheAsr = "haas";
+        } else if (useMoon(l)) {
+            rec = makeAlt("moonshine", l);
+            alt = "moonshine";
+        } else if (SV_LANGS.contains(l) && ModelPack.SENSEVOICE.ready(ctx)) {
+            rec = makeRec(ModelPack.SENSEVOICE, l);
+        } else {
+            ModelPack t = ModelPack.tinyFor(l);
+            throw new IllegalStateException(t != null ? "cần tải gói " + t.title + " trong Cài đặt › Phụ đề"
+                    : "TinyASR trong app chưa có tiếng này, anh chọn bộ nghe khác");
+        }
+    }
 
     private boolean useTiny(String l) {
         ModelPack m = tinyPick ? ModelPack.tinyFor(l) : null;
@@ -957,22 +1030,6 @@ final class AutoSub implements SubEngine {
             synchronized (this) { if (lines.removeIf(x -> HeardText.noise(x.text, is))) dirty = true; }
         }
         if (top == null || best * 4 < langVoteN * 3) return;    // under 3 in 4: keep guessing (or give up at 40)
-        if (useTiny(top)) {
-            try {
-                TinyAsr t = makeTiny(top);
-                OfflineRecognizer old = rec;
-                tiny = t;
-                rec = null;
-                alt = "tiny";
-                heardLang = top;
-                try { if (old != null) old.release(); } catch (Throwable ignored) { }
-                redoAhead("tiny");
-                synchronized (this) { dirty = true; }
-                return;
-            } catch (Throwable e) {
-                alt = null;   // couldn't open it: SenseVoice is held to the language below
-            }
-        }
         if (useHaas(top) || useMoon(top)) {
             try {
                 heardLang = top;
@@ -1046,8 +1103,9 @@ final class AutoSub implements SubEngine {
     }
 
     private void endOfSound() {
-        if (rec == null && tiny == null) return;
+        if (rec == null && tiny == null && ear == null) return;
         finishSegments(true);
+        settle(true);
         endRange();
         maybeSrt();
         // reading started part-way into a file: go back and hear the part before, so the whole film gets done
@@ -1102,38 +1160,52 @@ final class AutoSub implements SubEngine {
             long en = st + smp.length * 1000L / RATE;
             float[] heard = padded(s.getStart(), smp);
             if (denoiser != null) heard = clean(heard);
-            if (para || "haas".equals(alt)) heard = louder(heard);
-            if (tiny != null) {
-                addLines(tiny.hear(heard), viet ? "vi" : heardLang, st, en);
+            if (ear != null) {
+                // the language is not known yet: the line waits, and helps to tell when it is long enough
+                undecided = true;
+                held.add(new Held(heard, st, en, smp.length));
+                if (smp.length >= RATE * 3 / 2 || held.size() > 8) ear.hear(heard, votes);     // a film of short lines: those too
+                settle(held.size() >= 30);
                 continue;
             }
-            if ("nano".equals(alt)) {
-                String t = hearNano(heard);
-                String g = viet ? "vi" : scriptLang(t);
-                voteNano(g, smp.length);
-                addLines(t, !g.isEmpty() ? g : "auto".equals(heardLang) ? "" : heardLang, st, en);
-                continue;
+            hearLine(heard, st, en, smp.length);
+        }
+    }
+
+    /** One line of sound becomes words. {@code said}: its length without the sound around it. */
+    private void hearLine(float[] heard, long st, long en, int said) {
+        if (para || "haas".equals(alt)) heard = louder(heard);
+        if (tiny != null) {
+            addLines(tiny.hear(heard), viet ? "vi" : heardLang, st, en);
+            return;
+        }
+        if (rec == null) return;
+        if ("nano".equals(alt)) {
+            String t = hearNano(heard);
+            String g = viet ? "vi" : scriptLang(t);
+            voteNano(g, said);
+            addLines(t, !g.isEmpty() ? g : "auto".equals(heardLang) ? "" : heardLang, st, en);
+            return;
+        }
+        OfflineStream os = rec.createStream();
+        try {
+            os.acceptWaveform(heard, RATE);
+            rec.decode(os);
+            OfflineRecognizerResult r = rec.getResult(os);
+            if ("qwen3".equals(alt)) {
+                String l = iso2(r.getLang() == null ? "" : r.getLang().replaceAll("[<|>]", ""));
+                if (l.isEmpty()) l = viet ? "vi" : "auto".equals(heardLang) ? "" : heardLang;
+                if (!l.isEmpty() && !viet && "auto".equals(heardLang)) heardLang = l;
+                addLines(r.getText(), l, st, en);
+            } else if (alt != null) addLines(r.getText(), viet ? "vi" : heardLang, st, en);
+            else if (viet) addLines(vietCase(r.getText()), "vi", st, en);
+            else if (para) addLines(r.getText(), heardLang, st, en);
+            else {
+                addLines(r.getText(), r.getLang(), st, en);
+                voteLang(r.getLang(), said, r.getText());
             }
-            OfflineStream os = rec.createStream();
-            try {
-                os.acceptWaveform(heard, RATE);
-                rec.decode(os);
-                OfflineRecognizerResult r = rec.getResult(os);
-                if ("qwen3".equals(alt)) {
-                    String l = iso2(r.getLang() == null ? "" : r.getLang().replaceAll("[<|>]", ""));
-                    if (l.isEmpty()) l = viet ? "vi" : "auto".equals(heardLang) ? "" : heardLang;
-                    if (!l.isEmpty() && !viet && "auto".equals(heardLang)) heardLang = l;
-                    addLines(r.getText(), l, st, en);
-                } else if (alt != null) addLines(r.getText(), viet ? "vi" : heardLang, st, en);
-                else if (viet) addLines(vietCase(r.getText()), "vi", st, en);
-                else if (para) addLines(r.getText(), heardLang, st, en);
-                else {
-                    addLines(r.getText(), r.getLang(), st, en);
-                    voteLang(r.getLang(), smp.length, r.getText());
-                }
-            } finally {
-                os.release();
-            }
+        } finally {
+            os.release();
         }
     }
 
@@ -1257,6 +1329,7 @@ final class AutoSub implements SubEngine {
                 l.end = i == parts.size() - 1 ? e : at + len;
                 l.text = p;
                 l.spoken = sp;
+                if (!lang.isEmpty() && lang.equals(sp)) l.setTr(lang, "");      // spoken in it already: shown as it is
                 l.added = System.currentTimeMillis();
                 l.shownAt = ahead ? -1 : now;
                 at = l.end;
@@ -1792,7 +1865,7 @@ final class AutoSub implements SubEngine {
                 }
                 srtSaved = !again && j.optBoolean("srt_" + (lang.isEmpty() ? "orig" : lang), false);
                 String hl = j.optString("heard_lang", "");
-                if (!viet && (SV_LANGS.contains(hl) || PK_LANGS.contains(hl) || "nano".equals(pick) && NANO_LANGS.contains(hl))) heardLang = hl;
+                if (!viet && (SV_LANGS.contains(hl) || PK_LANGS.contains(hl) || tinyPick && ModelPack.tinyFor(hl) != null || "nano".equals(pick) && NANO_LANGS.contains(hl))) heardLang = hl;
                 cacheAsr = j.optString("asr", "");
             }
         } catch (Exception ignored) {
@@ -1803,6 +1876,7 @@ final class AutoSub implements SubEngine {
     private static boolean keep(String text, String tr) { return tr.isEmpty() || !LocalMt.bad(text, tr); }
 
     private void save() {
+        if (undecided) return;
         JSONObject j = new JSONObject();
         try {
             synchronized (this) {

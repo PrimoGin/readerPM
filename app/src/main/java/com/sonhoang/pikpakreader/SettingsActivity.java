@@ -508,7 +508,8 @@ public class SettingsActivity extends AppCompatActivity {
         section("Phim tiếng Việt (Zipformer)");
         modelRows(group(), ModelPack.VIET, "Mục Phim tiếng Việt sẽ không chạy cho đến khi tải lại. Câu đã nghe của các phim vẫn giữ.");
         section("Phim nước ngoài (SenseVoice)");
-        modelRows(group(), ModelPack.SENSEVOICE, "Phụ đề tiếng gốc và dịch sẽ không chạy cho đến khi tải lại. Câu đã nghe của các phim vẫn giữ.");
+        modelRows(group(), ModelPack.SENSEVOICE, "tiny".equals(AutoSub.picked(this)) ? "Anh đang chọn TinyASR nên không cần SenseVoice; "
+                + "chỉ khi quay về Tự chọn mới phải tải lại." : "Phụ đề tiếng gốc và dịch sẽ không chạy cho đến khi tải lại. Câu đã nghe của các phim vẫn giữ.");
         section("Phim tiếng Anh, châu Âu (Parakeet Ultra, không bắt buộc)");
         modelRows(group(), ModelPack.PARAKEET, "Phim tiếng Anh và châu Âu sẽ quay lại nghe bằng SenseVoice. Câu đã nghe của các phim vẫn giữ.");
         note("Có Parakeet thì khi SenseVoice nhận ra phim nói tiếng Anh (khoảng 12 câu đầu), hoặc bản âm thanh ghi tiếng "
@@ -551,8 +552,8 @@ public class SettingsActivity extends AppCompatActivity {
             modelRows(gt, mp, "Phim tiếng này sẽ quay về cách Tự chọn. Câu TinyASR đã nghe của các phim vẫn giữ.");
         note((TinyAsr.available() ? "" : "Bản app này thiếu bộ chạy TinyASR, tải về cũng chưa dùng được. ")
                 + "TinyASR của Telegram, giấy phép Apache 2.0. Viết có dấu câu, tốn khoảng 100 MB bộ nhớ, và viết đúng tên theo Bảng tên "
-                + "riêng của phim. Tải gói của tiếng cần nghe rồi chọn TinyASR ở Bộ nghe phim. Phim nước ngoài vẫn cần SenseVoice để nhận "
-                + "ra tiếng phim; phim tiếng Việt thì chỉ cần gói Việt. Phim Nhật thì Haas-ja vẫn đúng hơn.");
+                + "riêng của phim. Tải gói của tiếng cần nghe rồi chọn TinyASR ở Bộ nghe phim: nó tự nhận ra phim nói tiếng gì sau vài "
+                + "câu, không cần SenseVoice. Phim Nhật thì Haas-ja vẫn đúng hơn.");
 
         section("Nghe 14 thứ tiếng (Cohere Nano, không bắt buộc)");
         modelRows(group(), ModelPack.NANO, "Bộ nghe sẽ quay về Tự chọn. Câu Cohere Nano đã nghe của các phim vẫn giữ.");

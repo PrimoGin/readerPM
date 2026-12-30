@@ -9,7 +9,7 @@ Tài liệu bàn giao cho phiên làm việc sau. Viết ngày 16/12/2026, cập
 ## 0. Bắt đầu ở đây (cập nhật 26/12/2026 12:55) – đọc trước nhất
 
 ### ▶ Trạng thái mới nhất (26/12/2026 18:40) – đọc cái này trước
-- **30/12 13:30 Mã mới CHƯA DỰNG trên nhánh làm việc:** mục 1–7 của 15cb, nút x, TinyASR (xem **15cd**). Chờ Sơn nói build.
+- **30/12 13:30 Mã mới CHƯA DỰNG trên nhánh làm việc:** mục 1–7 của 15cb, nút x, TinyASR (xem **15cd, 15cf**). Chờ Sơn nói build.
 - **Bản chính (tag `latest`): 4.9.1** (versionCode 57), `main` = `e928784`, phát hành 28/12/2026 (Sơn 10:19: "Build 4.9.1 đi em"), run `52216295762` (bản thử cùng commit: `52216023479`). Gồm 15bq → 15bz. APK arm64 96.960.534 B, cùng chứng chỉ, có ở `latest` cả hai repo.
 - **Chưa có phản hồi trên máy cho 4.9.1:** giờ chữ trên VLC (app tự vẽ, 15by), so sánh hai bản, dịch phụ đề đang xem (15bv), phụ đề AI phim Nhật (15bs), VLC sang tập kế (15bs), thư mục phụ đề bấm là mở (15bz, chưa dựng thử riêng).
 - **28/12 Bản thử hiện tại (tag `test`):** run `52213315576`, commit `4ed7495`, arm64 96.956.854 B, cùng chứng chỉ; số bản vẫn 4.9/56 (tải cài tay). Thêm 15bx, 15by. Chờ Sơn thử; phát hành 4.9.1/57 khi Sơn nói.
@@ -1243,6 +1243,14 @@ Mã 15cd vẫn cần SenseVoice cho phim nước ngoài (khoảng 12 câu đầu
 Đo 21 file (Nhật, Việt, Hàn, Trung, Anh, Nga), chọn trong 7 tiếng: cả câu 21/21 sạch, 19/21 ồn 5 dB; đoạn 4 giây 50/53 và 47/53; đoạn 2 giây 101/110 và 94/110; khoảng 20 ms mỗi lần (x86). Chỗ sai phần lớn có điểm tin cậy thấp. Cách làm: bỏ phiếu vài câu đầu theo điểm tin cậy, chốt tiếng rồi nghe thẳng bằng TinyASR; phim tiếng ngoài các gói đã tải mới cần SenseVoice.
 
 **TinyASR so với Cohere Nano, tiếng Nhật (30/12 13:55, Sơn hỏi dùng thay được không):** cùng 5 đoạn, TinyASR tắt bộ dò giọng: sạch, ồn 15 và 10 dB đều 6,6% và 6,6%; ồn 5 dB 7,1% và 7,1%. Thời gian/tiếng 0,045 và 0,078 (x86, Nano một lượt). Bảng của tác giả TinyASR (CER, Tiny / Nano): ReazonSpeech 12,36 / 13,67; FLEURS 7,71 / 4,29; JSUT 7,45 / 6,46; Common Voice 15,13 / 13,72. Kết luận: phim Nhật thay được Nano; Haas-ja vẫn đúng nhất.
+
+### 15cf. TinyASR chạy riêng, không cần SenseVoice (30/12/2026 14:13, Sơn: "Để sensevoice đó đi em, cho nó là 1 sự lựa chọn, a ko dùng thì xoá đi… em kéo tiny về kho của anh luôn chứ"). MÃ XONG, CHƯA DỰNG
+- SenseVoice giữ nguyên (Tự chọn vẫn dùng). Chọn TinyASR thì `TinyAsr.Ear` (tinylid) nghe từng câu, `FilmLang` cộng điểm tin cậy, chốt khi ≥3 câu, tổng ≥2,0 và chiếm ≥70%, tối đa 12 câu; câu chờ nằm ở `AutoSub.held` rồi nghe bù, không mất câu. Đang chờ thì không lưu (`undecided`).
+- Đo trong 19 tiếng (giả lập bốc 4–5 câu): đúng 99,95–100%, cả khi ồn 5 dB. Ít file mẫu.
+- Ra tiếng chưa có gói TinyASR: thử Parakeet, Haas-ja, Moonshine, SenseVoice nếu đã tải; không có thì báo tên gói cần tải.
+- Câu đã nói sẵn tiếng đích (phim Việt, dịch sang Việt) không gửi đi dịch.
+- Mỗi gói thêm `lid.bin` (4 MB): Nhật 45, Việt 43, Trung và Hàn 44, Anh-Nga-Ukraina 40 MB.
+- **Kho của Sơn:** lần dựng tới CI đưa 8 file `tinyasr-*` (5 gói, lid, silero, LICENSE) lên `asr-models` của readerPM-Public-APK; app chỉ tải từ đó. Trước lần dựng đó chưa có file nào.
 
 ## 16. PlayerM: trình phát cho máy tính (Windows), dự án mới (19/12/2026, đang bàn, chưa có mã)
 - **Sơn chốt (12:29–12:32):** làm một trình phát cho máy tính có (a) phụ đề AI theo các mô hình như readerPM, (b) phát phim từ NAS SMB, (c) phát phim PikPak, đăng nhập bằng ô nhỏ trong menu **Sửa** của trình phát. Máy của Sơn chạy **Windows**. Tách **repo mới** (Sơn tạo, gợi ý tên `PrimoGin/PlayerM`, private). Tên app: **PlayerM**.

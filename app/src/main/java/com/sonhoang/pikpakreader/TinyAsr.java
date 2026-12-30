@@ -33,6 +33,33 @@ final class TinyAsr {
     private static native byte[] nHear(long h, byte[] lang, float[] pcm, byte[] names);
     private static native void nFree(long h);
 
+    private static native long nLidOpen(byte[] path);
+    private static native byte[] nLid(long h, float[] pcm, byte[] candidates);
+    private static native void nLidFree(long h);
+
+    /** Tells which language a line is spoken in (tinylid, 4 MB, comes with every TinyASR model). One thread. */
+    static final class Ear {
+        /** What films are spoken in; fewer than it knows, so it errs less. */
+        private static final byte[] ASKED = utf8("ja,vi,zh,ko,yue,en,ru,uk,fr,de,es,it,pt,th,id,hi,tr,pl,nl");
+        private long h;
+
+        Ear(String path) {
+            if (!available()) throw new IllegalStateException("bản app này thiếu bộ chạy TinyASR");
+            h = nLidOpen(utf8(path));
+        }
+
+        void hear(float[] pcm, FilmLang votes) {
+            byte[] b = h == 0 ? null : nLid(h, pcm, ASKED);
+            String[] p = b == null ? new String[0] : new String(b, StandardCharsets.UTF_8).split(" ");
+            votes.line(p.length == 2 ? p[0] : "", p.length == 2 ? Integer.parseInt(p[1]) / 1000.0 : 0);
+        }
+
+        void release() {
+            if (h != 0) nLidFree(h);
+            h = 0;
+        }
+    }
+
     private long h;
     private final byte[] lang, names;
 

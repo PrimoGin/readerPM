@@ -198,19 +198,21 @@ final class ModelPack {
                 new Part("tinyasr-silero_vad.onnx.gz", "tiny_vad.onnx", 2_204_103L,
                         "f6f4407b41e05e277e7f5cfd9b9ae957b1dfe763c6076a934734c0b448e09b31", true, 1_936_861L),
                 SILERO,
+                new Part("tinyasr-lid.bin.gz", "lid.bin", 4_443_098L,
+                        "fd4535843d26625a3267b5ca269e145007c62188da718672930bb409653e64bc", true, 3_878_012L),
                 new Part("tinyasr-" + asset + ".tzf.gz", "asr.tzf", bytes, sha, true, gz));
     }
 
     /** TinyASR (Telegram, Apache-2.0, pinned c2e03f2): one small model a language, run by {@link TinyAsr}. */
-    static final ModelPack TINY_JA = tiny("ja", "Nhật", "khoảng 41 MB", "ja", 43_302_166L, 38_764_152L,
+    static final ModelPack TINY_JA = tiny("ja", "Nhật", "khoảng 45 MB", "ja", 43_302_166L, 38_764_152L,
             "a26b9d0a81371d26fd8bb53feff6488051496d9843da86a74f5838dc560b6da8");
-    static final ModelPack TINY_VI = tiny("vi", "Việt", "khoảng 39 MB", "vi", 41_179_177L, 36_794_081L,
+    static final ModelPack TINY_VI = tiny("vi", "Việt", "khoảng 43 MB", "vi", 41_179_177L, 36_794_081L,
             "6c4f2ad58ad6444bae8c636c98d0ed6ef8305f266bac5769d948dcb366ade31f");
-    static final ModelPack TINY_ZH = tiny("zh", "Trung", "khoảng 40 MB", "zh", 49_852_403L, 37_248_441L,
+    static final ModelPack TINY_ZH = tiny("zh", "Trung", "khoảng 44 MB", "zh", 49_852_403L, 37_248_441L,
             "77e634e6b16298862169df056b9f279dc9d4fd13f982eccc4f690c86a35e1bdd");
-    static final ModelPack TINY_KO = tiny("ko", "Hàn", "khoảng 40 MB", "ko", 42_241_406L, 37_771_646L,
+    static final ModelPack TINY_KO = tiny("ko", "Hàn", "khoảng 44 MB", "ko", 42_241_406L, 37_771_646L,
             "e35c44fd5da9f41daed7a7a2f18ef5cf3c00946a828de698258a28dce367dc4b");
-    static final ModelPack TINY_EN = tiny("en", "Anh, Nga, Ukraina", "khoảng 36 MB", "en-ru-uk", 38_257_705L, 33_400_935L,
+    static final ModelPack TINY_EN = tiny("en", "Anh, Nga, Ukraina", "khoảng 40 MB", "en-ru-uk", 38_257_705L, 33_400_935L,
             "78ab8bfdf294829dcc804ec9403283bb9ce4e69483ea59812c49ea5934b7ee69");
     static final ModelPack[] TINY = {TINY_JA, TINY_VI, TINY_ZH, TINY_KO, TINY_EN};
 
@@ -227,11 +229,13 @@ final class ModelPack {
         }
     }
 
-    /** At least one TinyASR model is there, and this build can run it. */
-    static boolean anyTiny(Context c) {
-        for (ModelPack m : TINY) if (m.ready(c)) return TinyAsr.available();
-        return false;
+    /** A TinyASR model that is there, when this build can run it; else null. */
+    static ModelPack someTiny(Context c) {
+        for (ModelPack m : TINY) if (m.ready(c)) return TinyAsr.available() ? m : null;
+        return null;
     }
+
+    static boolean anyTiny(Context c) { return someTiny(c) != null; }
 
     /** DPDFNet2 16 kHz (Ceva, Apache-2.0): takes noise and much of the music off each line before it is heard. */
     static final ModelPack DENOISE = new ModelPack("denoise", "DPDFNet (lọc nhạc nền)",

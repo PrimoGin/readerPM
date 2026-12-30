@@ -9,6 +9,7 @@ Tài liệu bàn giao cho phiên làm việc sau. Viết ngày 16/12/2026, cập
 ## 0. Bắt đầu ở đây (cập nhật 26/12/2026 12:55) – đọc trước nhất
 
 ### ▶ Trạng thái mới nhất (26/12/2026 18:40) – đọc cái này trước
+- **30/12 16:15 Trên nhánh, CHƯA DỰNG:** gỡ phần màn hình khoá (15cg). Chờ Sơn chọn mục 5 (TinyASR, cắt câu tiếng Nhật dài hơn).
 - **30/12 14:26 Bản thử hiện tại (tag `test`):** run `52702426707`, commit `3c6c090` (Sơn 14:22: "Ok build"), arm64 97.529.529 B, cùng chứng chỉ; số bản vẫn 4.9.1/57 (tải cài tay). Gồm **15cd, 15cf** (mục 1–7 của 15cb, nút x, TinyASR chạy riêng). Đã mở APK: có `libreaderpm_tinyasr.so` (980.080 B, đủ 7 hàm, căn 16 KB), dịch vụ và màn mới trong manifest. 7 file mô hình `tinyasr-*` tải được từ kho của Sơn, đúng cỡ và SHA-256. **CHƯA thử trên máy**, chờ Sơn thử theo danh sách đã gửi; chưa vào `main`.
 - **Bản chính (tag `latest`): 4.9.1** (versionCode 57), `main` = `e928784`, phát hành 28/12/2026 (Sơn 10:19: "Build 4.9.1 đi em"), run `52216295762` (bản thử cùng commit: `52216023479`). Gồm 15bq → 15bz. APK arm64 96.960.534 B, cùng chứng chỉ, có ở `latest` cả hai repo.
 - **Chưa có phản hồi trên máy cho 4.9.1:** giờ chữ trên VLC (app tự vẽ, 15by), so sánh hai bản, dịch phụ đề đang xem (15bv), phụ đề AI phim Nhật (15bs), VLC sang tập kế (15bs), thư mục phụ đề bấm là mở (15bz, chưa dựng thử riêng).
@@ -1257,6 +1258,8 @@ Mã 15cd vẫn cần SenseVoice cho phim nước ngoài (khoảng 12 câu đầu
 - **2 màn hình khoá: "không được"**, chưa rõ hỏng ở bước nào (đã hỏi). Nghi: app chạy trong 卓易通, `MediaKeys.locked()` hỏi khoá máy của Android bên trong nên có thể luôn trả "không khoá" và phim bị nhả như cũ; hoặc thông báo phát nhạc không ra được màn khoá của HarmonyOS. Sơn cũng không cho app chạy nền. Chưa kiểm được.
 - **5 TinyASR nghe rồi dịch kém Cohere.** Đo lại: lần đo "bằng nhau" ở 15ce cho nghe CẢ CÂU, còn app cắt tiếng Nhật tối đa 4 giây (`makeVad`, 15br). CER 5 đoạn, 2 lượt, Tiny / Nano / Haas: mẩu 4 giây sạch 23,0 / 16,9 / 12,9; 8 giây sạch 10,6 / 10,1 / 9,3, ồn 10 dB 18,7 / 10,1 / 9,1; cả câu 6,6 / 6,6 / 4,5. Bài thử cắt ngang câu ở chỗ bất kỳ, app thì tìm chỗ ngắt nên ngoài đời đỡ hơn. `tools/tests/tinyasr/run8.py`.
 - Đề xuất: tiếng Nhật cắt tối đa 15 giây thay vì 4, cho cả ba bộ nghe; phải nghe lại phim đã nghe thì mới thấy khác.
+
+**Màn hình khoá: ĐÃ GỠ (30/12/2026 16:10, Sơn: "bỏ đi, ko cần đâu em"); chưa dựng.** Xoá `PlayService`, quyền `FOREGROUND_SERVICE_MEDIA_PLAYBACK`, `behindLock`, `letGo`. Khoá máy thì phim được nhả như trước 30/12, mở máy thì `start()` mở lại đúng chỗ. `MediaKeys` giữ nút tai nghe, rút tai nghe, cuộc gọi. Đừng làm lại phần này. Mục 5 (cắt tiếng Nhật 15 giây) CHƯA làm, Sơn chưa trả lời.
 
 ## 16. PlayerM: trình phát cho máy tính (Windows), dự án mới (19/12/2026, đang bàn, chưa có mã)
 - **Sơn chốt (12:29–12:32):** làm một trình phát cho máy tính có (a) phụ đề AI theo các mô hình như readerPM, (b) phát phim từ NAS SMB, (c) phát phim PikPak, đăng nhập bằng ô nhỏ trong menu **Sửa** của trình phát. Máy của Sơn chạy **Windows**. Tách **repo mới** (Sơn tạo, gợi ý tên `PrimoGin/PlayerM`, private). Tên app: **PlayerM**.

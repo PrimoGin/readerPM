@@ -16,11 +16,9 @@ import android.os.SystemClock;
 import androidx.annotation.NonNull;
 
 /**
- * What a phone expects of a player (Sơn 30/12/2026, as on the iPhone): the buttons of headphones and of the lock screen
- * work, unplugged headphones pause the film, and so does a call. Both full-screen players share it.
- *
- * With the screen locked the film pauses and stays ready ({@link PlayService} keeps the app alive): play on the lock
- * screen goes on with the sound alone, and the picture is back when the phone is unlocked.
+ * What a phone expects of a player (Sơn 30/12/2026, as on the iPhone): the buttons of headphones work, unplugged
+ * headphones pause the film, and so does a call. Both full-screen players share it. Nothing goes on behind the lock:
+ * tried in the test build of 30/12, it did not work on Sơn's phone and he does not want it.
  */
 final class MediaKeys {
 
@@ -33,14 +31,10 @@ final class MediaKeys {
         long length();
         float speed();
         String title();
-        /** Locked for too long, or closed from the notification: let the film go (its place is kept). */
-        void letGo();
     }
 
-    /** The player on the screen, or paused behind the lock. */
+    /** The player on the screen. */
     private static MediaKeys current;
-
-    static MediaKeys current() { return current; }
 
     private final Context app;
     final Host host;
@@ -74,8 +68,6 @@ final class MediaKeys {
         current = this;
     }
 
-    MediaSession.Token token() { return session == null ? null : session.getSessionToken(); }
-
     void skip(long by) {
         long to = Math.max(0, host.at() + by), len = host.length();
         host.seek(len > 0 ? Math.min(to, Math.max(0, len - 1000)) : to);
@@ -102,7 +94,6 @@ final class MediaKeys {
                     .build());
             if (!session.isActive()) session.setActive(true);
         } catch (Throwable ignored) { }
-        PlayService.changed(this);
     }
 
     /** In "Chế độ kín đáo" the lock screen does not say which film. */
@@ -119,7 +110,6 @@ final class MediaKeys {
         if (session != null) try { session.setActive(false); session.release(); } catch (Throwable ignored) { }
         session = null;
         if (current == this) current = null;
-        PlayService.end(app);
     }
 
     // ------------------------------------------------------------------ other sounds, and calls
@@ -181,15 +171,5 @@ final class MediaKeys {
             else app.unregisterReceiver(noisy);
         } catch (Exception ignored) { }
         listening = on;
-    }
-
-    // ------------------------------------------------------------------ the lock
-
-    /** The player leaves the screen because the phone was locked or its screen went off (not for another app). */
-    static boolean locked(Activity a) {
-        if (a.isFinishing() || a.isChangingConfigurations() || Pip.active(a)) return false;
-        android.os.PowerManager pm = a.getSystemService(android.os.PowerManager.class);
-        android.app.KeyguardManager km = a.getSystemService(android.app.KeyguardManager.class);
-        return pm != null && !pm.isInteractive() || km != null && km.isKeyguardLocked();
     }
 }

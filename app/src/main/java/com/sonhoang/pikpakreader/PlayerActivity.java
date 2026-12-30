@@ -244,11 +244,9 @@ public class PlayerActivity extends AppCompatActivity {
         hideBars();
     }
 
-    /** Headphones, calls and the lock screen; made with the first film. */
+    /** Headphones and calls; made with the first film. */
     private MediaKeys keys;
     private AbLoop loop;
-    /** The phone was locked: the player is kept, without a picture ({@link PlayService}). */
-    private boolean behindLock, playAfterLock;
 
     private final MediaKeys.Host keysHost = new MediaKeys.Host() {
         @Override public boolean playing() { return player != null && player.getPlayWhenReady() && player.getPlaybackState() != Player.STATE_ENDED; }
@@ -259,11 +257,6 @@ public class PlayerActivity extends AppCompatActivity {
         @Override public long length() { return player == null ? -1 : player.getDuration(); }
         @Override public float speed() { return player == null ? 1f : player.getPlaybackParameters().speed; }
         @Override public String title() { return getIntent().getStringExtra("name"); }
-        @Override public void letGo() {
-            behindLock = false;
-            release();
-            if (keys != null) { keys.close(); keys = null; }
-        }
     };
 
     private void keysChanged() { if (keys != null) keys.changed(); }
@@ -297,7 +290,6 @@ public class PlayerActivity extends AppCompatActivity {
         java.util.ArrayList<String> ids = getIntent().getStringArrayListExtra("nextIds");
         java.util.ArrayList<String> names = getIntent().getStringArrayListExtra("nextNames");
         if (ids == null || ids.isEmpty() || nextShown) return;
-        if (behindLock) return;         // nobody is looking: the next one waits for Sơn
         nextShown = true;
         String id = ids.get(0), name = names != null && !names.isEmpty() ? names.get(0) : "";
         float d = getResources().getDisplayMetrics().density;
@@ -435,15 +427,6 @@ public class PlayerActivity extends AppCompatActivity {
     private boolean wrapping, wrapped;
 
     private void start() {
-        if (behindLock && player != null) {     // back from the lock: the same film, with its picture
-            behindLock = false;
-            PlayService.end(this);
-            pictures(true);
-            if (playAfterLock) player.play();
-            keysChanged();
-            return;
-        }
-        behindLock = false;
         if (player != null || url == null || wrapping) return;
         // a list taken from the page (kept on the phone): its pieces go through HlsProxy, which asks for them as the
         // page does and through the packet-splitting proxy when it is on (straight: "connection failed", Sơn 26/12)
@@ -521,7 +504,6 @@ public class PlayerActivity extends AppCompatActivity {
                 if (state != Player.STATE_ENDED) return;
                 if (loop.ended()) return;
                 keysChanged();
-                if (behindLock) return;
                 if (qUrls != null && qIdx + 1 < qUrls.size()) playQueue(qIdx + 1);
                 else offerNext();
             }
@@ -1009,13 +991,6 @@ public class PlayerActivity extends AppCompatActivity {
         return MimeTypes.APPLICATION_SUBRIP;
     }
 
-    /** The picture off (sound only, behind the lock) or on again. */
-    private void pictures(boolean on) {
-        if (player == null) return;
-        player.setTrackSelectionParameters(player.getTrackSelectionParameters().buildUpon()
-                .setTrackTypeDisabled(C.TRACK_TYPE_VIDEO, !on).build());
-    }
-
     private void release() {
         if (loop != null) loop.clear();
         stopAi();
@@ -1034,19 +1009,6 @@ public class PlayerActivity extends AppCompatActivity {
     @Override protected void onStop() {
         super.onStop();
         deck.stop();
-        if (player != null && keys != null && player.isPlaying() && MediaKeys.locked(this)) {
-            // locked while watching: paused, and ready for the lock screen's buttons
-            behindLock = true;
-            if (PlayService.begin(this)) {
-                playAfterLock = true;
-                player.pause();
-                pictures(false);
-                resumeAt = player.getCurrentPosition();
-                if (fileId != null) Prefs.saveResume(this, fileId, movieKey, resumeAt, player.getDuration());
-                return;
-            }
-            behindLock = false;
-        }
         release();
         if (keys != null) { keys.close(); keys = null; }        // the headphones' buttons are another app's now
         // the small window was closed: end playback instead of leaving a hidden player around
@@ -1081,7 +1043,6 @@ public class PlayerActivity extends AppCompatActivity {
     @Override
     protected void onDestroy() {
         handler.removeCallbacksAndMessages(null);
-        if (player != null) { behindLock = false; release(); }      // was kept behind the lock
         if (keys != null) { keys.close(); keys = null; }
         if (wrapped) HlsProxy.stop();   // the film went through HlsProxy: no more pieces fetched ahead
         Pip.stop(this, pipReceiver);

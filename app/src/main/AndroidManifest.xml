@@ -6,7 +6,6 @@
     <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_DATA_SYNC" />
-    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_MEDIA_PLAYBACK" />
     <uses-permission android:name="android.permission.WAKE_LOCK" />
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
     <uses-permission
@@ -221,11 +220,6 @@
             android:name=".DownloadService"
             android:exported="false"
             android:foregroundServiceType="dataSync" />
-        <!-- a film kept ready while the phone is locked: play / pause from the lock screen -->
-        <service
-            android:name=".PlayService"
-            android:exported="false"
-            android:foregroundServiceType="mediaPlayback" />
         <!-- the in-app browser: the phone's own WebView with Brave's ad blocker -->
         <activity
             android:name=".WebBrowserActivity"

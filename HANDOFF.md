@@ -9,8 +9,8 @@ Tài liệu bàn giao cho phiên làm việc sau. Viết ngày 16/12/2026, cập
 ## 0. Bắt đầu ở đây (cập nhật 26/12/2026 12:55) – đọc trước nhất
 
 ### ▶ Trạng thái mới nhất (26/12/2026 18:40) – đọc cái này trước
-- **30/12 Trên nhánh, CHƯA DỰNG:** TinyASR nghe từng mẩu cho hội thoại tiếng Nhật (15ck). Chờ Sơn nói "build".
-- **30/12 18:46 Bản thử hiện tại (tag `test`):** run `52743000029`, commit `d381376`, arm64 97.498.961 B, cùng chứng chỉ; số bản vẫn 4.9.1/57 (tải cài tay). Thêm nút "Lưu phụ đề hiện có" (15ci). Sơn đã gửi file, kết quả ở 15cj: TinyASR nghe sót hơn nửa số chữ; chờ Sơn chọn cách sửa. Chưa vào `main`.
+- **30/12 20:44 Bản thử hiện tại (tag `test`):** run `52762101240`, commit `671ed41`, arm64 97.499.789 B, cùng chứng chỉ; số bản vẫn 4.9.1/57 (tải cài tay). Thêm TinyASR nghe từng mẩu (15ck). **Chờ Sơn gửi lại `….tinyasr.goc.srt`** của phim ở 15cj; còn chờ thử tai nghe và cuộc gọi, lặp đoạn, phụ đề của trang. Chưa vào `main`.
+- **30/12 18:46 Bản thử trước:** run `52743000029`, commit `d381376`, arm64 97.498.961 B, cùng chứng chỉ; số bản vẫn 4.9.1/57 (tải cài tay). Thêm nút "Lưu phụ đề hiện có" (15ci). Sơn đã gửi file, kết quả ở 15cj: TinyASR nghe sót hơn nửa số chữ; chờ Sơn chọn cách sửa. Chưa vào `main`.
 - **30/12 16:30 Bản thử trước:** run `52721319647`, commit `2d5c7d8`, arm64 97.498.101 B, cùng chứng chỉ; số bản vẫn 4.9.1/57 (tải cài tay). Thêm: gỡ màn hình khoá (15cg), câu tiếng Nhật dài hơn cho TinyASR và Nano (15ch). Đã mở APK: không còn `PlayService`. **Chờ Sơn thử:** nghe lại phim Nhật bằng TinyASR, tai nghe và cuộc gọi, lặp đoạn, phụ đề của trang. Chưa vào `main`.
 - **30/12 14:26 Bản thử trước:** run `52702426707`, commit `3c6c090` (Sơn 14:22: "Ok build"), arm64 97.529.529 B, cùng chứng chỉ; số bản vẫn 4.9.1/57 (tải cài tay). Gồm **15cd, 15cf** (mục 1–7 của 15cb, nút x, TinyASR chạy riêng). Đã mở APK: có `libreaderpm_tinyasr.so` (980.080 B, đủ 7 hàm, căn 16 KB), dịch vụ và màn mới trong manifest. 7 file mô hình `tinyasr-*` tải được từ kho của Sơn, đúng cỡ và SHA-256. **CHƯA thử trên máy**, chờ Sơn thử theo danh sách đã gửi; chưa vào `main`.
 - **Bản chính (tag `latest`): 4.9.1** (versionCode 57), `main` = `e928784`, phát hành 28/12/2026 (Sơn 10:19: "Build 4.9.1 đi em"), run `52216295762` (bản thử cùng commit: `52216023479`). Gồm 15bq → 15bz. APK arm64 96.960.534 B, cùng chứng chỉ, có ở `latest` cả hai repo.
@@ -1290,7 +1290,7 @@ Mã 15cd vẫn cần SenseVoice cho phim nước ngoài (khoảng 12 câu đầu
 - Hội thoại giả nhiều giọng (`run11.py`), dòng khoảng 12 s: TinyASR 720 chữ; bật lại bộ dò giọng riêng của nó 693 (không phải thủ phạm); cắt ở chỗ nhỏ tiếng nhất thành mẩu 2–4,5 s 883. Bài giả KHÔNG tái hiện được mức mất nặng như phim thật, nên cách cắt nhỏ chưa chắc đủ.
 - Đề xuất: phim Nhật dùng Cohere Nano. Nếu Sơn vẫn muốn TinyASR: chỉ riêng nó cắt mẩu 2–4,5 s ở chỗ nhỏ tiếng nhất, rồi so lại đúng phim này.
 
-### 15ck. TinyASR nghe từng mẩu khi hội thoại dày (30/12/2026 20:28, Sơn: "Làm kiểu cắt mẩu đi"). ĐÃ VIẾT, CHƯA DỰNG
+### 15ck. TinyASR nghe từng mẩu khi hội thoại dày (30/12/2026 20:28, Sơn: "Làm kiểu cắt mẩu đi"). ĐÃ DỰNG bản thử `671ed41`
 - `TalkCut` + `AutoSub.hearTalk`, chỉ cho TinyASR và tiếng Nhật: mỗi câu nghe hai lượt, cả câu và từng mẩu 1,2–3 s (cắt ở chỗ nhỏ tiếng nhất). Lấy bản mẩu khi nó nhiều hơn 15% chữ, không thì giữ cả câu.
 - Chữ sai %, qua đúng bộ dò giọng của app (`run13.py`), cả câu → luật mới: hội thoại ghép 21,1 → 15,7 (ồn 12 dB 29,0 → 21,9); một người đọc 6,6 → 6,6 (ồn 6,2 → 6,2). Chỉ dùng mẩu thì một người đọc xấu đi (10,9; ồn 18,2). Mẩu 2–4,5 s và 3–6 s kém hơn 1,2–3 s. Kiểu cắt 4 giây cũ: 21,0 (ồn 25,2). Cohere Nano cùng bài sạch: 12,8.
 - Chạy lớp Java thật với mô hình thật trên Linux (`RunCut.java`): 15,9 và 6,6, khớp. Nghe hai lượt tốn khoảng gấp đôi thời gian (329 s tiếng: 17 s + 19 s trên máy này).

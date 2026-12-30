@@ -266,9 +266,10 @@ final class AutoSub implements SubEngine {
         this.tinyPick = "tiny".equals(pick);
         this.one = !pick.isEmpty() && !tinyPick;
         this.forcedPara = !cues && !viet && !one && !tinyPick && paraFilm(ctx, k) && ModelPack.PARAKEET.ready(ctx) && asianFilm(ctx, k) == null;
-        // what each speech model heard is kept apart (SenseVoice keeps the old name, so its saved lines stay)
+        // what each speech model heard is kept apart (SenseVoice keeps the old name, so its saved lines stay; "tiny2":
+        // what TinyASR heard before it listened in pieces, 30/12/2026, had holes and is heard again)
         this.cacheFile = new File(AppDirs.keep(ctx, "autosub"),
-                sha1(cues ? "subs:" + k : one ? pick + ":" + k : tinyPick ? (viet ? "tiny-vi:" : "tiny:") + k : viet ? "vi-zipformer:" + k : forcedPara ? "parakeet:" + k : k) + ".json");
+                sha1(cues ? "subs:" + k : one ? pick + ":" + k : tinyPick ? (viet ? "tiny-vi:" : "tiny2:") + k : viet ? "vi-zipformer:" + k : forcedPara ? "parakeet:" + k : k) + ".json");
         this.ahead = cues || allowAhead && (link != null || AudioAhead.suits(url) || AudioAhead.webAhead(ctx, url));
         if (!ahead && !cues && u.startsWith("http")) {
             // say why a web film is only heard while it plays (shown in the AI menu's status)
@@ -1181,7 +1182,8 @@ final class AutoSub implements SubEngine {
     private void hearLine(float[] heard, long st, long en, int said) {
         if (para || "haas".equals(alt)) heard = louder(heard);
         if (tiny != null) {
-            addLines(tiny.hear(heard), viet ? "vi" : heardLang, st, en);
+            if (viet || !"ja".equals(heardLang)) addLines(tiny.hear(heard), viet ? "vi" : heardLang, st, en);
+            else hearTalk(heard, st, en, said);
             return;
         }
         if (rec == null) return;
@@ -1212,6 +1214,28 @@ final class AutoSub implements SubEngine {
         } finally {
             os.release();
         }
+    }
+
+    /** A Japanese line by TinyASR: whole, and in short pieces when it drops words ({@link TalkCut}). */
+    private void hearTalk(float[] heard, long st, long en, int said) {
+        String whole = tiny.hear(heard);
+        int[] at = TalkCut.cuts(heard);
+        if (at.length > 2 && !closed) {
+            List<TalkCut.Part> parts = new ArrayList<>();
+            for (int i = 0; i + 1 < at.length; i++) {
+                String t = tiny.hear(java.util.Arrays.copyOfRange(heard, at[i], at[i + 1]));
+                if (t != null && !t.isEmpty()) parts.add(new TalkCut.Part(at[i], at[i + 1], t));
+            }
+            if (TalkCut.better(whole == null ? "" : whole, parts)) {
+                long zero = st - Math.min(PAD, Math.max(0, heard.length - said)) * 1000L / RATE;    // the sound around the line
+                for (TalkCut.Part p : TalkCut.lines(parts)) {
+                    long a = Math.max(st, zero + p.from * 1000L / RATE), b = Math.min(en, zero + p.to * 1000L / RATE);
+                    if (b > a) addLines(p.text, heardLang, a, b);
+                }
+                return;
+            }
+        }
+        addLines(whole, heardLang, st, en);
     }
 
     /**

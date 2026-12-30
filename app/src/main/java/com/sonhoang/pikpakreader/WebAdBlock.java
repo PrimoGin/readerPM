@@ -323,7 +323,7 @@ public final class WebAdBlock {
                         }
                     }
                 }
-                boolean old = System.currentTimeMillis() - updatedAt(c) > UPDATE_EVERY_MS;
+                boolean old = System.currentTimeMillis() - updatedAt(c) > UPDATE_EVERY_MS || sp(c).getInt("format", 1) < FORMAT;
                 boolean noTables = !new File(dir(c), "generic.txt").exists() || !new File(dir(c), "proc.txt").exists();
                 if (engine == null || old || noTables) doBuild(c, old);
             } catch (Throwable t) {
@@ -425,6 +425,7 @@ public final class WebAdBlock {
             SharedPreferences.Editor ed = sp(c).edit().putInt("lists", ok).putInt("failed", failed)
                     .putInt("generic", g.size()).putInt("proc", pr.size());
             if (refresh || updatedAt(c) == 0) ed.putLong("updated", System.currentTimeMillis());
+            if (refresh && failed == 0) ed.putInt("format", FORMAT);
             ed.apply();
             status = failed > 0 ? "Sẵn sàng (" + failed + " danh sách chưa tải được)" : "Sẵn sàng";
             return ok;
@@ -459,6 +460,26 @@ public final class WebAdBlock {
     }
 
     /** Downloads a list into its file (through a temporary file, so a failed download keeps the old copy). */
+    private static BufferedReader reader(InputStream in) {
+        return new BufferedReader(new InputStreamReader(in, StandardCharsets.UTF_8), 1 << 16);
+    }
+
+    /** One part of a list ({@link FilterParts}). */
+    private static BufferedReader part(String u) throws java.io.IOException {
+        HttpURLConnection con = (HttpURLConnection) new URL(u).openConnection();
+        con.setConnectTimeout(20000);
+        con.setReadTimeout(60000);
+        con.setRequestProperty("User-Agent", "Mozilla/5.0");
+        if (con.getResponseCode() != 200) {
+            con.disconnect();
+            throw new java.io.IOException("HTTP " + con.getResponseCode());
+        }
+        return reader(con.getInputStream());
+    }
+
+    /** How the kept lists are written: 2 = whole, with uBlock's parts (30/12/2026). Older ones are fetched again once. */
+    private static final int FORMAT = 2;
+
     private static void fetchTo(String u, File f) throws Exception {
         HttpURLConnection con = (HttpURLConnection) new URL(u).openConnection();
         con.setConnectTimeout(20000);
@@ -484,7 +505,20 @@ public final class WebAdBlock {
             }
             String start = new String(head, 0, headLen, StandardCharsets.UTF_8).trim();
             if (n < 200 || start.startsWith("<")) throw new Exception("Không phải danh sách lọc");
-            AppDirs.replace(tmp, f);
+            // uBlock's lists come in parts: made whole here, so the rest of the app reads one file
+            File whole = new File(f.getPath() + ".whole");
+            try (BufferedReader r = reader(new FileInputStream(tmp));
+                 java.io.Writer w = new java.io.BufferedWriter(new java.io.OutputStreamWriter(new FileOutputStream(whole), StandardCharsets.UTF_8))) {
+                int missing = FilterParts.write(WebAdBlock::part, u, r, w);
+                w.flush();
+                // some parts did not come: last week's whole list is better than a new one with holes
+                if (missing > 0 && f.exists() && f.length() > whole.length()) throw new Exception("Thiếu " + missing + " phần của danh sách");
+            } catch (Exception e) {
+                //noinspection ResultOfMethodCallIgnored
+                whole.delete();
+                throw e;
+            }
+            AppDirs.replace(whole, f);
         } finally {
             con.disconnect();
             if (tmp.exists()) //noinspection ResultOfMethodCallIgnored

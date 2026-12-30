@@ -359,7 +359,7 @@ final class AiSubtitle implements SubEngine {
     private void addFinal(String text, long s, long e) {
         Line last = lines.isEmpty() ? null : lines.get(lines.size() - 1);
         if (last != null && s - last.end < 1200 && last.text.length() < 60 && !endsSentence(last.text)) {
-            last.text.append(text);
+            last.text.append(gap(last.text, text)).append(text);
             last.end = Math.max(last.end, e);
         } else {
             Line l = new Line();
@@ -369,6 +369,21 @@ final class AiSubtitle implements SubEngine {
             lines.add(l);
             if (lines.size() > 400) lines.remove(0);
         }
+    }
+
+    /** Two messages in one line: PikPak sends no space between them ("này,người"). None for Chinese, Japanese and Thai. */
+    static String gap(CharSequence before, String after) {
+        if (before.length() == 0 || after.isEmpty()) return "";
+        int a = Character.codePointBefore(before, before.length()), b = after.codePointAt(0);
+        if (Character.isWhitespace(a) || Character.isWhitespace(b) || unspaced(a) || unspaced(b)) return "";
+        // a mark that belongs to the word before it stays with it
+        return ",.;:!?…)]}\"'’”%".indexOf(b) >= 0 || "([{“‘".indexOf(a) >= 0 ? "" : " ";
+    }
+
+    private static boolean unspaced(int c) {
+        Character.UnicodeScript s = Character.UnicodeScript.of(c);
+        return s == Character.UnicodeScript.HAN || s == Character.UnicodeScript.HIRAGANA || s == Character.UnicodeScript.KATAKANA
+                || s == Character.UnicodeScript.THAI || c >= 0x3000 && c <= 0x303F || c >= 0xFF00 && c <= 0xFFEF;
     }
 
     private static boolean endsSentence(CharSequence t) {

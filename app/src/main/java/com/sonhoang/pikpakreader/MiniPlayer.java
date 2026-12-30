@@ -53,6 +53,10 @@ public final class MiniPlayer {
         fileId = intent.getStringExtra("fileId");
         movieKey = intent.getStringExtra("movieKey");
         exo = new ExoPlayer.Builder(from.getApplicationContext()).build();
+        // a call or pulled-out headphones pause it, as in the big players
+        exo.setAudioAttributes(new androidx.media3.common.AudioAttributes.Builder().setUsage(androidx.media3.common.C.USAGE_MEDIA)
+                .setContentType(androidx.media3.common.C.AUDIO_CONTENT_TYPE_MOVIE).build(), true);
+        exo.setHandleAudioBecomingNoisy(true);
         exo.setMediaItem(MediaItem.fromUri(url));
         if (posMs > 0) exo.seekTo(posMs);
         exo.setPlayWhenReady(true);

@@ -9,6 +9,7 @@ Tài liệu bàn giao cho phiên làm việc sau. Viết ngày 16/12/2026, cập
 ## 0. Bắt đầu ở đây (cập nhật 26/12/2026 12:55) – đọc trước nhất
 
 ### ▶ Trạng thái mới nhất (26/12/2026 18:40) – đọc cái này trước
+- **30/12 13:30 Mã mới CHƯA DỰNG trên nhánh làm việc:** mục 1–7 của 15cb, nút x, TinyASR (xem **15cd**). Chờ Sơn nói build.
 - **Bản chính (tag `latest`): 4.9.1** (versionCode 57), `main` = `e928784`, phát hành 28/12/2026 (Sơn 10:19: "Build 4.9.1 đi em"), run `52216295762` (bản thử cùng commit: `52216023479`). Gồm 15bq → 15bz. APK arm64 96.960.534 B, cùng chứng chỉ, có ở `latest` cả hai repo.
 - **Chưa có phản hồi trên máy cho 4.9.1:** giờ chữ trên VLC (app tự vẽ, 15by), so sánh hai bản, dịch phụ đề đang xem (15bv), phụ đề AI phim Nhật (15bs), VLC sang tập kế (15bs), thư mục phụ đề bấm là mở (15bz, chưa dựng thử riêng).
 - **28/12 Bản thử hiện tại (tag `test`):** run `52213315576`, commit `4ed7495`, arm64 96.956.854 B, cùng chứng chỉ; số bản vẫn 4.9/56 (tải cài tay). Thêm 15bx, 15by. Chờ Sơn thử; phát hành 4.9.1/57 khi Sơn nói.
@@ -1219,6 +1220,23 @@ Sơn thử 30/12 11:51 (ghi ở HANDOFF iOS mục 57): PikPak nghe và dịch tr
 - Chưa biên dịch được cho Android ở đây (mạng chặn static.rust-lang.org), phải làm trên GitHub Actions.
 Bài đo: `tools/tests/tinyasr/` (đường dẫn trỏ /tmp, phải sửa lại khi chạy).
 **Đề xuất:** thêm TinyASR làm bộ nghe chọn tay cho phim Việt và phim Nhật, giữ Haas-ja là bộ chính xác nhất cho phim Nhật; đo phim thật trên máy rồi mới đổi mặc định.
+
+### 15cd. Viết mục 1–7 của 15cb, nút x và TinyASR (30/12/2026 13:09, Sơn: "Làm luôn từ 1 đến 7 và thêm tinyasr đc ko, a test luôn"). MÃ XONG, CHƯA DỰNG, chờ Sơn nói build
+| Việc | File | Ghi chú |
+|---|---|---|
+| 1 Bộ lọc | `FilterParts`, `WebAdBlock.fetchTo` | Ghép `!#include`, hiểu `!#if` (mình là chromium, mobile, ublock). Danh sách uBlock chính 5.884 → 23.566 dòng quy tắc (đo với file thật 30/12). `format`=2 nên lần đầu tải lại hết. Thiếu mẩu thì giữ bản cũ nếu bản cũ dài hơn |
+| 2 Dấu cách PikPak | `AiSubtitle.gap` | Không thêm cho chữ Nhật, Trung, Thái, trước dấu câu |
+| 3 Tai nghe, cuộc gọi, màn hình khoá | `MediaKeys`, `PlayService` | MediaSession, AudioFocus, BECOMING_NOISY cho cả hai trình phát; `MiniPlayer` dùng sẵn của media3. Khoá máy lúc đang phát: dừng, tắt rãnh hình, giữ trình phát bằng dịch vụ `mediaPlayback`; dừng 15 phút thì tự nhả. VLC đang nghe AI trực tiếp (có `pipe`) thì nhả như cũ. Đừng gọi stopService khi dịch vụ chưa kịp startForeground (văng app): cờ `coming/notAnyMore` |
+| 4 Phụ đề của trang | `WebSub`, `capture.js`, `SubFile.read` | Địa chỉ `websub:…` chỉ sống khi app mở, tải khi cần. Tiếng Việt tự bật, tiếng khác chỉ để sẵn (`subsQuiet`). Tải phim thì cất vào thư mục phụ đề |
+| 5 Mở video từ Quản lý tệp | `OpenVideoActivity` | Đọc được đường dẫn thì phát thẳng, không thì qua `LocalServer` bằng file đã mở. Trình phát ngoài hoặc "hỏi" thì dùng VLC |
+| 6 Lặp đoạn | `AbLoop` | Một nút A–B, ba lần bấm |
+| 7 Trình duyệt | `WebBrowserActivity`, `PullWeb` | x trong ô, x tròn, ↖, x ô tìm; kéo tải lại (chỉ khi WebView tự báo kéo quá đầu trang); mở lại thẻ (20 thẻ, trong lúc app mở); cỡ chữ theo từng trang. Trang nằm trong `SwipeRefreshLayout`: lề dưới phải đặt cho `pull`, không đặt cho `host` |
+| TinyASR | `TinyAsr`, `ci/tinyasr-jni`, `ModelPack.TINY_*`, `AutoSub.tinyPick` | Chọn tay ở Bộ nghe phim. Phim nước ngoài vẫn để SenseVoice nhận tiếng rồi mới đổi sang |
+
+**Vì sao TinyASR rơi câu khi ồn (15cc): bộ dò giọng riêng của nó.** App đã tự cắt câu nên bản dựng đặt ngưỡng của nó về 0 (`build.sh`). Đo lại 5 câu, 6 lượt: ồn 15/10/5 dB sai 6,6 / 6,6 / 6,9% (trước 12,3 / 15,2 / 15,5%), sạch 6,6%. Tức là ồn 5 dB vẫn hơn SenseVoice (10,9%), kém Haas-ja (4,5%). Câu bị tách đôi ("舞い。.看板") cũng hết.
+**Đã thử:** lớp `TinyAsr` thật chạy với thư viện dựng cho Linux: Nhật, Việt, Trung, Hàn, Anh ra chữ đúng, gợi ý tên được, tiếng im và tiếng quá ngắn không văng. `tools/tests/websub/run.sh` 21/21, `tools/tests/filters` đạt, `tools/tests/capture/run.js` 9/9, `frames.js` đạt, regex 0 lỗi, javac không có tên lạ của mình.
+**CHƯA thử được ở đây:** biên dịch Android thật, dựng TinyASR cho arm64 (chỉ chạy được trên GitHub), mọi thứ trên máy. `tools/tests/hls/run.sh` không chạy được (thiếu android.jar); phần tải HLS không đổi.
+**CI lần dựng tới:** tự đưa 7 file `tinyasr-*` lên release `asr-models`; bước TinyASR lỗi thì APK vẫn ra, app báo "thiếu bộ chạy TinyASR": phải xem nhật ký bước đó và kiểm `libreaderpm_tinyasr.so` có trong APK.
 
 ## 16. PlayerM: trình phát cho máy tính (Windows), dự án mới (19/12/2026, đang bàn, chưa có mã)
 - **Sơn chốt (12:29–12:32):** làm một trình phát cho máy tính có (a) phụ đề AI theo các mô hình như readerPM, (b) phát phim từ NAS SMB, (c) phát phim PikPak, đăng nhập bằng ô nhỏ trong menu **Sửa** của trình phát. Máy của Sơn chạy **Windows**. Tách **repo mới** (Sơn tạo, gợi ý tên `PrimoGin/PlayerM`, private). Tên app: **PlayerM**.

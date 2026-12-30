@@ -131,7 +131,8 @@ public class VlcPlayerActivity extends AppCompatActivity {
         name = getIntent().getStringExtra("name");
         LocalSubs.forPlayer(this, getIntent(), movieKey, name);
         subUrls = getIntent().getStringArrayListExtra("subUrls");
-        deck.set(subUrls, getIntent().getStringArrayListExtra("subNames"));
+        deck.set(subUrls, getIntent().getStringArrayListExtra("subNames"),
+                !getIntent().getBooleanExtra("subsQuiet", false));
         resumeAt = getIntent().getLongExtra("resume", 0);
         if (savedInstanceState != null) {
             resumeAt = savedInstanceState.getLong("pos", resumeAt);
@@ -149,6 +150,14 @@ public class VlcPlayerActivity extends AppCompatActivity {
                 ((TextView) findViewById(R.id.btnSleep)).setText((sleepAt - System.currentTimeMillis() + 59_999) / 60_000 + "'");
         }
         title.setText(name == null ? "" : name);
+        loop = new AbLoop(this, new AbLoop.Host() {
+            @Override public long at() { return deckHost.position(); }
+            @Override public void seek(long ms) { if (mp != null) jumpTo(ms); }
+            @Override public void say(String t) { flash(t); scheduleHide(); }
+        });
+        android.widget.LinearLayout.LayoutParams ll = new android.widget.LinearLayout.LayoutParams(-2, dp * 40);
+        ll.leftMargin = dp * 10;
+        ((android.view.ViewGroup) dur.getParent()).addView(loop.button, ll);
         pipReceiver = Pip.listen(this, this::togglePlay);
 
         findViewById(R.id.back).setOnClickListener(v -> finish());
@@ -372,8 +381,23 @@ public class VlcPlayerActivity extends AppCompatActivity {
     protected void onStop() {
         super.onStop();
         deck.stop();
+        if (mp != null && keys != null && pipe == null && mp.isPlaying() && nextCard == null && MediaKeys.locked(this)) {
+            // locked while watching: paused, and ready for the lock screen's buttons. (With the AI listening while it
+            // plays, VLC sends its sound through a pipe that wants the picture too: let go as before.)
+            behindLock = true;
+            if (PlayService.begin(this)) {
+                resumeAt = mp.getTime();
+                if (fileId != null && resumeAt > 0) Prefs.saveResume(this, fileId, movieKey, resumeAt, mp.getLength());
+                mp.pause();
+                mp.setVideoTrackEnabled(false);
+                mp.detachViews();
+                return;
+            }
+            behindLock = false;
+        }
         stopAi();
         release();
+        if (keys != null) { keys.close(); keys = null; }        // the headphones' buttons are another app's now
         if (nextCard != null || Pip.active(this)) finish();   // left during the countdown, or the small window was closed
     }
 
@@ -426,6 +450,8 @@ public class VlcPlayerActivity extends AppCompatActivity {
 
     @Override
     protected void onDestroy() {
+        if (mp != null) { behindLock = false; stopAi(); release(); }      // was kept behind the lock
+        if (keys != null) { keys.close(); keys = null; }
         handler.removeCallbacks(sleepStop);
         if (webUrl != null) HlsProxy.stop();   // the film went through HlsProxy: no more pieces fetched ahead
         Pip.stop(this, pipReceiver);
@@ -433,6 +459,17 @@ public class VlcPlayerActivity extends AppCompatActivity {
     }
 
     private void start() {
+        if (behindLock && mp != null) {         // back from the lock: the same film, with its picture
+            behindLock = false;
+            PlayService.end(this);
+            mp.attachViews(videoLayout, null, true, false);
+            mp.setVideoTrackEnabled(true);
+            mp.setVideoScale(SCALES[scaleIndex]);
+            mp.play();
+            keysChanged();
+            return;
+        }
+        behindLock = false;
         if (mp != null || url == null || wrapping) return;
         played = false;
         spuHidden = -2;
@@ -511,6 +548,7 @@ public class VlcPlayerActivity extends AppCompatActivity {
             }
         }
         if (pipe == null) seekedToResume = resumeAt <= 0;
+        if (keys == null) keys = new MediaKeys(this, keysHost);
         mp.setEventListener(this::onEvent);
         mp.setVideoScale(SCALES[scaleIndex]);
         mp.play();
@@ -559,9 +597,11 @@ public class VlcPlayerActivity extends AppCompatActivity {
                 }
                 if (SPEEDS[speedIndex] != 1f) mp.setRate(SPEEDS[speedIndex]);
                 scheduleHide();
+                keysChanged();
                 break;
             case MediaPlayer.Event.Paused:
                 morph(R.drawable.ic_play);
+                keysChanged();
                 if (ai != null) ai.pause();
                 if (!Pip.active(this)) controls.setVisibility(View.VISIBLE);
                 { int[] s = videoSize(); Pip.update(this, false, s[0], s[1]); }
@@ -572,6 +612,7 @@ public class VlcPlayerActivity extends AppCompatActivity {
             case MediaPlayer.Event.LengthChanged:
                 length = ev.getLengthChanged();
                 dur.setText(MovieActivity.time(length));
+                keysChanged();
                 break;
             case MediaPlayer.Event.TimeChanged:
                 long t = ev.getTimeChanged();
@@ -597,8 +638,19 @@ public class VlcPlayerActivity extends AppCompatActivity {
                     failed();
                     break;
                 }
+                if (loop.on()) {        // the stretch ran to the very end: VLC must open the film again to go back
+                    long[] ab = loop.keep();
+                    handler.post(() -> {
+                        release();              // (it notes the place where VLC stopped)
+                        resumeAt = ab[0];
+                        start();
+                        loop.back(ab);
+                    });
+                    break;
+                }
                 if (fileId != null) Prefs.saveResume(this, fileId, movieKey, length, length);
                 resumeAt = 0;
+                if (behindLock) { behindLock = false; release(); if (keys != null) { keys.close(); keys = null; } finish(); break; }
                 if (!offerNext()) finish();
                 break;
             case MediaPlayer.Event.EncounteredError:
@@ -608,6 +660,31 @@ public class VlcPlayerActivity extends AppCompatActivity {
                 break;
         }
     }
+
+    /** Headphones, calls and the lock screen; made with the first film. */
+    private MediaKeys keys;
+    private AbLoop loop;
+    /** The phone was locked: the player is kept, without a picture ({@link PlayService}). */
+    private boolean behindLock;
+
+    private final MediaKeys.Host keysHost = new MediaKeys.Host() {
+        @Override public boolean playing() { return mp != null && mp.isPlaying(); }
+        @Override public void play() { if (mp != null && !mp.isPlaying()) mp.play(); }
+        @Override public void pause() { if (mp != null && mp.isPlaying()) mp.pause(); }
+        @Override public void seek(long ms) { if (mp != null) { jumpTo(ms); keysChanged(); } }
+        @Override public long at() { return mp == null ? resumeAt : Math.max(0, deckHost.position()); }
+        @Override public long length() { return length; }
+        @Override public float speed() { return mp == null ? 1f : mp.getRate(); }
+        @Override public String title() { return name; }
+        @Override public void letGo() {
+            behindLock = false;
+            stopAi();
+            release();
+            if (keys != null) { keys.close(); keys = null; }
+        }
+    };
+
+    private void keysChanged() { if (keys != null) keys.changed(); }
 
     /** VLC showed some of the film since it was opened. */
     private boolean played;
@@ -740,6 +817,7 @@ public class VlcPlayerActivity extends AppCompatActivity {
     }
 
     private void release() {
+        if (loop != null) loop.clear();
         handler.removeCallbacksAndMessages(null);
         if (pipe != null) { pipe.close(); pipe = null; }
         if (mp != null) {

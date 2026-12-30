@@ -236,6 +236,7 @@ final class SubFile {
     private static volatile OkHttpClient http;
 
     private static byte[] read(String url) throws IOException {
+        if (url.startsWith(WebSub.SCHEME)) return WebSub.read(App.MAIN_CONTEXT, url);
         if (url.startsWith("file:") || url.startsWith("/")) {
             File f = url.startsWith("/") ? new File(url) : new File(Uri.parse(url).getPath());
             if (f.length() > MAX_BYTES) throw new IOException("file phụ đề quá lớn");

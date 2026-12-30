@@ -191,13 +191,56 @@ final class ModelPack {
         }
     }
 
+    private static ModelPack tiny(String id, String name, String size, String asset, long bytes, long gz, String sha) {
+        return new ModelPack("tiny-" + id, "TinyASR " + name,
+                "nghe tiếng " + name + " · rất nhẹ, có dấu câu",
+                "asr-models", size, size,
+                new Part("tinyasr-silero_vad.onnx.gz", "tiny_vad.onnx", 2_204_103L,
+                        "f6f4407b41e05e277e7f5cfd9b9ae957b1dfe763c6076a934734c0b448e09b31", true, 1_936_861L),
+                SILERO,
+                new Part("tinyasr-" + asset + ".tzf.gz", "asr.tzf", bytes, sha, true, gz));
+    }
+
+    /** TinyASR (Telegram, Apache-2.0, pinned c2e03f2): one small model a language, run by {@link TinyAsr}. */
+    static final ModelPack TINY_JA = tiny("ja", "Nhật", "khoảng 41 MB", "ja", 43_302_166L, 38_764_152L,
+            "a26b9d0a81371d26fd8bb53feff6488051496d9843da86a74f5838dc560b6da8");
+    static final ModelPack TINY_VI = tiny("vi", "Việt", "khoảng 39 MB", "vi", 41_179_177L, 36_794_081L,
+            "6c4f2ad58ad6444bae8c636c98d0ed6ef8305f266bac5769d948dcb366ade31f");
+    static final ModelPack TINY_ZH = tiny("zh", "Trung", "khoảng 40 MB", "zh", 49_852_403L, 37_248_441L,
+            "77e634e6b16298862169df056b9f279dc9d4fd13f982eccc4f690c86a35e1bdd");
+    static final ModelPack TINY_KO = tiny("ko", "Hàn", "khoảng 40 MB", "ko", 42_241_406L, 37_771_646L,
+            "e35c44fd5da9f41daed7a7a2f18ef5cf3c00946a828de698258a28dce367dc4b");
+    static final ModelPack TINY_EN = tiny("en", "Anh, Nga, Ukraina", "khoảng 36 MB", "en-ru-uk", 38_257_705L, 33_400_935L,
+            "78ab8bfdf294829dcc804ec9403283bb9ce4e69483ea59812c49ea5934b7ee69");
+    static final ModelPack[] TINY = {TINY_JA, TINY_VI, TINY_ZH, TINY_KO, TINY_EN};
+
+    /** The TinyASR model that hears a language, or null. */
+    static ModelPack tinyFor(String lang) {
+        if (lang == null) return null;
+        switch (lang) {
+            case "ja": return TINY_JA;
+            case "vi": return TINY_VI;
+            case "zh": return TINY_ZH;
+            case "ko": return TINY_KO;
+            case "en": case "ru": case "uk": return TINY_EN;
+            default: return null;
+        }
+    }
+
+    /** At least one TinyASR model is there, and this build can run it. */
+    static boolean anyTiny(Context c) {
+        for (ModelPack m : TINY) if (m.ready(c)) return TinyAsr.available();
+        return false;
+    }
+
     /** DPDFNet2 16 kHz (Ceva, Apache-2.0): takes noise and much of the music off each line before it is heard. */
     static final ModelPack DENOISE = new ModelPack("denoise", "DPDFNet (lọc nhạc nền)",
             "lọc tiếng ồn, nhạc nền ra khỏi lời nói trước khi máy nghe", "asr-models", "khoảng 10 MB", "khoảng 10 MB",
             Part.plain("dpdfnet2.onnx", "dpdfnet2.onnx", 10_249_356L,
                     "ce35d6025fc71df0ef10d1540e1b7916837bbfe5f6896deb744508d2cad487a9"));
 
-    static final ModelPack[] ALL = {SENSEVOICE, VIET, PARAKEET, HAAS, NANO, QWEN3, MOON_JA, MOON_KO, MOON_ZH, MOON_VI, DENOISE, HYMT};
+    static final ModelPack[] ALL = {SENSEVOICE, VIET, PARAKEET, HAAS, NANO, QWEN3, MOON_JA, MOON_KO, MOON_ZH, MOON_VI,
+            TINY_JA, TINY_VI, TINY_ZH, TINY_KO, TINY_EN, DENOISE, HYMT};
 
     // ------------------------------------------------------------------ one pack
 

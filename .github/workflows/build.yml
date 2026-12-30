@@ -97,6 +97,30 @@ jobs:
           cp /tmp/llama-out/LICENSE app/src/main/assets/licenses/llama.cpp/LICENSE
           ls -la /tmp/llama-out
 
+      - name: TinyASR của Telegram (cache)
+        id: tiny
+        continue-on-error: true
+        uses: actions/cache@v4
+        with:
+          path: /tmp/tiny-out
+          key: tinyasr-c2e03f2-${{ hashFiles('ci/tinyasr-jni/**') }}
+
+      - name: Dựng libreaderpm_tinyasr.so (TinyASR c2e03f2, arm64)
+        continue-on-error: true
+        run: |
+          # Bộ nghe nhỏ của Telegram (Apache-2.0), ghim commit. Lỗi thì APK vẫn ra, app chỉ không mời TinyASR.
+          if [ ! -f /tmp/tiny-out/libreaderpm_tinyasr.so ]; then
+            C=c2e03f26442ab2e4b9e14c3919a85eede2f86d84
+            git clone -q --filter=blob:none --no-checkout https://github.com/dkaraush/tinyasr /tmp/tiny-src
+            git -C /tmp/tiny-src sparse-checkout set --no-cone '/src/' '/include/' '/Cargo.toml' '/LICENSE' '/README.md'
+            git -C /tmp/tiny-src checkout -q $C
+            bash ci/tinyasr-jni/build.sh /tmp/tiny-src /tmp/tiny-out android
+          fi
+          mkdir -p app/src/main/jniLibs/arm64-v8a app/src/main/assets/licenses/tinyasr
+          cp /tmp/tiny-out/libreaderpm_tinyasr.so app/src/main/jniLibs/arm64-v8a/
+          cp /tmp/tiny-out/LICENSE app/src/main/assets/licenses/tinyasr/LICENSE
+          ls -la /tmp/tiny-out
+
       - name: Mô hình nhận giọng lên release asr-models (repo công khai)
         if: (startsWith(github.ref, 'refs/heads/claude/') || github.ref == 'refs/heads/main') && env.PUBLIC_TOKEN != ''
         env:
@@ -309,6 +333,29 @@ jobs:
               rm -rf $M moonshine-$L-*
             fi
           done
+
+          # TinyASR (Telegram, Apache-2.0), lấy từ repo ở đúng commit; file .gz để nguyên
+          TC=c2e03f26442ab2e4b9e14c3919a85eede2f86d84
+          for spec in ja:a45ae9ceefd835f445129186d305162ee40a2c7603b2c8bd762e4a51cbb303d7 \
+                      vi:3181dd5e2382c447fb09e204b90dd43f5cf93d44dab32ee20bb2b162cee139bb \
+                      zh:5c381dab6ed388ac485c957835e3fe0d67edaebf00c98163b0666dabab478eea \
+                      ko:90628502ceb88b0d06f7d47a0d01f2a2c5be7ff5df940050c8a58837396a24f0 \
+                      en-ru-uk:5215d4e6c90b9c119f1267862d83833ba5b6ea9c28c5df4ebefe4265e26f2f53; do
+            L=${spec%%:*}; F=tinyasr-$L.tzf.gz
+            if need $F; then
+              curl -fsSL --retry 4 -o $F https://raw.githubusercontent.com/dkaraush/tinyasr/$TC/models/$L.tzf.gz
+              chk ${spec##*:} $F; up $F; rm -f $F
+            fi
+          done
+          if need tinyasr-silero_vad.onnx.gz || need tinyasr-LICENSE.txt; then
+            curl -fsSL --retry 4 -o tinyasr-silero_vad.onnx.gz https://raw.githubusercontent.com/dkaraush/tinyasr/$TC/models/silero_vad.onnx.gz
+            chk 4f4fd094f7d05a852d037c5c190c91fd2c0b87047f4f788da63ad7322e7fbc13 tinyasr-silero_vad.onnx.gz
+            { echo "TinyASR — Telegram / Dmytro Karaush (https://github.com/dkaraush/tinyasr, commit $TC), Apache License 2.0."
+              echo "Trained mainly on YODAS v3 (ESPnet, CC BY 3.0). Voice detector: Silero VAD (MIT). Files unchanged."
+              echo; curl -fsSL --retry 4 https://raw.githubusercontent.com/dkaraush/tinyasr/$TC/LICENSE; } > tinyasr-LICENSE.txt
+            up tinyasr-silero_vad.onnx.gz tinyasr-LICENSE.txt
+            rm -f tinyasr-*
+          fi
 
           # DPDFNet2 16 kHz (Ceva, Apache-2.0): lọc tiếng ồn, nhạc nền trước khi nghe
           if need dpdfnet2.onnx || need dpdfnet-LICENSE.txt; then

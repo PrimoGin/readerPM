@@ -66,15 +66,21 @@ final class AutoSub implements SubEngine {
     /** The speech model a target needs: the Vietnamese Zipformer for Vietnamese films, else SenseVoice. */
     static ModelPack pack(String target) { return VIET.equals(target) ? ModelPack.VIET : ModelPack.SENSEVOICE; }
 
-    /** The one model Sơn chose to hear every film ("qwen3" or "nano"), when it is downloaded; "" for the automatic choice. */
+    /**
+     * What Sơn chose to hear films with, when it is downloaded: "qwen3" or "nano" for every film, "tiny" (TinyASR, one
+     * small model a language; films of a language it has no model for go the automatic way); "" for the automatic choice.
+     */
     static String picked(Context c) {
         String a = Prefs.aiAsr(c);
-        return "qwen3".equals(a) && ModelPack.QWEN3.ready(c) || "nano".equals(a) && ModelPack.NANO.ready(c) ? a : "";
+        return "qwen3".equals(a) && ModelPack.QWEN3.ready(c) || "nano".equals(a) && ModelPack.NANO.ready(c)
+                || "tiny".equals(a) && ModelPack.anyTiny(c) ? a : "";
     }
 
     /** The model a film will need: the one Sơn chose for every film when it is there, else {@link #pack}. */
     static ModelPack pack(Context c, String target) {
         String p = picked(c);
+        // TinyASR hears a Vietnamese film by itself; for the others SenseVoice first finds out the language
+        if ("tiny".equals(p) && VIET.equals(target) && ModelPack.TINY_VI.ready(c)) return ModelPack.TINY_VI;
         return "qwen3".equals(p) ? ModelPack.QWEN3 : "nano".equals(p) ? ModelPack.NANO : pack(target);
     }
 
@@ -84,7 +90,7 @@ final class AutoSub implements SubEngine {
      */
     static String byTrack(Context c, String target, String trackLang) {
         if ("vi".equals(iso2(trackLang)) && (ORIGINAL.equals(target) || TO_VI.equals(target))
-                && ModelPack.VIET.ready(c)) {
+                && (ModelPack.VIET.ready(c) || "tiny".equals(picked(c)) && ModelPack.TINY_VI.ready(c))) {
             android.widget.Toast.makeText(c, "Bản âm thanh ghi tiếng Việt: nghe bằng mô hình tiếng Việt",
                     android.widget.Toast.LENGTH_LONG).show();
             return VIET;
@@ -256,11 +262,12 @@ final class AutoSub implements SubEngine {
         // never for a film SenseVoice heard as Chinese, Japanese or Korean: Parakeet would get it all wrong
         // Sơn chose one model to hear every film (Cài đặt › Phụ đề AI): Qwen3-ASR or Cohere Nano, kept apart
         this.pick = cues ? "" : picked(ctx);
-        this.one = !pick.isEmpty();
-        this.forcedPara = !cues && !viet && !one && paraFilm(ctx, k) && ModelPack.PARAKEET.ready(ctx) && asianFilm(ctx, k) == null;
+        this.tinyPick = "tiny".equals(pick);
+        this.one = !pick.isEmpty() && !tinyPick;
+        this.forcedPara = !cues && !viet && !one && !tinyPick && paraFilm(ctx, k) && ModelPack.PARAKEET.ready(ctx) && asianFilm(ctx, k) == null;
         // what each speech model heard is kept apart (SenseVoice keeps the old name, so its saved lines stay)
         this.cacheFile = new File(AppDirs.keep(ctx, "autosub"),
-                sha1(cues ? "subs:" + k : one ? pick + ":" + k : viet ? "vi-zipformer:" + k : forcedPara ? "parakeet:" + k : k) + ".json");
+                sha1(cues ? "subs:" + k : one ? pick + ":" + k : tinyPick ? (viet ? "tiny-vi:" : "tiny:") + k : viet ? "vi-zipformer:" + k : forcedPara ? "parakeet:" + k : k) + ".json");
         this.ahead = cues || allowAhead && (link != null || AudioAhead.suits(url) || AudioAhead.webAhead(ctx, url));
         if (!ahead && !cues && u.startsWith("http")) {
             // say why a web film is only heard while it plays (shown in the AI menu's status)
@@ -518,6 +525,8 @@ final class AutoSub implements SubEngine {
         } finally {
             try { if (vad != null) vad.release(); } catch (Throwable ignored) { }
             try { if (rec != null) rec.release(); } catch (Throwable ignored) { }
+            try { if (tiny != null) tiny.release(); } catch (Throwable ignored) { }
+            tiny = null;
             try { if (denoiser != null) denoiser.release(); } catch (Throwable ignored) { }
             vad = null;
             rec = null;
@@ -526,11 +535,11 @@ final class AutoSub implements SubEngine {
     }
 
     private boolean ensureModel() {
-        if (rec != null) return true;
+        if (rec != null || tiny != null) return true;
         if (loadError != null) return false;
-        CrashLog.mark(ctx, "mở mô hình nghe (" + ("nano".equals(pick) ? "Cohere Nano" : one ? "Qwen3-ASR" : viet ? "Zipformer" : "SenseVoice và mô hình theo tiếng phim") + ")");
+        CrashLog.mark(ctx, "mở mô hình nghe (" + ("nano".equals(pick) ? "Cohere Nano" : one ? "Qwen3-ASR" : tinyPick ? "TinyASR" : viet ? "Zipformer" : "SenseVoice và mô hình theo tiếng phim") + ")");
         try {
-            ModelPack m = viet ? ModelPack.VIET : ModelPack.SENSEVOICE;
+            ModelPack m = viet ? useTiny("vi") ? ModelPack.TINY_VI : ModelPack.VIET : ModelPack.SENSEVOICE;
             ModelPack vadPack = m;
             if (one) {
                 rec = makeAlt(pick, null);
@@ -550,13 +559,17 @@ final class AutoSub implements SubEngine {
                 // film's language, and Parakeet hears it when it is there
                 String tl = iso2(audioLang);
                 if ("auto".equals(heardLang) && PK_LANGS.contains(tl) && !SV_LANGS.contains(tl)
-                        && ModelPack.PARAKEET.ready(ctx)) {
+                        && (ModelPack.PARAKEET.ready(ctx) || useTiny(tl))) {
                     heardLang = tl;
                     synchronized (this) { dirty = true; }
                 }
             }
             if (one) {
                 // the chosen model is already there
+            } else if (useTiny(viet ? "vi" : heardLang)) {
+                tiny = makeTiny(viet ? "vi" : heardLang);
+                alt = "tiny";
+                if (!viet && !"tiny".equals(cacheAsr)) redoAhead("tiny");
             } else if (viet && !ahead && ModelPack.MOON_VI.ready(ctx)) {
                 rec = makeAlt("moonshine", "vi");
                 alt = "moonshine";
@@ -679,20 +692,43 @@ final class AutoSub implements SubEngine {
     /** DPDFNet, when downloaded and on: cleans each line (noise, music) before it is heard. */
     private com.k2fsa.sherpa.onnx.OfflineSpeechDenoiser denoiser;
 
+    /** Sơn chose TinyASR: it hears the languages it has a downloaded model for. */
+    private final boolean tinyPick;
+    /** TinyASR hearing now (then {@link #rec} is null). */
+    private TinyAsr tiny;
+
+    private boolean useTiny(String l) {
+        ModelPack m = tinyPick ? ModelPack.tinyFor(l) : null;
+        return m != null && m.ready(ctx) && TinyAsr.available();
+    }
+
+    private TinyAsr makeTiny(String l) {
+        ModelPack m = ModelPack.tinyFor(l);
+        // the names Sơn fixed for this film, so they are written that way from the start
+        StringBuilder names = new StringBuilder();
+        for (NameList.Name n : NameList.load(ctx, nameKey)) {
+            if (names.length() > 1500) break;
+            names.append(n.original).append('\n');
+        }
+        return new TinyAsr(m.file(ctx, "asr.tzf").getAbsolutePath(), m.file(ctx, "tiny_vad.onnx").getAbsolutePath(), l,
+                names.toString(), 2);
+    }
+
     /** Haas-ja is downloaded and the film is Japanese. */
     private boolean useHaas(String l) {
-        return !viet && !one && "ja".equals(l) && ModelPack.HAAS.ready(ctx);
+        return !viet && !one && !useTiny(l) && "ja".equals(l) && ModelPack.HAAS.ready(ctx);
     }
 
     /** A Moonshine model of the film's language is there, and the film is heard while it plays (no time to spare). */
     private boolean useMoon(String l) {
         ModelPack m = ModelPack.moonFor(l);
-        return !one && !ahead && !cues && m != null && m.ready(ctx) && !useHaas(l);
+        return !one && !useTiny(l) && !ahead && !cues && m != null && m.ready(ctx) && !useHaas(l);
     }
 
     /** The name of the model hearing now, for the status line and the .srt file. */
     private String engineName() {
         return "qwen3".equals(alt) ? "Qwen3-ASR" : "nano".equals(alt) ? "Cohere Nano" : "haas".equals(alt) ? "Haas-ja" : "moonshine".equals(alt) ? "Moonshine"
+                : "tiny".equals(alt) ? "TinyASR"
                 : para ? "Parakeet" : viet ? "Zipformer" : "SenseVoice";
     }
 
@@ -810,7 +846,7 @@ final class AutoSub implements SubEngine {
 
     /** Parakeet is downloaded and the film's language is one it hears. */
     private boolean usePara(String l) {
-        return !viet && PK_LANGS.contains(l) && ModelPack.PARAKEET.ready(ctx);
+        return !viet && !useTiny(l) && PK_LANGS.contains(l) && ModelPack.PARAKEET.ready(ctx);
     }
 
     /**
@@ -921,6 +957,22 @@ final class AutoSub implements SubEngine {
             synchronized (this) { if (lines.removeIf(x -> HeardText.noise(x.text, is))) dirty = true; }
         }
         if (top == null || best * 4 < langVoteN * 3) return;    // under 3 in 4: keep guessing (or give up at 40)
+        if (useTiny(top)) {
+            try {
+                TinyAsr t = makeTiny(top);
+                OfflineRecognizer old = rec;
+                tiny = t;
+                rec = null;
+                alt = "tiny";
+                heardLang = top;
+                try { if (old != null) old.release(); } catch (Throwable ignored) { }
+                redoAhead("tiny");
+                synchronized (this) { dirty = true; }
+                return;
+            } catch (Throwable e) {
+                alt = null;   // couldn't open it: SenseVoice is held to the language below
+            }
+        }
         if (useHaas(top) || useMoon(top)) {
             try {
                 heardLang = top;
@@ -994,7 +1046,7 @@ final class AutoSub implements SubEngine {
     }
 
     private void endOfSound() {
-        if (rec == null) return;
+        if (rec == null && tiny == null) return;
         finishSegments(true);
         endRange();
         maybeSrt();
@@ -1051,6 +1103,10 @@ final class AutoSub implements SubEngine {
             float[] heard = padded(s.getStart(), smp);
             if (denoiser != null) heard = clean(heard);
             if (para || "haas".equals(alt)) heard = louder(heard);
+            if (tiny != null) {
+                addLines(tiny.hear(heard), viet ? "vi" : heardLang, st, en);
+                continue;
+            }
             if ("nano".equals(alt)) {
                 String t = hearNano(heard);
                 String g = viet ? "vi" : scriptLang(t);

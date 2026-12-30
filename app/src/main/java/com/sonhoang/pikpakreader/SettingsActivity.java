@@ -527,18 +527,32 @@ public class SettingsActivity extends AppCompatActivity {
         String one = AutoSub.picked(this);
         Ui.addRow(this, group(), Ui.row(this, R.drawable.ic_subtitles, "Bộ nghe phim",
                 one.isEmpty() ? "Tự chọn: SenseVoice, rồi Parakeet / Haas-ja / Moonshine theo tiếng của phim"
+                        : "tiny".equals(one) ? "TinyASR · " + AutoSubUi.tinyNames(this) + " · phim tiếng khác thì tự chọn"
                         : ("nano".equals(one) ? "Cohere Nano" : "Qwen3-ASR") + " cho mọi phim (cả phim tiếng Việt)",
                 null, false, () -> new androidx.appcompat.app.AlertDialog.Builder(this).setTitle("Bộ nghe phim")
                         .setSingleChoiceItems(new String[]{"Tự chọn (SenseVoice, Parakeet, Haas-ja, Moonshine)",
-                                "Cohere Nano cho mọi phim", "Qwen3-ASR cho mọi phim"},
-                                "nano".equals(one) ? 1 : "qwen3".equals(one) ? 2 : 0, (d, w) -> {
+                                "Cohere Nano cho mọi phim", "Qwen3-ASR cho mọi phim",
+                                "TinyASR (các tiếng đã tải)"},
+                                "nano".equals(one) ? 1 : "qwen3".equals(one) ? 2 : "tiny".equals(one) ? 3 : 0, (d, w) -> {
                             if (w == 1 && !ModelPack.NANO.ready(this)) Toasts.show(this, "Tải Cohere Nano ở dưới trước");
                             else if (w == 2 && !ModelPack.QWEN3.ready(this)) Toasts.show(this, "Tải Qwen3-ASR ở dưới trước");
-                            else Prefs.setAiAsr(this, w == 1 ? "nano" : w == 2 ? "qwen3" : "auto");
+                            else if (w == 3 && !ModelPack.anyTiny(this)) Toasts.show(this, TinyAsr.available()
+                                    ? "Tải TinyASR ở dưới trước" : "Bản app này thiếu bộ chạy TinyASR");
+                            else Prefs.setAiAsr(this, w == 1 ? "nano" : w == 2 ? "qwen3" : w == 3 ? "tiny" : "auto");
                             d.dismiss();
                             build();
                         })
                         .show()));
+
+        // Sơn 30/12/2026: Telegram's TinyASR
+        section("Bộ nghe rất nhẹ, mỗi tiếng một gói (TinyASR, không bắt buộc)");
+        LinearLayout gt = group();
+        for (ModelPack mp : ModelPack.TINY)
+            modelRows(gt, mp, "Phim tiếng này sẽ quay về cách Tự chọn. Câu TinyASR đã nghe của các phim vẫn giữ.");
+        note((TinyAsr.available() ? "" : "Bản app này thiếu bộ chạy TinyASR, tải về cũng chưa dùng được. ")
+                + "TinyASR của Telegram, giấy phép Apache 2.0. Viết có dấu câu, tốn khoảng 100 MB bộ nhớ, và viết đúng tên theo Bảng tên "
+                + "riêng của phim. Tải gói của tiếng cần nghe rồi chọn TinyASR ở Bộ nghe phim. Phim nước ngoài vẫn cần SenseVoice để nhận "
+                + "ra tiếng phim; phim tiếng Việt thì chỉ cần gói Việt. Phim Nhật thì Haas-ja vẫn đúng hơn.");
 
         section("Nghe 14 thứ tiếng (Cohere Nano, không bắt buộc)");
         modelRows(group(), ModelPack.NANO, "Bộ nghe sẽ quay về Tự chọn. Câu Cohere Nano đã nghe của các phim vẫn giữ.");

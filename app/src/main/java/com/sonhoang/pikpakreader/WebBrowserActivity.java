@@ -159,6 +159,8 @@ public class WebBrowserActivity extends AppCompatActivity {
         List<PikPakApi.Share> shares = new ArrayList<>();
         String code;
         int popups, redirects;
+        /** Subtitles the page has for its film. */
+        final WebSub.Page subs = new WebSub.Page();
         /** Requests the ad blocker stopped on the current page. */
         final AtomicInteger blocked = new AtomicInteger();
         /** The current page came through AdGuard DNS; the last address that failed even that way. */
@@ -199,6 +201,7 @@ public class WebBrowserActivity extends AppCompatActivity {
         super.onCreate(savedInstanceState);
         setContentView(R.layout.activity_browser_web);
         host = findViewById(R.id.web);
+        setupPull();
         url = findViewById(R.id.url);
         star = findViewById(R.id.bStar);
         progress = findViewById(R.id.pageProgress);
@@ -273,7 +276,7 @@ public class WebBrowserActivity extends AppCompatActivity {
         getOnBackPressedDispatcher().addCallback(this, new OnBackPressedCallback(true) {
             @Override
             public void handleOnBackPressed() {
-                if (findViewById(R.id.palette).getVisibility() == View.VISIBLE) hidePalette();
+                if (findViewById(R.id.palette).getVisibility() == View.VISIBLE) stopTyping();
                 else if (findViewById(R.id.findBar).getVisibility() == View.VISIBLE) closeFind();
                 else if (customView != null) hideCustom();
                 else if (!isStartShown() && web != null && web.canGoBack()) web.goBack();
@@ -401,7 +404,7 @@ public class WebBrowserActivity extends AppCompatActivity {
 
     @SuppressLint({"SetJavaScriptEnabled", "JavascriptInterface"})
     private WebView openView(Tab t) {
-        WebView w = new WebView(this);
+        WebView w = new PullWeb(this);
         // glass bar: slide it away while reading down the page, bring it back on the way up
         w.setOnScrollChangeListener((v, x, y, ox, oy) -> {
             if (glassBar && v == web && !fullScreen) Glass.scrolled(v, navBox, y - oy);
@@ -663,6 +666,20 @@ public class WebBrowserActivity extends AppCompatActivity {
             if (!WebQuic.KEY.equals(key) || id == null) return "";
             return WebQuic.take(id);
         }
+
+        /** A subtitle of the page's film: its address, its words when the page has them, its label and language. */
+        @JavascriptInterface
+        public void sub(String u, String text, String name, String lang, String page) {
+            if (text != null && text.length() > 4_000_000 || u != null && u.length() > 4000) return;
+            String cookie = u == null || u.isEmpty() ? "" : CookieManager.getInstance().getCookie(u);
+            String ref = page != null && page.startsWith("http") ? page : "", ua = uaOf(t);
+            String n = name == null ? "" : name.substring(0, Math.min(60, name.length())), l = lang == null ? "" : lang.substring(0, Math.min(12, lang.length()));
+            App.MAIN.post(() -> t.subs.found(u, text, n, l, ref, ua, cookie));
+        }
+
+        /** Its words are only pictures for the seek bar. */
+        @JavascriptInterface
+        public void nosub(String u) { if (u != null) App.MAIN.post(() -> t.subs.drop(u)); }
 
         /** A list that lives only in the page (blob:): kept and served from the phone when its pieces have full addresses. */
         @JavascriptInterface
@@ -948,12 +965,25 @@ public class WebBrowserActivity extends AppCompatActivity {
             renderTabs();
         }
         if (!u.isEmpty()) {
+            CLOSED.addFirst(new String[]{u, title});
+            while (CLOSED.size() > 20) CLOSED.removeLast();
             Ui.undoable(this, "Đã đóng thẻ " + (title.isEmpty() ? Uri.parse(u).getHost() : title),
-                    () -> newTab(u, true), null);
+                    this::reopenTab, null);
         }
     }
 
+    /** Tabs closed since the app started, the last one first: {address, title}. */
+    private static final java.util.ArrayDeque<String[]> CLOSED = new java.util.ArrayDeque<>();
+
+    private void reopenTab() {
+        String[] t = CLOSED.pollFirst();
+        if (t != null) newTab(t[0], true);
+    }
+
     private void closeAllTabs() {
+        stashActive();
+        for (Tab t : tabs) if (!t.url.isEmpty()) CLOSED.addFirst(new String[]{t.url, t.title});
+        while (CLOSED.size() > 20) CLOSED.removeLast();
         host.removeAllViews();
         for (Tab t : tabs) destroyView(t);
         tabs.clear();
@@ -1460,9 +1490,10 @@ public class WebBrowserActivity extends AppCompatActivity {
             if (u == null || u.equals("about:blank")) return;
             t.page = u;
             t.starts.putIfAbsent(u, System.currentTimeMillis());
+            applyZoom(view, u);
             if (!t.docStart && !t.plain) view.evaluateJavascript(pageScripts, null);
             if (t != active) {
-                if (!sameDocument(t.url, u)) { t.media = new LinkedHashMap<>(); t.shares = new ArrayList<>(); t.code = JavCode.find(u); }
+                if (!sameDocument(t.url, u)) { t.media = new LinkedHashMap<>(); t.subs.clear(); t.shares = new ArrayList<>(); t.code = JavCode.find(u); }
                 t.url = u;
                 t.start = false;
                 return;
@@ -1508,7 +1539,7 @@ public class WebBrowserActivity extends AppCompatActivity {
             if (u == null || u.equals("about:blank") || u.startsWith("data:")) return;
             t.page = u;
             if (t != active) {
-                if (!sameDocument(t.url, u)) { t.media = new LinkedHashMap<>(); t.shares = new ArrayList<>(); t.code = JavCode.find(u); }
+                if (!sameDocument(t.url, u)) { t.media = new LinkedHashMap<>(); t.subs.clear(); t.shares = new ArrayList<>(); t.code = JavCode.find(u); }
                 t.url = u;
                 t.start = false;
                 t.canBack = view.canGoBack();
@@ -1748,6 +1779,7 @@ public class WebBrowserActivity extends AppCompatActivity {
         banner.setVisibility(View.GONE);
         infoDot.setVisibility(View.GONE);
         media.clear();
+        if (active != null) active.subs.clear();
         shownMediaCount = 0;
         playBtn.setVisibility(View.GONE);
         pageShares.clear();
@@ -1862,11 +1894,11 @@ public class WebBrowserActivity extends AppCompatActivity {
      * a cookie notice): such a page stops above the bar instead; the next page starts under it again.
      */
     private void fitShort(WebView v) {
-        if (!glassBar || host == null) return;
+        if (!glassBar || pull == null) return;
         boolean stuck = v != null && v == web && !v.canScrollVertically(1) && !v.canScrollVertically(-1);
-        ViewGroup.MarginLayoutParams lp = (ViewGroup.MarginLayoutParams) host.getLayoutParams();
+        ViewGroup.MarginLayoutParams lp = (ViewGroup.MarginLayoutParams) pull.getLayoutParams();   // host sits in it
         int want = stuck ? Glass.barHeight(this) : 0;
-        if (lp.bottomMargin != want) { lp.bottomMargin = want; host.setLayoutParams(lp); }
+        if (lp.bottomMargin != want) { lp.bottomMargin = want; pull.setLayoutParams(lp); }
     }
 
     private void placeInfoDot(boolean animate) {
@@ -2157,6 +2189,7 @@ public class WebBrowserActivity extends AppCompatActivity {
                 ? last.substring(last.lastIndexOf('.')) : ".mp4";
         String base = videoName(last, ext);
         DownloadService.enqueueWeb(this, u, base, referer, cookie, userAgent, mediaSize.getOrDefault(u, 0L));
+        keepSubs(base);
         Toast.makeText(this, "Đang lưu video vào " + DownloadService.folderName(this)
                 + " — xem tiến độ ở thanh thông báo", Toast.LENGTH_LONG).show();
     }
@@ -2226,6 +2259,18 @@ public class WebBrowserActivity extends AppCompatActivity {
         }
         DownloadService.enqueueHls(this, playlist, audio, name, referer, cookie, ua, h);
         Island.show("Đang tải · " + name, true);
+        keepSubs(name);
+    }
+
+    /** The film goes to the phone: so do its page's subtitles, under its name. */
+    private void keepSubs(String file) {
+        List<WebSub> subs = active == null ? null : active.subs.list();
+        if (subs == null || subs.isEmpty()) return;
+        android.content.Context c = getApplicationContext();
+        String film = Library.stripExt(file);
+        App.bg(() -> WebSub.keep(c, subs, film), n -> {
+            if (n > 0 && !isFinishing()) Toasts.show(this, "Đã lưu " + n + " phụ đề của trang vào thư mục phụ đề");
+        }, e -> { });
     }
 
     /** A file the page started to download: name, size, and Tải (with the page's cookie, referer and agent). */
@@ -2542,6 +2587,13 @@ public class WebBrowserActivity extends AppCompatActivity {
                         "Chỉ xem được, chưa tải được · " + where(u), "Phát", false, () -> play(u, null));
             }
         }
+        List<WebSub> subs = active == null ? new ArrayList<>() : active.subs.list();
+        if (!subs.isEmpty()) {
+            java.util.LinkedHashSet<String> names = new java.util.LinkedHashSet<>();
+            for (WebSub s : subs) names.add(s.title());
+            sh.group().add(R.drawable.ic_cc, "Phụ đề của trang: " + String.join(", ", names),
+                    "Có sẵn trong nút CC khi phát trong app, tải phim thì lưu kèm", null, false, () -> { });
+        }
         sh.group()
                 .add(R.drawable.ic_download, "Tải bằng yt-dlp", "Đọc cả trang, chọn chất lượng (YouTube và nhiều trang khác)",
                         null, false, () -> ytdlp(currentUrl))
@@ -2658,7 +2710,17 @@ public class WebBrowserActivity extends AppCompatActivity {
             return;
         }
         Class<?> target = Prefs.PLAYER_EXO.equals(player) ? PlayerActivity.class : VlcPlayerActivity.class;
+        // the page's own subtitles go along: on by themselves when Vietnamese, else offered in the CC panel. Files Sơn
+        // already has for this film come first.
+        ArrayList<String> su = new ArrayList<>(), sn = new ArrayList<>();
+        for (PikPakApi.PFile f : LocalSubs.list(this, null, title)) { su.add(f.webContentLink); sn.add(f.name); }
+        List<WebSub> of = active == null ? new ArrayList<>() : active.subs.list();
+        boolean quiet = su.isEmpty() && !of.isEmpty() && of.get(0).rank() != 0;
+        for (WebSub s : of) { su.add(s.address()); sn.add(s.fileName()); }
         startActivity(new Intent(this, target)
+                .putStringArrayListExtra("subUrls", su)
+                .putStringArrayListExtra("subNames", sn)
+                .putExtra("subsQuiet", quiet)
                 .putExtra("url", u)
                 .putExtra("name", title)
                 .putExtra("referer", referer)
@@ -2880,12 +2942,17 @@ public class WebBrowserActivity extends AppCompatActivity {
             sh.add(pinned ? R.drawable.ic_star : R.drawable.ic_star_border,
                     pinned ? "Bỏ ghim khỏi trang đầu" : "Ghim vào trang đầu", this::toggleBookmark);
             sh.add(R.drawable.ic_search, "Tìm trong trang", this::showFind);
+            sh.add(R.drawable.ic_style, "Cỡ chữ trang", null, zoomOf(currentUrl) + "%", false, this::zoomSheet);
             if (!active.plain) sh.add(R.drawable.ic_visibility_off, "Chọn phần tử để ẩn", this::startPicker0);
             sh.toggle(R.drawable.ic_desktop, "Trang web cho máy tính", null, active.desktop, this::setDesktop);
             sh.toggle(R.drawable.ic_globe, "Mở lại kiểu nguyên bản", active.plain
                             ? "Thẻ này đang không chặn quảng cáo, không bắt link theo nội dung"
                             : "Cho trang báo trình duyệt không được hỗ trợ; tạm tắt chặn quảng cáo ở thẻ này",
                     active.plain, this::setPlain);
+        }
+        if (!CLOSED.isEmpty()) {
+            String[] last = CLOSED.peekFirst();
+            sh.add(R.drawable.ic_history, "Mở lại thẻ vừa đóng", last[1] == null || last[1].isEmpty() ? hostOf(last[0]) : last[1], null, false, this::reopenTab);
         }
         String host = Uri.parse(currentUrl).getHost();
         boolean on = Prefs.webAdblockOn(this) && (!page || host == null || !AdBlock.allowedSite(this, host));
@@ -2924,6 +2991,50 @@ public class WebBrowserActivity extends AppCompatActivity {
                 new Ui.Sheet.Item(R.drawable.ic_play, "Trình phát", true, this::playWithChooser));
         sh.group().add(R.drawable.ic_settings, "Cài đặt", () -> SettingsDialog.show(this, null));
         sh.show();
+    }
+
+    // ------------------------------------------------------------------ pull down to load again
+
+    private androidx.swiperefreshlayout.widget.SwipeRefreshLayout pull;
+
+    private void setupPull() {
+        pull = findViewById(R.id.webPull);
+        ListFx.style(pull);
+        pull.setOnChildScrollUpCallback((p, child) -> !(web instanceof PullWeb) || picking || fullScreen || isStartShown() || ((PullWeb) web).above());
+        pull.setOnRefreshListener(() -> {
+            reloadPage();
+            // the thin bar at the top tells how far the page is; the circle only says the pull was taken
+            pull.postDelayed(() -> pull.setRefreshing(false), 700);
+        });
+    }
+
+    // ------------------------------------------------------------------ the letters' size, kept for each site
+
+    private android.content.SharedPreferences zooms() { return getSharedPreferences("webzoom", MODE_PRIVATE); }
+
+    private int zoomOf(String u) { return zooms().getInt(hostOf(u), 100); }
+
+    private void applyZoom(WebView v, String u) {
+        int z = zoomOf(u);
+        if (v != null && v.getSettings().getTextZoom() != z) v.getSettings().setTextZoom(z);
+    }
+
+    private void zoomSheet() {
+        final int[] sizes = {75, 90, 100, 110, 125, 150, 175, 200};
+        String site = hostOf(currentUrl);
+        int now = zoomOf(currentUrl), at = 2;
+        String[] names = new String[sizes.length];
+        for (int i = 0; i < sizes.length; i++) {
+            names[i] = sizes[i] + "%" + (sizes[i] == 100 ? " (như trang)" : "");
+            if (sizes[i] == now) at = i;
+        }
+        new AlertDialog.Builder(this).setTitle("Cỡ chữ của " + site)
+                .setSingleChoiceItems(names, at, (d, w) -> {        // seen at once behind the box
+                    if (sizes[w] == 100) zooms().edit().remove(site).apply();
+                    else zooms().edit().putInt(site, sizes[w]).apply();
+                    applyZoom(web, currentUrl);
+                })
+                .setPositiveButton("Xong", null).show();
     }
 
     private void setDesktop(boolean on) {
@@ -2998,18 +3109,41 @@ public class WebBrowserActivity extends AppCompatActivity {
     private void setupPalette() {
         url.setOnFocusChangeListener((v, has) -> {
             findViewById(R.id.palette).setVisibility(has ? View.VISIBLE : View.GONE);
+            // as in Safari: while typing, the round × takes the place of the tabs and the menu
+            findViewById(R.id.bTabs).setVisibility(has ? View.GONE : View.VISIBLE);
+            findViewById(R.id.bMenu).setVisibility(has ? View.GONE : View.VISIBLE);
+            findViewById(R.id.urlCancel).setVisibility(has ? View.VISIBLE : View.GONE);
+            paintClear();
             if (has) renderPalette("");
+        });
+        findViewById(R.id.urlCancel).setOnClickListener(v -> stopTyping());
+        findViewById(R.id.urlClear).setOnClickListener(v -> {
+            url.setText("");
+            url.requestFocus();
+            ((InputMethodManager) getSystemService(INPUT_METHOD_SERVICE)).showSoftInput(url, 0);
         });
         url.addTextChangedListener(new android.text.TextWatcher() {
             @Override public void beforeTextChanged(CharSequence c, int a, int b, int d) { }
             @Override public void onTextChanged(CharSequence c, int a, int b, int d) { }
             @Override public void afterTextChanged(android.text.Editable e) {
+                paintClear();
                 if (url.hasFocus()) {
                     String q = e.toString().trim();
                     renderPalette(q.equals(currentUrl) ? "" : q);
                 }
             }
         });
+    }
+
+    /** The small × in the address bar: only while typing, and only with something to clear. */
+    private void paintClear() {
+        findViewById(R.id.urlClear).setVisibility(url.hasFocus() && url.getText().length() > 0 ? View.VISIBLE : View.GONE);
+    }
+
+    /** Not going anywhere after all: the page stays, and so does its address. */
+    private void stopTyping() {
+        hidePalette();
+        url.setText(isStartShown() ? "" : currentUrl);
     }
 
     private void hidePalette() {
@@ -3059,8 +3193,20 @@ public class WebBrowserActivity extends AppCompatActivity {
         }, list -> {
             if (!q.equals(suggestFor) || group.getParent() == null) return;
             for (String s2 : list) {
-                Ui.addRow(this, group, Ui.row(this, R.drawable.ic_search, s2, null, null, false,
-                        () -> { hidePalette(); go(Prefs.searchUrl(this, s2)); }));
+                LinearLayout row = Ui.row(this, R.drawable.ic_search, s2, null, null, false,
+                        () -> { hidePalette(); go(Prefs.searchUrl(this, s2)); });
+                // ↖ puts the words in the address bar, to go on typing
+                ImageView up = new ImageView(this);
+                up.setImageResource(R.drawable.ic_fill_up);
+                up.setImageTintList(android.content.res.ColorStateList.valueOf(getColor(R.color.text2)));
+                up.setPadding(dp(10), dp(8), dp(10), dp(8));
+                up.setContentDescription("Đưa lên thanh địa chỉ để sửa");
+                up.setOnClickListener(v -> {
+                    url.setText(s2 + " ");
+                    url.setSelection(url.getText().length());
+                });
+                row.addView(up, new LinearLayout.LayoutParams(dp(44), dp(40)));
+                Ui.addRow(this, group, row);
             }
         }, e -> { });
     }
@@ -3131,8 +3277,12 @@ public class WebBrowserActivity extends AppCompatActivity {
         ft.addTextChangedListener(new android.text.TextWatcher() {
             @Override public void beforeTextChanged(CharSequence c, int a, int b, int d) { }
             @Override public void onTextChanged(CharSequence c, int a, int b, int d) { }
-            @Override public void afterTextChanged(android.text.Editable e) { find(false); }
+            @Override public void afterTextChanged(android.text.Editable e) {
+                findViewById(R.id.findClear).setVisibility(e.length() > 0 ? View.VISIBLE : View.GONE);
+                find(false);
+            }
         });
+        findViewById(R.id.findClear).setOnClickListener(v -> { ft.setText(""); ft.requestFocus(); });
         findViewById(R.id.findUp).setOnClickListener(v -> find(true));
         findViewById(R.id.findDown).setOnClickListener(v -> find(false));
         findViewById(R.id.findClose).setOnClickListener(v -> closeFind());

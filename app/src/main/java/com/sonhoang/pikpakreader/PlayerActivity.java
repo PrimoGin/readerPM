@@ -178,12 +178,22 @@ public class PlayerActivity extends AppCompatActivity {
         lock.setPadding(mp, mp, mp, mp);
         lock.setContentDescription("Khoá màn hình");
         tools.addView(lock, toolLp(mp));
+        loop = new AbLoop(this, new AbLoop.Host() {
+            @Override public long at() { return player == null ? -1 : player.getCurrentPosition(); }
+            @Override public void seek(long ms) { if (player != null) player.seekTo(ms); }
+            @Override public void say(String t) { gestures.flash(t); }
+        });
+        android.widget.FrameLayout.LayoutParams ll = new android.widget.FrameLayout.LayoutParams(-2, mp * 4,
+                android.view.Gravity.BOTTOM | android.view.Gravity.END);
+        ll.setMargins(mp, mp, mp * 2, mp * 9);
+        root.addView(loop.button, ll);
         lock.setOnClickListener(v -> {
             boolean on = !gestures.isLocked();
             gestures.setLocked(on);
             lock.setImageResource(on ? R.drawable.ic_lock : R.drawable.ic_lock_open);
             if (on) {
                 view.hideController();
+                loop.button.setVisibility(View.GONE);
                 for (int k = 0; k < tools.getChildCount(); k++) tools.getChildAt(k).setVisibility(tools.getChildAt(k) == lock ? View.VISIBLE : View.GONE);
                 gestures.flash("Đã khoá màn hình · chạm ổ khoá để mở");
                 lock.postDelayed(() -> { if (gestures.isLocked()) lock.animate().alpha(0.25f).setDuration(400).start(); }, 2500);
@@ -200,6 +210,7 @@ public class PlayerActivity extends AppCompatActivity {
         view.setControllerVisibilityListener((PlayerView.ControllerVisibilityListener) vis -> {
             if (gestures.isLocked()) return;
             tools.setVisibility(vis);
+            loop.button.setVisibility(vis);
             if (linkRef != null) linkRef.setVisibility(vis);
         });
         setContentView(root);
@@ -216,7 +227,7 @@ public class PlayerActivity extends AppCompatActivity {
         LocalSubs.forPlayer(this, getIntent(), movieKey, getIntent().getStringExtra("name"));
         subUrls = getIntent().getStringArrayListExtra("subUrls");
         subNames = getIntent().getStringArrayListExtra("subNames");
-        deck.set(subUrls, subNames);
+        deck.set(subUrls, subNames, !getIntent().getBooleanExtra("subsQuiet", false));
         resumeAt = getIntent().getLongExtra("resume", 0);
         if (savedInstanceState == null) aiTarget = getIntent().getStringExtra("ai");   // carried over from VLC
         if (savedInstanceState != null) {
@@ -232,6 +243,30 @@ public class PlayerActivity extends AppCompatActivity {
         if (name != null) Toast.makeText(this, name, Toast.LENGTH_SHORT).show();
         hideBars();
     }
+
+    /** Headphones, calls and the lock screen; made with the first film. */
+    private MediaKeys keys;
+    private AbLoop loop;
+    /** The phone was locked: the player is kept, without a picture ({@link PlayService}). */
+    private boolean behindLock, playAfterLock;
+
+    private final MediaKeys.Host keysHost = new MediaKeys.Host() {
+        @Override public boolean playing() { return player != null && player.getPlayWhenReady() && player.getPlaybackState() != Player.STATE_ENDED; }
+        @Override public void play() { if (player != null) player.play(); }
+        @Override public void pause() { if (player != null) player.pause(); }
+        @Override public void seek(long ms) { if (player != null) player.seekTo(ms); }
+        @Override public long at() { return player == null ? resumeAt : player.getCurrentPosition(); }
+        @Override public long length() { return player == null ? -1 : player.getDuration(); }
+        @Override public float speed() { return player == null ? 1f : player.getPlaybackParameters().speed; }
+        @Override public String title() { return getIntent().getStringExtra("name"); }
+        @Override public void letGo() {
+            behindLock = false;
+            release();
+            if (keys != null) { keys.close(); keys = null; }
+        }
+    };
+
+    private void keysChanged() { if (keys != null) keys.changed(); }
 
     private int fitMode, sleepIdx;
     private final android.os.Handler handler = new android.os.Handler(android.os.Looper.getMainLooper());
@@ -262,6 +297,7 @@ public class PlayerActivity extends AppCompatActivity {
         java.util.ArrayList<String> ids = getIntent().getStringArrayListExtra("nextIds");
         java.util.ArrayList<String> names = getIntent().getStringArrayListExtra("nextNames");
         if (ids == null || ids.isEmpty() || nextShown) return;
+        if (behindLock) return;         // nobody is looking: the next one waits for Sơn
         nextShown = true;
         String id = ids.get(0), name = names != null && !names.isEmpty() ? names.get(0) : "";
         float d = getResources().getDisplayMetrics().density;
@@ -399,6 +435,15 @@ public class PlayerActivity extends AppCompatActivity {
     private boolean wrapping, wrapped;
 
     private void start() {
+        if (behindLock && player != null) {     // back from the lock: the same film, with its picture
+            behindLock = false;
+            PlayService.end(this);
+            pictures(true);
+            if (playAfterLock) player.play();
+            keysChanged();
+            return;
+        }
+        behindLock = false;
         if (player != null || url == null || wrapping) return;
         // a list taken from the page (kept on the phone): its pieces go through HlsProxy, which asks for them as the
         // page does and through the packet-splitting proxy when it is on (straight: "connection failed", Sơn 26/12)
@@ -454,7 +499,12 @@ public class PlayerActivity extends AppCompatActivity {
                 int[] s = videoSize();
                 Pip.update(PlayerActivity.this, playing, s[0], s[1]);
                 if (ai != null) { if (playing) ai.resume(); else ai.pause(); }
+                keysChanged();
             }
+
+            @Override public void onPlayWhenReadyChanged(boolean yes, int reason) { keysChanged(); }
+
+            @Override public void onPlaybackParametersChanged(@NonNull androidx.media3.common.PlaybackParameters p) { keysChanged(); }
 
             @Override
             public void onCues(@NonNull androidx.media3.common.text.CueGroup g) { filmCues(g.cues); }
@@ -462,11 +512,16 @@ public class PlayerActivity extends AppCompatActivity {
             @Override
             public void onPositionDiscontinuity(@NonNull Player.PositionInfo oldPos, @NonNull Player.PositionInfo newPos, int reason) {
                 if (ai != null && reason == Player.DISCONTINUITY_REASON_SEEK) ai.seeked(newPos.positionMs);
+                if (reason == Player.DISCONTINUITY_REASON_SEEK) keysChanged();
             }
 
             @Override
             public void onPlaybackStateChanged(int state) {
+                if (state == Player.STATE_READY) keysChanged();     // its length is known now
                 if (state != Player.STATE_ENDED) return;
+                if (loop.ended()) return;
+                keysChanged();
+                if (behindLock) return;
                 if (qUrls != null && qIdx + 1 < qUrls.size()) playQueue(qIdx + 1);
                 else offerNext();
             }
@@ -519,6 +574,7 @@ public class PlayerActivity extends AppCompatActivity {
         player.setMediaItem(item.build());
         textOff(deck.on());
         if (resumeAt > 0) player.seekTo(resumeAt);
+        if (keys == null) keys = new MediaKeys(this, keysHost);
         player.setPlayWhenReady(true);
         player.prepare();
         if (aiTarget != null) startAi();
@@ -953,7 +1009,15 @@ public class PlayerActivity extends AppCompatActivity {
         return MimeTypes.APPLICATION_SUBRIP;
     }
 
+    /** The picture off (sound only, behind the lock) or on again. */
+    private void pictures(boolean on) {
+        if (player == null) return;
+        player.setTrackSelectionParameters(player.getTrackSelectionParameters().buildUpon()
+                .setTrackTypeDisabled(C.TRACK_TYPE_VIDEO, !on).build());
+    }
+
     private void release() {
+        if (loop != null) loop.clear();
         stopAi();
         if (player != null) {
             resumeAt = player.getCurrentPosition();
@@ -970,7 +1034,21 @@ public class PlayerActivity extends AppCompatActivity {
     @Override protected void onStop() {
         super.onStop();
         deck.stop();
+        if (player != null && keys != null && player.isPlaying() && MediaKeys.locked(this)) {
+            // locked while watching: paused, and ready for the lock screen's buttons
+            behindLock = true;
+            if (PlayService.begin(this)) {
+                playAfterLock = true;
+                player.pause();
+                pictures(false);
+                resumeAt = player.getCurrentPosition();
+                if (fileId != null) Prefs.saveResume(this, fileId, movieKey, resumeAt, player.getDuration());
+                return;
+            }
+            behindLock = false;
+        }
         release();
+        if (keys != null) { keys.close(); keys = null; }        // the headphones' buttons are another app's now
         // the small window was closed: end playback instead of leaving a hidden player around
         if (Pip.active(this)) finish();
     }
@@ -1003,6 +1081,8 @@ public class PlayerActivity extends AppCompatActivity {
     @Override
     protected void onDestroy() {
         handler.removeCallbacksAndMessages(null);
+        if (player != null) { behindLock = false; release(); }      // was kept behind the lock
+        if (keys != null) { keys.close(); keys = null; }
         if (wrapped) HlsProxy.stop();   // the film went through HlsProxy: no more pieces fetched ahead
         Pip.stop(this, pipReceiver);
         super.onDestroy();

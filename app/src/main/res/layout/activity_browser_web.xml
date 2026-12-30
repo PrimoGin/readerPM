@@ -82,13 +82,35 @@
                     android:imeOptions="actionGo"
                     android:inputType="textUri"
                     android:paddingStart="8dp"
-                    android:paddingEnd="12dp"
+                    android:paddingEnd="4dp"
                     android:selectAllOnFocus="true"
                     android:singleLine="true"
                     android:textColor="@color/text"
                     android:textColorHint="@color/text2"
                     android:textSize="14sp" />
+
+                <ImageView
+                    android:id="@+id/urlClear"
+                    android:layout_width="40dp"
+                    android:layout_height="match_parent"
+                    android:background="?attr/selectableItemBackgroundBorderless"
+                    android:contentDescription="Xoá chữ trong thanh địa chỉ"
+                    android:padding="11dp"
+                    android:src="@drawable/ic_clear_round"
+                    android:visibility="gone" />
             </LinearLayout>
+
+            <ImageView
+                android:id="@+id/urlCancel"
+                android:layout_width="44dp"
+                android:layout_height="44dp"
+                android:layout_marginStart="4dp"
+                android:background="@drawable/bg_circle"
+                android:contentDescription="Thôi nhập, giữ trang đang xem"
+                android:padding="11dp"
+                android:src="@drawable/ic_close"
+                android:visibility="gone"
+                app:tint="@color/text" />
 
             <TextView
                 android:id="@+id/bTabs"
@@ -150,6 +172,16 @@
                 android:textColorHint="@color/text2"
                 android:textSize="14sp" />
 
+            <ImageView
+                android:id="@+id/findClear"
+                android:layout_width="40dp"
+                android:layout_height="42dp"
+                android:background="?attr/selectableItemBackgroundBorderless"
+                android:contentDescription="Xoá chữ đang tìm"
+                android:padding="11dp"
+                android:src="@drawable/ic_clear_round"
+                android:visibility="gone" />
+
             <TextView
                 android:id="@+id/findCount"
                 android:layout_width="wrap_content"
@@ -202,10 +234,16 @@
         android:layout_height="0dp"
         android:layout_weight="1">
 
-        <FrameLayout
-            android:id="@+id/web"
+        <androidx.swiperefreshlayout.widget.SwipeRefreshLayout
+            android:id="@+id/webPull"
             android:layout_width="match_parent"
-            android:layout_height="match_parent" />
+            android:layout_height="match_parent">
+
+            <FrameLayout
+                android:id="@+id/web"
+                android:layout_width="match_parent"
+                android:layout_height="match_parent" />
+        </androidx.swiperefreshlayout.widget.SwipeRefreshLayout>
 
         <ScrollView
             android:id="@+id/startPage"

@@ -104,7 +104,10 @@ final class SubDeck {
     }
 
     /** A film opens: its files, the first one shown (none of them when there is none). */
-    void set(List<String> urls, List<String> names) {
+    void set(List<String> urls, List<String> names) { set(urls, names, true); }
+
+    /** @param show false: they are only offered (a page's subtitles, none of them Vietnamese) */
+    void set(List<String> urls, List<String> names, boolean show) {
         items.clear();
         a = b = null;
         two = false;
@@ -112,7 +115,7 @@ final class SubDeck {
             String n = names != null && i < names.size() ? names.get(i) : null;
             if (readable(n)) items.add(new Item(urls.get(i), n));
         }
-        if (!items.isEmpty()) a = items.get(0);
+        if (show && !items.isEmpty()) a = items.get(0);
         changed();
     }
 
@@ -362,6 +365,7 @@ final class SubDeck {
             names.add(n != null && k < n.size() ? n.get(k) : "Phụ đề " + (k + 1));
         }
         i.putStringArrayListExtra("subUrls", urls).putStringArrayListExtra("subNames", names);
+        i.removeExtra("subsQuiet");
     }
 
     /** A file the phone's own picker gave: copied into the folder for this film. */

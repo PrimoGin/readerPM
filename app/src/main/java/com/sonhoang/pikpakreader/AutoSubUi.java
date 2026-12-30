@@ -71,13 +71,15 @@ final class AutoSubUi {
                 restart.run();
             });
 
-        if (ModelPack.QWEN3.ready(m.context()) || ModelPack.NANO.ready(m.context())) {
+        if (ModelPack.QWEN3.ready(m.context()) || ModelPack.NANO.ready(m.context()) || ModelPack.anyTiny(m.context())) {
             // Sơn 20/12: switch the hearing model to compare (each keeps its own lines and .srt)
             android.content.Context mc = m.context();
             String on = AutoSub.picked(mc);
             m.section("Bộ nghe");
             m.item(R.drawable.ic_subtitles, 0, "Tự chọn", "SenseVoice, rồi Parakeet / Haas-ja / Moonshine theo tiếng của phim",
                     on.isEmpty(), false, () -> hearBy(mc, "auto", current, restart));
+            if (ModelPack.anyTiny(mc)) m.item(R.drawable.ic_subtitles, 0, "TinyASR", tinyNames(mc) + " · rất nhẹ, nhận bảng tên riêng",
+                    "tiny".equals(on), false, () -> hearBy(mc, "tiny", current, restart));
             if (ModelPack.NANO.ready(mc)) m.item(R.drawable.ic_subtitles, 0, "Cohere Nano",
                     "Một mô hình nghe 14 thứ tiếng, có dấu câu · nhanh hơn Qwen3-ASR",
                     "nano".equals(on), false, () -> hearBy(mc, "nano", current, restart));
@@ -97,6 +99,14 @@ final class AutoSubUi {
                 "groq".equals(eng), false, () -> choose(c, "groq", current, restart));
         m.item(R.drawable.ic_translate, 0, "Hy-MT3 trên máy", ModelPack.HYMT.ready(c) ? "Không cần mạng · chậm hơn Gemini"
                 : "Chưa tải (" + ModelPack.HYMT.downloadSize + ")", local, false, () -> choose(c, "local", current, restart));
+    }
+
+    /** "Nghe tiếng Nhật, Việt": the languages TinyASR is downloaded for. */
+    static String tinyNames(android.content.Context c) {
+        StringBuilder b = new StringBuilder();
+        for (ModelPack m : ModelPack.TINY) if (m.ready(c))
+            b.append(b.length() == 0 ? "Nghe tiếng " : ", ").append(m.title.substring("TinyASR ".length()));
+        return b.toString();
     }
 
     /** Switches the model that hears films; one that is hearing now starts again with it. */

@@ -9,7 +9,7 @@ Tài liệu bàn giao cho phiên làm việc sau. Viết ngày 16/12/2026, cập
 ## 0. Bắt đầu ở đây (cập nhật 26/12/2026 12:55) – đọc trước nhất
 
 ### ▶ Trạng thái mới nhất (26/12/2026 18:40) – đọc cái này trước
-- **30/12 18:46 Bản thử hiện tại (tag `test`):** run `52743000029`, commit `d381376`, arm64 97.498.961 B, cùng chứng chỉ; số bản vẫn 4.9.1/57 (tải cài tay). Thêm nút "Lưu phụ đề hiện có" (15ci). **Chờ Sơn gửi hai file `.goc.srt`** (TinyASR, Cohere, cùng phim cùng đoạn). Chưa vào `main`.
+- **30/12 18:46 Bản thử hiện tại (tag `test`):** run `52743000029`, commit `d381376`, arm64 97.498.961 B, cùng chứng chỉ; số bản vẫn 4.9.1/57 (tải cài tay). Thêm nút "Lưu phụ đề hiện có" (15ci). Sơn đã gửi file, kết quả ở 15cj: TinyASR nghe sót hơn nửa số chữ; chờ Sơn chọn cách sửa. Chưa vào `main`.
 - **30/12 16:30 Bản thử trước:** run `52721319647`, commit `2d5c7d8`, arm64 97.498.101 B, cùng chứng chỉ; số bản vẫn 4.9.1/57 (tải cài tay). Thêm: gỡ màn hình khoá (15cg), câu tiếng Nhật dài hơn cho TinyASR và Nano (15ch). Đã mở APK: không còn `PlayService`. **Chờ Sơn thử:** nghe lại phim Nhật bằng TinyASR, tai nghe và cuộc gọi, lặp đoạn, phụ đề của trang. Chưa vào `main`.
 - **30/12 14:26 Bản thử trước:** run `52702426707`, commit `3c6c090` (Sơn 14:22: "Ok build"), arm64 97.529.529 B, cùng chứng chỉ; số bản vẫn 4.9.1/57 (tải cài tay). Gồm **15cd, 15cf** (mục 1–7 của 15cb, nút x, TinyASR chạy riêng). Đã mở APK: có `libreaderpm_tinyasr.so` (980.080 B, đủ 7 hàm, căn 16 KB), dịch vụ và màn mới trong manifest. 7 file mô hình `tinyasr-*` tải được từ kho của Sơn, đúng cỡ và SHA-256. **CHƯA thử trên máy**, chờ Sơn thử theo danh sách đã gửi; chưa vào `main`.
 - **Bản chính (tag `latest`): 4.9.1** (versionCode 57), `main` = `e928784`, phát hành 28/12/2026 (Sơn 10:19: "Build 4.9.1 đi em"), run `52216295762` (bản thử cùng commit: `52216023479`). Gồm 15bq → 15bz. APK arm64 96.960.534 B, cùng chứng chỉ, có ở `latest` cả hai repo.
@@ -1281,6 +1281,13 @@ Mã 15cd vẫn cần SenseVoice cho phim nước ngoài (khoảng 12 câu đầu
 - Thêm `tinyasr` vào `subLabel` (trước đó file của TinyASR hiện nguyên tên file).
 - Kiểm: `python3 tools/tests/savesub/run.py`.
 - Mục đích gần: Sơn lấy file tiếng Nhật của cùng một phim nghe bằng TinyASR và Cohere để so lỗi nghe với lỗi dịch.
+
+### 15cj. So TinyASR với Cohere trên phim thật (30/12/2026 20:09, Sơn gửi 4 file). CHƯA SỬA, chờ Sơn chọn
+- Nút 15ci chạy được trên máy (đủ 4 file, tên đúng). Phim Nhật dạng trò chuyện hai người, so 13 phút 15 giây đầu (`tools/tests/tinyasr/cmp_srt.py`); mốc là chữ của Nano, không phải bản chép tay.
+- **Lỗi ở khâu NGHE, không phải dịch:** Nano 2.644 chữ, TinyASR 1.250 (47%). Theo độ dài câu app đưa vào: dưới 4 s 96%, 4–8 s 72%, 8–15 s 36%, trên 15 s 42%. Câu dài nó thường chỉ trả một câu rồi bỏ phần còn lại. Bản dịch Gemini bám đúng phần chữ nhận được.
+- **Mức 15 giây ở 15ch không hợp với TinyASR trên phim này** (bài đo 15ch là giọng đọc một người). Với Nano thì câu dài vẫn đủ chữ.
+- Hội thoại giả nhiều giọng (`run11.py`), dòng khoảng 12 s: TinyASR 720 chữ; bật lại bộ dò giọng riêng của nó 693 (không phải thủ phạm); cắt ở chỗ nhỏ tiếng nhất thành mẩu 2–4,5 s 883. Bài giả KHÔNG tái hiện được mức mất nặng như phim thật, nên cách cắt nhỏ chưa chắc đủ.
+- Đề xuất: phim Nhật dùng Cohere Nano. Nếu Sơn vẫn muốn TinyASR: chỉ riêng nó cắt mẩu 2–4,5 s ở chỗ nhỏ tiếng nhất, rồi so lại đúng phim này.
 
 ## 16. PlayerM: trình phát cho máy tính (Windows), dự án mới (19/12/2026, đang bàn, chưa có mã)
 - **Sơn chốt (12:29–12:32):** làm một trình phát cho máy tính có (a) phụ đề AI theo các mô hình như readerPM, (b) phát phim từ NAS SMB, (c) phát phim PikPak, đăng nhập bằng ô nhỏ trong menu **Sửa** của trình phát. Máy của Sơn chạy **Windows**. Tách **repo mới** (Sơn tạo, gợi ý tên `PrimoGin/PlayerM`, private). Tên app: **PlayerM**.

@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- drawn for the app: two four-point stars -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="24dp" android:height="24dp" android:viewportWidth="24" android:viewportHeight="24"
+    android:tint="?attr/colorControlNormal">
+    <path android:strokeColor="#FFFFFFFF" android:strokeWidth="1.7" android:strokeLineJoin="round" android:strokeLineCap="round"
+        android:pathData="M10,4.5C10.7,9.3 12.2,10.8 17,11.5C12.2,12.2 10.7,13.7 10,18.5C9.3,13.7 7.8,12.2 3,11.5C7.8,10.8 9.3,9.3 10,4.5Z" />
+    <path android:strokeColor="#FFFFFFFF" android:strokeWidth="1.7" android:strokeLineJoin="round" android:strokeLineCap="round"
+        android:pathData="M18.5,2.5V6.5M16.5,4.5H20.5M18.5,17V21M16.5,19H20.5" />
+</vector>

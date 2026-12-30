@@ -557,7 +557,7 @@ final class AutoSub implements SubEngine {
                     if (!vadPack.file(ctx, "silero_vad.onnx").isFile()) throw new IllegalStateException("cần cập nhật Haas-ja trong Cài đặt › Phụ đề");
                     String tl = iso2(audioLang);
                     if (!tl.isEmpty() && !"ja".equals(tl)) main.post(() -> ui.note("Bản âm thanh ghi " + langName(tl)
-                            + ", mà Haas-ja chỉ nghe được tiếng Nhật. Chữ sai thì đổi Bộ nghe trong menu Phụ đề AI"));
+                            + ", mà Haas-ja chỉ nghe được tiếng Nhật. Chữ sai thì đổi ở Máy nghe bằng, trong menu AI"));
                 } else vadPack = "nano".equals(pick) ? ModelPack.NANO : ModelPack.QWEN3;
                 rec = makeAlt(pick, "haas".equals(pick) ? "ja" : null);
                 alt = pick;

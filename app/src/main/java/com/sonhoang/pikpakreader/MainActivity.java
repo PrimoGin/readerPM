@@ -344,6 +344,10 @@ public class MainActivity extends BaseActivity implements BrowseAdapter.Listener
         for (Library.Entry e : all) if (filter == 0 || matches(e, filter)) entries.add(e);
 
         List<Object> top = new ArrayList<>();
+        // the first page of PikPak or a NAS
+        boolean front = share == null && ids.size() == 1 && !savedMode && !linksMode;
+        if (front) top.add(new BrowseAdapter.Doors(Prefs.savedList(this).size(),
+                () -> startActivity(new Intent(this, MainActivity.class).putExtra("saved", true)), this::pickDeck));
         int kinds = 0;
         for (int f = 2; f < FILTERS.length; f++) if (counts[f] > 0) kinds++;
         if (all.size() >= 4 && (kinds > 0 || counts[1] > 0)) {
@@ -380,7 +384,7 @@ public class MainActivity extends BaseActivity implements BrowseAdapter.Listener
         }
         adapter.submit(top, entries, true);
         if (scrollTop) list.scrollToPosition(0);
-        if (files.isEmpty() && top.isEmpty()) {
+        if (files.isEmpty() && top.size() == (front ? 1 : 0)) {
             Ui.empty(this, R.drawable.ic_folder, "Thư mục này trống",
                     share == null ? "Thêm file vào PikPak, hoặc mở link chia sẻ của người khác." : "Link chia sẻ này không có file nào.",
                     share == null && ids.size() == 1 ? "Mở link chia sẻ" : null, this::openShareDialog);
@@ -411,12 +415,10 @@ public class MainActivity extends BaseActivity implements BrowseAdapter.Listener
     /** What the folder holds now (for "Xem gì hôm nay?"). */
     private List<Library.Entry> shown = new ArrayList<>();
 
-    /** The ⋮ menu: glass, icons, three groups; "Xem gì hôm nay?" first, sign-out in red. */
+    /** The ⋮ menu: glass, icons, three groups; sign-out in red. */
     private void moreMenu() {
         int active = Transfers.activeCount();
         PopMenu m = new PopMenu(this);
-        m.item(R.drawable.ic_play_fill, 0, "Xem gì hôm nay?", null, false, false, () -> onPick(23)).accent();
-        m.divider();
         m.item(R.drawable.ic_download, active > 0 ? "Đang tải (" + active + ")" : "Tải về & tiến độ", () -> onPick(11));
         m.item(R.drawable.ic_folder, "Mở thư mục tải về", () -> onPick(10));
         m.item(R.drawable.ic_pie, "Dung lượng", () -> onPick(12));
@@ -453,7 +455,6 @@ public class MainActivity extends BaseActivity implements BrowseAdapter.Listener
             case 12: StorageDialog.show(this); break;
             case 13: metaBatch(); break;
             case 14: startActivity(new Intent(this, NasEditActivity.class).putExtra("nas", nas.id)); break;
-            case 23: pickDeck(); break;
         }
     }
 
@@ -828,14 +829,11 @@ public class MainActivity extends BaseActivity implements BrowseAdapter.Listener
     /** "+": shortcuts that used to be chips on the home screen. */
     /** #475: the + button opens into its menu. */
     private void addSheet() {
-        int links = Prefs.shareLinks(this).size(), saved = Prefs.savedList(this).size(),
-                temps = Prefs.tempCopies(this).size(), active = Transfers.activeCount();
+        int links = Prefs.shareLinks(this).size(), temps = Prefs.tempCopies(this).size(), active = Transfers.activeCount();
         PopMenu pm = new PopMenu(this)
                 .item(R.drawable.ic_add, getColor(R.color.accent), "Mở link chia sẻ", null, false, false, this::openShareDialog)
                 .item(R.drawable.ic_link, 0xFF2F7BEA, "Link chia sẻ đã lưu", links + " link", false, false,
-                        () -> startActivity(new Intent(this, MainActivity.class).putExtra("links", true)))
-                .item(R.drawable.ic_bookmark_border, 0xFFD98C12, "Danh sách của tôi", saved + " phim", false, false,
-                        () -> startActivity(new Intent(this, MainActivity.class).putExtra("saved", true)));
+                        () -> startActivity(new Intent(this, MainActivity.class).putExtra("links", true)));
         if (temps > 0) pm.item(R.drawable.ic_folder, 0xFF119C72, "Bản lưu tạm", temps + " video", false, false, this::tempCopiesDialog);
         pm.item(R.drawable.ic_download, 0xFF119C72, "Torrent & ed2k", "Magnet → NAS, PikPak hoặc xem trên máy", false, false,
                 () -> startActivity(new Intent(this, TorrentActivity.class)));

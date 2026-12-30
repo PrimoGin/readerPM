@@ -90,6 +90,65 @@ public class PopMenu {
         return this;
     }
 
+    /** A few words in small letters, as many lines as they need. */
+    public PopMenu note(String text) {
+        if (text == null || text.isEmpty()) return this;
+        TextView t = Ui.text(a, text, 12, a.getColor(R.color.text2));
+        t.setPadding((int) (12 * d), (int) (6 * d), (int) (12 * d), (int) (8 * d));
+        add(t);
+        return this;
+    }
+
+    /** A row that opens a page of this menu ({@code fill} puts its rows in); {@code value}: what is chosen there now. */
+    public PopMenu page(int icon, String title, String value, Runnable fill) {
+        item(icon, 0, title, null, false, false, null);
+        LinearLayout row = (LinearLayout) rows.get(rows.size() - 1);
+        // the value takes the room the title leaves, and is cut when there is too little
+        row.getChildAt(1).setLayoutParams(new LinearLayout.LayoutParams(-2, -2));
+        TextView v = Ui.text(a, value == null ? "" : value, 12, a.getColor(R.color.text2));
+        v.setSingleLine(true);
+        v.setEllipsize(TextUtils.TruncateAt.END);
+        v.setGravity(Gravity.END);
+        LinearLayout.LayoutParams vl = new LinearLayout.LayoutParams(0, -2, 1);
+        vl.setMarginStart((int) (10 * d));
+        row.addView(v, vl);
+        ImageView go = new ImageView(a);
+        go.setImageResource(R.drawable.ic_chevron_right);
+        go.setImageTintList(android.content.res.ColorStateList.valueOf(a.getColor(R.color.text2)));
+        row.addView(go, new LinearLayout.LayoutParams((int) (18 * d), (int) (18 * d)));
+        row.setOnClickListener(x -> turn(fill));
+        return this;
+    }
+
+    /** The first row of a page: back to the one before. */
+    public PopMenu back(String title, Runnable fill) {
+        item(R.drawable.ic_arrow_back, 0, title, null, false, false, null);
+        LinearLayout row = (LinearLayout) rows.get(rows.size() - 1);
+        ((TextView) ((LinearLayout) row.getChildAt(1)).getChildAt(0)).setTypeface(null, Typeface.BOLD);
+        row.setContentDescription("Quay lại, " + title);
+        row.setOnClickListener(x -> turn(fill));
+        return divider();
+    }
+
+    private void turn(Runnable fill) {
+        if (win == null || !win.isShowing()) return;
+        list.removeAllViews();
+        parts.clear();
+        rows.clear();
+        hl.animate().cancel();
+        hl.setAlpha(0f);
+        fill.run();
+        scroll.scrollTo(0, 0);
+        int[] p = place();
+        ViewGroup.LayoutParams lp = card.getLayoutParams();
+        lp.height = p[2];
+        card.setLayoutParams(lp);
+        win.update(p[0], p[1], -1, -1);
+        if (Fx.reduced(a)) return;
+        list.setAlpha(0f);
+        list.animate().alpha(1f).setDuration(180).start();
+    }
+
     public PopMenu divider() {
         View v = new View(a);
         v.setBackgroundColor(a.getColor(R.color.stroke));
@@ -161,18 +220,6 @@ public class PopMenu {
         return this;
     }
 
-    /** The last row in the accent colour, bold (the menu's main entry). */
-    public PopMenu accent() {
-        if (rows.isEmpty()) return this;
-        LinearLayout row = (LinearLayout) rows.get(rows.size() - 1);
-        int c = a.getColor(R.color.accent);
-        ((ImageView) row.getChildAt(0)).setImageTintList(android.content.res.ColorStateList.valueOf(c));
-        TextView t = (TextView) ((LinearLayout) row.getChildAt(1)).getChildAt(0);
-        t.setTextColor(c);
-        t.setTypeface(null, android.graphics.Typeface.BOLD);
-        return this;
-    }
-
     private void add(View v) {
         list.addView(v, new LinearLayout.LayoutParams(-1, -2));
         parts.add(v);
@@ -192,32 +239,25 @@ public class PopMenu {
         }
     }
 
-    /**
-     * Opens next to {@code anchor}: below it, or above it when {@code above} (the #037 chip at the
-     * bottom). The card grows from the anchor's side.
-     */
-    public void show(View anchor, boolean above, boolean alignEnd) {
-        int w = (int) Math.min(300 * d, a.getResources().getDisplayMetrics().widthPixels - 24 * d);
+    private View anchor;
+    private boolean above, alignEnd;
+
+    private int width() { return (int) Math.min(300 * d, a.getResources().getDisplayMetrics().widthPixels - 24 * d); }
+
+    /** Where the window goes and how tall the card is for the rows it has now: x, y, height. */
+    private int[] place() {
+        int w = width(), m = (int) (12 * d);
         card.measure(View.MeasureSpec.makeMeasureSpec(w, View.MeasureSpec.EXACTLY),
                 View.MeasureSpec.makeMeasureSpec(0, View.MeasureSpec.UNSPECIFIED));
-        FrameLayout host = new FrameLayout(a);
-        int m = (int) (12 * d);
-        host.setPadding(m, m, m, m);
+        int want = card.getMeasuredHeight();
         // room on screen: below (or above) the anchor; if that is too little, the whole height
-        int[] at = new int[2];
-        anchor.getLocationInWindow(at);
-        int screenH = anchor.getRootView().getHeight();
-        int room = above ? at[1] - 2 * m : screenH - (at[1] + anchor.getHeight()) - 2 * m;
-        boolean whole = room < Math.min(card.getMeasuredHeight(), (int) (260 * d));
-        int maxH = whole ? screenH - 2 * m : room;
-        int cardH = Math.min(card.getMeasuredHeight(), Math.max((int) (120 * d), maxH));
-        host.addView(card, new FrameLayout.LayoutParams(w, cardH));
-        win = new PopupWindow(host, w + 2 * m, ViewGroup.LayoutParams.WRAP_CONTENT, true);
-        win.setBackgroundDrawable(new ColorDrawable(0));
-        win.setOutsideTouchable(true);
-        win.setClippingEnabled(true);
         int[] loc = new int[2];
         anchor.getLocationInWindow(loc);
+        int screenH = anchor.getRootView().getHeight();
+        int room = above ? loc[1] - 2 * m : screenH - (loc[1] + anchor.getHeight()) - 2 * m;
+        boolean whole = room < Math.min(want, (int) (260 * d));
+        int maxH = whole ? screenH - 2 * m : room;
+        int cardH = Math.min(want, Math.max((int) (120 * d), maxH));
         int sw = a.getResources().getDisplayMetrics().widthPixels;
         int x = alignEnd ? loc[0] + anchor.getWidth() - (w + 2 * m) + m : loc[0] - m;
         x = Math.max(0, Math.min(x, sw - (w + 2 * m)));
@@ -225,9 +265,29 @@ public class PopMenu {
         int y = above ? loc[1] - h + m / 2 : loc[1] + anchor.getHeight() - m / 2;
         // not enough room next to the anchor: keep the whole card on screen
         if (whole || y + h > screenH) y = Math.max(0, Math.min(y, screenH - h));
+        return new int[]{x, Math.max(0, y), cardH};
+    }
+
+    /**
+     * Opens next to {@code anchor}: below it, or above it when {@code above} (the #037 chip at the
+     * bottom). The card grows from the anchor's side.
+     */
+    public void show(View anchor, boolean above, boolean alignEnd) {
+        this.anchor = anchor;
+        this.above = above;
+        this.alignEnd = alignEnd;
+        int w = width(), m = (int) (12 * d);
+        int[] p = place();
+        FrameLayout host = new FrameLayout(a);
+        host.setPadding(m, m, m, m);
+        host.addView(card, new FrameLayout.LayoutParams(w, p[2]));
+        win = new PopupWindow(host, w + 2 * m, ViewGroup.LayoutParams.WRAP_CONTENT, true);
+        win.setBackgroundDrawable(new ColorDrawable(0));
+        win.setOutsideTouchable(true);
+        win.setClippingEnabled(true);
         card.setPivotX(alignEnd ? w - 20 * d : 30 * d);
-        card.setPivotY(above ? cardH : 0);
-        win.showAtLocation(anchor.getRootView(), Gravity.TOP | Gravity.START, x, Math.max(0, y));
+        card.setPivotY(above ? p[2] : 0);
+        win.showAtLocation(anchor.getRootView(), Gravity.TOP | Gravity.START, p[0], p[1]);
         if (Fx.reduced(a)) return;
         card.setAlpha(0f);
         card.setScaleX(.9f);
@@ -235,10 +295,10 @@ public class PopMenu {
         card.setTranslationY((above ? 10 : -10) * d);
         card.animate().alpha(1f).scaleX(1f).scaleY(1f).translationY(0).setDuration(500).setInterpolator(Fx.spring()).start();
         for (int i = 0; i < parts.size(); i++) {
-            View p = parts.get(i);
-            p.setAlpha(0f);
-            p.setTranslationY((above ? 8 : -6) * d);
-            p.animate().alpha(1f).translationY(0).setStartDelay(70 + i * 35L).setDuration(450).setInterpolator(Fx.spring()).start();
+            View part = parts.get(i);
+            part.setAlpha(0f);
+            part.setTranslationY((above ? 8 : -6) * d);
+            part.animate().alpha(1f).translationY(0).setStartDelay(70 + i * 35L).setDuration(450).setInterpolator(Fx.spring()).start();
         }
     }
 

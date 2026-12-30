@@ -27,7 +27,7 @@ public class BrowseAdapter extends RecyclerView.Adapter<RecyclerView.ViewHolder>
         void onEntryLong(Library.Entry e);
     }
 
-    private static final int HEADER = 0, ROW = 1, CARD = 2, MOVIE_ROW = 3, TILE = 4, SHELF = 5, CHIPS = 6, SKEL_CARD = 7, SKEL_ROW = 8;
+    private static final int HEADER = 0, ROW = 1, CARD = 2, MOVIE_ROW = 3, TILE = 4, SHELF = 5, CHIPS = 6, SKEL_CARD = 7, SKEL_ROW = 8, DOORS = 9;
 
     /** Placeholder shown while a folder loads. */
     private static final Object SKELETON = new Object();
@@ -37,6 +37,14 @@ public class BrowseAdapter extends RecyclerView.Adapter<RecyclerView.ViewHolder>
         public final String title;
         public final List<Library.Entry> items;
         public Shelf(String title, List<Library.Entry> items) { this.title = title; this.items = items; }
+    }
+
+    /** Two wide buttons at the top of the library, as on the iPhone (Sơn 30/12/2026). */
+    public static class Doors {
+        final int count;
+        final Runnable mine, pick;
+        /** @param count films in "Danh sách của tôi" */
+        public Doors(int count, Runnable mine, Runnable pick) { this.count = count; this.mine = mine; this.pick = pick; }
     }
 
     /** Row of shortcut pills. */
@@ -173,6 +181,7 @@ public class BrowseAdapter extends RecyclerView.Adapter<RecyclerView.ViewHolder>
         if (o instanceof String) return HEADER;
         if (o instanceof Shelf) return SHELF;
         if (o instanceof Chips) return CHIPS;
+        if (o instanceof Doors) return DOORS;
         Library.Entry e = (Library.Entry) o;
         if (e.type == Library.FOLDER && grid) return TILE;
         if (e.type != Library.MOVIE) return ROW;
@@ -204,6 +213,12 @@ public class BrowseAdapter extends RecyclerView.Adapter<RecyclerView.ViewHolder>
                 hs.addView(row);
                 return new Simple(hs);
             }
+            case DOORS: {
+                android.widget.LinearLayout row = new android.widget.LinearLayout(parent.getContext());
+                row.setPadding(dp(10), dp(8), dp(10), dp(2));
+                row.setLayoutParams(new RecyclerView.LayoutParams(-1, -2));
+                return new Simple(row);
+            }
             case SKEL_CARD: return new Simple(inf.inflate(R.layout.item_skeleton_card, parent, false));
             case SKEL_ROW: return new Simple(inf.inflate(R.layout.item_skeleton_row, parent, false));
             case CARD: return new MovieVH(inf.inflate(R.layout.item_movie, parent, false));
@@ -218,6 +233,7 @@ public class BrowseAdapter extends RecyclerView.Adapter<RecyclerView.ViewHolder>
         if (o == SKELETON) { Ui.pulse(h.itemView); return; }
         if (o instanceof Shelf) { bindShelf(h.itemView, (Shelf) o); return; }
         if (o instanceof Chips) { bindChips(h.itemView, (Chips) o); return; }
+        if (o instanceof Doors) { bindDoors((android.widget.LinearLayout) h.itemView, (Doors) o); return; }
         if (h instanceof Simple) {
             ((TextView) h.itemView).setText((String) o);
             return;
@@ -231,6 +247,49 @@ public class BrowseAdapter extends RecyclerView.Adapter<RecyclerView.ViewHolder>
     }
 
     private int dp(float v) { return Math.round(v * ctx.getResources().getDisplayMetrics().density); }
+
+    private void bindDoors(android.widget.LinearLayout row, Doors o) {
+        row.removeAllViews();
+        door(row, R.drawable.ic_bookmark_border, "Danh sách của tôi", o.count, o.mine);
+        door(row, R.drawable.ic_sparkle, "Xem gì hôm nay?", 0, o.pick);
+    }
+
+    private void door(android.widget.LinearLayout row, int icon, String title, int count, Runnable r) {
+        android.widget.LinearLayout b = new android.widget.LinearLayout(ctx);
+        b.setGravity(android.view.Gravity.CENTER);
+        b.setBackgroundResource(R.drawable.bg_card);
+        b.setMinimumHeight(dp(52));
+        b.setPadding(dp(12), dp(6), dp(8), dp(6));
+        b.setContentDescription(count > 0 ? title + ", " + count + " phim" : title);
+        android.widget.ImageView iv = new android.widget.ImageView(ctx);
+        iv.setImageResource(icon);
+        iv.setImageTintList(android.content.res.ColorStateList.valueOf(ctx.getColor(R.color.accent)));
+        android.widget.LinearLayout.LayoutParams il = new android.widget.LinearLayout.LayoutParams(dp(20), dp(20));
+        il.setMarginEnd(dp(7));
+        b.addView(iv, il);
+        TextView t = new TextView(ctx);
+        t.setText(title);
+        t.setTextColor(ctx.getColor(R.color.text));
+        t.setTypeface(null, android.graphics.Typeface.BOLD);
+        t.setMaxLines(1);       // not setSingleLine: with it the text never counts as too wide, and never gets smaller
+        // a narrow phone or big letters: a little smaller instead of cut
+        t.setAutoSizeTextTypeUniformWithConfiguration(10, 14, 1, android.util.TypedValue.COMPLEX_UNIT_SP);
+        t.setGravity(android.view.Gravity.CENTER_VERTICAL);
+        b.addView(t, new android.widget.LinearLayout.LayoutParams(0, dp(22), 1));
+        if (count > 0) {
+            TextView n = new TextView(ctx);
+            n.setText(String.valueOf(count));
+            n.setTextSize(12);
+            n.setTextColor(ctx.getColor(R.color.text2));
+            n.setPadding(dp(5), 0, 0, 0);
+            b.addView(n, new android.widget.LinearLayout.LayoutParams(-2, -2));
+        }
+        b.setOnClickListener(x -> r.run());
+        android.widget.LinearLayout.LayoutParams lp = new android.widget.LinearLayout.LayoutParams(0, -2, 1);
+        if (row.getChildCount() > 0) lp.setMarginStart(dp(10));
+        row.addView(b, lp);
+        Fx.press(b);
+    }
 
     private void bindChips(View v, Chips c) {
         android.widget.LinearLayout row = (android.widget.LinearLayout)

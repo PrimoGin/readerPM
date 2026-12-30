@@ -9,6 +9,7 @@ Tài liệu bàn giao cho phiên làm việc sau. Viết ngày 16/12/2026, cập
 ## 0. Bắt đầu ở đây (cập nhật 26/12/2026 12:55) – đọc trước nhất
 
 ### ▶ Trạng thái mới nhất (26/12/2026 18:40) – đọc cái này trước
+- **30/12 Trên nhánh, CHƯA DỰNG:** hai nút đầu Thư viện, menu Phụ đề AI gọn (15cn). Gom với lỗi Sơn thử sáng 31/12.
 - **30/12 22:34 Bản thử hiện tại (tag `test`):** run `52781230941`, commit `bb467d9`, arm64 97.534.301 B, cùng chứng chỉ; số bản vẫn 4.9.1/57 (tải cài tay). Thêm 15cm. File mô hình v1.5 trên kho đã tải lại: đúng sha256, chạy được bằng sherpa 2.0.4 trên Linux. **Sơn thử sáng 31/12:** cập nhật Haas-ja và nghe lại phim ở 15cj rồi so với Cohere; còn tai nghe và cuộc gọi, lặp đoạn, phụ đề của trang. Chưa vào `main`.
 - **30/12 20:44 Bản thử trước:** run `52762101240`, commit `671ed41`, arm64 97.499.789 B, cùng chứng chỉ; số bản vẫn 4.9.1/57 (tải cài tay). Thêm TinyASR nghe từng mẩu (15ck). Sơn đã thử, kết quả ở cuối 15ck: khá hơn nhưng còn kém Cohere. Còn chờ thử tai nghe và cuộc gọi, lặp đoạn, phụ đề của trang. Chưa vào `main`.
 - **30/12 18:46 Bản thử trước:** run `52743000029`, commit `d381376`, arm64 97.498.961 B, cùng chứng chỉ; số bản vẫn 4.9.1/57 (tải cài tay). Thêm nút "Lưu phụ đề hiện có" (15ci). Sơn đã gửi file, kết quả ở 15cj: TinyASR nghe sót hơn nửa số chữ; chờ Sơn chọn cách sửa. Chưa vào `main`.
@@ -1315,6 +1316,12 @@ Mã 15cd vẫn cần SenseVoice cho phim nước ngoài (khoảng 12 câu đầu
 - **Haas-ja v1.5:** bản 4 bit, tải khoảng 335 MB, 396 MB trên máy (v1.0: 660). Bộ giải mã bọc bằng `tools/wrap_haas_ja.py`, nối cứng "intended" (bỏ ậm ừ, nói vấp). ONNX Runtime 1.28.2 trong AAR có `MatMulNBits` (xem chuỗi trong .so), nhưng CHƯA chạy thử trên điện thoại. Đọc liền: sai 4,5–5,3% ở cả câu 4 s lẫn 15 s, nên `shortLines()` cho v1.5 dùng 15 s khi nghe trước; v1.0 giữ 4 s.
 - **Bộ nghe "Haas-ja"** (`ai_asr` = `haas`): phim nào cũng nghe như tiếng Nhật, không cần SenseVoice (bản v1.5 kèm bộ dò giọng); câu đã nghe giữ riêng theo bản. Bản âm thanh ghi tiếng khác thì nhắc một câu. "Tự chọn" vẫn tự dùng Haas-ja khi SenseVoice nhận ra tiếng Nhật.
 - Kiểm: lớp `ModelPack`, `ModelNews` thật với file thật (`tools/tests/models/`, cần gson của gradle): cập nhật, đứt mạng, bản từ danh sách, mục sai, xoá.
+
+### 15cn. Hai nút đầu Thư viện và menu Phụ đề AI gọn, theo bản iOS (30/12/2026 23:02–23:14, Sơn duyệt phác thảo: "Ok em viết đi"). ĐÃ VIẾT, CHƯA DỰNG
+- **Đầu Thư viện** (`BrowseAdapter.Doors`): "Danh sách của tôi" (kèm số phim) và "Xem gì hôm nay?", chỉ ở trang đầu của PikPak và NAS. Bỏ hai mục này khỏi menu ⋮ và dấu +. Bên iOS: `LibraryShortcuts` trong `Sources/Library/MyFilms.swift`. Icon mới `ic_sparkle`.
+- **Menu Phụ đề AI** (`AutoSubUi.Menu`, chung cho hai trình phát, thay `addItems`): trang đầu có Tắt, PikPak nghe và dịch (phim PikPak), Máy nghe rồi dịch, Máy nghe bằng ›, Dịch bằng ›, Chỉnh chữ, Thêm ›, và dòng trạng thái ở cuối. Mục ít dùng nằm trong Thêm; mục nào ở đó đang bật thì dòng Thêm ghi tên. Bộ nghe chưa tải vẫn hiện, bấm là hỏi tải. Khác iOS: nút CC vẫn riêng, có "Dịch bằng" ở trang đầu.
+- `PopMenu` có trang con: `page()`, `back()`, `note()`, `turn()`; `place()` tính lại chỗ và chiều cao khi đổi trang. `GlassView` chụp lại nền khi đổi cỡ.
+- Chưa nhìn được trên máy (ở đây không có Android SDK): khi thử xem thẻ đổi cỡ giữa các trang có giật không, máy nằm ngang có phải cuộn không, chữ hai nút có bị nhỏ quá không.
 
 ## 16. PlayerM: trình phát cho máy tính (Windows), dự án mới (19/12/2026, đang bàn, chưa có mã)
 - **Sơn chốt (12:29–12:32):** làm một trình phát cho máy tính có (a) phụ đề AI theo các mô hình như readerPM, (b) phát phim từ NAS SMB, (c) phát phim PikPak, đăng nhập bằng ô nhỏ trong menu **Sửa** của trình phát. Máy của Sơn chạy **Windows**. Tách **repo mới** (Sơn tạo, gợi ý tên `PrimoGin/PlayerM`, private). Tên app: **PlayerM**.

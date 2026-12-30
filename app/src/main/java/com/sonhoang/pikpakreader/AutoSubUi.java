@@ -10,105 +10,163 @@ final class AutoSubUi {
 
     private AutoSubUi() { }
 
-    /** Adds the on-device choices under their own heading (no way to restart: the translator item only switches). */
-    static void addItems(PopMenu m, String current, Set set) { addItems(m, current, set, null); }
-
     /**
-     * Adds the on-device choices under their own heading, then which translator to use.
-     *
-     * @param restart called after the translator was switched while a translating target is on, so it starts
-     *                again with the new one (may be null)
+     * The players' AI menu (Sơn 30/12/2026, after the iPhone's): one page with what is used every day, the rest one tap
+     * further. Both players show the same.
      */
-    static void addItems(PopMenu m, String current, Set set, Runnable restart) { addItems(m, current, set, restart, null); }
+    static final class Menu {
+        private final Activity a;
+        private final boolean pikpak;
+        private final String current, filmKey;
+        private final SubEngine ai;
+        private final Set set;
+        private final Runnable restart, look;
+        private Runnable exo;
+        private PopMenu m;
 
-    /**
-     * As above, plus "Nghe lại bằng Parakeet" for the film when Parakeet is downloaded and the film is being heard.
-     *
-     * @param filmKey {@link AutoSub#filmKey} of the playing film (null: no such item)
-     */
-    static void addItems(PopMenu m, String current, Set set, Runnable restart, String filmKey) {
-        m.section("Trên máy · không cần PikPak");
-        boolean local = LocalMt.chosen(m.context());
-        String cn = LocalMt.cloudName(m.context());
-        String tr = local ? "Máy nghe, máy dịch (Hy-MT3)" : "Máy nghe, " + cn + " dịch";
-        m.item(R.drawable.ic_subtitles, 0, "Phim tiếng Việt", "Máy nghe tiếng Việt, ra phụ đề Việt", AutoSub.VIET.equals(current), false,
-                () -> set.on(AutoSub.VIET));
-        m.item(R.drawable.ic_subtitles, 0, "Phụ đề tiếng gốc", "Máy tự nghe tiếng phim (Trung, Anh, Nhật, Hàn)", AutoSub.ORIGINAL.equals(current), false,
-                () -> set.on(AutoSub.ORIGINAL));
-        m.item(R.drawable.ic_translate, 0, "Dịch sang tiếng Việt", tr, AutoSub.TO_VI.equals(current), false,
-                () -> set.on(AutoSub.TO_VI));
-        m.item(R.drawable.ic_translate, 0, "Dịch sang tiếng Anh", tr, AutoSub.TO_EN.equals(current), false,
-                () -> set.on(AutoSub.TO_EN));
-        String own = (local ? "Hy-MT3" : cn) + " dịch file đang chọn ở nút Phụ đề (CC), hoặc phụ đề trong file phim trên máy";
-        m.item(R.drawable.ic_translate, 0, "Dịch phụ đề đang xem sang tiếng Việt", own, AutoSub.SUB_VI.equals(current), false,
-                () -> set.on(AutoSub.SUB_VI));
-        m.item(R.drawable.ic_translate, 0, "Dịch phụ đề đang xem sang tiếng Anh", own, AutoSub.SUB_EN.equals(current), false,
-                () -> set.on(AutoSub.SUB_EN));
-        android.content.Context pc = m.context();
-        String asian = filmKey == null ? null : AutoSub.asianFilm(pc, filmKey);
-        if (asian != null && filmKey != null && AutoSub.paraFilm(pc, filmKey)) {
-            // turned on before SenseVoice locked the language: say why it is off and let Sơn clear it
-            m.item(R.drawable.ic_subtitles, 0, "Nghe lại bằng Parakeet",
-                    "Phim này nghe ra " + AutoSub.langName(asian) + ", Parakeet không nghe được nên đang dùng SenseVoice · bấm để bỏ",
-                    false, false, () -> AutoSub.setParaFilm(pc, filmKey, false));
-        } else if (asian == null && filmKey != null && restart != null && AutoSub.hears(current) && ModelPack.PARAKEET.ready(pc)) {
-            boolean on = AutoSub.paraFilm(pc, filmKey);
-            m.item(R.drawable.ic_subtitles, 0, "Nghe lại bằng Parakeet",
-                    on ? "Phim này đang nghe bằng Parakeet · bấm để quay về SenseVoice"
-                            : "Cho phim tiếng Anh, châu Âu · nghe lại cả phim, lưu file phụ đề riêng, file SenseVoice giữ nguyên",
-                    on, false, () -> {
-                        AutoSub.setParaFilm(pc, filmKey, !on);
-                        String msg = on ? "Quay về SenseVoice cho phim này"
-                                : "Nghe lại cả phim bằng Parakeet. Nghe xong, mở lại phim sẽ thấy file phụ đề Parakeet trong danh sách phụ đề";
-                        if (pc instanceof Activity) Toasts.show((Activity) pc, msg);
-                        else android.widget.Toast.makeText(pc, msg, android.widget.Toast.LENGTH_LONG).show();
-                        restart.run();
-                    });
+        /**
+         * @param pikpak  the film is on PikPak: its servers can hear it
+         * @param filmKey {@link AutoSub#filmKey} of the playing film
+         * @param restart starts what is on again (another listener or translator was picked)
+         * @param look    opens size, place, timing and names
+         */
+        Menu(Activity a, boolean pikpak, String current, SubEngine ai, String filmKey, Set set, Runnable restart, Runnable look) {
+            this.a = a; this.pikpak = pikpak; this.current = current; this.ai = ai; this.filmKey = filmKey;
+            this.set = set; this.restart = restart; this.look = look;
         }
-        if (AutoSub.fromSubs(current) && restart != null)
-            m.item(R.drawable.ic_subtitles, 0, "Chọn phụ đề khác để dịch", null, false, false, () -> {
+
+        /** VLC's way out when it gives no sound. */
+        Menu exo(Runnable r) { exo = r; return this; }
+
+        void show(android.view.View anchor) {
+            m = new PopMenu(a);
+            first();
+            m.show(anchor, false, false);
+        }
+
+        private void row(int icon, String title, String sub, String target) {
+            m.item(icon, 0, title, sub, target.equals(current), false, () -> set.on(target));
+        }
+
+        private void first() {
+            m.item(R.drawable.ic_block, 0, "Tắt phụ đề AI", null, current == null, false, () -> set.on(null));
+            if (pikpak) row(R.drawable.ic_cloud, "PikPak nghe và dịch", null, "vi");
+            row(R.drawable.ic_phone, "Máy nghe rồi dịch", null, AutoSub.TO_VI);
+            m.divider();
+            m.page(R.drawable.ic_audio, "Máy nghe bằng", earName(), this::ears);
+            m.page(R.drawable.ic_translate, "Dịch bằng", mtName(), this::translators);
+            m.item(R.drawable.ic_style, 0, "Chỉnh chữ", "Cỡ, vị trí, sớm muộn, tên riêng", false, false, look);
+            m.page(R.drawable.ic_more_vert, "Thêm", rare(), this::more);
+            m.note(ai == null ? "" : ai.statusText());
+        }
+
+        private String earName() {
+            switch (AutoSub.picked(a)) {
+                case "haas": return ("Haas-ja " + ModelPack.HAAS.version(a)).trim();
+                case "nano": return "Cohere Nano";
+                case "tiny": return "TinyASR";
+                case "qwen3": return "Qwen3-ASR";
+                default: return "Tự chọn";
+            }
+        }
+
+        private String mtName() {
+            String e = LocalMt.engine(a);
+            return "groq".equals(e) ? "Groq" : "local".equals(e) ? "Hy-MT3 trên máy" : "Gemini";
+        }
+
+        /** What is on, when its row is on the last page. */
+        private String rare() {
+            if (current == null) return "";
+            switch (current) {
+                case AutoSub.ORIGINAL: return "Đang hiện tiếng gốc";
+                case AutoSub.TO_EN: return "Đang dịch tiếng Anh";
+                case AutoSub.VIET: return "Phim tiếng Việt";
+                case AutoSub.SUB_VI: case AutoSub.SUB_EN: return "Đang dịch phụ đề";
+                case AiSubtitle.DETECT: case "en": return "PikPak";
+                default: return "";
+            }
+        }
+
+        private void ears() {
+            m.back("Máy nghe bằng", this::first);
+            String on = AutoSub.picked(a);
+            m.item(R.drawable.ic_audio, 0, "Tự chọn", "Nhận tiếng phim trước, rồi đổi bộ hợp nhất", on.isEmpty(), false,
+                    () -> hearBy(a, "auto", current, restart));
+            ear("haas", ("Haas-ja " + ModelPack.HAAS.version(a)).trim(), "Chỉ phim tiếng Nhật", ModelPack.HAAS, on);
+            ear("nano", "Cohere Nano", "Nghe 14 thứ tiếng, có dấu câu", ModelPack.NANO, on);
+            if (ModelPack.anyTiny(a)) m.item(R.drawable.ic_audio, 0, "TinyASR", "Rất nhẹ, dễ sót chữ ở hội thoại · " + tinyNames(a), "tiny".equals(on), false,
+                    () -> hearBy(a, "tiny", current, restart));
+            else if (TinyAsr.available()) m.item(R.drawable.ic_download, 0, "TinyASR", "Chưa tải · mỗi tiếng một gói, chọn trong Cài đặt", false, false,
+                    () -> openSettings(a));
+            ear("qwen3", "Qwen3-ASR", "Nghe 30 thứ tiếng, chậm hơn", ModelPack.QWEN3, on);
+            String news = ModelNews.waiting(a);
+            if (!news.isEmpty()) m.item(R.drawable.ic_refresh, 0, "Có bản mới: " + news, "Mở Cài đặt để cập nhật", false, false, () -> openSettings(a));
+        }
+
+        /** One listener; not downloaded yet: a tap asks to download it. */
+        private void ear(String asr, String name, String use, ModelPack p, String on) {
+            if (p.ready(a)) m.item(R.drawable.ic_audio, 0, name, use, asr.equals(on), false, () -> hearBy(a, asr, current, restart));
+            else m.item(R.drawable.ic_download, 0, name, (p.downloading() ? "Đang tải" : "Chưa tải · " + p.downloadSize()) + " · " + use, false, false,
+                    () -> askDownload(a, p, "Tải " + p.shortTitle() + "?", p.use + ". Tải một lần " + p.downloadSize() + ", nên dùng Wi-Fi. Tải xong thì chọn lại ở đây."));
+        }
+
+        private void translators() {
+            m.back("Dịch bằng", this::first);
+            String on = LocalMt.engine(a);
+            m.item(R.drawable.ic_translate, 0, "Gemini", Gemini.hasKey(a) ? "Khoá của anh" + (Groq.hasKey(a) ? " · hết lượt thì sang Groq" : "") : "Chưa có khoá Gemini",
+                    "gemini".equals(on), false, () -> choose(a, "gemini", current, restart));
+            m.item(R.drawable.ic_translate, 0, "Groq", Groq.hasKey(a) ? "Khoá của anh" + (Gemini.hasKey(a) ? " · hết lượt thì sang Gemini" : "") : "Chưa có khoá Groq",
+                    "groq".equals(on), false, () -> choose(a, "groq", current, restart));
+            m.item(R.drawable.ic_translate, 0, "Hy-MT3 trên máy", ModelPack.HYMT.ready(a) ? "Không cần mạng, chậm hơn" : "Chưa tải · " + ModelPack.HYMT.downloadSize(),
+                    "local".equals(on), false, () -> choose(a, "local", current, restart));
+        }
+
+        private void more() {
+            m.back("Thêm", this::first);
+            row(R.drawable.ic_subtitles, "Chỉ hiện tiếng gốc", null, AutoSub.ORIGINAL);
+            row(R.drawable.ic_translate, "Dịch sang tiếng Anh", null, AutoSub.TO_EN);
+            row(R.drawable.ic_subtitles, "Phim nói tiếng Việt", "Hiện lời nói thành chữ", AutoSub.VIET);
+            row(R.drawable.ic_cc, "Dịch phụ đề đang xem", "Sang tiếng Việt · file ở nút CC, hoặc trong phim", AutoSub.SUB_VI);
+            row(R.drawable.ic_cc, "Dịch phụ đề đang xem", "Sang tiếng Anh", AutoSub.SUB_EN);
+            if (AutoSub.fromSubs(current)) m.item(R.drawable.ic_cc, 0, "Chọn phụ đề khác để dịch", null, false, false, () -> {
                 PICKED.clear();
                 restart.run();
             });
-
-        if (ModelPack.HAAS.ready(m.context()) || ModelPack.QWEN3.ready(m.context()) || ModelPack.NANO.ready(m.context()) || ModelPack.anyTiny(m.context())) {
-            // Sơn 20/12: switch the hearing model to compare (each keeps its own lines and .srt)
-            android.content.Context mc = m.context();
-            String on = AutoSub.picked(mc);
-            m.section("Bộ nghe");
-            m.item(R.drawable.ic_subtitles, 0, "Tự chọn", "SenseVoice, rồi Parakeet / Haas-ja / Moonshine theo tiếng của phim",
-                    on.isEmpty(), false, () -> hearBy(mc, "auto", current, restart));
-            if (ModelPack.HAAS.ready(mc)) m.item(R.drawable.ic_subtitles, 0, ("Haas-ja " + ModelPack.HAAS.version(mc)).trim(),
-                    "Chỉ cho phim tiếng Nhật, nghe luôn không cần nhận tiếng", "haas".equals(on), false, () -> hearBy(mc, "haas", current, restart));
-            if (ModelPack.anyTiny(mc)) m.item(R.drawable.ic_subtitles, 0, "TinyASR", tinyNames(mc) + " · rất nhẹ, nhận bảng tên riêng",
-                    "tiny".equals(on), false, () -> hearBy(mc, "tiny", current, restart));
-            if (ModelPack.NANO.ready(mc)) m.item(R.drawable.ic_subtitles, 0, "Cohere Nano",
-                    "Một mô hình nghe 14 thứ tiếng, có dấu câu · nhanh hơn Qwen3-ASR",
-                    "nano".equals(on), false, () -> hearBy(mc, "nano", current, restart));
-            if (ModelPack.QWEN3.ready(mc)) m.item(R.drawable.ic_subtitles, 0, "Qwen3-ASR", "Một mô hình nghe 30 thứ tiếng, chịu nhạc nền · chậm hơn",
-                    "qwen3".equals(on), false, () -> hearBy(mc, "qwen3", current, restart));
+            parakeet();
+            if (pikpak) {
+                m.divider();
+                row(R.drawable.ic_cloud, "PikPak nghe, giữ tiếng gốc", null, AiSubtitle.DETECT);
+                row(R.drawable.ic_cloud, "PikPak dịch sang tiếng Anh", null, "en");
+            }
+            m.divider();
+            if (ai instanceof AutoSub) {
+                AutoSub on = (AutoSub) ai;
+                m.item(R.drawable.ic_download, 0, "Lưu phụ đề hiện có", "Ra file .srt, đang dở cũng lưu được", false, false,
+                        () -> App.bg(on::saveNow, t -> Toasts.show(a, t), e -> Toasts.show(a, "Không lưu được phụ đề: " + App.errorText(e))));
+            }
+            m.item(R.drawable.ic_settings, 0, "Cài đặt và mô hình", null, false, false, () -> openSettings(a));
+            if (exo != null) m.item(R.drawable.ic_open_in_new, 0, "Xem tiếp bằng ExoPlayer", "Dùng khi VLC không lấy được tiếng phim", false, false, exo);
         }
-        m.section("Bộ dịch");
-        android.content.Context c = m.context();
-        String eng = LocalMt.engine(c);
-        m.item(R.drawable.ic_translate, 0, "Gemini",
-                Gemini.hasKey(c) ? "Khoá AI Studio của anh · dịch 50 câu mỗi lần" + (Groq.hasKey(c) ? " · hết lượt thì sang Groq" : "")
-                        : "Chưa có khoá Gemini",
-                "gemini".equals(eng), false, () -> choose(c, "gemini", current, restart));
-        m.item(R.drawable.ic_translate, 0, "Groq",
-                Groq.hasKey(c) ? "Khoá Groq của anh · " + Groq.model(c) + (Gemini.hasKey(c) ? " · hết lượt thì sang Gemini" : "")
-                        : "Chưa có khoá Groq",
-                "groq".equals(eng), false, () -> choose(c, "groq", current, restart));
-        m.item(R.drawable.ic_translate, 0, "Hy-MT3 trên máy", ModelPack.HYMT.ready(c) ? "Không cần mạng · chậm hơn Gemini"
-                : "Chưa tải (" + ModelPack.HYMT.downloadSize() + ")", local, false, () -> choose(c, "local", current, restart));
-    }
 
-    /** "Lưu phụ đề hiện có", while the phone's own subtitles are on: also for a film that is not done yet. */
-    static void addSave(PopMenu m, Activity a, SubEngine ai) {
-        if (!(ai instanceof AutoSub)) return;
-        AutoSub on = (AutoSub) ai;
-        m.item(R.drawable.ic_download, 0, "Lưu phụ đề hiện có", "Ra file .srt phần đã nghe và đã dịch, kể cả đang dở", false, false,
-                () -> App.bg(on::saveNow, t -> Toasts.show(a, t), e -> Toasts.show(a, "Không lưu được phụ đề: " + App.errorText(e))));
+        /** "Nghe lại bằng Parakeet": for a film Parakeet can hear, when it is downloaded. */
+        private void parakeet() {
+            String asian = AutoSub.asianFilm(a, filmKey);
+            boolean on = AutoSub.paraFilm(a, filmKey);
+            if (asian != null) {
+                // turned on before SenseVoice locked the language: say why it is off and let Sơn clear it
+                if (on) m.item(R.drawable.ic_audio, 0, "Nghe lại bằng Parakeet",
+                        "Không nghe được " + AutoSub.langName(asian) + " · bấm để bỏ", false, false, () -> AutoSub.setParaFilm(a, filmKey, false));
+                return;
+            }
+            if (!AutoSub.hears(current) || !ModelPack.PARAKEET.ready(a)) return;
+            m.item(R.drawable.ic_audio, 0, "Nghe lại bằng Parakeet", on ? "Đang dùng cho phim này · bấm để bỏ" : "Cho phim tiếng Anh, châu Âu", on, false, () -> {
+                AutoSub.setParaFilm(a, filmKey, !on);
+                Toasts.show(a, on ? "Quay về SenseVoice cho phim này"
+                        : "Nghe lại cả phim bằng Parakeet. Nghe xong, mở lại phim sẽ thấy file phụ đề Parakeet trong danh sách phụ đề");
+                restart.run();
+            });
+        }
     }
 
     /** "Nghe tiếng Nhật, Việt": the languages TinyASR is downloaded for. */
@@ -179,7 +237,7 @@ final class AutoSubUi {
                 if (!ModelPack.HYMT.ready(a)) {
                     askDownload(a, ModelPack.HYMT, "Cần tải bộ dịch trên máy",
                             "Anh chọn dịch trên máy bằng Hy-MT3, cần tải một lần " + ModelPack.HYMT.downloadSize()
-                                    + " (nên dùng Wi-Fi). Hoặc chọn Gemini ở mục Bộ dịch trong menu này.");
+                                    + " (nên dùng Wi-Fi). Hoặc chọn Gemini ở Dịch bằng.");
                     return false;
                 }
             } else if (!Gemini.hasKey(a) && !Groq.hasKey(a)) {

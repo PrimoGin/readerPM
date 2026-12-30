@@ -94,6 +94,12 @@ public class GlassView extends FrameLayout {
     }
 
     @Override
+    protected void onSizeChanged(int w, int h, int ow, int oh) {
+        super.onSizeChanged(w, h, ow, oh);
+        if (hooked && ow > 0) post(this::capture);      // a menu that turned to a longer or shorter page
+    }
+
+    @Override
     protected void onDetachedFromWindow() {
         super.onDetachedFromWindow();
         removeCallbacks(late);

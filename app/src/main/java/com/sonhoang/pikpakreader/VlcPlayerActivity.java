@@ -1089,27 +1089,8 @@ public class VlcPlayerActivity extends AppCompatActivity {
     }
 
     private void aiMenu(View anchor) {
-        PopMenu m = new PopMenu(this);
-        String q = ai != null ? ai.statusText() : "";
-        boolean pp = isPikPakId(fileId);
-        m.header("Phụ đề AI", q.isEmpty() ? (pp ? "Của PikPak (cần Premium) hoặc máy tự nghe" : "Máy tự nghe tiếng phim") : q);
-        m.item(R.drawable.ic_close, 0, "Tắt", null, aiTarget == null, false, () -> setAi(null));
-        if (pp) {
-            m.section("PikPak · cần Premium");
-            m.item(R.drawable.ic_subtitles, 0, "Tự nhận ngôn ngữ", "Giữ tiếng gốc của phim", AiSubtitle.DETECT.equals(aiTarget), false,
-                    () -> setAi(AiSubtitle.DETECT));
-            m.item(R.drawable.ic_translate, 0, "Dịch sang tiếng Việt", null, "vi".equals(aiTarget), false, () -> setAi("vi"));
-            m.item(R.drawable.ic_translate, 0, "Dịch sang tiếng Anh", null, "en".equals(aiTarget), false, () -> setAi("en"));
-        }
-        AutoSubUi.addItems(m, aiTarget, this::setAi, this::restartAi, AutoSub.filmKey(url, fileId != null && !fileId.isEmpty() ? fileId : url));
-        m.divider();
-        AutoSubUi.addSave(m, this, ai);
-        m.item(R.drawable.ic_subtitles, 0, "Chỉnh phụ đề", "Sớm muộn, cỡ chữ, vị trí, tên riêng", false, false,
-                () -> SubAdjust.show(this, adjust));
-        m.item(R.drawable.ic_settings, 0, "Cài đặt phụ đề trên máy", null, false, false, () -> AutoSubUi.openSettings(this));
-        m.item(R.drawable.ic_open_in_new, 0, "Xem tiếp bằng ExoPlayer", "Dùng khi VLC không lấy được tiếng phim", false, false,
-                this::openInExo);
-        m.show(anchor, false, false);
+        new AutoSubUi.Menu(this, isPikPakId(fileId), aiTarget, ai, AutoSub.filmKey(url, fileId != null && !fileId.isEmpty() ? fileId : url),
+                this::setAi, this::restartAi, () -> SubAdjust.show(this, adjust)).exo(this::openInExo).show(anchor);
     }
 
     private void setAi(String target) {

@@ -101,6 +101,14 @@ final class AutoSubUi {
                 : "Chưa tải (" + ModelPack.HYMT.downloadSize + ")", local, false, () -> choose(c, "local", current, restart));
     }
 
+    /** "Lưu phụ đề hiện có", while the phone's own subtitles are on: also for a film that is not done yet. */
+    static void addSave(PopMenu m, Activity a, SubEngine ai) {
+        if (!(ai instanceof AutoSub)) return;
+        AutoSub on = (AutoSub) ai;
+        m.item(R.drawable.ic_download, 0, "Lưu phụ đề hiện có", "Ra file .srt phần đã nghe và đã dịch, kể cả đang dở", false, false,
+                () -> App.bg(on::saveNow, t -> Toasts.show(a, t), e -> Toasts.show(a, "Không lưu được phụ đề: " + App.errorText(e))));
+    }
+
     /** "Nghe tiếng Nhật, Việt": the languages TinyASR is downloaded for. */
     static String tinyNames(android.content.Context c) {
         StringBuilder b = new StringBuilder();

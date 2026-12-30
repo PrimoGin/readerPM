@@ -27,6 +27,8 @@ public final class LocalSubs {
     public static final String PREFIX = "local:";
     static final String SHOWN = "Tải xuống/readerPM/Phu de";
     private static final int MOST = 12;
+    /** In the name of a file saved from a film not heard or translated to its end: to take out, not to watch with. */
+    static final String PART = ".dang-do.";
 
     private LocalSubs() { }
 
@@ -176,14 +178,16 @@ public final class LocalSubs {
     public static List<PikPakApi.PFile> list(Context c, String movieKey) { return list(c, movieKey, null); }
 
     /** The film's subtitles: Vietnamese first, then the newest. */
-    static List<PikPakApi.PFile> list(Context c, String movieKey, String title) {
+    static List<PikPakApi.PFile> list(Context c, String movieKey, String title) { return list(c, movieKey, title, false); }
+
+    private static List<PikPakApi.PFile> list(Context c, String movieKey, String title, boolean parts) {
         List<PikPakApi.PFile> out = new ArrayList<>();
         File[] fs = dir(c).listFiles();
         if (fs == null) return out;
         SharedPreferences notes = notes(c);
         List<File> mine = new ArrayList<>();
         for (File f : fs)
-            if (isSub(f.getName()) && fits(f.getName(), notes.getString(f.getName(), null), movieKey, title) && f.isFile() && f.length() > 0) mine.add(f);
+            if (isSub(f.getName()) && (parts || !f.getName().contains(PART)) && fits(f.getName(), notes.getString(f.getName(), null), movieKey, title) && f.isFile() && f.length() > 0) mine.add(f);
         java.util.Map<File, Long> at = new java.util.HashMap<>();
         for (File f : mine) at.put(f, f.lastModified());
         mine.sort((a, b) -> vietnamese(a.getName()) != vietnamese(b.getName()) ? (vietnamese(a.getName()) ? -1 : 1) : Long.compare(at.get(b), at.get(a)));
@@ -291,7 +295,7 @@ public final class LocalSubs {
 
     static void deleteAll(Context c, String movieKey, String title) {
         SharedPreferences.Editor e = notes(c).edit();
-        for (PikPakApi.PFile p : list(c, movieKey, title)) {
+        for (PikPakApi.PFile p : list(c, movieKey, title, true)) {
             //noinspection ResultOfMethodCallIgnored
             new File(p.id.substring(PREFIX.length())).delete();
             e.remove(p.name);

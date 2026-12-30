@@ -9,6 +9,7 @@ Tài liệu bàn giao cho phiên làm việc sau. Viết ngày 16/12/2026, cập
 ## 0. Bắt đầu ở đây (cập nhật 26/12/2026 12:55) – đọc trước nhất
 
 ### ▶ Trạng thái mới nhất (26/12/2026 18:40) – đọc cái này trước
+- **30/12 Đang dựng bản thử (Sơn 18:42):** thêm nút "Lưu phụ đề hiện có" (15ci).
 - **30/12 16:30 Bản thử hiện tại (tag `test`):** run `52721319647`, commit `2d5c7d8`, arm64 97.498.101 B, cùng chứng chỉ; số bản vẫn 4.9.1/57 (tải cài tay). Thêm: gỡ màn hình khoá (15cg), câu tiếng Nhật dài hơn cho TinyASR và Nano (15ch). Đã mở APK: không còn `PlayService`. **Chờ Sơn thử:** nghe lại phim Nhật bằng TinyASR, tai nghe và cuộc gọi, lặp đoạn, phụ đề của trang. Chưa vào `main`.
 - **30/12 14:26 Bản thử trước:** run `52702426707`, commit `3c6c090` (Sơn 14:22: "Ok build"), arm64 97.529.529 B, cùng chứng chỉ; số bản vẫn 4.9.1/57 (tải cài tay). Gồm **15cd, 15cf** (mục 1–7 của 15cb, nút x, TinyASR chạy riêng). Đã mở APK: có `libreaderpm_tinyasr.so` (980.080 B, đủ 7 hàm, căn 16 KB), dịch vụ và màn mới trong manifest. 7 file mô hình `tinyasr-*` tải được từ kho của Sơn, đúng cỡ và SHA-256. **CHƯA thử trên máy**, chờ Sơn thử theo danh sách đã gửi; chưa vào `main`.
 - **Bản chính (tag `latest`): 4.9.1** (versionCode 57), `main` = `e928784`, phát hành 28/12/2026 (Sơn 10:19: "Build 4.9.1 đi em"), run `52216295762` (bản thử cùng commit: `52216023479`). Gồm 15bq → 15bz. APK arm64 96.960.534 B, cùng chứng chỉ, có ở `latest` cả hai repo.
@@ -1272,6 +1273,14 @@ Mã 15cd vẫn cần SenseVoice cho phim nước ngoài (khoảng 12 câu đầu
 - Nên `shortLines()` chỉ bỏ mức 4 giây khi TinyASR hoặc Nano đang nghe TRƯỚC; Haas-ja và các bộ khác giữ 4 giây; nghe trong lúc phát cũng giữ 4 giây (câu dài sẽ hiện trễ).
 - **Số ở 15cg (cắt chỗ bất kỳ) nói quá mức hại của 4 giây**: với bộ dò thật, TinyASR ở 4 giây chỉ kém Nano 0,4–1,5 điểm. Vậy chưa chắc đây là lý do bản dịch qua Gemini kém hơn trên phim thật. Mẫu là giọng đọc rõ, chưa có phim thật. Nếu Sơn vẫn thấy kém: xin một đoạn SRT gốc của cả hai bộ để so.
 - Câu dài được `split` theo dấu câu, giờ từng mẩu ước theo số chữ (TinyASR không trả giờ từng chữ), có thể lệch nhẹ.
+
+### 15ci. Nút "Lưu phụ đề hiện có" (30/12/2026, Sơn 18:42: "Build cho anh bản 3 đi")
+- Trước đó: `.srt` chỉ ghi khi nghe (và dịch) XONG cả phim (`maybeSrt`), và chỉ một thứ tiếng; phần dở nằm ở `Android/data/…/files/autosub/*.json`.
+- Nút ở menu Phụ đề AI, chỉ hiện khi phụ đề trên máy đang bật (`AutoSubUi.addSave` → `AutoSub.saveNow`). Ghi tiếng gốc và bản dịch thành hai file; câu chưa dịch thì bỏ khỏi file dịch. Dịch phụ đề có sẵn thì chỉ ghi bản dịch.
+- Phần chưa xong mang tên `….dang-do.<bộ nghe>.<goc|vi|en>.srt`; `LocalSubs.list` bỏ qua các file này nên trình phát không tự mở nhầm, vẫn thấy trong thư mục phụ đề. Bấm lại thì ghi đè.
+- Thêm `tinyasr` vào `subLabel` (trước đó file của TinyASR hiện nguyên tên file).
+- Kiểm: `python3 tools/tests/savesub/run.py`.
+- Mục đích gần: Sơn lấy file tiếng Nhật của cùng một phim nghe bằng TinyASR và Cohere để so lỗi nghe với lỗi dịch.
 
 ## 16. PlayerM: trình phát cho máy tính (Windows), dự án mới (19/12/2026, đang bàn, chưa có mã)
 - **Sơn chốt (12:29–12:32):** làm một trình phát cho máy tính có (a) phụ đề AI theo các mô hình như readerPM, (b) phát phim từ NAS SMB, (c) phát phim PikPak, đăng nhập bằng ô nhỏ trong menu **Sửa** của trình phát. Máy của Sơn chạy **Windows**. Tách **repo mới** (Sơn tạo, gợi ý tên `PrimoGin/PlayerM`, private). Tên app: **PlayerM**.

@@ -1915,31 +1915,93 @@ final class AutoSub implements SubEngine {
         String name;
         synchronized (this) {
             if (srtSaved || !readerEnded || lines.isEmpty()) return;
-            // heard from the start to the end, in one or more parts with no big hole
-            long covered = 0, last = 0;
-            for (long[] d : done) { if (d[0] > last + 2000) return; covered = Math.max(covered, d[1]); last = d[1]; }
-            if (done.isEmpty() || done.get(0)[0] > 2000) return;
+            if (!noHole()) return;
             if (!lang.isEmpty()) for (Line l : lines) if (l.tr(lang) == null) return;
-            StringBuilder sb = new StringBuilder();
-            int k = 1;
-            for (Line l : lines) {
-                String t = lang.isEmpty() ? l.text : (l.tr(lang) == null || l.tr(lang).isEmpty() ? l.text : l.tr(lang));
-                sb.append(k++).append('\n').append(srtTime(l.start)).append(" --> ").append(srtTime(l.end)).append('\n')
-                        .append(t.replace("\n", " ")).append("\n\n");
-            }
-            srt = sb.toString();
+            srt = srtOf(lang);
             srtSaved = true;
             dirty = true;
-            String base = LocalSubs.base(title);
-            // the model is in the name, so the subtitle list tells SenseVoice's file from Parakeet's and Zipformer's
-            // (files from before 19/12/2026 have no model in the name: their label names no model)
-            name = base.replaceAll("[\\\\/:*?\"<>|]", "_") + (cues ? ".dich." : ".ai.")
-                    + engineName().toLowerCase(Locale.ROOT).replaceAll("[^a-z0-9]", "") + "."
-                    + (viet ? "vi" : lang.isEmpty() ? "goc" : lang) + ".srt";
+            name = srtName(lang, false);
         }
         String where = writeSrt(name, srt.getBytes(StandardCharsets.UTF_8));
         save();
         if (where != null) main.post(() -> ui.note("Đã lưu phụ đề cả phim: " + where));
+    }
+
+    /** Heard from the start to the end, in one or more parts with no big hole. Holds the lock. */
+    private boolean noHole() {
+        long last = 0;
+        for (long[] d : done) { if (d[0] > last + 2000) return false; last = d[1]; }
+        return !done.isEmpty() && done.get(0)[0] <= 2000;
+    }
+
+    /** The lines as an .srt: as spoken ({@code to} empty), or translated (lines not translated yet are left out). Holds the lock. */
+    private String srtOf(String to) {
+        StringBuilder sb = new StringBuilder();
+        int k = 1;
+        for (Line l : lines) {
+            String t = to.isEmpty() ? l.text : l.tr(to);
+            if (t == null) continue;
+            if (t.isEmpty()) t = l.text;
+            sb.append(k++).append('\n').append(srtTime(l.start)).append(" --> ").append(srtTime(l.end)).append('\n')
+                    .append(t.replace("\n", " ")).append("\n\n");
+        }
+        return sb.toString();
+    }
+
+    /**
+     * The model is in the name, so the subtitle list tells SenseVoice's file from Parakeet's and Zipformer's (files
+     * from before 19/12/2026 have no model in the name: their label names no model). {@code part}: a film not done yet.
+     */
+    private String srtName(String to, boolean part) {
+        return LocalSubs.base(title).replaceAll("[\\\\/:*?\"<>|]", "_") + (part ? LocalSubs.PART : cues ? ".dich." : ".ai.")
+                + savedBy().toLowerCase(Locale.ROOT).replaceAll("[^a-z0-9]", "") + "."
+                + (viet ? "vi" : to.isEmpty() ? "goc" : to) + ".srt";
+    }
+
+    /** {@link #engineName}, right also before the model is open (a film whose lines were kept from another day). */
+    private String savedBy() {
+        if (alt != null || para) return engineName();
+        if ("nano".equals(pick)) return "Cohere Nano";
+        if ("qwen3".equals(pick)) return "Qwen3-ASR";
+        if (viet) return tinyPick ? "TinyASR" : engineName();
+        return "tiny".equals(cacheAsr) ? "TinyASR" : "haas".equals(cacheAsr) ? "Haas-ja" : "parakeet".equals(cacheAsr) ? "Parakeet" : engineName();
+    }
+
+    /**
+     * "Lưu phụ đề hiện có" (Sơn 30/12/2026): what is heard and translated up to now, as files: the spoken lines and the
+     * translation. A film not done yet gets a name of its own ({@link LocalSubs#PART}), which players do not open by
+     * themselves. Off the main thread. Returns what to tell Sơn.
+     */
+    String saveNow() {
+        String said = null, tr = null, saidName = null, trName = null;
+        int n = 0, m = 0;
+        long to = 0;
+        boolean part;
+        synchronized (this) {
+            if (lines.isEmpty()) return "Chưa nghe được câu nào để lưu";
+            n = lines.size();
+            for (Line l : lines) {
+                to = Math.max(to, l.end);
+                if (!lang.isEmpty() && l.tr(lang) != null) m++;
+            }
+            boolean heard = cues || srtSaved || readerEnded && noHole();
+            part = !heard || !lang.isEmpty() && m < n;
+            if (!cues) {
+                said = srtOf("");
+                saidName = srtName("", !heard);
+            }
+            if (m > 0) {
+                tr = srtOf(lang);
+                trName = srtName(lang, part);
+            }
+        }
+        if (said == null && tr == null) return "Chưa dịch được câu nào để lưu";
+        String a = said == null ? null : writeSrt(saidName, said.getBytes(StandardCharsets.UTF_8));
+        String b = tr == null ? null : writeSrt(trName, tr.getBytes(StandardCharsets.UTF_8));
+        if (said != null && a == null || tr != null && b == null) return "Không ghi được file phụ đề vào máy";
+        return "Đã lưu " + (said != null ? n + " câu " + (viet ? "tiếng Việt" : "tiếng gốc") : "") + (said != null && tr != null ? ", " : "")
+                + (tr != null ? m + " câu đã dịch" : "") + (part ? " (tới phút " + clock(to) + ")" : "")
+                + (LocalSubs.inDownload(ctx) ? " vào " + LocalSubs.SHOWN : " trong bộ nhớ riêng của app");
     }
 
     private String writeSrt(String name, byte[] data) {
@@ -2018,7 +2080,7 @@ final class AutoSub implements SubEngine {
     static String subLabel(String name) {
         if (name == null) return null;
         java.util.regex.Matcher m = java.util.regex.Pattern
-                .compile("(?i)^(.*)\\.(ai|dich)\\.(?:(sensevoice|parakeet|zipformer|qwen3asr|coherenano|haasja|moonshine)\\.)?(vi|en|goc)\\.srt$").matcher(name);
+                .compile("(?i)^(.*)\\.(ai|dich|dang-do)\\.(?:(sensevoice|parakeet|zipformer|qwen3asr|coherenano|haasja|moonshine|tinyasr)\\.)?(vi|en|goc)\\.srt$").matcher(name);
         if (!m.find()) return name;
         String l = m.group(4).toLowerCase(Locale.ROOT);
         String lang = l.equals("vi") ? "tiếng Việt" : l.equals("en") ? "tiếng Anh" : "tiếng gốc";
@@ -2027,8 +2089,8 @@ final class AutoSub implements SubEngine {
         if (m.group(3) == null) return "Phụ đề AI · " + lang;
         String g = m.group(3).toLowerCase(Locale.ROOT);
         String model = g.equals("sensevoice") ? "SenseVoice" : g.equals("parakeet") ? "Parakeet" : g.equals("qwen3asr") ? "Qwen3-ASR" : g.equals("coherenano") ? "Cohere Nano"
-                : g.equals("haasja") ? "Haas-ja" : g.equals("moonshine") ? "Moonshine" : "Zipformer";
-        return "Phụ đề AI · " + model + " · " + lang;
+                : g.equals("haasja") ? "Haas-ja" : g.equals("moonshine") ? "Moonshine" : g.equals("tinyasr") ? "TinyASR" : "Zipformer";
+        return (m.group(2).equalsIgnoreCase("dang-do") ? "Đang dở · " : "Phụ đề AI · ") + model + " · " + lang;
     }
 
     private static String noQuery(String u) {

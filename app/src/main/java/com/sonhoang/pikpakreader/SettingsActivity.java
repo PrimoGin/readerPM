@@ -865,7 +865,7 @@ public class SettingsActivity extends AppCompatActivity {
                 }));
 
         g = group();
-        modelRow(g, ModelPack.HYMT, "Mô hình dịch trên máy");
+        modelRow(g, ModelPack.HYMT, "Hy-MT3", "Mô hình dịch trên máy");
 
         section("Dịch bằng Gemini");
         g = group();

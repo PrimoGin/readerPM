@@ -415,7 +415,7 @@ public class MainActivity extends BaseActivity implements BrowseAdapter.Listener
     /** What the folder holds now (for "Xem gì hôm nay?"). */
     private List<Library.Entry> shown = new ArrayList<>();
 
-    /** The ⋮ menu: glass, icons, three groups; sign-out in red. */
+    /** The ⋮ menu: glass, icons; signing out is in Cài đặt › Tài khoản. */
     private void moreMenu() {
         int active = Transfers.activeCount();
         PopMenu m = new PopMenu(this);
@@ -423,12 +423,14 @@ public class MainActivity extends BaseActivity implements BrowseAdapter.Listener
         m.item(R.drawable.ic_folder, "Mở thư mục tải về", () -> onPick(10));
         m.item(R.drawable.ic_pie, "Dung lượng", () -> onPick(12));
         m.divider();
-        if (!savedMode && !linksMode) m.item(R.drawable.ic_info, "Lấy thông tin phim cả thư mục", () -> onPick(13));
+        if (!savedMode && !linksMode) m.item(R.drawable.ic_info, 0, "Lấy thông tin phim cả thư mục",
+                MetaBatch.running ? MetaBatch.stage : null, false, false, () -> onPick(13));
         m.item(R.drawable.ic_refresh, "Làm mới", () -> onPick(1));
         if (!savedMode) m.item(R.drawable.ic_home, "Về thư mục gốc", () -> onPick(2));
-        m.divider();
-        if (nas == null) m.item(R.drawable.ic_logout, 0, "Đăng xuất", null, false, true, () -> onPick(3));
-        else m.item(R.drawable.ic_edit, "Sửa " + nas.name, () -> onPick(14));
+        if (nas != null) {
+            m.divider();
+            m.item(R.drawable.ic_edit, "Sửa " + nas.name, () -> onPick(14));
+        }
         View anchor = findViewById(30);
         if (anchor == null) anchor = findViewById(R.id.toolbar);
         m.show(anchor, false, true);
@@ -441,14 +443,6 @@ public class MainActivity extends BaseActivity implements BrowseAdapter.Listener
             case 2:
                 while (ids.size() > 1) { ids.remove(ids.size() - 1); names.remove(names.size() - 1); }
                 load();
-                break;
-            case 3:
-                ConfirmDialog.show(this, "Đăng xuất?", "Đăng xuất khỏi " + api().username() + ". Lần sau phải đăng nhập lại.",
-                        "Đăng xuất", () -> {
-                            api().logout();
-                            startActivity(new Intent(this, LoginActivity.class));
-                            finish();
-                        });
                 break;
             case 10: FolderPickActivity.openFolder(this); break;
             case 11: Transfers.show(this); break;
@@ -829,7 +823,7 @@ public class MainActivity extends BaseActivity implements BrowseAdapter.Listener
     /** "+": shortcuts that used to be chips on the home screen. */
     /** #475: the + button opens into its menu. */
     private void addSheet() {
-        int links = Prefs.shareLinks(this).size(), temps = Prefs.tempCopies(this).size(), active = Transfers.activeCount();
+        int links = Prefs.shareLinks(this).size(), temps = Prefs.tempCopies(this).size();
         PopMenu pm = new PopMenu(this)
                 .item(R.drawable.ic_add, getColor(R.color.accent), "Mở link chia sẻ", null, false, false, this::openShareDialog)
                 .item(R.drawable.ic_link, 0xFF2F7BEA, "Link chia sẻ đã lưu", links + " link", false, false,
@@ -837,13 +831,6 @@ public class MainActivity extends BaseActivity implements BrowseAdapter.Listener
         if (temps > 0) pm.item(R.drawable.ic_folder, 0xFF119C72, "Bản lưu tạm", temps + " video", false, false, this::tempCopiesDialog);
         pm.item(R.drawable.ic_download, 0xFF119C72, "Torrent & ed2k", "Magnet → NAS, PikPak hoặc xem trên máy", false, false,
                 () -> startActivity(new Intent(this, TorrentActivity.class)));
-        pm.divider();
-        if (!savedMode && !linksMode) {
-            pm.item(R.drawable.ic_image, 0, "Lấy thông tin phim cả thư mục",
-                    MetaBatch.running ? MetaBatch.stage : "Ảnh bìa, diễn viên cho thư mục này và thư mục con", false, false, this::metaBatch);
-        }
-        pm.item(R.drawable.ic_download, 0, "Tải về và tiến độ", active > 0 ? active + " đang tải" : null, false, false, () -> Transfers.show(this))
-                .item(R.drawable.ic_pie, "Dung lượng", () -> StorageDialog.show(this));
         View anchor = findViewById(20);
         pm.show(anchor != null ? anchor : findViewById(R.id.toolbar), false, true);
     }

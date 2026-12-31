@@ -39,8 +39,15 @@ public class SettingsActivity extends AppCompatActivity {
     }
 
     @Override
+    protected void onPause() {
+        super.onPause();
+        shown = false;
+    }
+
+    @Override
     protected void onResume() {
         super.onResume();
+        shown = true;
         build();
         NavBar.attach(this, R.id.nav_settings, page().isEmpty());
     }
@@ -72,11 +79,21 @@ public class SettingsActivity extends AppCompatActivity {
         if (page().equals("sub_pikpak")) { subPikpakPage(); return; }
         if (page().equals("sub_local") || page().equals("autosub")) { subLocalPage(); return; }
         if (page().equals("sub_translate")) { subTranslatePage(); return; }
-        if (page().equals("sub_models")) { subModelsPage(); return; }
-        Runnable re = this::build;
+        if (page().startsWith("model:")) { modelPage(page().substring(6)); return; }
+        switch (page()) {
+            case "down": downPage(); return;
+            case "info": infoPage(); return;
+            case "web": webPage(); return;
+            case "notify": notifyPage(); return;
+            case "look": lookPage(); return;
+            case "account": accountPage(); return;
+            case "tools": toolsPage(); return;
+            default:
+        }
         updateCard();
 
         section("Xem phim");
+        Runnable re = this::build;
         LinearLayout g = group();
         Ui.addRow(this, g, Ui.row(this, R.drawable.ic_play, "Trình phát mặc định",
                 PlayerLauncher.label(this, Prefs.player(this)), null, false, () -> SettingsDialog.pickPlayer(this, re)));
@@ -85,10 +102,55 @@ public class SettingsActivity extends AppCompatActivity {
         Ui.addRow(this, g, Ui.switchRow(this, R.drawable.ic_pip, "Hình trong hình",
                 "Bấm Home khi đang xem thì phim thu nhỏ vào góc", Prefs.pipOn(this), v -> Prefs.setPipOn(this, v)));
         Ui.addRow(this, g, Ui.row(this, R.drawable.ic_subtitles, "Phụ đề",
-                "PikPak AI, phụ đề trên máy, dịch phụ đề, thư mục mô hình", null, false, () -> openPage("subs")));
+                "PikPak AI, phụ đề trên máy, dịch phụ đề, thư mục phụ đề", null, false, () -> openPage("subs")));
 
-        section("Lưu trữ");
+        section("Thư viện");
+        int missing = MetaMissing.count(this);
         g = group();
+        Ui.addRow(this, g, Ui.row(this, R.drawable.ic_image, "Thông tin phim",
+                "Ảnh bìa, diễn viên, dịch, quét lại PikPak" + (missing > 0 ? " · " + missing + " phim chưa tìm thấy" : ""), null, false, () -> openPage("info")));
+        Ui.addRow(this, g, Ui.row(this, R.drawable.ic_download, "Tải về",
+                DownloadService.folderName(this) + " · số luồng, yt-dlp, ffmpeg", null, false, () -> openPage("down")));
+        Ui.addRow(this, g, Ui.row(this, R.drawable.ic_pie, "Dung lượng và bộ nhớ đệm",
+                "PikPak, video tạm, dữ liệu duyệt web", null, false, () -> StorageDialog.show(this)));
+
+        section("Duyệt web");
+        g = group();
+        Ui.addRow(this, g, Ui.row(this, R.drawable.ic_globe, "Trình duyệt",
+                (Prefs.searchDdg(this) ? "Tìm bằng DuckDuckGo" : "Tìm bằng Google") + " · cửa sổ bật lên, thanh dưới", null, false, () -> openPage("web")));
+        Ui.addRow(this, g, Ui.row(this, R.drawable.ic_shield, "Chặn quảng cáo",
+                WebAdBlock.summary(this) + (Prefs.adguardDns(this) ? " · DNS AdGuard" : ""), null, false,
+                () -> openPage("adblock")));
+        {
+            WebDoh.Provider dns = WebDoh.provider(this);
+            Ui.addRow(this, g, Ui.row(this, R.drawable.ic_dns, "Mạng và DNS",
+                    "DNS: " + dns.name + (WebFrag.supported() && Prefs.webFrag(this) ? " · tách gói đang bật" : "")
+                            + (Prefs.webDohOn(this) ? " · tự vượt chặn" : ""),
+                    null, false, () -> openPage("net")));
+        }
+
+        section("Ứng dụng");
+        g = group();
+        Ui.addRow(this, g, Ui.row(this, R.drawable.ic_style, "Giao diện",
+                "Bộ màu, sáng tối, kính, Fragma", null, false, () -> openPage("look")));
+        Ui.addRow(this, g, Ui.row(this, R.drawable.ic_timer, "Thông báo và chạy nền",
+                Prefs.doneNotify(this) ? "Báo khi tải xong: bật" : "Báo khi tải xong: tắt", null, false, () -> openPage("notify")));
+        Ui.addRow(this, g, Ui.switchRow(this, R.drawable.ic_lock, "Giấu phim đang xem dở",
+                "Không hiện \"Tiếp tục xem\" và thanh Đang xem dở ở Thư viện. Vẫn xem được trong mục lọc Đang xem dở",
+                Prefs.privateHome(this), v -> Prefs.setPrivateHome(this, v)));
+        Ui.addRow(this, g, Ui.row(this, R.drawable.ic_key, "Tài khoản",
+                (App.api(this).isLoggedIn() ? App.api(this).username() : "Chưa đăng nhập PikPak") + " · file đăng nhập, TorBox", null, false, () -> openPage("account")));
+        Ui.addRow(this, g, Ui.row(this, R.drawable.ic_gauge, "Công cụ",
+                "Đo tốc độ, log lỗi, nhật ký mạng", null, false, () -> openPage("tools")));
+        Ui.addRow(this, g, Ui.row(this, R.drawable.ic_info, "Giới thiệu readerPM",
+                "Phiên bản, người build, mã nguồn mở", null, false, () -> AboutSheet.show(this)));
+    }
+
+    // ------------------------------------------------------------------ pages off the main one (Sơn 31/12/2026)
+
+    private void downPage() {
+        Runnable re = this::build;
+        LinearLayout g = group();
         Ui.addRow(this, g, Ui.row(this, R.drawable.ic_folder, "Thư mục tải về", DownloadService.folderName(this),
                 null, false, () -> SettingsDialog.pickFolder(this, re)));
         Ui.addRow(this, g, Ui.row(this, R.drawable.ic_speed, "Số luồng cho mỗi file",
@@ -97,32 +159,36 @@ public class SettingsActivity extends AppCompatActivity {
         Ui.addRow(this, g, Ui.row(this, R.drawable.ic_download, "Tải cùng lúc",
                 Prefs.dlParallel(this) + " file · file khác chờ đến lượt", null, false,
                 () -> SettingsDialog.pickParallel(this, re)));
+        Ui.addRow(this, g, Ui.row(this, R.drawable.ic_phone, "Bộ nhớ tạm cho video",
+                Prefs.diskCacheGb(this) == 0 ? "Tắt" : Prefs.diskCacheGb(this) + " GB · dùng cho Tải tạm và xem offline",
+                null, false, () -> SettingsDialog.pickDiskCache(this, re)));
+        section("Tải từ trang web");
+        g = group();
         Ui.addRow(this, g, Ui.switchRow(this, R.drawable.ic_info, "Hỏi trước khi tải file từ trang web",
                 "Tắt: trang bắt đầu tải là lưu luôn", Prefs.dlAskWeb(this), v -> Prefs.setDlAskWeb(this, v)));
         Ui.addRow(this, g, Ui.row(this, R.drawable.ic_play_circle, "yt-dlp (tải video YouTube và nhiều trang khác)",
                 Ytdl.summary(this), null, false, () -> Ytdl.settings(this, re)));
         Ui.addRow(this, g, Ui.row(this, R.drawable.ic_extension, "ffmpeg",
                 FfmpegInfo.summary(this), null, false, () -> FfmpegInfo.show(this)));
-        Ui.addRow(this, g, Ui.row(this, R.drawable.ic_phone, "Bộ nhớ tạm cho video",
-                Prefs.diskCacheGb(this) == 0 ? "Tắt" : Prefs.diskCacheGb(this) + " GB · dùng cho Tải tạm và xem offline",
-                null, false, () -> SettingsDialog.pickDiskCache(this, re)));
-        Ui.addRow(this, g, Ui.row(this, R.drawable.ic_pie, "Dung lượng và bộ nhớ đệm",
-                "PikPak, video tạm, dữ liệu duyệt web", null, false, () -> StorageDialog.show(this)));
+    }
 
-        section("Thông tin phim");
-        g = group();
+    private void infoPage() {
+        Runnable re = this::build;
+        LinearLayout g = group();
         Ui.addRow(this, g, Ui.switchRow(this, R.drawable.ic_image, "Lấy ảnh bìa, diễn viên",
                 "Tìm metadata theo mã phim", Prefs.metadataOn(this), v -> Prefs.setMetadataOn(this, v)));
         Ui.addRow(this, g, Ui.switchRow(this, R.drawable.ic_translate, "Dịch sang tiếng Việt",
                 "Tiêu đề và tag của phim lấy mới", Prefs.translateOn(this), v -> Prefs.setTranslateOn(this, v)));
-        Ui.addRow(this, g, Ui.row(this, R.drawable.ic_dns, "Tên miền JavBus (nguồn dự phòng)", Prefs.javbusHost(this),
-                null, false, () -> SettingsDialog.editJavbus(this, re)));
         int missing = MetaMissing.count(this);
         Ui.addRow(this, g, Ui.row(this, R.drawable.ic_search, "Không tìm thấy: " + missing + " phim",
                 missing == 0 ? "Phim nào lấy thông tin không được sẽ hiện ở đây"
                         : "Xem theo thư mục, thử lại, hoặc mở thư mục chứa phim", null, false,
                 () -> MetaMissing.show(this, re)));
+        Ui.addRow(this, g, Ui.row(this, R.drawable.ic_dns, "Tên miền JavBus (nguồn dự phòng)", Prefs.javbusHost(this),
+                null, false, () -> SettingsDialog.editJavbus(this, re)));
+        section("Danh sách phim của app");
         long scanned = getSharedPreferences("settings", MODE_PRIVATE).getLong("drive_scanned", 0);
+        g = group();
         Ui.addRow(this, g, Ui.row(this, R.drawable.ic_refresh, "Quét lại cả PikPak",
                 (scanned > 0 ? "Lần cuối " + new java.text.SimpleDateFormat("dd/MM HH:mm", java.util.Locale.ROOT)
                         .format(new java.util.Date(scanned)) : "Chưa quét") + " · app biết " + MovieIndex.size(this)
@@ -135,28 +201,21 @@ public class SettingsActivity extends AppCompatActivity {
                     }), n -> Island.show("Quét xong " + n + " thư mục · " + MovieIndex.size(this) + " phim", true),
                             e -> Toasts.show(this, "Quét chưa xong: " + App.errorText(e)));
                 }));
+    }
 
-        section("Duyệt web");
-        g = group();
+    private void webPage() {
+        LinearLayout g = group();
         Ui.addRow(this, g, Ui.switchRow(this, R.drawable.ic_search, "Tìm bằng DuckDuckGo",
                 "Tắt: tìm bằng Google (mặc định)", Prefs.searchDdg(this), v -> Prefs.setSearchDdg(this, v)));
         Ui.addRow(this, g, Ui.switchRow(this, R.drawable.ic_block, "Chặn cửa sổ bật lên và chuyển hướng lạ",
                 null, Prefs.adblockOn(this), v -> Prefs.setAdblockOn(this, v)));
-        Ui.addRow(this, g, Ui.row(this, R.drawable.ic_globe, "WebView của máy",
-                WebBrowserActivity.webviewVersion(this), null, false, null));
-        Ui.addRow(this, g, Ui.row(this, R.drawable.ic_shield, "Chặn quảng cáo",
-                WebAdBlock.summary(this) + (Prefs.adguardDns(this) ? " · DNS AdGuard" : ""), null, false,
-                () -> openPage("adblock")));
-        {
-            WebDoh.Provider dns = WebDoh.provider(this);
-            Ui.addRow(this, g, Ui.row(this, R.drawable.ic_dns, "Mạng và DNS",
-                    "DNS: " + dns.name + (WebFrag.supported() && Prefs.webFrag(this) ? " · tách gói đang bật" : "")
-                            + (Prefs.webDohOn(this) ? " · tự vượt chặn" : ""),
-                    null, false, () -> openPage("net")));
-        }
+        Ui.addRow(this, g, Ui.switchRow(this, R.drawable.ic_globe, "Trang web chạy dưới thanh dưới",
+                "Thanh dưới của trình duyệt thành kính mờ, thấy trang phía sau, tự ẩn khi cuộn xuống. Tắt nếu trang bị che hoặc máy giật",
+                Glass.webGlass(this), v -> Glass.setWebGlass(this, v)));
+    }
 
-        section("Thông báo");
-        g = group();
+    private void notifyPage() {
+        LinearLayout g = group();
         Ui.addRow(this, g, Ui.switchRow(this, R.drawable.ic_download, "Báo khi tải xong",
                 "PikPak tải ngoại tuyến, qBittorrent trên NAS (kiểm tra khoảng 15 phút một lần)", Prefs.doneNotify(this), v -> {
                     Prefs.setDoneNotify(this, v);
@@ -170,37 +229,45 @@ public class SettingsActivity extends AppCompatActivity {
                         : "Máy đang tiết kiệm pin cho app nên tải về, báo tin có thể dừng khi tắt màn hình. Bấm để cho phép")
                         + (huawei ? "\nMáy Huawei: vào Pin > Khởi chạy ứng dụng > readerPM, chọn Quản lý thủ công và bật Chạy nền" : ""),
                 null, false, free ? null : this::askBatteryFree));
+    }
 
-        section("Giao diện");
-        g = group();
+    private void lookPage() {
+        LinearLayout g = group();
         g.addView(setPicker());
         String[] themes = {"Tối", "Sáng", "Theo máy"};
         Ui.addRow(this, g, Ui.row(this, R.drawable.ic_image, "Chế độ màu", themes[Glass.theme(this)], null, false,
                 () -> choose("Chế độ màu", themes, Glass.theme(this), i -> Glass.setTheme(this, i))));
+        section("Kính và chuyển động");
         String[] levels = {"Trong", "Vừa", "Đục"};
+        g = group();
         Ui.addRow(this, g, Ui.row(this, R.drawable.ic_pip, "Độ trong của kính", levels[Glass.level(this)]
                         + " · thanh dưới, menu, bảng chọn", null, false,
                 () -> choose("Độ trong của kính", levels, Glass.level(this), i -> { Glass.setLevel(this, i); recreate(); })));
-        Ui.addRow(this, g, Ui.row(this, R.drawable.ic_image, "Giao diện Fragma",
-                Fragma.on(this) ? "Đang bật · " + fragmaParts() : "Đang tắt · giao diện cũ. Bấm để xem và bật",
-                null, false, () -> openPage("fragma")));
         Ui.addRow(this, g, Ui.switchRow(this, R.drawable.ic_speed, "Làm mờ trực tiếp",
                 "Tắt nếu máy bị giật: kính thành mờ đục, không thấy nội dung phía sau", Glass.enabled(this),
                 v -> { Glass.setEnabled(this, v); recreate(); }));
-        Ui.addRow(this, g, Ui.switchRow(this, R.drawable.ic_globe, "Trang web chạy dưới thanh dưới",
-                "Thanh dưới của trình duyệt thành kính mờ, thấy trang phía sau, tự ẩn khi cuộn xuống. Tắt nếu trang bị che hoặc máy giật",
-                Glass.webGlass(this), v -> Glass.setWebGlass(this, v)));
+        Ui.addRow(this, g, Ui.row(this, R.drawable.ic_image, "Giao diện Fragma",
+                Fragma.on(this) ? "Đang bật · " + fragmaParts() : "Đang tắt · giao diện cũ. Bấm để xem và bật",
+                null, false, () -> openPage("fragma")));
+    }
 
-        section("Riêng tư");
-        g = group();
-        Ui.addRow(this, g, Ui.switchRow(this, R.drawable.ic_lock, "Giấu phim đang xem dở",
-                "Không hiện \"Tiếp tục xem\" và thanh Đang xem dở ở Thư viện. Vẫn xem được trong mục lọc Đang xem dở",
-                Prefs.privateHome(this), v -> Prefs.setPrivateHome(this, v)));
-        Ui.addRow(this, g, Ui.row(this, R.drawable.ic_visibility_off, "Chế độ kín đáo",
-                "Bật, tắt bằng icon con mắt ở Thư viện: mắt gạch thì mọi ảnh bìa (cả phim đang xem dở) mờ, mắt mở thì hiện rõ",
-                null, false, null));
-
-        section("Tài khoản");
+    private void accountPage() {
+        LinearLayout g = group();
+        PikPakApi api = App.api(this);
+        if (api.isLoggedIn()) {
+            Ui.addRow(this, g, Ui.row(this, R.drawable.ic_cloud, "PikPak", api.username(), null, false, null));
+            Ui.addRow(this, g, Ui.row(this, R.drawable.ic_logout, "Đăng xuất", "Lần sau phải đăng nhập lại", null, true,
+                    () -> ConfirmDialog.show(this, "Đăng xuất?", "Đăng xuất khỏi " + api.username() + ". Lần sau phải đăng nhập lại.", "Đăng xuất", () -> {
+                        api.logout();
+                        startActivity(new android.content.Intent(this, LoginActivity.class)
+                                .addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK | android.content.Intent.FLAG_ACTIVITY_CLEAR_TASK));
+                    })));
+        } else Ui.addRow(this, g, Ui.row(this, R.drawable.ic_cloud, "Đăng nhập PikPak", null, null, false,
+                () -> startActivity(new android.content.Intent(this, LoginActivity.class))));
+        Ui.addRow(this, g, Ui.switchRow(this, R.drawable.ic_cloud, "TorBox",
+                "Hiện TorBox trong bảng magnet, mục Torrent và nguồn của Thư viện. Tắt nếu không dùng", Prefs.torboxOn(this),
+                v -> Prefs.setTorboxOn(this, v)));
+        section("File đăng nhập");
         g = group();
         Ui.addRow(this, g, Ui.row(this, R.drawable.ic_lock, "Xuất file đăng nhập",
                 "PikPak, Telegram API, NAS trong một file mã hoá", null, false,
@@ -208,24 +275,19 @@ public class SettingsActivity extends AppCompatActivity {
         Ui.addRow(this, g, Ui.row(this, R.drawable.ic_key, "Nhập file đăng nhập",
                 "Từ file .pkcred hoặc file JSON theo mẫu", null, false,
                 () -> startActivity(new android.content.Intent(this, CredActivity.class))));
+    }
 
-        section("Mạng");
-        g = group();
-        Ui.addRow(this, g, Ui.switchRow(this, R.drawable.ic_cloud, "TorBox",
-                "Hiện TorBox trong bảng magnet, mục Torrent và nguồn của Thư viện. Tắt nếu không dùng", Prefs.torboxOn(this),
-                v -> Prefs.setTorboxOn(this, v)));
+    private void toolsPage() {
+        LinearLayout g = group();
         Ui.addRow(this, g, Ui.row(this, R.drawable.ic_gauge, "Đo tốc độ",
                 "PikPak, NAS, Telegram: xem trực tiếp được 720p, 1080p hay 4K", null, false,
                 () -> startActivity(new android.content.Intent(this, SpeedTestActivity.class))));
-
-        section("Ứng dụng");
-        g = group();
-        Ui.addRow(this, g, Ui.row(this, R.drawable.ic_info, "Giới thiệu readerPM",
-                "Phiên bản, người build, mã nguồn mở", null, false, () -> AboutSheet.show(this)));
         Ui.addRow(this, g, Ui.row(this, R.drawable.ic_bug, "Log lỗi gần nhất", null, null, false,
                 () -> SettingsDialog.lastCrash(this)));
         Ui.addRow(this, g, Ui.row(this, R.drawable.ic_info, "Nhật ký mạng",
                 "Trình duyệt, tách gói và trình phát đã gọi máy chủ nào, kết quả ra sao", null, false, () -> NetLog.show(this)));
+        Ui.addRow(this, g, Ui.row(this, R.drawable.ic_globe, "WebView của máy",
+                WebBrowserActivity.webviewVersion(this), null, false, null));
     }
 
     private static final String[] FRAGMA_TABS = {"Orbit", "Liquid", "Bubble"};
@@ -398,20 +460,39 @@ public class SettingsActivity extends AppCompatActivity {
             case "sub_pikpak": return "Phụ đề AI của PikPak";
             case "sub_local": case "autosub": return "Phụ đề AI trên máy";
             case "sub_translate": return "Dịch phụ đề";
-            case "sub_models": return "Thư mục mô hình";
-            default: return "Cài đặt";
+            case "down": return "Tải về";
+            case "info": return "Thông tin phim";
+            case "web": return "Trình duyệt";
+            case "notify": return "Thông báo và chạy nền";
+            case "look": return "Giao diện";
+            case "account": return "Tài khoản";
+            case "tools": return "Công cụ";
+            case "model:tiny": return "TinyASR";
+            case "model:moon": return "Moonshine";
+            default:
         }
+        if (!p.startsWith("model:")) return "Cài đặt";
+        ModelPack m = pack(p.substring(6));
+        return m == null ? "Mô hình" : m.shortTitle();
+    }
+
+    private static ModelPack pack(String id) {
+        for (ModelPack m : ModelPack.ALL) if (m.id.equals(id)) return m;
+        return null;
     }
 
     // ------------------------------------------------------------------ Phụ đề (one entry, sub-pages)
 
     private ModelPack.Listener modelListen;
     private long modelShown;
+    /** This page is the one on the screen. */
+    private boolean shown;
 
     /** Rebuilds the page while a model downloads, and says when it is done or failed. */
     private void listenModels() {
         if (modelListen != null) return;
         modelListen = (got, total, done, error) -> {
+            if (!shown) return;         // a page under this one: it is built again when it comes back
             long now = System.currentTimeMillis();
             if (!done && error == null && now - modelShown < 700) return;
             modelShown = now;
@@ -420,7 +501,7 @@ public class SettingsActivity extends AppCompatActivity {
             if (!isFinishing()) build();
         };
         for (ModelPack m : ModelPack.ALL) m.listen(modelListen);
-        ModelNews.check(this, () -> { if (!isFinishing()) build(); });
+        ModelNews.check(this, () -> { if (shown && !isFinishing()) build(); });
     }
 
     private void note(String text) {
@@ -434,9 +515,10 @@ public class SettingsActivity extends AppCompatActivity {
         LinearLayout g = group();
         Ui.addRow(this, g, Ui.row(this, R.drawable.ic_cloud, "Phụ đề AI của PikPak",
                 "PikPak nghe và viết phụ đề trên máy chủ · tài khoản Premium", null, false, () -> openPage("sub_pikpak")));
-        String asr = (ModelPack.SENSEVOICE.ready(this) ? "SenseVoice đã tải" : "SenseVoice chưa tải") + " · "
-                + (ModelPack.VIET.ready(this) ? "tiếng Việt đã tải" : "tiếng Việt chưa tải")
-                + (ModelPack.PARAKEET.ready(this) ? " · Parakeet đã tải" : "");
+        String waiting = ModelNews.waiting(this);
+        int have = 0;
+        for (ModelPack m : ModelPack.ALL) if (m.ready(this)) have++;
+        String asr = "nghe bằng " + earName() + " · " + have + " mô hình" + (waiting.isEmpty() ? "" : " · có bản mới: " + waiting);
         Ui.addRow(this, g, Ui.row(this, R.drawable.ic_subtitles, "Phụ đề AI trên máy",
                 "Máy tự nghe tiếng phim, không cần PikPak · " + asr, null, false, () -> openPage("sub_local")));
         String tr = LocalMt.groqChosen(this) ? "Dịch bằng Groq · " + (Groq.hasKey(this) ? Groq.model(this) : "chưa có khoá")
@@ -455,13 +537,10 @@ public class SettingsActivity extends AppCompatActivity {
                         .putExtra("title", "Thư mục phụ đề"))));
         if (!all) Ui.addRow(this, g, Ui.row(this, R.drawable.ic_key, "Cấp quyền đọc file",
                 "Để app thấy cả file phụ đề anh tự chép vào thư mục trên", null, false, () -> LocalFilesActivity.openAllFiles(this)));
-        Ui.addRow(this, g, Ui.row(this, R.drawable.ic_folder, "Thư mục mô hình",
-                App.humanSize(ModelPack.allOnDisk(this)) + " trên máy · xem, mở, xoá từng mô hình", null, false,
-                () -> openPage("sub_models")));
         note("Mở phim là trình phát tự lấy phụ đề trong thư mục này theo mã phim hoặc tên phim. File .srt, .ass, .vtt anh tự chép vào "
                 + "cũng dùng được: đặt tên có mã phim (HMN-637 abc.srt) hoặc trùng tên phim.");
-        note("Trong trình phát (ExoPlayer hoặc VLC) bấm nút AI để bật phụ đề: mục PikPak dùng máy chủ PikPak, "
-                + "mục Trên máy dùng mô hình đã tải ở đây.");
+        note("Trong trình phát (ExoPlayer hoặc VLC) bấm nút AI để bật: \"PikPak nghe và dịch\" dùng máy chủ PikPak, "
+                + "\"Máy nghe rồi dịch\" dùng mô hình đã tải ở đây.");
     }
 
     private void subPikpakPage() {
@@ -469,7 +548,7 @@ public class SettingsActivity extends AppCompatActivity {
                 + "Cần tài khoản PikPak Premium; mỗi tháng có hạn mức theo phút, trình phát hiện phần còn lại khi bật.");
         LinearLayout g = group();
         Ui.addRow(this, g, Ui.row(this, R.drawable.ic_play, "Cách bật",
-                "Mở một phim trong PikPak, bấm nút AI, chọn Tự nhận tiếng, Dịch sang tiếng Việt hoặc tiếng Anh",
+                "Mở một phim trong PikPak, bấm nút AI, chọn PikPak nghe và dịch; giữ tiếng gốc hoặc dịch tiếng Anh thì ở mục Thêm",
                 null, false, null));
         Ui.addRow(this, g, Ui.row(this, R.drawable.ic_info, "Dữ liệu mạng",
                 "Gửi tiếng phim lên PikPak khoảng 115 MB mỗi giờ phim · chỉ dùng cho phim trong PikPak", null, false, null));
@@ -510,95 +589,46 @@ public class SettingsActivity extends AppCompatActivity {
                             .show()));
     }
 
+    private String earName() {
+        switch (AutoSub.picked(this)) {
+            case "haas": return "Haas-ja";
+            case "nano": return "Cohere Nano";
+            case "tiny": return "TinyASR";
+            case "qwen3": return "Qwen3-ASR";
+            default: return "Tự chọn";
+        }
+    }
+
+    /** What hears the films, what translates, one row a model (Sơn 31/12/2026); a model's own page has the rest. */
     private void subLocalPage() {
         listenModels();
-        note("Máy tự nghe tiếng phim và viết phụ đề, không cần PikPak. Phim trên máy, NAS, Telegram, torrent được nghe "
-                + "trước hình nên câu có sẵn khi tới; phim PikPak và phim web (HLS) cũng nghe trước tối đa 20 phút. Luồng phát trực tiếp "
-                + "hay trang không cho đọc trước thì câu hiện sau lời nói một chút.");
-        String news = ModelNews.waiting(this);
-        if (!news.isEmpty()) note("Có bản mới: " + news + ". Bấm Cập nhật ở mục của mô hình đó.");
-        section("Phim tiếng Việt (Zipformer)");
-        modelRows(group(), ModelPack.VIET, "Mục Phim tiếng Việt sẽ không chạy cho đến khi tải lại. Câu đã nghe của các phim vẫn giữ.");
-        section("Phim nước ngoài (SenseVoice)");
-        modelRows(group(), ModelPack.SENSEVOICE, "tiny".equals(AutoSub.picked(this)) ? "Anh đang chọn TinyASR nên không cần SenseVoice; "
-                + "chỉ khi quay về Tự chọn mới phải tải lại." : "Phụ đề tiếng gốc và dịch sẽ không chạy cho đến khi tải lại. Câu đã nghe của các phim vẫn giữ.");
-        section("Phim tiếng Anh, châu Âu (Parakeet Ultra, không bắt buộc)");
-        modelRows(group(), ModelPack.PARAKEET, "Phim tiếng Anh và châu Âu sẽ quay lại nghe bằng SenseVoice. Câu đã nghe của các phim vẫn giữ.");
-        note("Có Parakeet thì khi SenseVoice nhận ra phim nói tiếng Anh (khoảng 12 câu đầu), hoặc bản âm thanh ghi tiếng "
-                + "Pháp, Đức, Tây Ban Nha, Nga… thì app tự chuyển sang Parakeet và nghe lại từ chỗ đang xem. Cần SenseVoice "
-                + "để tìm đoạn có tiếng nói. Parakeet Ultra của Moondream (dựa trên Parakeet v3 của NVIDIA), giấy phép CC BY 4.0, "
-                + "tải từ GitHub của anh (readerPM-Public-APK).");
-
-        // Sơn 20/12/2026: "làm cả 4"
-        section("Phim tiếng Nhật (Haas-ja, không bắt buộc)");
-        modelRows(group(), ModelPack.HAAS, "Phim tiếng Nhật sẽ quay lại nghe bằng SenseVoice. Câu đã nghe của các phim vẫn giữ.");
-        note("Có Haas-ja thì khi SenseVoice nhận ra phim nói tiếng Nhật, app tự chuyển sang Haas-ja và nghe lại từ chỗ đang xem "
-                + "(như Parakeet với tiếng Anh). Hoặc chọn thẳng Haas-ja ở Bộ nghe phim, khi đó phim nào cũng được nghe như "
-                + "tiếng Nhật và không cần SenseVoice. Haas-ja của Third Intelligence, giấy phép Apache 2.0.");
-
-        // Sơn 23/12/2026: Cohere Nano, a third choice beside Qwen3-ASR
-        section("Bộ nghe phim");
-        String one = AutoSub.picked(this);
-        Ui.addRow(this, group(), Ui.row(this, R.drawable.ic_subtitles, "Bộ nghe phim",
-                one.isEmpty() ? "Tự chọn: SenseVoice, rồi Parakeet / Haas-ja / Moonshine theo tiếng của phim"
-                        : "tiny".equals(one) ? "TinyASR · " + AutoSubUi.tinyNames(this) + " · phim tiếng khác thì tự chọn"
-                        : "haas".equals(one) ? "Haas-ja " + ModelPack.HAAS.version(this) + " · chỉ nghe được phim tiếng Nhật"
-                        : ("nano".equals(one) ? "Cohere Nano" : "Qwen3-ASR") + " cho mọi phim (cả phim tiếng Việt)",
-                null, false, () -> new androidx.appcompat.app.AlertDialog.Builder(this).setTitle("Bộ nghe phim")
-                        .setSingleChoiceItems(new String[]{"Tự chọn (SenseVoice, Parakeet, Haas-ja, Moonshine)",
-                                "Cohere Nano cho mọi phim", "Qwen3-ASR cho mọi phim",
-                                "TinyASR (các tiếng đã tải)", "Haas-ja (chỉ phim tiếng Nhật)"},
-                                "nano".equals(one) ? 1 : "qwen3".equals(one) ? 2 : "tiny".equals(one) ? 3 : "haas".equals(one) ? 4 : 0, (d, w) -> {
-                            if (w == 1 && !ModelPack.NANO.ready(this)) Toasts.show(this, "Tải Cohere Nano ở dưới trước");
-                            else if (w == 2 && !ModelPack.QWEN3.ready(this)) Toasts.show(this, "Tải Qwen3-ASR ở dưới trước");
-                            else if (w == 3 && !ModelPack.anyTiny(this)) Toasts.show(this, TinyAsr.available()
-                                    ? "Tải TinyASR ở dưới trước" : "Bản app này thiếu bộ chạy TinyASR");
-                            else if (w == 4 && !ModelPack.HAAS.ready(this)) Toasts.show(this, "Tải Haas-ja ở trên trước");
-                            else Prefs.setAiAsr(this, w == 1 ? "nano" : w == 2 ? "qwen3" : w == 3 ? "tiny" : w == 4 ? "haas" : "auto");
-                            d.dismiss();
-                            build();
-                        })
-                        .show()));
-
-        // Sơn 30/12/2026: Telegram's TinyASR
-        section("Bộ nghe rất nhẹ, mỗi tiếng một gói (TinyASR, không bắt buộc)");
-        LinearLayout gt = group();
-        for (ModelPack mp : ModelPack.TINY)
-            modelRows(gt, mp, "Phim tiếng này sẽ quay về cách Tự chọn. Câu TinyASR đã nghe của các phim vẫn giữ.");
-        note((TinyAsr.available() ? "" : "Bản app này thiếu bộ chạy TinyASR, tải về cũng chưa dùng được. ")
-                + "TinyASR của Telegram, giấy phép Apache 2.0. Viết có dấu câu, tốn khoảng 100 MB bộ nhớ, và viết đúng tên theo Bảng tên "
-                + "riêng của phim. Tải gói của tiếng cần nghe rồi chọn TinyASR ở Bộ nghe phim: nó tự nhận ra phim nói tiếng gì sau vài "
-                + "câu, không cần SenseVoice. Phim Nhật thì Haas-ja vẫn đúng hơn.");
-
-        section("Nghe 14 thứ tiếng (Cohere Nano, không bắt buộc)");
-        modelRows(group(), ModelPack.NANO, "Bộ nghe sẽ quay về Tự chọn. Câu Cohere Nano đã nghe của các phim vẫn giữ.");
-        note("Cohere Transcribe 2.0 Nano (Cohere Labs; Apache 2.0) nghe tiếng Việt, Anh, Nhật, Hàn, Trung, Pháp, Đức, Tây Ban Nha, "
-                + "Ý, Bồ Đào Nha, Hà Lan, Ba Lan, Hy Lạp, Ả Rập, tự nhận ra tiếng và viết có dấu câu. Nhanh hơn, tốn ít bộ nhớ hơn "
-                + "Qwen3-ASR; tiếng Trung thì Qwen3-ASR nhỉnh hơn.");
-
-        section("Nghe mọi thứ tiếng (Qwen3-ASR 0.6B, không bắt buộc)");
-        modelRows(group(), ModelPack.QWEN3, "Bộ nghe sẽ quay về Tự chọn. Câu Qwen3-ASR đã nghe của các phim vẫn giữ.");
-        note("Qwen3-ASR (Qwen, Alibaba; Apache 2.0) nghe 30 thứ tiếng trong một mô hình, tự nhận ra tiếng, nghe tốt cả lời có nhạc "
-                + "nền. Nặng và chậm hơn SenseVoice nên hợp với phim nghe trước (phim trên máy, NAS, PikPak); câu nghe bằng Qwen3-ASR "
-                + "lưu riêng để so với SenseVoice.");
-
-        section("Nghe nhanh khi xem trực tiếp (Moonshine, không bắt buộc)");
-        LinearLayout gm = group();
-        for (ModelPack mp : new ModelPack[]{ModelPack.MOON_JA, ModelPack.MOON_KO, ModelPack.MOON_ZH, ModelPack.MOON_VI})
-            modelRows(gm, mp, "Phim tiếng này khi xem trực tiếp sẽ quay lại nghe bằng SenseVoice (hoặc Zipformer).");
-        note("Mô hình rất nhỏ, mỗi tiếng một mô hình. Chỉ dùng khi phim nghe trong lúc phát (phim web, PikPak không đọc trước được), "
-                + "để câu hiện sớm hơn. Moonshine của Moonshine AI; mô hình không phải tiếng Anh theo Moonshine Community License, "
-                + "chỉ dùng riêng, không thương mại.");
-
-        section("Lọc nhạc nền (DPDFNet, không bắt buộc)");
-        LinearLayout gd = group();
-        modelRows(gd, ModelPack.DENOISE, "Lời nói sẽ được nghe như cũ, không lọc.");
-        Ui.addRow(this, gd, Ui.switchRow(this, R.drawable.ic_audio, "Lọc trước khi nghe",
-                "Bỏ tiếng ồn và bớt nhạc nền khỏi từng câu trước khi máy nghe · tốn thêm chút pin",
-                Prefs.aiDenoise(this), v -> Prefs.setAiDenoise(this, v)));
-        note("DPDFNet của Ceva, giấy phép Apache 2.0. Có ích với phim hành động, phim nhiều nhạc; phim thoại yên tĩnh thì không cần.");
-
         LinearLayout g = group();
+        Ui.addRow(this, g, Ui.row(this, R.drawable.ic_audio, "Máy nghe bằng", AutoSub.picked(this).isEmpty()
+                ? "SenseVoice nhận tiếng phim, rồi đổi bộ hợp nhất đã tải" : "tiny".equals(AutoSub.picked(this)) ? AutoSubUi.tinyNames(this) + " · phim tiếng khác thì tự chọn"
+                : "haas".equals(AutoSub.picked(this)) ? "Chỉ nghe được phim tiếng Nhật" : "Cho mọi phim", earName(), false, this::pickEar));
+        Ui.addRow(this, g, Ui.row(this, R.drawable.ic_translate, "Dịch bằng", null,
+                LocalMt.chosen(this) ? "Hy-MT3" : LocalMt.cloudName(this), false, () -> openPage("sub_translate")));
+
+        section("Mô hình · bấm để tải, cập nhật, xoá");
+        g = group();
+        modelRow(g, ModelPack.HAAS, "Phim tiếng Nhật");
+        modelRow(g, ModelPack.SENSEVOICE, "Trung, Anh, Nhật, Hàn, Quảng Đông");
+        modelRow(g, ModelPack.VIET, "Phim tiếng Việt");
+        modelRow(g, ModelPack.PARAKEET, "Phim tiếng Anh, châu Âu");
+        modelRow(g, ModelPack.NANO, "14 thứ tiếng, có dấu câu");
+        modelRow(g, ModelPack.QWEN3, "30 thứ tiếng, chậm hơn");
+        familyRow(g, "TinyASR", "Rất nhẹ, mỗi tiếng một gói", "tiny", ModelPack.TINY);
+        familyRow(g, "Moonshine", "Nghe nhanh khi xem trực tiếp", "moon", MOON);
+        modelRow(g, ModelPack.DENOISE, Prefs.aiDenoise(this) && ModelPack.DENOISE.ready(this) ? "Lọc nhạc nền trước khi nghe · đang bật" : "Lọc nhạc nền trước khi nghe");
+        modelRow(g, ModelPack.HYMT, "Dịch không cần mạng");
+        Ui.addRow(this, g, Ui.row(this, R.drawable.ic_folder, "Mở thư mục mô hình",
+                App.humanSize(ModelPack.allOnDisk(this)) + " · gỡ app thì thư mục này cũng bị xoá", null, false,
+                () -> startActivity(new android.content.Intent(this, LocalFilesActivity.class)
+                        .putExtra("dir", ModelPack.root(this).getAbsolutePath())
+                        .putExtra("title", "Thư mục mô hình"))));
+
+        section("Cách nghe");
+        g = group();
         Ui.addRow(this, g, Ui.switchRow(this, R.drawable.ic_visibility_off, "Bỏ dòng chỉ có tiếng rên, thở",
                 "Phim tiếng Nhật: dòng không có lời nói (ああ、んっ…) không hiện và không tốn lượt dịch · áp dụng cho phần nghe từ lúc này",
                 Prefs.aiSkipSounds(this), v -> Prefs.setAiSkipSounds(this, v)));
@@ -608,11 +638,120 @@ public class SettingsActivity extends AppCompatActivity {
         Ui.addRow(this, g, Ui.switchRow(this, R.drawable.ic_timer, "Chờ phụ đề",
                 "Lúc bật dịch hoặc tua tới đoạn chưa nghe, phim tạm dừng tới khi có sẵn khoảng 1 phút câu (có nút Xem luôn)",
                 Prefs.aiWait(this), v -> Prefs.setAiWait(this, v)));
-        Ui.addRow(this, g, Ui.row(this, R.drawable.ic_translate, "Dịch phụ đề",
-                LocalMt.chosen(this) ? "Đang dịch trên máy bằng Hy-MT3" : "Đang dịch bằng " + LocalMt.cloudName(this), null, false,
-                () -> openPage("sub_translate")));
-        Ui.addRow(this, g, Ui.row(this, R.drawable.ic_folder, "Thư mục mô hình", ModelPack.rootDisplay(this),
-                null, false, () -> openPage("sub_models")));
+        note("Máy tự nghe tiếng phim và viết phụ đề, không cần PikPak. Phim trên máy, NAS, Telegram, torrent được nghe "
+                + "trước hình nên câu có sẵn khi tới; phim PikPak và phim web (HLS) cũng nghe trước tối đa 20 phút. Luồng phát trực tiếp "
+                + "hay trang không cho đọc trước thì câu hiện sau lời nói một chút.");
+    }
+
+    private static final ModelPack[] MOON = {ModelPack.MOON_JA, ModelPack.MOON_KO, ModelPack.MOON_ZH, ModelPack.MOON_VI};
+
+    private void pickEar() {
+        String one = AutoSub.picked(this);
+        String[] ids = {"auto", "haas", "nano", "tiny", "qwen3"};
+        String[] names = {"Tự chọn theo tiếng của phim", "Haas-ja (chỉ phim tiếng Nhật)", "Cohere Nano cho mọi phim", "TinyASR (các tiếng đã tải)",
+                "Qwen3-ASR cho mọi phim"};
+        boolean[] have = {true, ModelPack.HAAS.ready(this), ModelPack.NANO.ready(this), ModelPack.anyTiny(this), ModelPack.QWEN3.ready(this)};
+        for (int i = 0; i < names.length; i++) if (!have[i]) names[i] += " · chưa tải";
+        int at = Math.max(0, java.util.Arrays.asList(ids).indexOf(one));
+        new androidx.appcompat.app.AlertDialog.Builder(this).setTitle("Máy nghe bằng")
+                .setSingleChoiceItems(names, at, (d, w) -> {
+                    d.dismiss();
+                    if (have[w]) { Prefs.setAiAsr(this, ids[w]); build(); }
+                    else openPage("model:" + ids[w]);       // to download it
+                })
+                .setNegativeButton("Thôi", null).show();
+    }
+
+    /** One model in one row: what for, and how it stands. */
+    private void modelRow(LinearLayout g, ModelPack m, String use) {
+        boolean ready = m.ready(this);
+        ModelPack.Edition next = m.downloading() ? null : m.update(this);
+        String v = m.version(this);
+        Ui.addRow(this, g, Ui.row(this, m == ModelPack.HYMT ? R.drawable.ic_translate : R.drawable.ic_audio, m == ModelPack.DENOISE ? "Lọc nhạc nền" : shortName(m),
+                m.downloading() ? m.summary(this) : use + (v.isEmpty() ? "" : " · " + v) + (ready ? "" : " · " + m.downloadSize()),
+                m.downloading() ? "Đang tải" : next != null ? "Cập nhật" : ready ? "Đã tải" : m.onDisk(this) > 0 ? "Tải dở" : "Chưa tải", false,
+                () -> openPage("model:" + m.id)));
+    }
+
+    private static String shortName(ModelPack m) {
+        return m == ModelPack.SENSEVOICE ? "SenseVoice" : m == ModelPack.VIET ? "Zipformer" : m == ModelPack.PARAKEET ? "Parakeet"
+                : m == ModelPack.NANO ? "Cohere Nano" : m == ModelPack.QWEN3 ? "Qwen3-ASR" : m == ModelPack.HYMT ? "Hy-MT3" : m.shortTitle();
+    }
+
+    private void familyRow(LinearLayout g, String name, String use, String page, ModelPack[] all) {
+        int have = 0;
+        ModelPack busy = null;
+        boolean news = false;
+        for (ModelPack m : all) {
+            if (m.ready(this)) have++;
+            if (m.downloading()) busy = m;
+            else if (m.update(this) != null) news = true;
+        }
+        Ui.addRow(this, g, Ui.row(this, R.drawable.ic_audio, name, busy != null ? busy.title + " · " + busy.summary(this) : use,
+                busy != null ? "Đang tải" : news ? "Cập nhật" : have + "/" + all.length + " gói", false, () -> openPage("model:" + page)));
+    }
+
+    /** One model (or a family of small ones): download, update, delete, and what it is. */
+    private void modelPage(String id) {
+        listenModels();
+        LinearLayout g = group();
+        if (id.equals("tiny")) {
+            for (ModelPack mp : ModelPack.TINY)
+                modelRows(g, mp, "Phim tiếng này sẽ quay về cách Tự chọn. Câu TinyASR đã nghe của các phim vẫn giữ.");
+            note((TinyAsr.available() ? "" : "Bản app này thiếu bộ chạy TinyASR, tải về cũng chưa dùng được. ")
+                + "TinyASR của Telegram, giấy phép Apache 2.0. Viết có dấu câu, tốn khoảng 100 MB bộ nhớ, và viết đúng tên theo Bảng tên "
+                + "riêng của phim. Tải gói của tiếng cần nghe rồi chọn TinyASR ở Máy nghe bằng: nó tự nhận ra phim nói tiếng gì sau vài "
+                + "câu, không cần SenseVoice. Phim Nhật thì Haas-ja vẫn đúng hơn.");
+            return;
+        }
+        if (id.equals("moon")) {
+            for (ModelPack mp : MOON)
+                modelRows(g, mp, "Phim tiếng này khi xem trực tiếp sẽ quay lại nghe bằng SenseVoice (hoặc Zipformer).");
+            note("Mô hình rất nhỏ, mỗi tiếng một mô hình. Chỉ dùng khi phim nghe trong lúc phát (phim web, PikPak không đọc trước được), "
+                + "để câu hiện sớm hơn. Moonshine của Moonshine AI; mô hình không phải tiếng Anh theo Moonshine Community License, "
+                + "chỉ dùng riêng, không thương mại.");
+            return;
+        }
+        ModelPack m = pack(id);
+        if (m == null) { finish(); return; }
+        if (m == ModelPack.VIET) {
+            modelRows(g, m, "Mục Phim tiếng Việt sẽ không chạy cho đến khi tải lại. Câu đã nghe của các phim vẫn giữ.");
+        } else if (m == ModelPack.SENSEVOICE) {
+            modelRows(g, m, "tiny".equals(AutoSub.picked(this)) ? "Anh đang chọn TinyASR nên không cần SenseVoice; "
+                + "chỉ khi quay về Tự chọn mới phải tải lại." : "Phụ đề tiếng gốc và dịch sẽ không chạy cho đến khi tải lại. Câu đã nghe của các phim vẫn giữ.");
+            note("Nhận ra phim nói tiếng gì, và nghe các tiếng Trung, Anh, Nhật, Hàn, Quảng Đông. Tự chọn cần có mô hình này.");
+        } else if (m == ModelPack.PARAKEET) {
+            modelRows(g, m, "Phim tiếng Anh và châu Âu sẽ quay lại nghe bằng SenseVoice. Câu đã nghe của các phim vẫn giữ.");
+            note("Có Parakeet thì khi SenseVoice nhận ra phim nói tiếng Anh (khoảng 12 câu đầu), hoặc bản âm thanh ghi tiếng "
+                + "Pháp, Đức, Tây Ban Nha, Nga… thì app tự chuyển sang Parakeet và nghe lại từ chỗ đang xem. Cần SenseVoice "
+                + "để tìm đoạn có tiếng nói. Parakeet Ultra của Moondream (dựa trên Parakeet v3 của NVIDIA), giấy phép CC BY 4.0, "
+                + "tải từ GitHub của anh (readerPM-Public-APK).");
+        } else if (m == ModelPack.HAAS) {
+            modelRows(g, m, "Phim tiếng Nhật sẽ quay lại nghe bằng SenseVoice. Câu đã nghe của các phim vẫn giữ.");
+            note("Có Haas-ja thì khi SenseVoice nhận ra phim nói tiếng Nhật, app tự chuyển sang Haas-ja và nghe lại từ chỗ đang xem "
+                + "(như Parakeet với tiếng Anh). Hoặc chọn thẳng Haas-ja ở Máy nghe bằng, khi đó phim nào cũng được nghe như "
+                + "tiếng Nhật và không cần SenseVoice. Haas-ja của Third Intelligence, giấy phép Apache 2.0.");
+        } else if (m == ModelPack.NANO) {
+            modelRows(g, m, "Máy nghe sẽ quay về Tự chọn. Câu Cohere Nano đã nghe của các phim vẫn giữ.");
+            note("Cohere Transcribe 2.0 Nano (Cohere Labs; Apache 2.0) nghe tiếng Việt, Anh, Nhật, Hàn, Trung, Pháp, Đức, Tây Ban Nha, "
+                + "Ý, Bồ Đào Nha, Hà Lan, Ba Lan, Hy Lạp, Ả Rập, tự nhận ra tiếng và viết có dấu câu. Nhanh hơn, tốn ít bộ nhớ hơn "
+                + "Qwen3-ASR; tiếng Trung thì Qwen3-ASR nhỉnh hơn.");
+        } else if (m == ModelPack.QWEN3) {
+            modelRows(g, m, "Máy nghe sẽ quay về Tự chọn. Câu Qwen3-ASR đã nghe của các phim vẫn giữ.");
+            note("Qwen3-ASR (Qwen, Alibaba; Apache 2.0) nghe 30 thứ tiếng trong một mô hình, tự nhận ra tiếng, nghe tốt cả lời có nhạc "
+                + "nền. Nặng và chậm hơn SenseVoice nên hợp với phim nghe trước (phim trên máy, NAS, PikPak); câu nghe bằng Qwen3-ASR "
+                + "lưu riêng để so với SenseVoice.");
+        } else if (m == ModelPack.DENOISE) {
+            modelRows(g, m, "Lời nói sẽ được nghe như cũ, không lọc.");
+            Ui.addRow(this, g, Ui.switchRow(this, R.drawable.ic_audio, "Lọc trước khi nghe",
+                "Bỏ tiếng ồn và bớt nhạc nền khỏi từng câu trước khi máy nghe · tốn thêm chút pin",
+                Prefs.aiDenoise(this), v -> Prefs.setAiDenoise(this, v)));
+            note("DPDFNet của Ceva, giấy phép Apache 2.0. Có ích với phim hành động, phim nhiều nhạc; phim thoại yên tĩnh thì không cần.");
+        } else if (m == ModelPack.HYMT) {
+            modelRows(g, m, "Dịch trên máy sẽ không chạy cho đến khi tải lại. Câu đã dịch của các phim vẫn giữ.");
+            note("Hy-MT3 1.8B của Tencent (giấy phép Apache 2.0), bản nén 4-bit, chạy bằng llama.cpp. Tải từ GitHub của anh "
+                + "(readerPM-Public-APK), kèm giấy phép.");
+        } else modelRows(g, m, "Cần thì tải lại.");
     }
 
     private void subTranslatePage() {
@@ -636,14 +775,12 @@ public class SettingsActivity extends AppCompatActivity {
                 "Không cần mạng, không tốn lượt · chậm hơn, dùng nhiều pin", local ? "Đang dùng" : null, false, () -> {
                     LocalMt.setEngine(this, "local");
                     if (!ModelPack.HYMT.ready(this) && !ModelPack.HYMT.downloading())
-                        Toasts.show(this, "Cần tải Hy-MT3 bên dưới (nên dùng Wi-Fi)");
+                        Toasts.show(this, "Cần tải Hy-MT3 ở dòng bên dưới (nên dùng Wi-Fi)");
                     build();
                 }));
 
-        section("Bộ dịch trên máy (Hy-MT3 1.8B)");
-        modelRows(group(), ModelPack.HYMT, "Dịch trên máy sẽ không chạy cho đến khi tải lại. Câu đã dịch của các phim vẫn giữ.");
-        note("Hy-MT3 1.8B của Tencent (giấy phép Apache 2.0), bản nén 4-bit, chạy bằng llama.cpp. Tải từ GitHub của anh "
-                + "(readerPM-Public-APK), kèm giấy phép.");
+        g = group();
+        modelRow(g, ModelPack.HYMT, "Mô hình dịch trên máy");
 
         section("Dịch bằng Gemini");
         g = group();
@@ -701,55 +838,6 @@ public class SettingsActivity extends AppCompatActivity {
                 })
                 .setNegativeButton("Thôi", null)
                 .show();
-    }
-
-    private void subModelsPage() {
-        listenModels();
-        note("Các mô hình nằm trong thư mục riêng của app, không cần quyền xem file. Gỡ app thì thư mục này cũng bị xoá.");
-        LinearLayout g = group();
-        Ui.addRow(this, g, Ui.row(this, R.drawable.ic_folder, "Mở thư mục",
-                ModelPack.rootDisplay(this) + " · " + App.humanSize(ModelPack.allOnDisk(this)), null, false,
-                () -> startActivity(new android.content.Intent(this, LocalFilesActivity.class)
-                        .putExtra("dir", ModelPack.root(this).getAbsolutePath())
-                        .putExtra("title", "Thư mục mô hình"))));
-        section("Từng mô hình");
-        g = group();
-        for (ModelPack m : ModelPack.ALL) {
-            long disk = m.onDisk(this);
-            ModelPack.Edition next = m.downloading() ? null : m.update(this);
-            String st = m.downloading() ? m.summary(this) : m.ready(this) ? "Đã tải" + (" " + m.version(this)).replaceAll(" $", "") + " · "
-                    + App.humanSize(disk) + (next != null ? " · có bản mới " + next.name : "")
-                    : disk > 0 ? "Tải dở · " + App.humanSize(disk) : "Chưa tải · " + m.downloadSize();
-            Ui.addRow(this, g, Ui.row(this, R.drawable.ic_folder, m.title + "  ·  " + m.id + "/", st + " · " + m.use,
-                    null, false, () -> {
-                        java.util.List<String> ol = new java.util.ArrayList<>();
-                        ol.add("Mở thư mục");
-                        if (m.downloading()) ol.add("Dừng tải");
-                        else if (!m.ready(this)) ol.add(disk > 0 ? "Tải tiếp" : "Tải");
-                        else if (next != null) ol.add("Cập nhật");
-                        if (disk > 0) ol.add("Xoá");
-                        String[] opts = ol.toArray(new String[0]);
-                        new androidx.appcompat.app.AlertDialog.Builder(this)
-                                .setTitle(m.title)
-                                .setItems(opts, (d, w) -> {
-                                    String o = opts[w];
-                                    if (o.equals("Mở thư mục")) {
-                                        startActivity(new android.content.Intent(this, LocalFilesActivity.class)
-                                                .putExtra("dir", m.dir(this).getAbsolutePath()).putExtra("title", m.title));
-                                    } else if (o.equals("Dừng tải")) { m.cancel(); build(); }
-                                    else if (o.equals("Tải") || o.equals("Tải tiếp") || o.equals("Cập nhật")) { m.download(this); build(); }
-                                    else if (o.equals("Xoá")) {
-                                        new androidx.appcompat.app.AlertDialog.Builder(this)
-                                                .setTitle("Xoá " + m.title + "?")
-                                                .setMessage("Trả lại " + App.humanSize(m.onDisk(this)) + ". Cần thì tải lại.")
-                                                .setPositiveButton("Xoá", (d2, w2) -> { m.delete(this); build(); })
-                                                .setNegativeButton("Thôi", null)
-                                                .show();
-                                    }
-                                })
-                                .show();
-                    }));
-        }
     }
 
     private void geminiKeyDialog() {

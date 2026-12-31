@@ -1,0 +1,149 @@
+## ja truyền hình
+  Haas-ja v1.5            15.3%  [11.4–19.6] n=150   tất cả  15.3% n=150  dài 1.08  rtf 0.143
+  Haas-ja mẩu 1,2-3 s     21.4%  [17.2–25.7] n=150   tất cả  21.4% n=150  dài 1.11  rtf 0.410
+  Haas-ja mẩu 3-6 s       16.5%  [12.6–20.7] n=150   tất cả  16.5% n=150  dài 1.07  rtf 0.295
+  Haas-ja mẩu 1,5-4 s, đệm im  20.2%  [15.9–25.0] n=150   tất cả  20.2% n=150  dài 1.09  rtf 0.386
+  Cohere Nano             11.3%  [7.8–16.8] n=150   tất cả  11.3% n=150  dài 1.03  rtf 0.178
+  whisper-large           16.9%  [12.8–21.7] n=150   tất cả  16.9% n=150  dài 1.04  rtf 2.123
+  whisper-turbo           13.7%  [10.6–17.1] n=150   tất cả  13.7% n=150  dài 1.02  rtf 0.725
+
+## ja truyền hình, ồn 10 dB
+  Haas-ja v1.5            13.8%  [10.5–17.2] n=150   tất cả  13.8% n=150  dài 1.06  rtf 0.160
+  Haas-ja mẩu 1,2-3 s     26.6%  [22.1–31.4] n=150   tất cả  26.6% n=150  dài 1.13  rtf 0.423
+  Haas-ja mẩu 3-6 s       18.4%  [15.0–22.7] n=150   tất cả  18.4% n=150  dài 1.08  rtf 0.301
+  Haas-ja mẩu 1,5-4 s, đệm im  23.0%  [18.4–28.1] n=150   tất cả  23.0% n=150  dài 1.10  rtf 0.393
+  Cohere Nano             23.6%  [14.7–35.6] n=150   tất cả  23.6% n=150  dài 1.10  rtf 0.181
+  whisper-large           19.4%  [15.0–24.5] n=150   tất cả  19.4% n=150  dài 1.04  rtf 2.121
+  whisper-turbo           19.0%  [14.9–23.5] n=150   tất cả  19.0% n=150  dài 1.03  rtf 0.720
+
+## ja hội thoại dồn 10-15 s
+  Haas-ja v1.5            26.9%  [22.3–31.9] n=45   tất cả  26.9% n=45  dài 0.93  rtf 0.129
+  Haas-ja mẩu 1,2-3 s     26.9%  [22.6–31.3] n=45   tất cả  26.9% n=45  dài 1.07  rtf 0.397
+  Haas-ja mẩu 3-6 s       23.2%  [18.8–27.7] n=45   tất cả  23.2% n=45  dài 1.00  rtf 0.287
+  Haas-ja mẩu 1,5-4 s, đệm im  26.0%  [21.5–30.4] n=45   tất cả  26.0% n=45  dài 1.07  rtf 0.385
+  Cohere Nano            101.8%  [66.6–135.0] n=45   tất cả 101.8% n=45  dài 1.50  rtf 0.195
+  whisper-large           18.1%  [14.4–22.0] n=45   tất cả  18.1% n=45  dài 0.95  rtf 0.995
+  whisper-turbo           16.6%  [13.1–20.2] n=45   tất cả  16.6% n=45  dài 0.98  rtf 0.315
+
+## ja không có tiếng nói
+  Haas-ja v1.5           đoạn có chữ 14/58  tổng chữ 49  rtf 0.14
+  Haas-ja mẩu 1,2-3 s    đoạn có chữ 18/58  tổng chữ 76  rtf 0.37
+  Haas-ja mẩu 3-6 s      đoạn có chữ 14/58  tổng chữ 49  rtf 0.24
+  Haas-ja mẩu 1,5-4 s, đệm im đoạn có chữ 17/58  tổng chữ 60  rtf 0.38
+  Cohere Nano            đoạn có chữ 12/58  tổng chữ 174  rtf 0.08
+  whisper-large          đoạn có chữ 52/58  tổng chữ 2595  rtf 2.42
+  whisper-turbo          đoạn có chữ 58/58  tổng chữ 791  rtf 0.82
+
+## vi đọc tin (FLEURS)
+  Cohere Nano              5.1%  [3.8–6.8] n=60   tất cả   4.7% n=200  dài 1.00  rtf 0.134
+  whisper-large            8.3%  [6.2–11.0] n=60   tất cả   8.3% n=60  dài 1.01  rtf 0.587
+  whisper-turbo            7.9%  [5.7–10.4] n=60   tất cả   7.9% n=60  dài 1.01  rtf 0.444
+  Zipformer cũ             7.4%  [5.2–9.9] n=60   tất cả   7.0% n=200  dài 0.99  rtf 0.029
+  Zipformer cũ beam        7.2%  [4.9–9.8] n=60   tất cả   7.0% n=200  dài 0.99  rtf 0.039
+  BKAI                     5.1%  [3.5–7.1] n=60   tất cả   4.6% n=200  dài 1.00  rtf 0.030
+  BKAI beam                4.9%  [3.3–6.9] n=60   tất cả   4.5% n=200  dài 1.00  rtf 0.040
+
+## vi đọc tin, ồn 10 dB
+  Cohere Nano              6.0%  [4.5–7.8] n=60   tất cả   6.0% n=60  dài 1.00  rtf 0.125
+  whisper-large            8.9%  [6.8–11.6] n=60   tất cả   8.9% n=60  dài 1.01  rtf 0.590
+  whisper-turbo           10.6%  [8.4–13.2] n=60   tất cả  10.6% n=60  dài 1.01  rtf 0.450
+  Zipformer cũ             8.0%  [5.5–10.9] n=60   tất cả   8.0% n=60  dài 1.00  rtf 0.030
+  Zipformer cũ beam        8.1%  [5.6–11.0] n=60   tất cả   8.1% n=60  dài 1.00  rtf 0.039
+  BKAI                     5.5%  [3.8–7.6] n=60   tất cả   5.5% n=60  dài 1.01  rtf 0.029
+  BKAI beam                5.4%  [3.8–7.5] n=60   tất cả   5.4% n=60  dài 1.01  rtf 0.039
+
+## vi nói chuyện nghề (Tech)
+  Cohere Nano             27.4%  [22.6–32.0] n=60   tất cả  28.5% n=200  dài 1.02  rtf 0.229
+  whisper-large           68.5%  [31.6–137.7] n=60   tất cả  68.5% n=60  dài 1.25  rtf 1.480
+  whisper-turbo           43.0%  [34.7–52.3] n=60   tất cả  43.0% n=60  dài 0.97  rtf 1.375
+  Zipformer cũ            37.9%  [34.2–41.5] n=60   tất cả  37.9% n=200  dài 0.99  rtf 0.052
+  Zipformer cũ beam       37.7%  [34.4–41.3] n=60   tất cả  37.7% n=200  dài 1.01  rtf 0.064
+  BKAI                    26.5%  [23.1–30.0] n=60   tất cả  27.7% n=200  dài 1.01  rtf 0.052
+  BKAI beam               26.1%  [22.8–29.6] n=60   tất cả  27.6% n=200  dài 1.02  rtf 0.065
+
+## vi nói chuyện học (Edu)
+  Cohere Nano             33.0%  [27.9–38.7] n=60   tất cả  28.6% n=200  dài 1.01  rtf 0.241
+  whisper-large           43.4%  [37.1–49.7] n=60   tất cả  43.4% n=60  dài 0.96  rtf 1.424
+  whisper-turbo           73.5%  [39.3–121.0] n=60   tất cả  73.5% n=60  dài 1.21  rtf 1.366
+  Zipformer cũ            30.8%  [26.2–35.7] n=60   tất cả  30.1% n=200  dài 0.98  rtf 0.049
+  Zipformer cũ beam       30.2%  [26.0–34.8] n=60   tất cả  29.5% n=200  dài 0.99  rtf 0.059
+  BKAI                    23.3%  [19.0–27.9] n=60   tất cả  23.0% n=200  dài 1.00  rtf 0.049
+  BKAI beam               21.2%  [17.4–25.3] n=60   tất cả  22.0% n=200  dài 1.01  rtf 0.061
+
+## vi hội thoại (DataStudio)
+  Cohere Nano             14.6%  [11.8–18.0] n=60   tất cả  13.0% n=181  dài 1.01  rtf 0.178
+  whisper-large           33.0%  [23.4–45.7] n=60   tất cả  33.0% n=60  dài 0.94  rtf 0.664
+  whisper-turbo           29.0%  [22.5–36.6] n=60   tất cả  29.0% n=60  dài 0.88  rtf 0.472
+  Zipformer cũ            16.4%  [13.1–20.5] n=60   tất cả  14.7% n=181  dài 1.00  rtf 0.030
+  Zipformer cũ beam       16.4%  [13.2–20.3] n=60   tất cả  14.9% n=181  dài 1.01  rtf 0.041
+  BKAI                    12.1%  [9.7–15.1] n=60   tất cả  11.4% n=181  dài 0.99  rtf 0.030
+  BKAI beam               11.6%  [9.2–14.4] n=60   tất cả  11.0% n=181  dài 1.00  rtf 0.041
+
+## vi giọng vùng miền (ViMD)
+  Cohere Nano              8.3%  [6.9–9.9] n=60   tất cả   8.1% n=118  dài 1.03  rtf 0.161
+  whisper-large           13.5%  [10.4–17.6] n=60   tất cả  13.5% n=60  dài 0.95  rtf 0.550
+  whisper-turbo           14.0%  [10.4–18.6] n=60   tất cả  14.0% n=60  dài 0.94  rtf 0.350
+  Zipformer cũ             8.6%  [7.0–10.4] n=60   tất cả   8.2% n=118  dài 1.05  rtf 0.027
+  Zipformer cũ beam        8.7%  [7.2–10.7] n=60   tất cả   8.5% n=118  dài 1.06  rtf 0.038
+  BKAI                     6.3%  [5.0–7.8] n=60   tất cả   5.5% n=118  dài 1.02  rtf 0.027
+  BKAI beam                6.4%  [5.0–7.9] n=60   tất cả   5.6% n=118  dài 1.02  rtf 0.039
+
+== lặp
+Haas-ja v1.5|truyền hình: đoạn lặp 0; bỏ lặp còn 15.3%; trống 0
+Haas-ja v1.5|truyền hình, ồn 10 dB: đoạn lặp 0; bỏ lặp còn 13.8%; trống 0
+Haas-ja v1.5|hội thoại dồn 10-15 s: đoạn lặp 0; bỏ lặp còn 26.9%; trống 0
+Haas-ja v1.5|không có tiếng nói lặp 1
+Haas-ja mẩu 1,2-3 s|truyền hình: đoạn lặp 0; bỏ lặp còn 21.4%; trống 0
+Haas-ja mẩu 1,2-3 s|truyền hình, ồn 10 dB: đoạn lặp 0; bỏ lặp còn 26.6%; trống 0
+Haas-ja mẩu 1,2-3 s|hội thoại dồn 10-15 s: đoạn lặp 0; bỏ lặp còn 26.9%; trống 0
+Haas-ja mẩu 1,2-3 s|không có tiếng nói lặp 1
+Haas-ja mẩu 3-6 s|truyền hình: đoạn lặp 0; bỏ lặp còn 16.5%; trống 0
+Haas-ja mẩu 3-6 s|truyền hình, ồn 10 dB: đoạn lặp 0; bỏ lặp còn 18.4%; trống 0
+Haas-ja mẩu 3-6 s|hội thoại dồn 10-15 s: đoạn lặp 0; bỏ lặp còn 23.2%; trống 0
+Haas-ja mẩu 3-6 s|không có tiếng nói lặp 1
+Haas-ja mẩu 1,5-4 s, đệm im|truyền hình: đoạn lặp 0; bỏ lặp còn 20.2%; trống 2
+Haas-ja mẩu 1,5-4 s, đệm im|truyền hình, ồn 10 dB: đoạn lặp 0; bỏ lặp còn 23.0%; trống 2
+Haas-ja mẩu 1,5-4 s, đệm im|hội thoại dồn 10-15 s: đoạn lặp 0; bỏ lặp còn 26.0%; trống 0
+Haas-ja mẩu 1,5-4 s, đệm im|không có tiếng nói lặp 1
+Cohere Nano|truyền hình: đoạn lặp 1; bỏ lặp còn 9.7%; trống 0
+Cohere Nano|truyền hình, ồn 10 dB: đoạn lặp 5; bỏ lặp còn 14.8%; trống 0
+Cohere Nano|hội thoại dồn 10-15 s: đoạn lặp 12; bỏ lặp còn 44.0%; trống 0
+Cohere Nano|không có tiếng nói lặp 3
+whisper-large|truyền hình: đoạn lặp 0; bỏ lặp còn 16.9%; trống 0
+whisper-large|truyền hình, ồn 10 dB: đoạn lặp 0; bỏ lặp còn 19.4%; trống 0
+whisper-large|hội thoại dồn 10-15 s: đoạn lặp 0; bỏ lặp còn 18.1%; trống 0
+whisper-large|không có tiếng nói lặp 3
+whisper-turbo|truyền hình: đoạn lặp 0; bỏ lặp còn 13.7%; trống 0
+whisper-turbo|truyền hình, ồn 10 dB: đoạn lặp 0; bỏ lặp còn 19.0%; trống 0
+whisper-turbo|hội thoại dồn 10-15 s: đoạn lặp 0; bỏ lặp còn 16.6%; trống 0
+whisper-turbo|không có tiếng nói lặp 2
+Cohere Nano|đọc tin (FLEURS): đoạn lặp 0; bỏ lặp còn 4.7%; trống 0
+Cohere Nano|đọc tin, ồn 10 dB: đoạn lặp 0; bỏ lặp còn 6.0%; trống 0
+Cohere Nano|nói chuyện nghề (Tech): đoạn lặp 1; bỏ lặp còn 28.5%; trống 0
+Cohere Nano|nói chuyện học (Edu): đoạn lặp 0; bỏ lặp còn 28.6%; trống 0
+Cohere Nano|hội thoại (DataStudio): đoạn lặp 0; bỏ lặp còn 13.0%; trống 0
+Cohere Nano|giọng vùng miền (ViMD): đoạn lặp 0; bỏ lặp còn 8.1%; trống 0
+whisper-large|đọc tin (FLEURS): đoạn lặp 0; bỏ lặp còn 8.3%; trống 0
+whisper-large|đọc tin, ồn 10 dB: đoạn lặp 0; bỏ lặp còn 8.9%; trống 0
+whisper-large|nói chuyện nghề (Tech): đoạn lặp 1; bỏ lặp còn 68.5%; trống 1
+whisper-large|nói chuyện học (Edu): đoạn lặp 0; bỏ lặp còn 43.4%; trống 0
+whisper-large|hội thoại (DataStudio): đoạn lặp 0; bỏ lặp còn 33.0%; trống 0
+whisper-large|giọng vùng miền (ViMD): đoạn lặp 0; bỏ lặp còn 13.5%; trống 0
+whisper-turbo|đọc tin (FLEURS): đoạn lặp 0; bỏ lặp còn 7.9%; trống 0
+whisper-turbo|đọc tin, ồn 10 dB: đoạn lặp 0; bỏ lặp còn 10.6%; trống 0
+whisper-turbo|nói chuyện nghề (Tech): đoạn lặp 0; bỏ lặp còn 43.0%; trống 0
+whisper-turbo|nói chuyện học (Edu): đoạn lặp 2; bỏ lặp còn 73.5%; trống 0
+whisper-turbo|hội thoại (DataStudio): đoạn lặp 0; bỏ lặp còn 29.0%; trống 0
+whisper-turbo|giọng vùng miền (ViMD): đoạn lặp 0; bỏ lặp còn 14.0%; trống 0
+Zipformer cũ|đọc tin (FLEURS): đoạn lặp 0; bỏ lặp còn 7.0%; trống 0
+Zipformer cũ|đọc tin, ồn 10 dB: đoạn lặp 0; bỏ lặp còn 8.0%; trống 0
+Zipformer cũ|nói chuyện nghề (Tech): đoạn lặp 0; bỏ lặp còn 37.9%; trống 0
+Zipformer cũ|nói chuyện học (Edu): đoạn lặp 0; bỏ lặp còn 30.1%; trống 0
+Zipformer cũ|hội thoại (DataStudio): đoạn lặp 0; bỏ lặp còn 14.7%; trống 0
+Zipformer cũ|giọng vùng miền (ViMD): đoạn lặp 0; bỏ lặp còn 8.2%; trống 0
+BKAI|đọc tin (FLEURS): đoạn lặp 0; bỏ lặp còn 4.6%; trống 0
+BKAI|đọc tin, ồn 10 dB: đoạn lặp 0; bỏ lặp còn 5.5%; trống 0
+BKAI|nói chuyện nghề (Tech): đoạn lặp 0; bỏ lặp còn 27.7%; trống 0
+BKAI|nói chuyện học (Edu): đoạn lặp 0; bỏ lặp còn 23.0%; trống 0
+BKAI|hội thoại (DataStudio): đoạn lặp 0; bỏ lặp còn 11.4%; trống 0
+BKAI|giọng vùng miền (ViMD): đoạn lặp 0; bỏ lặp còn 5.5%; trống 0

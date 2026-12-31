@@ -9,6 +9,7 @@ Tài liệu bàn giao cho phiên làm việc sau. Viết ngày 16/12/2026, cập
 ## 0. Bắt đầu ở đây (cập nhật 26/12/2026 12:55) – đọc trước nhất
 
 ### ▶ Trạng thái mới nhất (26/12/2026 18:40) – đọc cái này trước
+- **31/12 13:40: đã đo Whisper và BKAI (15cr), chưa đổi app.** BKAI hơn mô hình tiếng Việt đang dùng ở cả 6 bộ thử. Chờ Sơn chọn.
 - **31/12 trưa, bản thử hiện tại (tag `test`):** run `52903323218`, commit `be64ddc`, arm64 97.541.749 B, cùng chứng chỉ; số bản vẫn 4.9.1/57. Thêm 15cq. **Chờ Sơn thử:** chữ sát đáy, menu AI nằm ngang, ngắt câu ở đoạn nghe mới, tai nghe và cuộc gọi, lặp đoạn, phụ đề của trang. Chưa vào `main`.
 - **31/12 trưa: Sơn thử được một phần, kết quả ở 15cp.** Haas-ja v1.5 chạy tốt. 4 lỗi giao diện và phụ đề đã sửa ở 15cq.
 - **31/12 09:59 Bản thử trước:** run `52890137421`, commit `64f2883`, arm64 97.539.169 B, cùng chứng chỉ; số bản vẫn 4.9.1/57 (tải cài tay). Gồm 15cn và 15co (giao diện gọn). **Chờ Sơn thử:** hình các trang mới, Haas-ja v1.5 trên phim ở 15cj, tai nghe và cuộc gọi, lặp đoạn, phụ đề của trang. Chưa vào `main`.
@@ -1354,6 +1355,37 @@ Mã 15cd vẫn cần SenseVoice cho phim nước ngoài (khoảng 12 câu đầu
    Phụ đề đã nghe trước bản này giữ dòng cũ (không đổi khoá cache); chỉ phần nghe mới có cách cắt mới.
 
 Chưa thấy trên máy thật.
+
+### 15cr. Đo Whisper và BKAI (31/12/2026, Sơn: "Em đo test whisper cho anh, cũng test thêm mục 1"). CHỈ ĐO, chưa đổi app
+
+Đo trên GitHub, sherpa-onnx 2.0.4 (Whisper: faster-whisper int8, cùng trọng số với bản trên Groq). Bộ đo và bảng đủ: `tools/tests/do-ci`.
+
+**Tiếng Việt, từ sai %** (Zipformer đang dùng → BKAI; Nano; Whisper turbo / large trên 60 câu đầu):
+| Bộ thử | Đang dùng | BKAI | Nano | turbo | large |
+|---|---|---|---|---|---|
+| Đọc tin (FLEURS, 200) | 7,0 | 4,6 | 4,7 | 7,9 | 8,3 |
+| Đọc tin, ồn 10 dB (60) | 8,0 | 5,5 | 6,0 | 10,6 | 8,9 |
+| Nói về nghề, lẫn tiếng Anh (200) | 37,9 | 27,7 | 28,5 | 43,0 | 68,5 |
+| Nói về học hành (200) | 30,1 | 23,0 | 28,6 | 73,5 | 43,4 |
+| Hội thoại (DataStudio, 181) | 14,7 | 11,4 | 13,0 | 29,0 | 33,0 |
+| Giọng vùng miền (ViMD, 118) | 8,2 | 5,5 | 8,1 | 14,0 | 13,5 |
+
+- **BKAI hơn ở cả 6 bộ**, cùng tốc độ, cùng cỡ. FLEURS và ViMD: BKAI có học phần train và ViMD được dùng để chọn mô hình, nên hai số đó hơi đẹp; các bộ còn lại không thấy nằm trong danh sách dữ liệu của họ. Dò theo chùm (beam) chỉ hơn 0–1 điểm.
+- **Thay được ngay:** `tokens.txt` giống hệt bản đang dùng, nhãn ONNX và tên đầu vào/ra cũng vậy (zipformer2). Đưa qua `ci/models.json` thì app hiện "Cập nhật", không phải dựng app. Giấy phép CC BY-NC 4.0: phi thương mại, phải ghi tên BKAI.
+
+**Tiếng Nhật, chữ sai %:**
+| Bộ thử | Haas-ja v1.5 | Nano (đã gộp lặp) | turbo | large |
+|---|---|---|---|---|
+| Truyền hình, từng câu (150) | 15,3 | 9,7 | 13,7 | 16,9 |
+| Như trên, ồn 10 dB | 13,8 | 14,8 | 19,0 | 19,4 |
+| Nhiều người nói dồn, 10–15 s (45) | 26,9 | 44,0 | 16,6 | 18,1 |
+
+- "Nói dồn" là câu truyền hình của nhiều người ghép sát nhau, to nhỏ chênh tới 14 dB: khó hơn phim thật. Nano hay lặp một chữ đến hết đoạn (12/45); app đã gộp lặp (`HeardText.tidy`) nhưng phần sau chỗ lặp thì mất. File Nano của phim ABP-685 không thấy lặp.
+- Whisper **bịa chữ khi không có tiếng người** (cười, thở, mưa, máy): turbo 58/58 đoạn ("ご視聴ありがとうございました"), large 52/58; Haas 14/58 (đa số là "ハハハ"), Nano 12/58. Bộ dò giọng lọc bớt nhưng tiếng thở, cười vẫn lọt.
+- Haas nghe theo mẩu 3–6 s: đoạn dồn 26,9 → 23,2 nhưng câu thường và ồn xấu đi; chưa đáng.
+- Lần đo Nano đầu tiên bỏ trống nhiều câu là lỗi mã đo (gói Python không đọc được mã nửa chữ), không phải lỗi app.
+
+**Chờ Sơn chọn:** BKAI (qua "Cập nhật"), Whisper turbo qua Groq.
 
 ## 16. PlayerM: trình phát cho máy tính (Windows), dự án mới (19/12/2026, đang bàn, chưa có mã)
 - **Sơn chốt (12:29–12:32):** làm một trình phát cho máy tính có (a) phụ đề AI theo các mô hình như readerPM, (b) phát phim từ NAS SMB, (c) phát phim PikPak, đăng nhập bằng ô nhỏ trong menu **Sửa** của trình phát. Máy của Sơn chạy **Windows**. Tách **repo mới** (Sơn tạo, gợi ý tên `PrimoGin/PlayerM`, private). Tên app: **PlayerM**.

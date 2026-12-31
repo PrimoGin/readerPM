@@ -1,14 +1,30 @@
 # HANDOFF – readerPM
 
-Tài liệu bàn giao cho phiên làm việc sau. Viết ngày 16/12/2026, cập nhật lần cuối **26/12/2026 15:01 trên nhánh `claude/project-thread-4u05yu`** (đọc mục 0 trước). Ban đầu viết đối chiếu giữa phiên build cũ trên claude.ai ("Ứng dụng APK đọc file PikPak", 266 lượt, đọc hết từ lượt 0 đến 265) và mã nguồn trong repo lúc này.
+Tài liệu bàn giao cho phiên làm việc sau. Viết ngày 16/12/2026, cập nhật lần cuối **31/12/2026 20:20 trên nhánh `dev`** (đọc mục 0 trước). Ban đầu viết đối chiếu giữa phiên build cũ trên claude.ai ("Ứng dụng APK đọc file PikPak", 266 lượt, đọc hết từ lượt 0 đến 265) và mã nguồn trong repo lúc này.
 
 > Không có token, mật khẩu hay khoá nào trong file này. Chỉ ghi **tên** secret.
 
 ---
 
-## 0. Bắt đầu ở đây (cập nhật 26/12/2026 12:55) – đọc trước nhất
+## 0. Bắt đầu ở đây (cập nhật 31/12/2026 20:20) – đọc trước nhất
 
-### ▶ Trạng thái mới nhất (26/12/2026 18:40) – đọc cái này trước
+### ▶ Nhánh (từ 31/12/2026, Sơn chốt, theo kiểu readestPM)
+
+| Nhánh | Để làm gì | Đẩy mã lên thì |
+|---|---|---|
+| **`dev`** | viết mã, HANDOFF; **làm việc ở đây** | không dựng gì |
+| **`test/android`** | bản thử, khi Sơn nói "build" | dựng, đăng vào tag `test` |
+| **`main`** | bản chính, khi Sơn nói "build X.Y.Z" | dựng, đăng vào tag `latest`, app mời cập nhật |
+| `ffmpeg-build` | dựng ffmpeg rút gọn vào release `ffmpeg` | như cũ, giữ lại |
+
+- **Bản thử:** commit trên `dev`, rồi `git push origin dev:test/android`. **Bản chính:** tăng số bản trên `dev`, đẩy `dev:test/android`, kiểm APK, rồi đẩy đúng commit đó vào `main` (`git push origin <sha>:refs/heads/main`). Luôn đi thẳng (fast-forward), không sửa trực tiếp trên `test/android` hay `main`.
+- **Không cần `[skip ci]` trên `dev` nữa.** Commit cuối đem đi dựng mà có `[skip ci]` thì GitHub KHÔNG dựng: khi dựng, tạo một commit không có chữ đó. Lời commit cuối chính là ghi chú phát hành.
+- Đưa mô hình lên kho mà không dựng app: mục 15cs, `ref=dev`.
+- `dev` tách từ `claude/project-thread-4u05yu` (cùng lịch sử). Tên đó ở các mục cũ nay là `dev`. `test/android` có từ lần dựng thử đầu tiên sau 31/12.
+- **Sơn tự xoá trên GitHub** (phiên Claude bị chặn xoá): `claude/project-thread-28civd`, `claude/project-thread-uvudqd`, `tdlib-build` (đã nằm trọn trong `dev`), `thu-cohere-nano`, `thu-do-mo-hinh` (bài đo tạm, đã ghi kết quả). `claude/project-thread-4u05yu`: xoá sau khi `test/android` ra được bản thử đầu tiên. Dựng lại TDLib thì chạy tay workflow "Build TDLib".
+
+### ▶ Trạng thái mới nhất (31/12/2026 20:20) – đọc cái này trước
+- **31/12 20:20: đổi nhánh theo bảng trên.** Phần dựng app đã sửa nhưng chưa chạy lần nào với `test/android`: lần dựng thử tới phải xem APK có lên tag `test` không. Chưa có mã app mới nào sau 4.9.2.
 - **31/12 17:40: ĐÃ PHÁT HÀNH 4.9.2/58** (`main` = `efe6a6d`, run `52949098776`; bản thử cùng mã: run `52948833152`), arm64 97.543.529 B, cùng chứng chỉ. Lần dựng đầu (`98088aa`) hỏng: sót một chỗ gọi `modelRow` ở trang Dịch phụ đề; javac không có SDK ở đây không báo được lỗi thiếu tham số khi kiểu Android chưa biết.
 - **31/12 17:30: Sơn nói "Build 4.9.2".** Bản 4.9.2/58 gồm mọi thứ từ sau 4.9.1: 15cb–15ct. Các mục Sơn chưa thử: tai nghe và cuộc gọi, lặp đoạn, phụ đề của trang, chữ sát đáy, menu nằm ngang, màn mô hình mới.
 - **31/12 13:40: đã đo Whisper và BKAI (15cr), chưa đổi app.** BKAI hơn mô hình tiếng Việt đang dùng ở cả 6 bộ thử: Sơn chọn đổi, **đã đưa lên qua nút "Cập nhật" (15cs)**. Whisper để sau.
@@ -78,18 +94,18 @@ Tài liệu bàn giao cho phiên làm việc sau. Viết ngày 16/12/2026, cập
 - **Giới hạn đã biết:** ExoPlayer không dời giờ được phụ đề có sẵn trong phim; VLC đổi cỡ chữ phụ đề có sẵn phải tự mở lại phim (1,5 giây); Hy-MT3 chưa dùng bảng tên riêng; mở lại trang chưa làm cho việc tải có tiếng tách riêng (`url2`). Việc tải đã báo "Lưu lỗi" ở bản `cb782c3` phải tải lại từ đầu (bản cũ đã xoá phần đã tải); việc còn đang chờ thử lại thì tải tiếp được.
 - **Chờ Sơn thử bản thử mới:** tải lại phim đang dừng **từ trang** (để app chép được header trang gửi; việc tải cũ không có), để chạy hết các vòng hỏi lại (~6 phút sau khi các mảnh khác xong), rồi chạm vào dòng → "Sao chép nhật ký" gửi lại; "Chỉnh phụ đề" trên VLC và ExoPlayer; bật dịch xem tiếng gốc dưới bản dịch, thêm thử bảng tên riêng.
 - **Repo `PrimoGin/readerPM` đang CÔNG KHAI** (Sơn chuyển 25/12 ~18:22 để GitHub Actions chạy miễn phí; lần đầu bị chặn vì thanh toán). Ai cũng đọc được HANDOFF và mã: không ghi chuyện riêng của Sơn, không ghi khoá, mật khẩu, token.
-- **Nhánh:** làm việc trên `claude/project-thread-4u05yu`. Nhánh `claude/project-thread-uvudqd` đã gộp vào đây, giữ nguyên. Nhánh `thu-cohere-nano` chỉ có bài thử dịch, Sơn xoá được. Nhắc Sơn xoá secret `GEMINI_TEST_KEY` và khoá Gemini tạm nếu chưa xoá.
+- Nhắc Sơn xoá secret `GEMINI_TEST_KEY` và khoá Gemini tạm nếu chưa xoá.
 - **Bản iPhone** ở repo `PrimoGin/readerPM-iOS` và phiên riêng; phiên này chỉ làm Android. Handoff chung về dịch và nghe AI: `docs/HANDOFF-dich-va-nghe-AI.md`. Việc ngày 28/12 cần đưa sang iOS: `docs/HANDOFF-iOS-28-12.md`.
 - **Ranh giới đã chốt với Sơn (20/12):** không gắn Torrentio, kho Stremio hay bộ tìm torrent; không đăng nhập TorBox bằng phiên web để lách API trả phí.
 - Lịch sử từng đợt (15am → 15as, các bản thử 21/12 → 24/12, danh sách gom 20/12) nằm ở mục 15 và bảng các lần dựng dưới đây.
 
 Mục này viết để một chat Claude mới (claude.ai, không có bộ nhớ của kênh) làm tiếp được một mình. Đọc mục 0 → 1 → 14, rồi mục 15 (từ 15j trở đi là phần phụ đề AI; phát hành 4.6.7 → 4.7: mục 17; 15v → 15al đã vào 4.8 → 4.8.2; 15am, 15an, 15ao chỉ ở bản thử). Chữ "CHƯA dựng" trong tiêu đề các mục cũ là lúc viết; bảng các lần dựng dưới đây ghi mục nào vào bản nào. Dự án trình phát máy tính PlayerM: mục 16 (repo riêng `PrimoGin/PlayerM`).
 
-**Câu mở đầu Sơn dán vào chat mới:** "Anh đang làm app Android readerPM. Repo PrimoGin/readerPM, nhánh claude/project-thread-4u05yu. Em đọc HANDOFF.md ở gốc nhánh đó (mục 0, 1, 14 và 15j–15bp) rồi làm tiếp với anh. Nhớ: viết tiếng Việt, bàn với anh trước, chỉ dựng bản khi anh nói build; commit chưa dựng thì thêm [skip ci]; bản chính là 4.9.1, phần tới 15bz đã vào 4.9.1 trên main." Nếu chat không đọc được repo thì Sơn tải `HANDOFF.md` từ nhánh này rồi gửi kèm.
+**Câu mở đầu Sơn dán vào chat mới:** "Anh đang làm app Android readerPM. Repo PrimoGin/readerPM, nhánh dev. Em đọc HANDOFF.md (mục 0, 1, 14 và các mục 15 mới nhất ở cuối) rồi làm tiếp với anh. Nhớ: viết tiếng Việt, bàn với anh trước, chỉ dựng bản khi anh nói build, làm đến đâu ghi HANDOFF đến đó." Nếu chat không đọc được repo thì Sơn tải `HANDOFF.md` từ nhánh `dev` rồi gửi kèm.
 
 **Đang ở đâu**
-- **Nhánh làm việc:** `claude/project-thread-4u05yu` trên repo `PrimoGin/readerPM` (private; từng công khai 25/12). Tách từ `main` 4.6.6 (`ed0bb4b`) ngày 17/12; mỗi lần phát hành (4.6.7 → 4.9) đã đẩy nhánh vào `main`; 4.9 (26/12) gồm tới 15bp. Mọi việc từ 17/12 chiều tới nay nằm ở đây. Các mục 0b, 3, 13 nhắc nhánh `claude/project-thread-28civd` là chuyện cũ: nhánh đó đã gộp vào `main` khi phát hành 4.6.6.
-- **Bản chính thức (tag `latest`, app tự cập nhật từ đây):** **4.9** (versionCode 56), phát hành 26/12/2026 18:37, `main` = `2d781a8`, run `51941900557`. Bản kế: Sơn chọn số (có thể 4.9.1/57). Các lần phát hành: 4.8.2/55 (`dfb98d8`, 20/12, 15al), 4.8.1/54 (`e2c6fbe`, 20/12, 15ak), 4.8/53 (`9da9d0c`, 20/12, 15v–15aj), 4.7/52 (`f30a613`, 19/12 ~23:00, 15u), 4.6.9/51 (`09d41d0`, 15t), 4.6.8/50 (`728dd12`, 15s), 4.6.7/49 (`505157d`, 19/12, 15 → 15r; mục 17), 4.6.6/48 (17/12).
+- **Nhánh làm việc:** `dev` (xem "Nhánh" ở đầu mục 0). Trước 31/12/2026 là `claude/project-thread-4u05yu`, tách từ `main` 4.6.6 (`ed0bb4b`) ngày 17/12. Các mục 0b, 3, 13 nhắc nhánh `claude/project-thread-28civd` là chuyện cũ.
+- **Bản chính thức (tag `latest`, app tự cập nhật từ đây):** **4.9.2** (versionCode 58), phát hành 31/12/2026 17:38, `main` = `efe6a6d`, run `52949098776`. Bản kế: Sơn chọn số. Các lần phát hành: 4.9.1/57 (`e928784`, 28/12, 15bq → 15bz), 4.9/56 (`2d781a8`, 26/12, 15am → 15bp), 4.8.2/55 (`dfb98d8`, 20/12, 15al), 4.8.1/54 (`e2c6fbe`, 20/12, 15ak), 4.8/53 (`9da9d0c`, 20/12, 15v–15aj), 4.7/52 (`f30a613`, 19/12 ~23:00, 15u), 4.6.9/51 (`09d41d0`, 15t), 4.6.8/50 (`728dd12`, 15s), 4.6.7/49 (`505157d`, 19/12, 15 → 15r; mục 17), 4.6.6/48 (17/12).
 - **Bản thử mới nhất (tag `test`, pre-release trên repo public `PrimoGin/readerPM-Public-APK`):** run `51939675155`, commit `b96d880` (26/12 18:16, 96.607.559 byte, 15ap → 15bo); trước đó `56ce564`, `1e3d68c`, `1096fa9`, `e2d3865`, `54b04af`, `fe437f4`, `fd81351`, `62161a2`, `3d90c90`, `723317b` (25/12 20:16), `43959e5`, `3f3f90b`, `cb782c3`. Chứng chỉ phải là SHA-256 `c7506ac4b341d6f2e858e56e09cdb2d4c0b76cc1335640d8775efb762896a676`. Trong release `test` còn sót file `readerPM-armeabi-v7a.apk` cũ ngày 17/12 (không dùng).
 - **Mọi mục 15a → 15av đã dựng** (bản thử hoặc phát hành); 15am → 15av chỉ ở bản thử. 15aw, 15ax: dựng ở `43959e5`; 15ay ở `723317b`; chỉ ở bản thử. 15az, 15ba, 15bb ở `3d90c90`; 15bc, 15bd ở `62161a2`; chỉ ở bản thử. 15be, 15bf ở `fd81351`. 15bg, 15bh, 15bi ở `fe437f4`; 15bj ở `54b04af`; 15bk ở `e2d3865`; 15bl ở `1096fa9`; 15bm ở `1e3d68c`; 15bn ở `56ce564`; 15bo ở `b96d880`; 15bp không dựng thử riêng, vào thẳng **4.9** (`2d781a8`).
 
@@ -234,15 +250,9 @@ readerPM (tên cũ: PikPak Reader) là app Android xem phim từ nhiều nguồn
 
 - **Repo mã nguồn (private):** `PrimoGin/readerPM` (tên cũ `PrimoGin/PikPak-Reader`).
 - **Repo phát hành (public, chỉ chứa APK):** `PrimoGin/readerPM-Public-APK` (tên cũ `PrimoGin/Public-Pikpak-apk`).
-- **Bản trên `main`:** 4.9, versionCode 56 (commit `2d781a8`), phát hành 26/12/2026 (các bản 4.6.7 → 4.9: mục 0). Trước đó 4.6.6/48 (`ed0bb4b`, 17/12, mục 9), 4.6.4/46 (`7f73394`).
+- **Bản trên `main`:** 4.9.2, versionCode 58 (commit `efe6a6d`), phát hành 31/12/2026 (các bản trước: mục 0).
 - **Package id:** `com.sonhoang.pikpakreader`. **Giữ nguyên**: đổi id thì không cài đè được, Sơn mất đăng nhập và dữ liệu.
-- **Nhánh khác trên remote:**
-  - `claude/project-thread-4u05yu`: **nhánh làm việc hiện tại** (từ 17/12/2026): trình tải về, yt-dlp, ffmpeg, phụ đề AI, torrent, Giao diện Fragma… (mục 0, 15). Đã đẩy vào `main` ở mỗi lần phát hành tới 4.9 (gồm 15am → 15bp).
-  - `claude/project-thread-28civd`: dừng ở 4.6.6 (`ed0bb4b`), không làm tiếp ở đây.
-  - `claude/project-thread-n7mggk`: đã xoá (nằm trọn trong `main`).
-  - `tdlib-build`: dùng để kích hoạt workflow dựng TDLib.
-  - `ffmpeg-build`: nhánh mồ côi, dùng để dựng ffmpeg rút gọn theo công thức MDM vào release `ffmpeg` (mục 15). Giữ lại.
-  - `gecko-162`, `probe`, `pikpak-probe`: Sơn đã xoá ngày 17–18/12/2026.
+- **Nhánh:** xem bảng ở đầu mục 0. Đã xoá trước đây: `claude/project-thread-n7mggk`, `gecko-162`, `probe`, `pikpak-probe`.
 - **Thông số build** (`app/build.gradle`): minSdk 26, targetSdk 34, compileSdk 37, chỉ dựng `arm64-v8a` (bỏ `armeabi-v7a` từ 4.6.6). Nhánh 28civd không còn GeckoView; thêm `io.github.mlm-games:adblock:0.1.3`, `androidx.webkit:webkit:1.12.1`, `okhttp-dnsoverhttps:4.12.0`. CI dùng **JDK 21** (thư viện adblock cần).
 - **Khoá ký APK:** `app/pikpak-reader.jks` nằm trong repo, mật khẩu nằm trong `build.gradle`. Repo private nên chấp nhận được, nhưng **không được làm mất hoặc đổi khoá**: đổi khoá thì Sơn phải gỡ app mới cài được.
 
@@ -613,10 +623,10 @@ Sơn nhờ rà soát cả app ("Rà soát lại xem cần làm gì và thêm gì
 ## 14. Cách làm tiếp (khi chuyển sang chat Claude thường)
 
 1. **Đọc mục 0, 1, 9 trước.** Quy tắc: viết tiếng Việt, bàn trước, chỉ build khi Sơn nói "build".
-2. **Lấy mã:** repo `PrimoGin/readerPM` (công khai từ 25/12), nhánh **`claude/project-thread-4u05yu`** (từ 18/12/2026; trước đó là `28civd`, nay đã nằm trong `main`). Chat thường có thể không có quyền repo; khi đó Sơn tải zip nhánh này từ GitHub và gửi file cần sửa, hoặc dùng Claude Code gắn repo.
-3. **Sửa mã:** mọi commit thêm `[skip ci]` nếu chưa muốn build (mỗi push đều kích hoạt build).
-4. **Build thử (khi Sơn nói "build"):** push lên nhánh `claude/…` không có `[skip ci]`, hoặc chạy tay workflow "Build APK" (Actions > Build APK > Run workflow, chọn nhánh). Bản thử lên **tag `test`** (pre-release) của `readerPM-Public-APK`; app không tự mời cập nhật lên bản thử, Sơn tải APK trong trang release đó và cài đè.
-5. **Phát hành chính thức (bản kế tiếp, chỉ khi Sơn bảo gộp/phát hành):** tăng versionCode/versionName trong `app/build.gradle` (đang 58/"4.9.2", Sơn chọn số bản kế), gộp nhánh `claude/project-thread-4u05yu` vào `main` rồi push: workflow xoá APK cũ trong `latest`, đăng release `latest` ở cả hai repo bằng secret `PUBLIC_REPO_TOKEN`, app trên máy Sơn sẽ mời cập nhật. Ghi chú phát hành viết dạng gạch đầu dòng.
+2. **Lấy mã:** repo `PrimoGin/readerPM` (công khai từ 25/12), nhánh **`dev`**. Chat thường có thể không có quyền repo; khi đó Sơn tải zip nhánh này từ GitHub và gửi file cần sửa, hoặc dùng Claude Code gắn repo.
+3. **Sửa mã:** làm trên `dev`, đẩy lên `dev` không kích hoạt dựng.
+4. **Build thử (khi Sơn nói "build"):** `git push origin dev:test/android`, commit cuối không có `[skip ci]`. Bản thử lên **tag `test`** (pre-release) của `readerPM-Public-APK`; app không tự mời cập nhật lên bản thử, Sơn tải APK trong trang release đó và cài đè.
+5. **Phát hành chính thức (bản kế tiếp, chỉ khi Sơn bảo gộp/phát hành):** tăng versionCode/versionName trong `app/build.gradle` (đang 58/"4.9.2", Sơn chọn số bản kế), dựng thử qua `test/android`, đạt thì đẩy đúng commit đó vào `main`: workflow xoá APK cũ trong `latest`, đăng release `latest` ở cả hai repo bằng secret `PUBLIC_REPO_TOKEN`, app trên máy Sơn sẽ mời cập nhật. Ghi chú phát hành viết dạng gạch đầu dòng.
 6. **Soát lỗi không cần build:** đã quen dùng `javac` với jar `android-all` (Robolectric) cộng vài lớp androidx giả lập; JS chạy `node --check` và thử trong jsdom. Lỗi ở các file khác do thiếu stub là bình thường. Từ phụ đề AI: thêm `classes.jar` của sherpa-onnx 2.0.3 (lấy trong file `.aar` ở release GitHub của k2-fsa), jar OkHttp, và lớp `TdApi`/`Client` của TDLib vào classpath; so số lỗi từng file với lần trước, chỉ lỗi thiếu stub (media3, libvlc, androidx) là chấp nhận được. Sau khi dựng: tải APK ở tag `test`, kiểm cỡ, chứng chỉ (đọc APK Signing Block, SHA-256 chứng chỉ đầu phải là `c7506ac4…a676`) và tìm chuỗi code mới trong `classes*.dex`.
 7. **Ghi lại** mỗi đợt việc vào HANDOFF này (mục mới dưới mục 13 hoặc mục 8), kèm commit và run id khi build.
 
@@ -1393,7 +1403,7 @@ Chưa thấy trên máy thật.
 
 - Lên release `asr-models`: `vi-bkai-{tokens.txt,decoder.onnx,joiner.int8.onnx,encoder.int8.onnx,LICENSE.txt}`, nguyên gốc từ Hugging Face bản `130795a`, mã kiểm khớp LFS. Giấy phép CC BY-NC 4.0 (nền là GipFormer 1.5 của G-Group AI Lab).
 - `ci/models.json`: gói `vi` bản `n` 2, tên "BKAI", `app` 57. Cần app có nút Cập nhật (bản thử từ 30/12 22:34); 4.9.1 chính thức không thấy.
-- **Đưa mô hình lên mà không dựng app:** `build.yml` có việc `mo-hinh`: `gh api -X POST repos/PrimoGin/readerPM/actions/workflows/build.yml/dispatches -f ref=<nhánh> -F 'inputs[chi_mo_hinh]=true'` (commit để `[skip ci]`). Chạy lần 1 để đưa file, thử, rồi thêm `ci/models.json` và chạy lần 2.
+- **Đưa mô hình lên mà không dựng app:** `build.yml` có việc `mo-hinh`: `gh api -X POST repos/PrimoGin/readerPM/actions/workflows/build.yml/dispatches -f ref=dev -F 'inputs[chi_mo_hinh]=true'`. Chạy lần 1 để đưa file, thử, rồi thêm `ci/models.json` và chạy lần 2.
 - Kiểm: file tải lại từ kho chạy đúng trên sherpa 2.0.4 (kiểu `transducer` như app); `ModelPack`/`ModelNews` thật với file thật (`tools/tests/models/.../TV.java`): mời, đứt mạng giữ bản cũ, lên bản mới, dọn bản cũ. Chưa chạy trên điện thoại.
 - **iOS dùng chung danh sách:** Bản 24 trở lên đọc cùng `models.json`, gói `vi` khớp tên file nên cũng hiện Cập nhật (đọc mã `6dbda80`, chưa thử trên iPhone).
 - App hỏi danh sách tối đa 12 giờ một lần, nên mở Cài đặt lúc sáng thì tối mới thấy. Nút hỏi ngay và tên BKAI trong Giới thiệu: đã viết ở 15ct.

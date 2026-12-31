@@ -1,6 +1,6 @@
 # Bàn giao cho bản iPhone (readerPM-iOS): việc bản Android làm ngày 28/12/2026
 
-Viết từ phiên Android. Mã gốc ở repo `PrimoGin/readerPM`, nhánh `claude/project-thread-4u05yu`, thư mục `app/src/main/java/com/sonhoang/pikpakreader/` (gọi tắt là J). Phiên Android KHÔNG đọc mã iOS khi viết file này: mục nào cũng phải xem iOS đã có hay chưa trước khi làm.
+Viết từ phiên Android. Mã gốc ở repo `PrimoGin/readerPM`, nhánh `dev`, thư mục `app/src/main/java/com/sonhoang/pikpakreader/` (gọi tắt là J). Phiên Android KHÔNG đọc mã iOS khi viết file này: mục nào cũng phải xem iOS đã có hay chưa trước khi làm.
 
 **Cách làm với Sơn:** đọc xong thì đối chiếu với mã iOS, báo mục nào đã có, mục nào thiếu, bàn rồi mới làm. Chỉ dựng khi Sơn nói "build". Làm đến đâu ghi HANDOFF của iOS đến đó. Không ghi khoá, mật khẩu, token.
 

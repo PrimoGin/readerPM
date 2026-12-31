@@ -1,7 +1,9 @@
 name: Build APK
 
 on:
+  # dev: chỉ giữ mã, không dựng. test/android: bản thử. main: bản chính. (HANDOFF mục 0, "Nhánh")
   push:
+    branches: [main, 'test/**']
   workflow_dispatch:
     inputs:
       chi_mo_hinh:
@@ -145,7 +147,7 @@ jobs:
           ls -la /tmp/tiny-out
 
       - name: Mô hình nhận giọng lên release asr-models (repo công khai)
-        if: (startsWith(github.ref, 'refs/heads/claude/') || github.ref == 'refs/heads/main') && env.PUBLIC_TOKEN != ''
+        if: (startsWith(github.ref, 'refs/heads/test/') || github.ref == 'refs/heads/main') && env.PUBLIC_TOKEN != ''
         env:
           GH_TOKEN: ${{ secrets.PUBLIC_REPO_TOKEN }}
         run: |
@@ -253,7 +255,7 @@ jobs:
           gh release view asr-models --repo $REPO --json assets -q '.assets[] | "\(.name) \(.size)"'
 
       - name: Mô hình nghe thêm (Qwen3-ASR, Cohere Nano, Haas-ja, Moonshine, DPDFNet) lên release asr-models
-        if: (startsWith(github.ref, 'refs/heads/claude/') || github.ref == 'refs/heads/main') && env.PUBLIC_TOKEN != ''
+        if: (startsWith(github.ref, 'refs/heads/test/') || github.ref == 'refs/heads/main') && env.PUBLIC_TOKEN != ''
         env:
           GH_TOKEN: ${{ secrets.PUBLIC_REPO_TOKEN }}
         run: |
@@ -429,7 +431,7 @@ jobs:
           gh release view asr-models --repo $REPO --json assets -q '.assets[] | "\(.name) \(.size)"'
 
       - name: Bộ dịch Hy-MT3 lên release mt-models (repo công khai)
-        if: (startsWith(github.ref, 'refs/heads/claude/') || github.ref == 'refs/heads/main') && env.PUBLIC_TOKEN != ''
+        if: (startsWith(github.ref, 'refs/heads/test/') || github.ref == 'refs/heads/main') && env.PUBLIC_TOKEN != ''
         env:
           GH_TOKEN: ${{ secrets.PUBLIC_REPO_TOKEN }}
         run: |
@@ -480,10 +482,10 @@ jobs:
           path: out/*.apk
           retention-days: 3
 
-      # test builds from claude/… branches: a pre-release under the tag "test" on the public repo.
+      # test builds from the branch test/android: a pre-release under the tag "test" on the public repo.
       # The app only reads the tag "latest", so it never offers a test build as an update.
       - uses: softprops/action-gh-release@v2
-        if: startsWith(github.ref, 'refs/heads/claude/') && env.PUBLIC_TOKEN != ''
+        if: startsWith(github.ref, 'refs/heads/test/') && env.PUBLIC_TOKEN != ''
         with:
           repository: PrimoGin/readerPM-Public-APK
           token: ${{ secrets.PUBLIC_REPO_TOKEN }}

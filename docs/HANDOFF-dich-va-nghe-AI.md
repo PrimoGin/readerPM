@@ -1,7 +1,7 @@
 # HANDOFF nhỏ: dịch phụ đề và nghe AI (từ readerPM Android)
 
 Viết 24/12/2026 11:05, cho phiên làm **readerPM-iOS** và **PlayerM** (Windows). Chép phần cần vào HANDOFF của repo mình.
-Mã mẫu: repo `PrimoGin/readerPM`, nhánh `claude/project-thread-4u05yu`, `app/src/main/java/com/sonhoang/pikpakreader/`: `Gemini.java`, `Groq.java`, `AutoSub.java`, `ModelPack.java`; HANDOFF mục 15ap–15as.
+Mã mẫu: repo `PrimoGin/readerPM`, nhánh `dev`, `app/src/main/java/com/sonhoang/pikpakreader/`: `Gemini.java`, `Groq.java`, `AutoSub.java`, `ModelPack.java`; HANDOFF mục 15ap–15as.
 
 **Mức tin cậy:** phần dịch đã gọi API thật một lần (24/12, 10:20–10:40), chất lượng do Claude đọc và chấm. Cohere Nano mới thử trên máy chủ. Mã Android chưa được Sơn xác nhận trên máy. Dựng bản: chỉ khi Sơn nói "build".
 

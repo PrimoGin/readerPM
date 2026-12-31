@@ -14,7 +14,7 @@ Bản cài sẵn nằm ở repo công khai [readerPM-Public-APK](https://github.
 - Tự kiểm tra bản mới từ repo readerPM-Public-APK.
 
 ## Build
-- Mỗi lần push lên bất kỳ nhánh nào, GitHub Actions ("Build APK") sẽ build lại. Thêm `[skip ci]` vào commit để không build.
+- Viết mã ở nhánh `dev` (không tự build). Push lên `test/android` thì GitHub Actions ("Build APK") dựng bản thử, đăng vào release `test` của readerPM-Public-APK.
 - Chỉ nhánh `main` mới đăng bản lên release `latest` ở repo này và ở readerPM-Public-APK (cần secret `PUBLIC_REPO_TOKEN`).
 - File APK có tên `readerPM-arm64-v8a.apk` (hầu hết máy đời mới) và `readerPM-armeabi-v7a.apk` (máy rất cũ).
 - Bản mới cài đè được lên bản cũ vì app dùng một khoá ký cố định (`app/pikpak-reader.jks`). Package id giữ là `com.sonhoang.pikpakreader`.

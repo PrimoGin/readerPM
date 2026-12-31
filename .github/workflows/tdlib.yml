@@ -1,8 +1,6 @@
 name: Build TDLib (Telegram)
 on:
   workflow_dispatch:
-  push:
-    branches: [tdlib-build]
 jobs:
   tdlib:
     runs-on: ubuntu-latest

@@ -57,6 +57,15 @@ public class MainActivity extends BaseActivity implements BrowseAdapter.Listener
         // downloads left unfinished when the app was last closed carry on from where they stopped
         DownloadService.resumeSaved(this);
         Updater.cleanInstalled(this);
+        // the app opens: is there a newer edition of a downloaded model? (as on the iPhone)
+        if (savedInstanceState == null && isTaskRoot()) {
+            Runnable news = () -> {
+                String t = isFinishing() ? null : ModelNews.tell(this);
+                if (t != null) Toasts.show(this, t);
+            };
+            getWindow().getDecorView().postDelayed(news, 1500);     // known since last time, not said yet
+            ModelNews.check(this, news);
+        }
         String nasId = getIntent().getStringExtra("nas");
         if (nasId != null) nas = Nas.get(this, nasId);
         if (nas == null && magnetFrom(getIntent()) != null) {

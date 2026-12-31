@@ -168,7 +168,9 @@ public final class Ui {
             bg.setColor(a.getColor(R.color.stroke));
             bg.setCornerRadius(dp(a, 12));
             tr.setBackground(bg);
-            row.addView(tr);
+            LinearLayout.LayoutParams tl = new LinearLayout.LayoutParams(-2, -2);
+            tl.setMarginStart(dp(a, 10));
+            row.addView(tr, tl);
         }
         if (click != null) {
             android.util.TypedValue tv = new android.util.TypedValue();

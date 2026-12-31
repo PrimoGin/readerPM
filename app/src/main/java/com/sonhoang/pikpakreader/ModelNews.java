@@ -14,8 +14,9 @@ import okhttp3.Response;
 
 /**
  * "Có bản mới" for the on-device models without a new build (Sơn 30/12/2026): models.json on the release that holds
- * them lists newer editions, written by the CI from ci/models.json after an edition was tried. Asked for when the
- * subtitle settings open, at most twice a day. Nothing is downloaded until Sơn presses "Cập nhật".
+ * them lists newer editions, written by the CI from ci/models.json after an edition was tried. As on the iPhone: asked
+ * for when the app opens (at most twice a day, a toast tells) and each time the page of the models opens. Nothing is
+ * downloaded until Sơn presses "Cập nhật".
  */
 final class ModelNews {
 
@@ -38,14 +39,38 @@ final class ModelNews {
 
     /** Asks for the list when it is old. {@code changed}: main thread, only when it says something new. */
     static void check(Context ctx, Runnable changed) {
+        load(ctx.getApplicationContext());
+        long at = sp(ctx).getLong("at", 0), now = System.currentTimeMillis();
+        if (now >= at && now - at < EVERY) return;
+        ask(ctx, (ok, news) -> { if (news && changed != null) changed.run(); });
+    }
+
+    /** When the app opens: what to say about a new edition, once for each; null when there is nothing to say. */
+    static String tell(Context c) {
+        String w = waiting(c);
+        if (w.isEmpty() || w.equals(sp(c).getString("told", ""))) return null;
+        sp(c).edit().putString("told", w).apply();
+        return "Mô hình nghe có bản mới: " + w + ". Vào Cài đặt › Phụ đề › Phụ đề AI trên máy để cập nhật.";
+    }
+
+    interface Answer {
+        /** Main thread. {@code ok}: the list was read; {@code news}: it says something else than last time. */
+        void on(boolean ok, boolean news);
+    }
+
+    private static final java.util.List<Answer> WAITS = new java.util.ArrayList<>();
+
+    /** Asks now. Asked again while it is asking: both get the answer. Main thread. */
+    static void ask(Context ctx, Answer done) {
         Context c = ctx.getApplicationContext();
         load(c);
-        long at = sp(c).getLong("at", 0), now = System.currentTimeMillis();
-        if (asking || now >= at && now - at < EVERY) return;
+        WAITS.add(done);
+        if (asking) return;
         asking = true;
         App.bg(() -> {
             OkHttpClient http = new OkHttpClient.Builder().connectTimeout(15, TimeUnit.SECONDS).readTimeout(20, TimeUnit.SECONDS).build();
-            try (Response r = http.newCall(new Request.Builder().url(AT).header("User-Agent", "readerPM").build()).execute()) {
+            try (Response r = http.newCall(new Request.Builder().url(AT).header("User-Agent", "readerPM")
+                    .cacheControl(okhttp3.CacheControl.FORCE_NETWORK).build()).execute()) {
                 if (r.code() == 404) return "";
                 if (!r.isSuccessful() || r.body() == null) throw new java.io.IOException("HTTP " + r.code());
                 String s = r.body().string();
@@ -53,13 +78,18 @@ final class ModelNews {
                 return s;
             }
         }, s -> {
-            asking = false;
             boolean same = s.equals(sp(c).getString("json", ""));
             sp(c).edit().putLong("at", System.currentTimeMillis()).putString("json", s).apply();
-            if (same) return;
-            apply(s, Updater.current(c));
-            if (changed != null) changed.run();
-        }, e -> asking = false);
+            if (!same) apply(s, Updater.current(c));
+            answer(true, !same);
+        }, e -> answer(false, false));
+    }
+
+    private static void answer(boolean ok, boolean news) {
+        asking = false;
+        java.util.List<Answer> to = new java.util.ArrayList<>(WAITS);
+        WAITS.clear();
+        for (Answer a : to) a.on(ok, news);
     }
 
     private static void apply(String json, long app) {

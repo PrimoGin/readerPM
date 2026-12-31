@@ -52,6 +52,10 @@ public final class AboutSheet {
             {"VietASR Zipformer (ĐH Giao thông Thượng Hải, Tencent AI Lab)",
                     "Nghe tiếng Việt, học khoảng 70.000 giờ · đăng ở Hugging Face zzasdf/viet_iter3_pseudo_label, bản int8 của sherpa-onnx",
                     "https://arxiv.org/abs/2505.21527"},
+            {"bkai-gipformer (Foundation Models Lab, BKAI, ĐH Bách khoa Hà Nội)",
+                    "Nghe tiếng Việt · giấy phép CC BY-NC 4.0, chỉ dùng phi thương mại (creativecommons.org/licenses/by-nc/4.0) · "
+                            + "dựa trên GipFormer 1.5 của G-Group AI Lab, app không sửa mô hình",
+                    "https://huggingface.co/bkai-foundation-models/bkai-gipformer-rs"},
             {"Parakeet Ultra (Moondream, dựa trên Parakeet TDT 0.6B v3 của NVIDIA)",
                     "Nghe tiếng Anh và 24 tiếng châu Âu · giấy phép CC BY 4.0 (creativecommons.org/licenses/by/4.0) · "
                             + "Moondream huấn luyện thêm từ mô hình của NVIDIA, bản ONNX int8 do sherpa-onnx chuyển, "
@@ -124,7 +128,7 @@ public final class AboutSheet {
                 () -> open(a, "https://github.com/PrimoGin/readerPM-Public-APK")));
         blocks.addView(block(a, "Dựa trên", "WebView, adblock-rust, libVLC, Media3 ExoPlayer,\nTDLib, smbj, OkHttp, libtorrent4j",
                 () -> licences(a)));
-        blocks.addView(block(a, "Mô hình AI", "SenseVoice, Zipformer, Parakeet, Haas-ja, Cohere Nano, Qwen3-ASR, Moonshine, TinyASR, DPDFNet, Hy-MT3, Silero VAD\nchạy bằng sherpa-onnx và llama.cpp",
+        blocks.addView(block(a, "Mô hình AI", "SenseVoice, Zipformer, BKAI, Parakeet, Haas-ja, Cohere Nano, Qwen3-ASR, Moonshine, TinyASR, DPDFNet, Hy-MT3, Silero VAD\nchạy bằng sherpa-onnx và llama.cpp",
                 () -> models(a)));
         blocks.addView(block(a, "Giấy phép", "Giấy phép các thư viện mã nguồn mở", () -> licences(a)));
         blocks.addView(rule(a));

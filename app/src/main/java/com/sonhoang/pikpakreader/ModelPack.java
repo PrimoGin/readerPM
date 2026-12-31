@@ -324,6 +324,9 @@ final class ModelPack {
 
     String downloadSize() { return newest().downloadSize; }
 
+    /** "335 MB", for the end of a row. */
+    String shortSize() { return downloadSize().replace("khoảng ", ""); }
+
     /** The version in use: the newest one that is whole; null when there is none. */
     private Edition active(Context c) {
         if (!keptRead) readKept(c);

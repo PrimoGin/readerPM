@@ -9,6 +9,7 @@ Tài liệu bàn giao cho phiên làm việc sau. Viết ngày 16/12/2026, cập
 ## 0. Bắt đầu ở đây (cập nhật 26/12/2026 12:55) – đọc trước nhất
 
 ### ▶ Trạng thái mới nhất (26/12/2026 18:40) – đọc cái này trước
+- **31/12 16:55: 15ct đã viết, chưa dựng** (màn mô hình theo iOS). Chờ Sơn thử nốt bản `be64ddc` rồi nói "build".
 - **31/12 13:40: đã đo Whisper và BKAI (15cr), chưa đổi app.** BKAI hơn mô hình tiếng Việt đang dùng ở cả 6 bộ thử: Sơn chọn đổi, **đã đưa lên qua nút "Cập nhật" (15cs)**. Whisper để sau.
 - **31/12 trưa, bản thử hiện tại (tag `test`):** run `52903323218`, commit `be64ddc`, arm64 97.541.749 B, cùng chứng chỉ; số bản vẫn 4.9.1/57. Thêm 15cq. **Chờ Sơn thử:** chữ sát đáy, menu AI nằm ngang, ngắt câu ở đoạn nghe mới, tai nghe và cuộc gọi, lặp đoạn, phụ đề của trang. Chưa vào `main`.
 - **31/12 trưa: Sơn thử được một phần, kết quả ở 15cp.** Haas-ja v1.5 chạy tốt. 4 lỗi giao diện và phụ đề đã sửa ở 15cq.
@@ -1394,7 +1395,16 @@ Chưa thấy trên máy thật.
 - **Đưa mô hình lên mà không dựng app:** `build.yml` có việc `mo-hinh`: `gh api -X POST repos/PrimoGin/readerPM/actions/workflows/build.yml/dispatches -f ref=<nhánh> -F 'inputs[chi_mo_hinh]=true'` (commit để `[skip ci]`). Chạy lần 1 để đưa file, thử, rồi thêm `ci/models.json` và chạy lần 2.
 - Kiểm: file tải lại từ kho chạy đúng trên sherpa 2.0.4 (kiểu `transducer` như app); `ModelPack`/`ModelNews` thật với file thật (`tools/tests/models/.../TV.java`): mời, đứt mạng giữ bản cũ, lên bản mới, dọn bản cũ. Chưa chạy trên điện thoại.
 - **iOS dùng chung danh sách:** Bản 24 trở lên đọc cùng `models.json`, gói `vi` khớp tên file nên cũng hiện Cập nhật (đọc mã `6dbda80`, chưa thử trên iPhone).
-- App hỏi danh sách tối đa 12 giờ một lần, nên mở Cài đặt lúc sáng thì tối mới thấy. **Để lần build tới:** thêm nút "Kiểm tra bản mới" hỏi ngay; ghi tên BKAI vào Giới thiệu (`AboutSheet`).
+- App hỏi danh sách tối đa 12 giờ một lần, nên mở Cài đặt lúc sáng thì tối mới thấy. Nút hỏi ngay và tên BKAI trong Giới thiệu: đã viết ở 15ct.
+
+### 15ct. Màn mô hình làm theo iOS (31/12/2026 16:40, Sơn: "Coi bên ios nó đang làm thế nào, coi làm theo nó"). ĐÃ VIẾT, CHƯA DỰNG
+
+Theo mã iOS `c2851bc` (`Speech/SpeechViews.swift`, `ModelNews.swift`; bên đó cũng chưa dựng, sẽ ở Bản 25).
+- **Hỏi bản mới:** mở trang "Phụ đề AI trên máy" là hỏi ngay (`ModelNews.ask`), có dòng trả lời và nút "Kiểm tra bản mới". Mở app thì hỏi nhiều nhất 12 giờ một lần và nhắc bằng thông báo ngắn, mỗi bản một lần (`tell`).
+- **Danh sách:** chia "Đã tải" và "Chưa tải"; số bản nằm sau tên ("Haas-ja v1.5"); chưa tải thì bên phải ghi dung lượng; có bản mới thì bên phải là nút "Cập nhật", bấm là tải luôn, bấm chỗ khác của dòng thì vào trang riêng.
+- `Ui.row`: chừa 10 dp giữa chữ và ô bên phải (dòng Parakeet bị sát). Giới thiệu › Mô hình AI có BKAI và giấy phép.
+- Chưa chép: câu "Có bản …, cần lên bản app mới hơn" của iOS.
+- Kiểm: `ModelNews`, `ModelPack` thật với danh sách thật (`TV.java`). Giao diện chưa thấy trên máy.
 
 ## 16. PlayerM: trình phát cho máy tính (Windows), dự án mới (19/12/2026, đang bàn, chưa có mã)
 - **Sơn chốt (12:29–12:32):** làm một trình phát cho máy tính có (a) phụ đề AI theo các mô hình như readerPM, (b) phát phim từ NAS SMB, (c) phát phim PikPak, đăng nhập bằng ô nhỏ trong menu **Sửa** của trình phát. Máy của Sơn chạy **Windows**. Tách **repo mới** (Sơn tạo, gợi ý tên `PrimoGin/PlayerM`, private). Tên app: **PlayerM**.

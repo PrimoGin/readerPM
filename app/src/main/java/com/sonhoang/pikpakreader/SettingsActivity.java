@@ -609,18 +609,26 @@ public class SettingsActivity extends AppCompatActivity {
         Ui.addRow(this, g, Ui.row(this, R.drawable.ic_translate, "Dịch bằng", null,
                 LocalMt.chosen(this) ? "Hy-MT3" : LocalMt.cloudName(this), false, () -> openPage("sub_translate")));
 
-        section("Mô hình · bấm để tải, cập nhật, xoá");
+        newsLine();
+        // as on the iPhone: what is here first, then what can be downloaded
+        for (int here = 1; here >= 0; here--) {
+            g = null;
+            for (Object[] r : MODEL_ROWS) {
+                ModelPack[] all = (ModelPack[]) r[0];
+                boolean any = false;
+                for (ModelPack m : all) any |= m.ready(this);
+                if (any != (here == 1)) continue;
+                if (g == null) {
+                    section(here == 1 ? "Đã tải" : "Chưa tải");
+                    g = group();
+                }
+                String use = (String) r[2];
+                if (all.length > 1) familyRow(g, (String) r[1], use, all == MOON ? "moon" : "tiny", all);
+                else modelRow(g, all[0], (String) r[1], all[0] == ModelPack.DENOISE && any && Prefs.aiDenoise(this) ? use + " · đang bật" : use);
+            }
+        }
+        section("Bộ nhớ");
         g = group();
-        modelRow(g, ModelPack.HAAS, "Phim tiếng Nhật");
-        modelRow(g, ModelPack.SENSEVOICE, "Trung, Anh, Nhật, Hàn, Quảng Đông");
-        modelRow(g, ModelPack.VIET, "Phim tiếng Việt");
-        modelRow(g, ModelPack.PARAKEET, "Phim tiếng Anh, châu Âu");
-        modelRow(g, ModelPack.NANO, "14 thứ tiếng, có dấu câu");
-        modelRow(g, ModelPack.QWEN3, "30 thứ tiếng, chậm hơn");
-        familyRow(g, "TinyASR", "Rất nhẹ, mỗi tiếng một gói", "tiny", ModelPack.TINY);
-        familyRow(g, "Moonshine", "Nghe nhanh khi xem trực tiếp", "moon", MOON);
-        modelRow(g, ModelPack.DENOISE, Prefs.aiDenoise(this) && ModelPack.DENOISE.ready(this) ? "Lọc nhạc nền trước khi nghe · đang bật" : "Lọc nhạc nền trước khi nghe");
-        modelRow(g, ModelPack.HYMT, "Dịch không cần mạng");
         Ui.addRow(this, g, Ui.row(this, R.drawable.ic_folder, "Mở thư mục mô hình",
                 App.humanSize(ModelPack.allOnDisk(this)) + " · gỡ app thì thư mục này cũng bị xoá", null, false,
                 () -> startActivity(new android.content.Intent(this, LocalFilesActivity.class)
@@ -662,20 +670,94 @@ public class SettingsActivity extends AppCompatActivity {
                 .setNegativeButton("Thôi", null).show();
     }
 
-    /** One model in one row: what for, and how it stands. */
-    private void modelRow(LinearLayout g, ModelPack m, String use) {
-        boolean ready = m.ready(this);
-        ModelPack.Edition next = m.downloading() ? null : m.update(this);
-        String v = m.version(this);
-        Ui.addRow(this, g, Ui.row(this, m == ModelPack.HYMT ? R.drawable.ic_translate : R.drawable.ic_audio, m == ModelPack.DENOISE ? "Lọc nhạc nền" : shortName(m),
-                m.downloading() ? m.summary(this) : use + (v.isEmpty() ? "" : " · " + v) + (ready ? "" : " · " + m.downloadSize()),
-                m.downloading() ? "Đang tải" : next != null ? "Cập nhật" : ready ? "Đã tải" : m.onDisk(this) > 0 ? "Tải dở" : "Chưa tải", false,
-                () -> openPage("model:" + m.id)));
+    /** Models, name, what for: the rows of "Phụ đề AI trên máy". */
+    private static final Object[][] MODEL_ROWS = {
+            {new ModelPack[]{ModelPack.HAAS}, "Haas-ja", "Phim tiếng Nhật"},
+            {new ModelPack[]{ModelPack.SENSEVOICE}, "SenseVoice", "Trung, Anh, Nhật, Hàn, Quảng Đông"},
+            {new ModelPack[]{ModelPack.VIET}, "Zipformer", "Phim nói tiếng Việt"},
+            {new ModelPack[]{ModelPack.PARAKEET}, "Parakeet", "Phim tiếng Anh, châu Âu"},
+            {new ModelPack[]{ModelPack.NANO}, "Cohere Nano", "14 thứ tiếng, có dấu câu"},
+            {new ModelPack[]{ModelPack.QWEN3}, "Qwen3-ASR", "30 thứ tiếng, chậm hơn"},
+            {ModelPack.TINY, "TinyASR", "Rất nhẹ, mỗi tiếng một gói"},
+            {MOON, "Moonshine", "Nghe nhanh khi xem trực tiếp"},
+            {new ModelPack[]{ModelPack.DENOISE}, "Lọc nhạc nền", "Lọc nhạc nền trước khi nghe"},
+            {new ModelPack[]{ModelPack.HYMT}, "Hy-MT3", "Dịch không cần mạng"},
+    };
+
+    /** The list of new editions: asked for once when this page opens; "" before the first answer. */
+    private String newsText = "";
+    private boolean newsAsked, newsAsking;
+
+    /** "Các mô hình đã tải đều là bản mới nhất" and the button to ask again. */
+    private void newsLine() {
+        LinearLayout line = new LinearLayout(this);
+        line.setGravity(android.view.Gravity.CENTER_VERTICAL);
+        line.setPadding(Ui.dp(this, 28), Ui.dp(this, 14), Ui.dp(this, 22), 0);
+        TextView t = Ui.text(this, "", 13, getColor(R.color.text2));
+        line.addView(t, new LinearLayout.LayoutParams(0, -2, 1));
+        TextView b = pill("Kiểm tra bản mới", getColor(R.color.stroke), getColor(R.color.text));
+        LinearLayout.LayoutParams bl = new LinearLayout.LayoutParams(-2, -2);
+        bl.setMarginStart(Ui.dp(this, 12));
+        line.addView(b, bl);
+        box.addView(line);
+        Runnable say = () -> {
+            t.setText(newsAsking ? "Đang hỏi bản mới…" : newsText);
+            b.setEnabled(!newsAsking);
+            b.setAlpha(newsAsking ? 0.5f : 1f);
+        };
+        b.setOnClickListener(v -> { askNews(); say.run(); });
+        if (!newsAsked) askNews();
+        say.run();
     }
 
-    private static String shortName(ModelPack m) {
-        return m == ModelPack.SENSEVOICE ? "SenseVoice" : m == ModelPack.VIET ? "Zipformer" : m == ModelPack.PARAKEET ? "Parakeet"
-                : m == ModelPack.NANO ? "Cohere Nano" : m == ModelPack.QWEN3 ? "Qwen3-ASR" : m == ModelPack.HYMT ? "Hy-MT3" : m.shortTitle();
+    private void askNews() {
+        if (newsAsking) return;
+        newsAsked = newsAsking = true;
+        ModelNews.ask(this, (ok, news) -> {
+            newsAsking = false;
+            String w = ModelNews.waiting(this);
+            newsText = !ok ? "Chưa hỏi được, anh kiểm tra mạng rồi thử lại."
+                    : w.isEmpty() ? "Các mô hình đã tải đều là bản mới nhất." : "Có bản mới: " + w;
+            if (!isFinishing()) build();
+        });
+    }
+
+    /** A small round button. */
+    private TextView pill(String text, int back, int ink) {
+        TextView b = Ui.text(this, text, 13, ink);
+        b.setGravity(android.view.Gravity.CENTER);
+        b.setMinHeight(Ui.dp(this, 36));
+        b.setPadding(Ui.dp(this, 14), 0, Ui.dp(this, 14), 0);
+        android.graphics.drawable.GradientDrawable bg = new android.graphics.drawable.GradientDrawable();
+        bg.setColor(back);
+        bg.setCornerRadius(Ui.dp(this, 18));
+        b.setBackground(new android.graphics.drawable.RippleDrawable(
+                android.content.res.ColorStateList.valueOf(0x33FFFFFF), bg, null));
+        return b;
+    }
+
+    /** The row's end becomes "Cập nhật": it downloads at once, the rest of the row opens the page. */
+    private void updateButton(LinearLayout row, ModelPack[] all) {
+        TextView b = pill("Cập nhật", getColor(R.color.accent), getColor(R.color.on_accent));
+        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(-2, -2);
+        lp.setMarginStart(Ui.dp(this, 10));
+        row.addView(b, lp);
+        b.setOnClickListener(v -> {
+            for (ModelPack m : all) if (!m.downloading() && m.update(this) != null) m.download(this);
+            build();
+        });
+    }
+
+    /** One model in one row: what for, and how it stands. */
+    private void modelRow(LinearLayout g, ModelPack m, String name, String use) {
+        boolean ready = m.ready(this), busy = m.downloading();
+        boolean news = !busy && m.update(this) != null;
+        String v = m.version(this);
+        LinearLayout row = Ui.row(this, m == ModelPack.HYMT ? R.drawable.ic_translate : R.drawable.ic_audio, v.isEmpty() ? name : name + " " + v,
+                busy ? m.summary(this) : use, news ? null : busy ? "Đang tải" : ready ? "Đã tải" : m.onDisk(this) > 0 ? "Tải dở" : m.shortSize(), false,
+                () -> openPage("model:" + m.id));
+        if (news) updateButton(row, new ModelPack[]{m});
+        Ui.addRow(this, g, row);
     }
 
     private void familyRow(LinearLayout g, String name, String use, String page, ModelPack[] all) {
@@ -687,8 +769,11 @@ public class SettingsActivity extends AppCompatActivity {
             if (m.downloading()) busy = m;
             else if (m.update(this) != null) news = true;
         }
-        Ui.addRow(this, g, Ui.row(this, R.drawable.ic_audio, name, busy != null ? busy.title + " · " + busy.summary(this) : use,
-                busy != null ? "Đang tải" : news ? "Cập nhật" : have + "/" + all.length + " gói", false, () -> openPage("model:" + page)));
+        news &= busy == null;
+        LinearLayout row = Ui.row(this, R.drawable.ic_audio, name, busy != null ? busy.title + " · " + busy.summary(this) : use,
+                news ? null : busy != null ? "Đang tải" : have + "/" + all.length + " gói", false, () -> openPage("model:" + page));
+        if (news) updateButton(row, all);
+        Ui.addRow(this, g, row);
     }
 
     /** One model (or a family of small ones): download, update, delete, and what it is. */

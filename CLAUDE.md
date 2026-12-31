@@ -12,7 +12,7 @@ Bản iOS nằm ở repo riêng PrimoGin/readerPM-iOS và làm trong phiên riê
 - Sau khi build: tự kiểm tra nếu làm được, rồi ghi rõ anh cần test gì, theo thứ tự.
 - Sau mỗi phần việc: cập nhật `HANDOFF.md`, kể cả phần trạng thái ở đầu file.
 - Không ghi API key, mật khẩu, token vào file; không nhờ anh gửi key trong chat. Khóa ký để ở GitHub Secrets.
-- Commit chưa build thì thêm `[skip ci]`.
+- Không cần `[skip ci]` trên `dev` (đẩy lên không build). Commit đem đi build không được có `[skip ci]`, nếu có thì GitHub sẽ không build.
 
 ## Dự án
 - App Android xem video đa năng cho anh dùng cá nhân (trước đây là PikPak Reader): PikPak, NAS, phụ đề, Telegram, tải video.
@@ -23,7 +23,7 @@ Bản iOS nằm ở repo riêng PrimoGin/readerPM-iOS và làm trong phiên riê
 - Anh không chia sẻ APK cho ai.
 
 ## Quy tắc cố định
-- Nhánh (sắp xếp lại ngày 2026-12-31): làm việc và `HANDOFF.md` nằm trên `dev` (thay cho claude/project-thread-4u05yu); bản build thử Android trên `test/android`; bản phát hành chính thức giữ trên `main`. Mặc định chỉ sửa trên `dev`. Chỉ đụng `test/android` khi anh nói "build thử" và `main` khi anh nói "phát hành". Cách đưa code từ `dev` sang hai nhánh đó: hỏi anh lần đầu rồi ghi vào `HANDOFF.md`.
+- Nhánh (sắp xếp lại ngày 2026-12-31): làm việc và `HANDOFF.md` nằm trên `dev` (thay cho claude/project-thread-4u05yu); bản build thử Android trên `test/android`; bản phát hành chính thức giữ trên `main`. Mặc định chỉ sửa trên `dev`. Chỉ đụng `test/android` khi anh nói "build thử" và `main` khi anh nói "phát hành". Cách đưa code từ `dev` sang hai nhánh đó: xem mục "Nhánh" ở đầu `HANDOFF.md`. Phiên tự tạo nhánh `claude/...` thì đưa code về `dev`, vì nhánh đó không build được bản thử.
 - Khi build bản iOS (repo readerPM-iOS): ghi ghi chú cập nhật và giữ 3 bản đánh số mới nhất (build 4 xóa build 1).
 - yt-dlp của bản iOS vào build 5.
 - Mạng Wi-Fi công ty của anh có thể chặn một số trang; thử lại ở Wi-Fi nhà trước khi kết luận app lỗi.

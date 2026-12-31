@@ -50,8 +50,8 @@ final class AutoSubUi {
 
         private void first() {
             m.item(R.drawable.ic_block, 0, "Tắt phụ đề AI", null, current == null, false, () -> set.on(null));
-            if (pikpak) row(R.drawable.ic_cloud, "PikPak nghe và dịch", null, "vi");
-            row(R.drawable.ic_phone, "Máy nghe rồi dịch", null, AutoSub.TO_VI);
+            if (pikpak) row(R.drawable.ic_cloud, "PikPak dịch sang tiếng Việt", null, "vi");
+            row(R.drawable.ic_phone, "Máy dịch sang tiếng Việt", null, AutoSub.TO_VI);
             m.divider();
             m.page(R.drawable.ic_audio, "Máy nghe bằng", earName(), this::ears);
             m.page(R.drawable.ic_translate, "Dịch bằng", mtName(), this::translators);
@@ -125,7 +125,7 @@ final class AutoSubUi {
         private void more() {
             m.back("Thêm", this::first);
             row(R.drawable.ic_subtitles, "Chỉ hiện tiếng gốc", null, AutoSub.ORIGINAL);
-            row(R.drawable.ic_translate, "Dịch sang tiếng Anh", null, AutoSub.TO_EN);
+            row(R.drawable.ic_translate, "Máy dịch sang tiếng Anh", null, AutoSub.TO_EN);
             row(R.drawable.ic_subtitles, "Phim nói tiếng Việt", "Hiện lời nói thành chữ", AutoSub.VIET);
             row(R.drawable.ic_cc, "Dịch phụ đề đang xem", "Sang tiếng Việt · file ở nút CC, hoặc trong phim", AutoSub.SUB_VI);
             row(R.drawable.ic_cc, "Dịch phụ đề đang xem", "Sang tiếng Anh", AutoSub.SUB_EN);

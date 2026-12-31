@@ -103,11 +103,20 @@ public class VlcPlayerActivity extends AppCompatActivity {
         aiText.setVisibility(View.GONE);
         android.widget.FrameLayout.LayoutParams al = new android.widget.FrameLayout.LayoutParams(-2, -2,
                 android.view.Gravity.BOTTOM | android.view.Gravity.CENTER_HORIZONTAL);
-        al.bottomMargin = dp * 72;
+        al.bottomMargin = dp * 12;
         al.leftMargin = al.rightMargin = dp * 24;
         ((android.widget.FrameLayout) findViewById(R.id.root)).addView(aiText, 1, al);
-        aiBottom = al.bottomMargin;
-        aiText.post(() -> SubLook.place(aiText, 18, aiBottom));
+        aiText.post(this::place);
+        View root = findViewById(R.id.root);
+        root.addOnLayoutChangeListener((v, l, t, r, b, ol, ot, or, ob) -> { if (b - t != ob - ot || r - l != or - ol) aiText.post(this::place); });
+        // the buttons come and go in many places here: showing or hiding them always lays the screen out again
+        root.getViewTreeObserver().addOnGlobalLayoutListener(() -> {
+            int now = controls.getVisibility() == View.VISIBLE ? dp * 72 : 0;
+            if (now == bar) return;
+            bar = now;
+            SubLook.raise(aiText, bar);
+            deck.bar(bar);
+        });
         deck = new SubDeck(this, findViewById(R.id.root), 1, deckHost);
         swapBtn = new TextView(this);
         swapBtn.setText("Đổi A / B");
@@ -1256,7 +1265,14 @@ public class VlcPlayerActivity extends AppCompatActivity {
     private boolean aiWords;
     /** The film's subtitle track put away while a file or the AI's words show (-2: none was). */
     private int spuHidden = -2;
-    private int aiBottom;
+    /** What the buttons take at the bottom now; -1 before the first look. */
+    private int bar = -1;
+
+    private void place() {
+        SubLook.place(aiText, 18);
+        SubLook.raise(aiText, Math.max(0, bar));
+    }
+
     /** The subtitle track to choose again once the film opened again (-2: none). */
     private int spuWanted = -2;
     private final Runnable restyle = () -> {
@@ -1276,7 +1292,7 @@ public class VlcPlayerActivity extends AppCompatActivity {
         }
 
         @Override public void lookChanged() {
-            SubLook.place(aiText, 18, aiBottom);
+            place();
             deck.look();
             // the film's own subtitles: VLC takes a new size only when it opens, so it opens again at the same place
             handler.removeCallbacks(restyle);

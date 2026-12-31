@@ -1193,9 +1193,13 @@ final class AutoSub implements SubEngine {
         }
     }
 
+    /** Where the voice is in the line heard now: tells when each part of it is said. */
+    private LineCut.Voice voice;
+
     /** One line of sound becomes words. {@code said}: its length without the sound around it. */
     private void hearLine(float[] heard, long st, long en, int said) {
         if (para || "haas".equals(alt)) heard = louder(heard);
+        voice = LineCut.voice(heard, Math.min(PAD, Math.max(0, heard.length - said)), said);
         if (tiny != null) {
             if (viet || !"ja".equals(heardLang)) addLines(tiny.hear(heard), viet ? "vi" : heardLang, st, en);
             else hearTalk(heard, st, en, said);
@@ -1242,6 +1246,7 @@ final class AutoSub implements SubEngine {
                 if (t != null && !t.isEmpty()) parts.add(new TalkCut.Part(at[i], at[i + 1], t));
             }
             if (TalkCut.better(whole == null ? "" : whole, parts)) {
+                voice = null;       // each piece has its own time
                 long zero = st - Math.min(PAD, Math.max(0, heard.length - said)) * 1000L / RATE;    // the sound around the line
                 for (TalkCut.Part p : TalkCut.lines(parts)) {
                     long a = Math.max(st, zero + p.from * 1000L / RATE), b = Math.min(en, zero + p.to * 1000L / RATE);
@@ -1360,23 +1365,20 @@ final class AutoSub implements SubEngine {
         String sp = spoken == null ? "" : spoken.replaceAll("[<|>]", "");
         if (HeardText.sounds(t) && Prefs.aiSkipSounds(ctx)) return;
         t = HeardText.tidy(t);
-        List<String> parts = split(t);
-        int total = 0;
-        for (String p : parts) total += p.length();
-        long at = s, now = posMs;
+        List<String> parts = LineCut.split(t, voice == null ? e - s : voice.ms());
+        long[][] when = LineCut.times(parts, s, e, voice);
+        long now = posMs;
         synchronized (this) {
             for (int i = 0; i < parts.size(); i++) {
                 String p = parts.get(i);
-                long len = (e - s) * p.length() / Math.max(1, total);
                 Line l = new Line();
-                l.start = at;
-                l.end = i == parts.size() - 1 ? e : at + len;
+                l.start = when[i][0];
+                l.end = when[i][1];
                 l.text = p;
                 l.spoken = sp;
                 if (!lang.isEmpty() && lang.equals(sp)) l.setTr(lang, "");      // spoken in it already: shown as it is
                 l.added = System.currentTimeMillis();
                 l.shownAt = ahead ? -1 : now;
-                at = l.end;
                 insert(l);
             }
             dirty = true;
@@ -1394,36 +1396,6 @@ final class AutoSub implements SubEngine {
         if (s.isEmpty()) return s;
         int cp = s.codePointAt(0);
         return new String(Character.toChars(Character.toUpperCase(cp))) + s.substring(Character.charCount(cp));
-    }
-
-    /** Long lines are cut at punctuation, so a subtitle stays readable. */
-    private static List<String> split(String t) {
-        List<String> out = new ArrayList<>();
-        boolean cjk = false;
-        for (int i = 0; i < t.length() && !cjk; i++) cjk = Character.UnicodeScript.of(t.charAt(i)) == Character.UnicodeScript.HAN
-                || Character.UnicodeScript.of(t.charAt(i)) == Character.UnicodeScript.HIRAGANA
-                || Character.UnicodeScript.of(t.charAt(i)) == Character.UnicodeScript.KATAKANA
-                || Character.UnicodeScript.of(t.charAt(i)) == Character.UnicodeScript.HANGUL;
-        int max = cjk ? 24 : 46, min = cjk ? 8 : 16;
-        if (t.length() <= max) { out.add(t); return out; }
-        StringBuilder cur = new StringBuilder();
-        for (int i = 0; i < t.length(); i++) {
-            char ch = t.charAt(i);
-            cur.append(ch);
-            boolean punct = "。！？!?.,，、;；".indexOf(ch) >= 0;
-            boolean space = !cjk && ch == ' ' && cur.length() >= max;
-            if ((punct && cur.length() >= min) || space || (cjk && cur.length() >= max + 6)) {
-                out.add(cur.toString().trim());
-                cur.setLength(0);
-            }
-        }
-        if (cur.toString().trim().length() > 0) {
-            if (!out.isEmpty() && cur.toString().trim().length() < min / 2) {
-                String last = out.remove(out.size() - 1);
-                out.add((last + (cjk ? "" : " ") + cur.toString().trim()).trim());
-            } else out.add(cur.toString().trim());
-        }
-        return out;
     }
 
     // ------------------------------------------------------------------ lines and heard parts (synchronized)

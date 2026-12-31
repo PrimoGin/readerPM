@@ -9,7 +9,7 @@ Tài liệu bàn giao cho phiên làm việc sau. Viết ngày 16/12/2026, cập
 ## 0. Bắt đầu ở đây (cập nhật 26/12/2026 12:55) – đọc trước nhất
 
 ### ▶ Trạng thái mới nhất (26/12/2026 18:40) – đọc cái này trước
-- **31/12 trưa: Sơn thử được một phần, kết quả ở 15cp.** Haas-ja v1.5 chạy tốt. Còn 4 lỗi giao diện và phụ đề đang chờ anh chọn cách sửa.
+- **31/12 trưa: Sơn thử được một phần, kết quả ở 15cp.** Haas-ja v1.5 chạy tốt. 4 lỗi giao diện và phụ đề đã sửa ở 15cq, đang build.
 - **31/12 Bản thử hiện tại (tag `test`):** run `52890137421`, commit `64f2883`, arm64 97.539.169 B, cùng chứng chỉ; số bản vẫn 4.9.1/57 (tải cài tay). Gồm 15cn và 15co (giao diện gọn). **Chờ Sơn thử:** hình các trang mới, Haas-ja v1.5 trên phim ở 15cj, tai nghe và cuộc gọi, lặp đoạn, phụ đề của trang. Chưa vào `main`.
 - **30/12 22:34 Bản thử trước:** run `52781230941`, commit `bb467d9`, arm64 97.534.301 B, cùng chứng chỉ; số bản vẫn 4.9.1/57 (tải cài tay). Thêm 15cm. File mô hình v1.5 trên kho đã tải lại: đúng sha256, chạy được bằng sherpa 2.0.4 trên Linux. **Sơn thử sáng 31/12:** cập nhật Haas-ja và nghe lại phim ở 15cj rồi so với Cohere; còn tai nghe và cuộc gọi, lặp đoạn, phụ đề của trang. Chưa vào `main`.
 - **30/12 20:44 Bản thử trước:** run `52762101240`, commit `671ed41`, arm64 97.499.789 B, cùng chứng chỉ; số bản vẫn 4.9.1/57 (tải cài tay). Thêm TinyASR nghe từng mẩu (15ck). Sơn đã thử, kết quả ở cuối 15ck: khá hơn nhưng còn kém Cohere. Còn chờ thử tai nghe và cuộc gọi, lặp đoạn, phụ đề của trang. Chưa vào `main`.
@@ -1339,6 +1339,20 @@ Mã 15cd vẫn cần SenseVoice cho phim nước ngoài (khoảng 12 câu đầu
   khoảng 25 % chiều cao. File phụ đề và phụ đề trong phim thì 8 %. CHƯA SỬA, đang chờ anh chọn.
 - **`AutoSub.split`** cắt cứng ở 30 chữ khi câu Nhật không có dấu, nên đứt giữa từ ("プ/レイ", "見た/い") và có dòng bắt đầu bằng "。". Dòng dài nhất 16 giây. CHƯA SỬA.
 - Menu AI: "PikPak nghe và dịch" là dịch sang tiếng Việt (`target` "vi") nhưng tên không nói. Màn ngang: dòng "Thêm" nằm dưới mép, không có dấu hiệu cuộn. CHƯA SỬA.
+
+### 15cq. Bốn mục sửa sau 15cp (31/12, Sơn: "Làm cả 4 rồi build")
+
+1. **"Sát đáy" là sát đáy:** `SubLook.foot(h)` = 3 % chiều cao, dùng chung cho chữ AI, file phụ đề (`SubDeck`) và phụ đề trong phim (ExoPlayer), cả hai trình phát.
+   Khi nút của trình phát hiện, `SubLook.raise(view, bar)` đẩy chữ lên trên thanh tua (ExoPlayer 90 dp, VLC 72 dp) bằng translationY, nút ẩn thì về chỗ. Phụ đề do chính VLC vẽ không nhích được.
+   Xoay màn hình thì chữ được đặt lại (trước đây chữ AI không theo).
+2. **Tên:** "PikPak dịch sang tiếng Việt", "Máy dịch sang tiếng Việt", "Máy dịch sang tiếng Anh".
+3. **`PopMenu`** (mọi menu nổi): thiếu chỗ thì dòng thấp lại còn 38 dp (`tighter`), rồi thẻ nhích lên che một phần nút neo nếu nhờ vậy mà đủ; vẫn thiếu thì cuộn, mép có dòng khuất thì mờ dần.
+4. **`LineCut.java`** thay `AutoSub.split`: câu Nhật, Trung, Hàn cắt ở dấu, rồi ở chỗ hết cụm từ (hiragana sang kanji/katakana, đuôi です, けど, から...), không cắt giữa katakana, số, chữ Latin.
+   Nói chậm thì dòng ngắn hơn (khoảng 6 giây tiếng nói). Giờ của từng dòng chia theo chỗ có tiếng nói (`Voice`), bỏ khoảng lặng; không biết thì chia theo số chữ như cũ. Tiếng viết có dấu cách: cách cắt giữ nguyên.
+   Bài thử: `tools/tests/linecut/RunLine.java` (biên dịch cùng `LineCut.java`; thêm đường dẫn .srt để xem trên câu thật). Trên file Haas-ja của Sơn: hết đứt giữa từ, dòng dài nhất 16 → 8,3 giây khi chưa có âm thanh để tính khoảng lặng.
+   Phụ đề đã nghe trước bản này giữ dòng cũ (không đổi khoá cache); chỉ phần nghe mới có cách cắt mới.
+
+Chưa thấy trên máy thật.
 
 ## 16. PlayerM: trình phát cho máy tính (Windows), dự án mới (19/12/2026, đang bàn, chưa có mã)
 - **Sơn chốt (12:29–12:32):** làm một trình phát cho máy tính có (a) phụ đề AI theo các mô hình như readerPM, (b) phát phim từ NAS SMB, (c) phát phim PikPak, đăng nhập bằng ô nhỏ trong menu **Sửa** của trình phát. Máy của Sơn chạy **Windows**. Tách **repo mới** (Sơn tạo, gợi ý tên `PrimoGin/PlayerM`, private). Tên app: **PlayerM**.

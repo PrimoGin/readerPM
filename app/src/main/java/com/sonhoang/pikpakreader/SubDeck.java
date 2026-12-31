@@ -217,8 +217,17 @@ final class SubDeck {
         }
         if (two) viewB.setTextColor(SubLook.color(act) == 0xFFFFE45C ? 0xFFFFFFFF : 0xFFFFE45C);
         FrameLayout.LayoutParams lp = (FrameLayout.LayoutParams) box.getLayoutParams();
-        lp.bottomMargin = Math.round(h * 0.08f) + h * SubLook.lift(act) / 100;
+        lp.bottomMargin = SubLook.foot(h) + h * SubLook.lift(act) / 100;
         box.setLayoutParams(lp);
+        SubLook.raise(box, bar);
+    }
+
+    private int bar;
+
+    /** The player's buttons show and take {@code px} at the bottom; 0: they are away. */
+    void bar(int px) {
+        bar = px;
+        SubLook.raise(box, bar);
     }
 
     void swap() {

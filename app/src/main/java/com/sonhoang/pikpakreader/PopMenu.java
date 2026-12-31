@@ -62,6 +62,9 @@ public class PopMenu {
         scroll = new android.widget.ScrollView(a);
         scroll.setVerticalScrollBarEnabled(true);
         scroll.setScrollbarFadingEnabled(true);
+        // rows fade at an edge with more behind it: in a low window nothing else says that the menu goes on
+        scroll.setVerticalFadingEdgeEnabled(true);
+        scroll.setFadingEdgeLength((int) (36 * d));
         scroll.setOverScrollMode(View.OVER_SCROLL_IF_CONTENT_SCROLLS);
         scroll.addView(inner, new FrameLayout.LayoutParams(-1, -2));
         card.addView(scroll, new FrameLayout.LayoutParams(-1, -2));
@@ -244,6 +247,17 @@ public class PopMenu {
 
     private int width() { return (int) Math.min(300 * d, a.getResources().getDisplayMetrics().widthPixels - 24 * d); }
 
+    /** Lower rows, so more of them fit; gives the card's new height. */
+    private int tighter(int w) {
+        for (View r : rows) {
+            r.setMinimumHeight((int) (38 * d));
+            r.setPadding(r.getPaddingLeft(), (int) (2 * d), r.getPaddingRight(), (int) (2 * d));
+        }
+        card.measure(View.MeasureSpec.makeMeasureSpec(w, View.MeasureSpec.EXACTLY),
+                View.MeasureSpec.makeMeasureSpec(0, View.MeasureSpec.UNSPECIFIED));
+        return card.getMeasuredHeight();
+    }
+
     /** Where the window goes and how tall the card is for the rows it has now: x, y, height. */
     private int[] place() {
         int w = width(), m = (int) (12 * d);
@@ -255,7 +269,8 @@ public class PopMenu {
         anchor.getLocationInWindow(loc);
         int screenH = anchor.getRootView().getHeight();
         int room = above ? loc[1] - 2 * m : screenH - (loc[1] + anchor.getHeight()) - 2 * m;
-        boolean whole = room < Math.min(want, (int) (260 * d));
+        if (want > room) want = tighter(w);     // a phone lying down
+        boolean whole = room < Math.min(want, (int) (260 * d)) || want > room && want <= screenH - 2 * m;
         int maxH = whole ? screenH - 2 * m : room;
         int cardH = Math.min(want, Math.max((int) (120 * d), maxH));
         int sw = a.getResources().getDisplayMetrics().widthPixels;

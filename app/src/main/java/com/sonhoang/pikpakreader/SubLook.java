@@ -169,11 +169,21 @@ final class SubLook {
         tv.setVisibility(on ? View.VISIBLE : View.GONE);
     }
 
-    /**
-     * Size and height of the app's own subtitle view. {@code baseSp}: its usual size; {@code baseBottom}: its usual
-     * distance from the bottom, in pixels.
-     */
-    static void place(TextView tv, float baseSp, int baseBottom) {
+    /** How far "Sát đáy" is from the edge of a picture {@code h} high: the same for every subtitle in both players. */
+    static int foot(int h) { return Math.round(h * 0.03f); }
+
+    /** While the player's buttons show, words that would lie under them ({@code bar} pixels) stand above; 0: back down. */
+    static void raise(View v, int bar) {
+        if (v == null || !(v.getLayoutParams() instanceof ViewGroup.MarginLayoutParams)) return;
+        float y = -Math.max(0, bar - ((ViewGroup.MarginLayoutParams) v.getLayoutParams()).bottomMargin);
+        v.animate().cancel();
+        if (v.getTranslationY() == y) return;
+        if (v.getVisibility() != View.VISIBLE || Fx.reduced(v.getContext())) v.setTranslationY(y);
+        else v.animate().translationY(y).setDuration(180).start();
+    }
+
+    /** Size and height of the app's own subtitle view. {@code baseSp}: its usual size. */
+    static void place(TextView tv, float baseSp) {
         if (tv == null) return;
         Context c = tv.getContext();
         if (tv instanceof SubText) ((SubText) tv).style();
@@ -183,7 +193,7 @@ final class SubLook {
         if (lp instanceof ViewGroup.MarginLayoutParams) {
             View parent = (View) tv.getParent();
             int h = parent != null && parent.getHeight() > 0 ? parent.getHeight() : c.getResources().getDisplayMetrics().heightPixels;
-            ((ViewGroup.MarginLayoutParams) lp).bottomMargin = baseBottom + h * lift(c) / 100;
+            ((ViewGroup.MarginLayoutParams) lp).bottomMargin = foot(h) + h * lift(c) / 100;
             tv.setLayoutParams(lp);
         }
     }

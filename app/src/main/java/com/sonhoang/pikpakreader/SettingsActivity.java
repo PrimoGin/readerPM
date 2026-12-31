@@ -539,8 +539,8 @@ public class SettingsActivity extends AppCompatActivity {
                 "Để app thấy cả file phụ đề anh tự chép vào thư mục trên", null, false, () -> LocalFilesActivity.openAllFiles(this)));
         note("Mở phim là trình phát tự lấy phụ đề trong thư mục này theo mã phim hoặc tên phim. File .srt, .ass, .vtt anh tự chép vào "
                 + "cũng dùng được: đặt tên có mã phim (HMN-637 abc.srt) hoặc trùng tên phim.");
-        note("Trong trình phát (ExoPlayer hoặc VLC) bấm nút AI để bật: \"PikPak nghe và dịch\" dùng máy chủ PikPak, "
-                + "\"Máy nghe rồi dịch\" dùng mô hình đã tải ở đây.");
+        note("Trong trình phát (ExoPlayer hoặc VLC) bấm nút AI để bật: \"PikPak dịch sang tiếng Việt\" dùng máy chủ PikPak, "
+                + "\"Máy dịch sang tiếng Việt\" dùng mô hình đã tải ở đây.");
     }
 
     private void subPikpakPage() {
@@ -548,7 +548,7 @@ public class SettingsActivity extends AppCompatActivity {
                 + "Cần tài khoản PikPak Premium; mỗi tháng có hạn mức theo phút, trình phát hiện phần còn lại khi bật.");
         LinearLayout g = group();
         Ui.addRow(this, g, Ui.row(this, R.drawable.ic_play, "Cách bật",
-                "Mở một phim trong PikPak, bấm nút AI, chọn PikPak nghe và dịch; giữ tiếng gốc hoặc dịch tiếng Anh thì ở mục Thêm",
+                "Mở một phim trong PikPak, bấm nút AI, chọn PikPak dịch sang tiếng Việt; giữ tiếng gốc hoặc dịch tiếng Anh thì ở mục Thêm",
                 null, false, null));
         Ui.addRow(this, g, Ui.row(this, R.drawable.ic_info, "Dữ liệu mạng",
                 "Gửi tiếng phim lên PikPak khoảng 115 MB mỗi giờ phim · chỉ dùng cho phim trong PikPak", null, false, null));

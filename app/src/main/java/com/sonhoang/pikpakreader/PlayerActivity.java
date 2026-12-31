@@ -153,9 +153,8 @@ public class PlayerActivity extends AppCompatActivity {
         aiText.setVisibility(View.GONE);
         android.widget.FrameLayout.LayoutParams al = new android.widget.FrameLayout.LayoutParams(-2, -2,
                 android.view.Gravity.BOTTOM | android.view.Gravity.CENTER_HORIZONTAL);
-        al.setMargins(mp * 3, 0, mp * 3, mp * 9);
+        al.setMargins(mp * 3, 0, mp * 3, mp * 2);
         root.addView(aiText, al);
-        aiBottom = mp * 9;
         // the film's own words in the same letters: Android's SubtitleView has only an outline or a shadow
         filmText = new SubText(this);
         filmText.setPadding(mp, mp / 2, mp, mp / 2);
@@ -171,6 +170,7 @@ public class PlayerActivity extends AppCompatActivity {
         swapBtn.setOnClickListener(v -> deck.swap());
         tools.addView(swapBtn, toolLp(mp));
         aiText.post(this::applyLook);
+        root.addOnLayoutChangeListener((v, l, t, r, b, ol, ot, or, ob) -> { if (b - t != ob - ot || r - l != or - ol) aiText.post(this::applyLook); });
         android.widget.ImageView lock = new android.widget.ImageView(this);
         lock.setImageResource(R.drawable.ic_lock);
         lock.setImageTintList(android.content.res.ColorStateList.valueOf(0xFFFFFFFF));
@@ -208,6 +208,8 @@ public class PlayerActivity extends AppCompatActivity {
                 lock.postDelayed(() -> { if (gestures.isLocked()) lock.animate().alpha(0.25f).setDuration(400).start(); }, 2000)).start());
         final View linkRef = linkView;
         view.setControllerVisibilityListener((PlayerView.ControllerVisibilityListener) vis -> {
+            bar = vis == View.VISIBLE ? mp * 9 : 0;
+            raise();
             if (gestures.isLocked()) return;
             tools.setVisibility(vis);
             loop.button.setVisibility(vis);
@@ -856,7 +858,15 @@ public class PlayerActivity extends AppCompatActivity {
                 : "Đã bật phụ đề trên máy · câu hiện sau lời nói một chút", Toast.LENGTH_LONG).show();
     }
 
-    private int aiBottom;
+    /** What the player's own buttons take at the bottom now. */
+    private int bar;
+
+    private void raise() {
+        SubLook.raise(aiText, bar);
+        SubLook.raise(filmText, bar);
+        if (deck != null) deck.bar(bar);
+    }
+
 
     private String aiKey() {
         return SubLook.key(AutoSub.filmKey(url, fileId != null && !fileId.isEmpty() ? fileId : url), "ai:" + aiTarget);
@@ -888,14 +898,13 @@ public class PlayerActivity extends AppCompatActivity {
 
     /** Size and height for the app's own subtitles and ExoPlayer's (the film's own, a file). */
     private void applyLook() {
-        SubLook.place(aiText, 18, aiBottom);
+        SubLook.place(aiText, 18);
         if (filmText != null) {
             android.util.DisplayMetrics dm = getResources().getDisplayMetrics();
             int h = view != null && view.getHeight() > 0 ? view.getHeight() : dm.heightPixels;
-            // as big and as high as ExoPlayer has them: parts of the screen's height
+            // as big as ExoPlayer has them: a part of the screen's height
             float px = Math.min(h, dm.widthPixels) * androidx.media3.ui.SubtitleView.DEFAULT_TEXT_SIZE_FRACTION;
-            SubLook.place(filmText, px / android.util.TypedValue.applyDimension(android.util.TypedValue.COMPLEX_UNIT_SP, 1, dm),
-                    Math.round(h * androidx.media3.ui.SubtitleView.DEFAULT_BOTTOM_PADDING_FRACTION));
+            SubLook.place(filmText, px / android.util.TypedValue.applyDimension(android.util.TypedValue.COMPLEX_UNIT_SP, 1, dm));
             filmText.setMaxLines(6);
         }
         androidx.media3.ui.SubtitleView sv = view != null ? view.getSubtitleView() : null;
@@ -908,8 +917,9 @@ public class PlayerActivity extends AppCompatActivity {
                             : androidx.media3.ui.CaptionStyleCompat.EDGE_TYPE_NONE,
                     0xFF000000, SubLook.face(this)));
             sv.setFractionalTextSize(androidx.media3.ui.SubtitleView.DEFAULT_TEXT_SIZE_FRACTION * SubLook.size(this) / 100f);
-            sv.setBottomPaddingFraction(androidx.media3.ui.SubtitleView.DEFAULT_BOTTOM_PADDING_FRACTION + SubLook.lift(this) / 100f);
+            sv.setBottomPaddingFraction(0.03f + SubLook.lift(this) / 100f);
         }
+        raise();
     }
 
     private final SubAdjust.Host adjust = new SubAdjust.Host() {

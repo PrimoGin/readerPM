@@ -6,7 +6,7 @@ Cập nhật file này mỗi khi đổi mô hình. Việc hẹn giờ "Dò bản
 |---|---|---|
 | Bộ chạy sherpa-onnx | 2.0.4 | github.com/k2-fsa/sherpa-onnx |
 | SenseVoice (Trung, Anh, Nhật, Hàn, Quảng Đông) | int8 2024-07-17 | sherpa-onnx, release `asr-models` |
-| Zipformer tiếng Việt | int8 2025-04-20 | sherpa-onnx |
+| Nghe tiếng Việt | BKAI bkai-gipformer int8 `130795a` (qua "Cập nhật"; trong mã app còn Zipformer 2025-04-20) | huggingface.co/bkai-foundation-models/bkai-gipformer-rs |
 | Parakeet Ultra (Anh, châu Âu) | int8, 0.6b-ultra | sherpa-onnx, moondream/parakeet-ultra |
 | Haas-ja (Nhật) | v1.5, 4 bit, kiểu "intended" | sherpa-onnx, third-intelligence/Haas-ja-v1.5 |
 | Cohere Transcribe Nano (14 tiếng) | 2.0, int8, bọc lại | sherpa-onnx, CohereLabs |
@@ -21,7 +21,6 @@ Cập nhật file này mỗi khi đổi mô hình. Việc hẹn giờ "Dò bản
 ## Đã biết, bỏ qua
 - Kanaria v1.0 (Parakeet Inc, tiếng Nhật): ngang Haas-ja v1.0, nhanh hơn, nhưng sherpa-onnx chưa chạy được. Nhắc lại khi sherpa-onnx hỗ trợ.
 - SenseVoice 2025-09-09, Parakeet Redux: có trong sherpa-onnx, chưa đo, chưa có lý do đổi.
-- **BKAI `bkai-gipformer-rs`** (tra 31/12/2026): chỉ tiếng Việt, Zipformer 68,6M, int8 79 MB (có bản ONNX), chữ thường không dấu câu, CC BY-NC (chỉ dùng phi thương mại). **Đã đo 31/12: hơn Zipformer đang dùng ở cả 6 bộ thử, chạy thẳng bằng sherpa-onnx 2.0.4, thay được qua `ci/models.json`** (HANDOFF 15cr). Chờ Sơn chọn.
 - **Whisper large-v3 / turbo** (tra 31/12/2026): sherpa-onnx chạy được, nhưng int8 khoảng 1,8 GB / 1 GB, luôn tính cửa sổ 30 giây, hay bịa chữ ở đoạn im. Không đưa vào máy. Có thể gọi qua Groq (khoá đã có trong app): chưa làm, chờ Sơn chọn. Đã đo 31/12 (HANDOFF 15cr): tiếng Nhật nói dồn thì turbo hơn Haas-ja, tiếng Việt thì kém, hay bịa chữ ở tiếng cười, tiếng thở.
 - **Qwen3-ASR 1.7B:** app dùng bản 0.6B. Bản lớn đúng hơn nhưng nén 8 bit khoảng 2,5 GB: quá nặng cho điện thoại.
 - llama.cpp ra bản liên tục: chỉ đổi khi mô hình dịch mới cần.
@@ -30,11 +29,12 @@ Cập nhật file này mỗi khi đổi mô hình. Việc hẹn giờ "Dò bản
 **Cùng kiểu với bản đang dùng** (cùng tên file trong máy, app không phải sửa mã): không cần dựng app.
 1. Thử, đo, hỏi Sơn.
 2. Thêm bước CI chép file lên release `asr-models` (tên file mới, đừng đè tên cũ), kiểm sha256.
+   Chạy riêng phần này, không dựng app: workflow `build.yml` với `chi_mo_hinh=true` (HANDOFF 15cs).
 3. Ghi vào `ci/models.json`; CI kiểm bằng `tools/check_models_json.py` rồi tải lên. App đọc khi mở Cài đặt › Phụ đề (tối đa 2 lần mỗi ngày) và hiện nút "Cập nhật".
 ```json
 {"v": 1, "packs": {"haas": {"n": 3, "name": "v1.6", "app": 58, "size": "khoảng 335 MB", "note": "đúng hơn khi ồn",
   "parts": [{"asset": "haas-ja-v1.6-decoder.int8.onnx", "local": "decoder.int8.onnx", "size": 1, "sha256": "…", "gz": false, "transfer": 1}]}}}
 ```
-`n` phải lớn hơn bản trong app (Haas-ja v1.5 là 2, các mô hình khác là 1). `app` là versionCode thấp nhất chạy được. `parts` phải đủ mọi file, kể cả file không đổi. `size` là cỡ sau khi giải nén gz, `transfer` là cỡ tải.
+`n` phải lớn hơn bản trong app (Haas-ja v1.5 là 2, gói `vi` là 1 trong mã và 2 trong danh sách, các mô hình khác là 1). `app` là versionCode thấp nhất chạy được. `parts` phải đủ mọi file, kể cả file không đổi. `size` là cỡ sau khi giải nén gz, `transfer` là cỡ tải.
 
 **Khác kiểu:** sửa `ModelPack` (thêm `Edition`), `AutoSub.makeAlt`, rồi dựng app.

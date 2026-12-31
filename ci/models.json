@@ -1,4 +1,54 @@
 {
-  "v": 1,
-  "packs": {}
+ "v": 1,
+ "packs": {
+  "vi": {
+   "n": 2,
+   "name": "BKAI",
+   "app": 57,
+   "size": "khoảng 80 MB",
+   "note": "của Đại học Bách khoa Hà Nội, nghe đúng hơn · phi thương mại (CC BY-NC 4.0)",
+   "parts": [
+    {
+     "asset": "silero_vad.onnx",
+     "local": "silero_vad.onnx",
+     "size": 643854,
+     "sha256": "9e2449e1087496d8d4caba907f23e0bd3f78d91fa552479bb9c23ac09cbb1fd6",
+     "gz": false,
+     "transfer": 643854
+    },
+    {
+     "asset": "vi-bkai-tokens.txt",
+     "local": "tokens.txt",
+     "size": 25847,
+     "sha256": "f536d03c2e95ebd2930cf0abec88e823bd17d3c1933da7ae6a82db3b80605e15",
+     "gz": false,
+     "transfer": 25847
+    },
+    {
+     "asset": "vi-bkai-decoder.onnx",
+     "local": "decoder.onnx",
+     "size": 5165084,
+     "sha256": "ecd49517e26990ed6160a9963d1d86b383b8cf7afc754b6af06e838c1621ee63",
+     "gz": false,
+     "transfer": 5165084
+    },
+    {
+     "asset": "vi-bkai-joiner.int8.onnx",
+     "local": "joiner.int8.onnx",
+     "size": 1033483,
+     "sha256": "b513b1c6737d8f311cf7eb4b656dc16ee5ea1d1289e054540486e8b3906de0e4",
+     "gz": false,
+     "transfer": 1033483
+    },
+    {
+     "asset": "vi-bkai-encoder.int8.onnx",
+     "local": "encoder.int8.onnx",
+     "size": 72828389,
+     "sha256": "1b496ddb5e9a6b25b05820c567a75e54067988fd3925b6fbe69cd94d042ffa29",
+     "gz": false,
+     "transfer": 72828389
+    }
+   ]
+  }
+ }
 }

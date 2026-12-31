@@ -9,7 +9,7 @@ Tài liệu bàn giao cho phiên làm việc sau. Viết ngày 16/12/2026, cập
 ## 0. Bắt đầu ở đây (cập nhật 26/12/2026 12:55) – đọc trước nhất
 
 ### ▶ Trạng thái mới nhất (26/12/2026 18:40) – đọc cái này trước
-- **31/12 13:40: đã đo Whisper và BKAI (15cr), chưa đổi app.** BKAI hơn mô hình tiếng Việt đang dùng ở cả 6 bộ thử. Chờ Sơn chọn.
+- **31/12 13:40: đã đo Whisper và BKAI (15cr), chưa đổi app.** BKAI hơn mô hình tiếng Việt đang dùng ở cả 6 bộ thử: Sơn chọn đổi, **đã đưa lên qua nút "Cập nhật" (15cs)**. Whisper để sau.
 - **31/12 trưa, bản thử hiện tại (tag `test`):** run `52903323218`, commit `be64ddc`, arm64 97.541.749 B, cùng chứng chỉ; số bản vẫn 4.9.1/57. Thêm 15cq. **Chờ Sơn thử:** chữ sát đáy, menu AI nằm ngang, ngắt câu ở đoạn nghe mới, tai nghe và cuộc gọi, lặp đoạn, phụ đề của trang. Chưa vào `main`.
 - **31/12 trưa: Sơn thử được một phần, kết quả ở 15cp.** Haas-ja v1.5 chạy tốt. 4 lỗi giao diện và phụ đề đã sửa ở 15cq.
 - **31/12 09:59 Bản thử trước:** run `52890137421`, commit `64f2883`, arm64 97.539.169 B, cùng chứng chỉ; số bản vẫn 4.9.1/57 (tải cài tay). Gồm 15cn và 15co (giao diện gọn). **Chờ Sơn thử:** hình các trang mới, Haas-ja v1.5 trên phim ở 15cj, tai nghe và cuộc gọi, lặp đoạn, phụ đề của trang. Chưa vào `main`.
@@ -1386,6 +1386,14 @@ Chưa thấy trên máy thật.
 - Lần đo Nano đầu tiên bỏ trống nhiều câu là lỗi mã đo (gói Python không đọc được mã nửa chữ), không phải lỗi app.
 
 **Chờ Sơn chọn:** BKAI (qua "Cập nhật"), Whisper turbo qua Groq.
+
+### 15cs. Mô hình tiếng Việt BKAI qua nút "Cập nhật" (31/12/2026, Sơn chọn A). Không dựng app
+
+- Lên release `asr-models`: `vi-bkai-{tokens.txt,decoder.onnx,joiner.int8.onnx,encoder.int8.onnx,LICENSE.txt}`, nguyên gốc từ Hugging Face bản `130795a`, mã kiểm khớp LFS. Giấy phép CC BY-NC 4.0 (nền là GipFormer 1.5 của G-Group AI Lab).
+- `ci/models.json`: gói `vi` bản `n` 2, tên "BKAI", `app` 57. Cần app có nút Cập nhật (bản thử từ 30/12 22:34); 4.9.1 chính thức không thấy.
+- **Đưa mô hình lên mà không dựng app:** `build.yml` có việc `mo-hinh`: `gh api -X POST repos/PrimoGin/readerPM/actions/workflows/build.yml/dispatches -f ref=<nhánh> -F 'inputs[chi_mo_hinh]=true'` (commit để `[skip ci]`). Chạy lần 1 để đưa file, thử, rồi thêm `ci/models.json` và chạy lần 2.
+- Kiểm: file tải lại từ kho chạy đúng trên sherpa 2.0.4 (kiểu `transducer` như app); `ModelPack`/`ModelNews` thật với file thật (`tools/tests/models/.../TV.java`): mời, đứt mạng giữ bản cũ, lên bản mới, dọn bản cũ. Chưa chạy trên điện thoại.
+- App hỏi danh sách tối đa 12 giờ một lần, nên mở Cài đặt lúc sáng thì tối mới thấy. **Để lần build tới:** thêm nút "Kiểm tra bản mới" hỏi ngay; ghi tên BKAI vào Giới thiệu (`AboutSheet`).
 
 ## 16. PlayerM: trình phát cho máy tính (Windows), dự án mới (19/12/2026, đang bàn, chưa có mã)
 - **Sơn chốt (12:29–12:32):** làm một trình phát cho máy tính có (a) phụ đề AI theo các mô hình như readerPM, (b) phát phim từ NAS SMB, (c) phát phim PikPak, đăng nhập bằng ô nhỏ trong menu **Sửa** của trình phát. Máy của Sơn chạy **Windows**. Tách **repo mới** (Sơn tạo, gợi ý tên `PrimoGin/PlayerM`, private). Tên app: **PlayerM**.

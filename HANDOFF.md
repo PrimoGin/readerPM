@@ -1393,6 +1393,7 @@ Chưa thấy trên máy thật.
 - `ci/models.json`: gói `vi` bản `n` 2, tên "BKAI", `app` 57. Cần app có nút Cập nhật (bản thử từ 30/12 22:34); 4.9.1 chính thức không thấy.
 - **Đưa mô hình lên mà không dựng app:** `build.yml` có việc `mo-hinh`: `gh api -X POST repos/PrimoGin/readerPM/actions/workflows/build.yml/dispatches -f ref=<nhánh> -F 'inputs[chi_mo_hinh]=true'` (commit để `[skip ci]`). Chạy lần 1 để đưa file, thử, rồi thêm `ci/models.json` và chạy lần 2.
 - Kiểm: file tải lại từ kho chạy đúng trên sherpa 2.0.4 (kiểu `transducer` như app); `ModelPack`/`ModelNews` thật với file thật (`tools/tests/models/.../TV.java`): mời, đứt mạng giữ bản cũ, lên bản mới, dọn bản cũ. Chưa chạy trên điện thoại.
+- **iOS dùng chung danh sách:** Bản 24 trở lên đọc cùng `models.json`, gói `vi` khớp tên file nên cũng hiện Cập nhật (đọc mã `6dbda80`, chưa thử trên iPhone).
 - App hỏi danh sách tối đa 12 giờ một lần, nên mở Cài đặt lúc sáng thì tối mới thấy. **Để lần build tới:** thêm nút "Kiểm tra bản mới" hỏi ngay; ghi tên BKAI vào Giới thiệu (`AboutSheet`).
 
 ## 16. PlayerM: trình phát cho máy tính (Windows), dự án mới (19/12/2026, đang bàn, chưa có mã)

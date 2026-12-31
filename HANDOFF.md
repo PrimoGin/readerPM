@@ -1406,6 +1406,20 @@ Theo mã iOS `c2851bc` (`Speech/SpeechViews.swift`, `ModelNews.swift`; bên đó
 - Chưa chép: câu "Có bản …, cần lên bản app mới hơn" của iOS.
 - Kiểm: `ModelNews`, `ModelPack` thật với danh sách thật (`TV.java`). Giao diện chưa thấy trên máy.
 
+### 15cu. TinyASR tiếng Việt so với BKAI (31/12/2026 17:10, Sơn: "Em đo cho anh đi"). CHỈ ĐO
+
+Cùng 6 bộ và cách chấm ở 15cr, TinyASR dựng như trong app (`tools/tests/do-ci/tiny-vi.workflow.yml`, `do-tiny-vi.py`). Từ sai %:
+| Bộ thử | TinyASR | Zipformer cũ | BKAI | TinyASR hơn hay kém BKAI (95 %) |
+|---|---|---|---|---|
+| Đọc tin | 5,1 | 7,1 | 4,6 | kém 0,1–1,0 |
+| Đọc tin, ồn 10 dB | 5,9 | 8,0 | 5,4 | chưa phân biệt được |
+| Hội thoại | 15,3 | 14,6 | 11,4 | kém 2,4–5,6 |
+| Giọng vùng miền | 7,1 | 8,2 | 5,5 | kém 1,0–2,3 |
+| Nói về học hành | 32,5 | 30,1 | 22,9 | kém 6,6–12,4 |
+| Nói về nghề, lẫn tiếng Anh | 34,0 | 38,1 | 27,6 | kém 3,9–9,0 |
+
+BKAI đúng nhất. TinyASR nhẹ hơn (43 MB so với 80 MB), có dấu câu và chữ hoa; nói chuyện thì sót chữ (dài 0,89–0,95 so với lời chuẩn), như ở tiếng Nhật. App giữ như cũ: chọn TinyASR thì phim tiếng Việt vẫn nghe bằng TinyASR.
+
 ## 16. PlayerM: trình phát cho máy tính (Windows), dự án mới (19/12/2026, đang bàn, chưa có mã)
 - **Sơn chốt (12:29–12:32):** làm một trình phát cho máy tính có (a) phụ đề AI theo các mô hình như readerPM, (b) phát phim từ NAS SMB, (c) phát phim PikPak, đăng nhập bằng ô nhỏ trong menu **Sửa** của trình phát. Máy của Sơn chạy **Windows**. Tách **repo mới** (Sơn tạo, gợi ý tên `PrimoGin/PlayerM`, private). Tên app: **PlayerM**.
 - **Hướng kỹ thuật em đề xuất (Sơn chưa phản đối):** Java/Kotlin desktop, dùng lại lõi của readerPM (`PikPakApi`, `NasFs`/smbj, `AutoSub`, `ModelPack`, `Gemini`, `LocalMt`); phát bằng libVLC qua vlcj; lấy tiếng phim cho AI bằng ffmpeg (thay MediaCodec của Android); sherpa-onnx và llama.cpp bản Windows x64; đóng gói `.exe` bằng jpackage, kèm sẵn Java và VLC (~150–200 MB); dựng bằng GitHub Actions runner Windows, đăng lên release riêng. Mô hình AI tải từ release `asr-models`/`mt-models` của readerPM-Public-APK như bản điện thoại. Mật khẩu PikPak/NAS lưu mã hoá bằng Windows DPAPI.

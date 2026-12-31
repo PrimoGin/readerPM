@@ -3,12 +3,35 @@ name: Build APK
 on:
   push:
   workflow_dispatch:
+    inputs:
+      chi_mo_hinh:
+        description: 'Chỉ đưa mô hình và models.json lên release asr-models, không dựng app'
+        type: boolean
+        default: false
 
 permissions:
   contents: write
 
 jobs:
+  # Bản mới của mô hình cho nút "Cập nhật" trong app, không dựng app (docs/MO-HINH.md)
+  mo-hinh:
+    if: github.event_name == 'workflow_dispatch' && inputs.chi_mo_hinh
+    runs-on: ubuntu-latest
+    env:
+      GH_TOKEN: ${{ secrets.PUBLIC_REPO_TOKEN }}
+      REPO: PrimoGin/readerPM-Public-APK
+    steps:
+      - uses: actions/checkout@v4
+      - name: BKAI bkai-gipformer (tiếng Việt, CC BY-NC 4.0)
+        run: bash ci/mo-hinh-bkai.sh
+      - name: models.json
+        run: |
+          python3 tools/check_models_json.py ci/models.json "$(gh release view asr-models --repo $REPO --json assets -q '.assets[].name')"
+          curl -fsSL -o /tmp/old.json https://github.com/$REPO/releases/download/asr-models/models.json || echo > /tmp/old.json
+          cmp -s /tmp/old.json ci/models.json || gh release upload asr-models ci/models.json --clobber --repo $REPO
+
   build:
+    if: github.event_name != 'workflow_dispatch' || !inputs.chi_mo_hinh
     runs-on: ubuntu-latest
     env:
       PUBLIC_TOKEN: ${{ secrets.PUBLIC_REPO_TOKEN }}

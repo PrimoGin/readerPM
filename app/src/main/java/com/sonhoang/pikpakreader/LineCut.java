@@ -48,7 +48,7 @@ final class LineCut {
         for (int i = 0; i < t.length(); i++) {
             char ch = t.charAt(i);
             cur.append(ch);
-            if (mark(ch) && cur.length() >= min || ch == ' ' && cur.length() >= max) {
+            if (ch == ' ' && (cur.length() >= max || cur.length() > min && afterMark(cur))) {
                 out.add(cur.toString().trim());
                 cur.setLength(0);
             }
@@ -61,6 +61,19 @@ final class LineCut {
         return out;
     }
 
+    /** The words up to this space end with a mark, a closing quote behind it or not: "1,000", "nữa..." stay whole. */
+    private static boolean afterMark(CharSequence s) {
+        int i = s.length() - 2;
+        while (i > 0 && "\"'”’»)]".indexOf(s.charAt(i)) >= 0) i--;
+        return i >= 0 && mark(s.charAt(i));
+    }
+
+    /** The point or comma at {@code i} is inside a number: "1,000", "3.5". */
+    private static boolean inNumber(String s, int i) {
+        return i > 0 && i + 1 < s.length() && ".,，".indexOf(s.charAt(i)) >= 0
+                && Character.isDigit(s.charAt(i - 1)) && Character.isDigit(s.charAt(i + 1));
+    }
+
     private static List<String> asian(String t, long ms) {
         List<String> out = new ArrayList<>();
         int most = MOST;
@@ -70,7 +83,7 @@ final class LineCut {
         for (int i = 0; i < t.length(); i++) {
             boolean last = i == t.length() - 1;
             // several marks in a row stay together
-            if (!last && !(mark(t.charAt(i)) && i + 1 - from >= Math.min(LEAST, most) && !mark(t.charAt(i + 1)))) continue;
+            if (!last && !(mark(t.charAt(i)) && i + 1 - from >= Math.min(LEAST, most) && !mark(t.charAt(i + 1)) && !inNumber(t, i))) continue;
             String run = t.substring(from, i + 1).trim();
             from = i + 1;
             if (run.isEmpty()) continue;
@@ -100,6 +113,7 @@ final class LineCut {
     private static int score(String s, int i) {
         char a = s.charAt(i - 1), b = s.charAt(i);
         if (mark(b) || b == ' ' || NOT_FIRST.indexOf(b) >= 0) return -100;
+        if (inNumber(s, i - 1)) return -100;
         if (mark(a)) return 30;
         if (a == ' ') return 25;
         boolean word = Character.isLetterOrDigit(a) && Character.isLetterOrDigit(b);

@@ -13,6 +13,9 @@ public class RunLine {
     ok("nói chậm thì ngắn hơn",LineCut.split(t[3],16000).size()==2);
     ok("プレイ không đứt",LineCut.split(t[0],15000).stream().noneMatch(x->x.endsWith("プ")));
     ok("tiếng Anh như cũ",LineCut.split("Well, I was thinking about it for a while, and then I called him to say that it was over.",0).size()>=2);
+    for(String s:new String[]{"Tôi thực sự không biết nữa... anh có thể nói lại cho tôi nghe được không?","Anh ta đã trả cho họ tổng cộng 1,500,000 đồng vào ngày hôm qua rồi","The total price of this one is 3.5 million dollars and that is final","What are you talking about?! I never said \"anything like that.\" Not to her","昨日の売り上げは全部で1,500,000円でしたって言ってましたよ本当に"}){ List<String> p=LineCut.split(s,0); System.out.println(p); boolean g=String.join("",p).replace(" ","").equals(s.replace(" ",""));
+      for(String x:p) g&=".,!?".indexOf(x.charAt(0))<0&&!x.matches(".*\\d[.,]")&&!x.isEmpty(); ok("dấu và số không đứt",g); }
+    ok("cắt ở dấu",LineCut.split("Tôi thực sự không biết nữa... anh có thể nói lại không anh ơi?",0).get(0).endsWith("nữa..."));
     // 2 s nói, 8 s im, 2 s nói
     float[] x=new float[16000*12]; Random r=new Random(1); for(int i=0;i<x.length;i++){double s=i/16000.0; x[i]=(float)((s<2||s>10?0.2:0.002)*r.nextGaussian());}
     LineCut.Voice v=LineCut.voice(x,0,x.length); long[][] q=LineCut.times(Arrays.asList("あいうえおかきく","けこさしすせそた"),5000,17000,v); System.out.println(Arrays.deepToString(q)+" "+v.ms());

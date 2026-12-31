@@ -7,10 +7,7 @@ import java.io.ByteArrayOutputStream;
 import java.io.File;
 import java.io.IOException;
 import java.io.InputStream;
-import java.nio.ByteBuffer;
-import java.nio.charset.CharacterCodingException;
 import java.nio.charset.Charset;
-import java.nio.charset.CodingErrorAction;
 import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.HashSet;
@@ -259,7 +256,11 @@ final class SubFile {
         }
     }
 
-    /** UTF-8 (with or without a mark), UTF-16 with its mark, else GB18030 (old Chinese files). */
+    /**
+     * The words of a subtitle file in whatever writing it was saved: UTF-8, UTF-16 (with its mark or not), Japanese
+     * (Shift-JIS, EUC-JP), Vietnamese or Western Windows files, else GB18030 (old Chinese files).
+     * Tested by tools/tests/subfile.
+     */
     static String decode(byte[] d) {
         if (d.length >= 3 && (d[0] & 0xff) == 0xef && (d[1] & 0xff) == 0xbb && (d[2] & 0xff) == 0xbf)
             return new String(d, 3, d.length - 3, StandardCharsets.UTF_8);
@@ -267,16 +268,87 @@ final class SubFile {
             return new String(d, 2, d.length - 2, StandardCharsets.UTF_16LE);
         if (d.length >= 2 && (d[0] & 0xff) == 0xfe && (d[1] & 0xff) == 0xff)
             return new String(d, 2, d.length - 2, StandardCharsets.UTF_16BE);
-        try {
-            return StandardCharsets.UTF_8.newDecoder().onMalformedInput(CodingErrorAction.REPORT)
-                    .onUnmappableCharacter(CodingErrorAction.REPORT).decode(ByteBuffer.wrap(d)).toString();
-        } catch (CharacterCodingException e) {
-            try {
-                return new String(d, Charset.forName("GB18030"));
-            } catch (Exception e2) {
-                return new String(d, StandardCharsets.ISO_8859_1);
+        // the numbers and times of a subtitle are plain letters: in UTF-16 every other byte of them is 0
+        int even = 0, odd = 0;
+        for (int i = 0; i < d.length; i++) if (d[i] == 0) { if ((i & 1) == 0) even++; else odd++; }
+        if (odd > d.length / 10 && odd > even * 4) return new String(d, StandardCharsets.UTF_16LE);
+        if (even > d.length / 10 && even > odd * 4) return new String(d, StandardCharsets.UTF_16BE);
+
+        String u = new String(d, StandardCharsets.UTF_8);
+        int bad = count(u, 0xFFFD, 0xFFFD);
+        if (bad == 0 || bad * 50 < others(u)) return u;        // a broken letter or two: still UTF-8
+        String ja = as(d, "Shift_JIS");
+        if (kana(ja)) return ja;
+        ja = as(d, "EUC-JP");
+        if (kana(ja)) return ja;
+        if (oneByte(d)) {
+            // đ and ư are at these places in Vietnamese files; no Western language has both there
+            boolean dd = false, uw = false;
+            for (byte b : d) { int c = b & 0xff; dd |= c == 0xF0 || c == 0xD0; uw |= c == 0xFD || c == 0xDD; }
+            String w = as(d, dd && uw ? "windows-1258" : "windows-1252");
+            if (w != null) return java.text.Normalizer.normalize(w, java.text.Normalizer.Form.NFC);
+        }
+        String zh = as(d, "GB18030");
+        return zh != null ? zh : new String(d, StandardCharsets.ISO_8859_1);
+    }
+
+    private static String as(byte[] d, String charset) {
+        try { return new String(d, Charset.forName(charset)); } catch (Exception e) { return null; }
+    }
+
+    private static int count(String s, int from, int to) {
+        int n = 0;
+        for (int i = 0; i < s.length(); i++) if (s.charAt(i) >= from && s.charAt(i) <= to) n++;
+        return n;
+    }
+
+    /** Letters that are not plain ASCII. */
+    private static int others(String s) { return count(s, 0x80, 0xFFFF); }
+
+    /** Japanese read with the right table: much hiragana, next to nothing unreadable. */
+    private static boolean kana(String s) {
+        if (s == null) return false;
+        int all = others(s);
+        return all > 0 && count(s, 0x3041, 0x3096) * 5 >= all && count(s, 0xFFFD, 0xFFFD) * 50 < all;
+    }
+
+    /** One byte a letter (accents here and there among plain letters), not two as in Chinese. */
+    private static boolean oneByte(byte[] d) {
+        int high = 0, plain = 0, runs = 0, single = 0, run = 0;
+        for (int i = 0; i <= d.length; i++) {
+            int c = i < d.length ? d[i] & 0xff : 0;
+            if (c >= 0x80) { high++; run++; continue; }
+            if (run > 0) { runs++; if ((run & 1) == 1) single++; run = 0; }
+            if (c >= 'A' && c <= 'Z' || c >= 'a' && c <= 'z') plain++;
+        }
+        return runs > 0 && single * 10 >= runs * 3 && high * 100 < (high + plain) * 45;
+    }
+
+    /**
+     * Which subtitle this is, for the name of its translation: "tu", the language of its words (xx: not sure) and four
+     * letters made from them. Letters only: digits there would read as a film's code ({@link JavCode}).
+     */
+    static String tag(List<Cue> cues) {
+        int h = 17, kana = 0, hangul = 0, han = 0, viet = 0, words = 0, english = 0;
+        for (Cue q : cues) {
+            h = h * 31 + q.text.hashCode();
+            kana += count(q.text, 0x3041, 0x30FA);
+            hangul += count(q.text, 0xAC00, 0xD7A3);
+            han += count(q.text, 0x4E00, 0x9FFF);
+            for (int i = 0; i < q.text.length(); i++) if ("đĐăĂơƠưƯ".indexOf(q.text.charAt(i)) >= 0) viet++;
+            viet += count(q.text, 0x1EA0, 0x1EF9);
+            for (String w : q.text.toLowerCase(Locale.ROOT).split("[^a-z]+")) {
+                if (w.isEmpty()) continue;
+                words++;
+                if (w.equals("the") || w.equals("you") || w.equals("and") || w.equals("is") || w.equals("it")) english++;
             }
         }
+        int n = Math.max(1, cues.size());
+        String l = kana > n / 2 ? "ja" : hangul > n ? "ko" : han > n ? "zh" : viet > n / 2 ? "vi" : english > 0 && english * 25 >= words ? "en" : "xx";
+        h ^= h >>> 16;
+        StringBuilder b = new StringBuilder("tu").append(l);
+        for (int i = 0; i < 4; i++) b.append((char) ('a' + (h >>> i * 4 & 15)));
+        return b.toString();
     }
 
     // ------------------------------------------------------------------ reading SRT, WebVTT and ASS
@@ -334,7 +406,7 @@ final class SubFile {
             String[] p = l.substring(9).split(",", fields);
             if (p.length <= Math.max(iText, Math.max(iStart, iEnd))) continue;
             long s = time(p[iStart].trim()), e = time(p[iEnd].trim());
-            String x = p[iText].replaceAll("\\{[^}]*\\}", "").replace("\\N", " ").replace("\\n", " ").replace("\\h", " ");
+            String x = words(p[iText]).replace("\\N", " ").replace("\\n", " ").replace("\\h", " ");
             x = clean(x);
             if (s >= 0 && e > s && !x.isEmpty()) out.add(new Cue(s, e, x));
         }
@@ -343,6 +415,22 @@ final class SubFile {
         Set<String> seen = new HashSet<>();
         for (Cue q : out) if (seen.add(q.start + "|" + q.end + "|" + q.text)) one.add(q);
         return one;
+    }
+
+    private static final Pattern DRAW = Pattern.compile("\\\\p(\\d+)");
+
+    /** The text of an ASS line without its {…} orders, and without what lies between {\\p1} and {\\p0}: a drawing, not words. */
+    private static String words(String t) {
+        StringBuilder b = new StringBuilder();
+        boolean draws = false;
+        for (int i = 0; i < t.length(); i++) {
+            int end = t.charAt(i) == '{' ? t.indexOf('}', i) : -1;
+            if (end < 0) { if (!draws) b.append(t.charAt(i)); continue; }
+            Matcher m = DRAW.matcher(t.substring(i, end));
+            while (m.find()) draws = !m.group(1).matches("0+");
+            i = end;
+        }
+        return b.toString();
     }
 
     /** "01:02:03,456", "02:03.456", "0:02:03.45" → milliseconds; -1 when it can't be read. */

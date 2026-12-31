@@ -4,12 +4,12 @@ R=os.path.join(os.path.dirname(os.path.abspath(__file__)),'../../..')
 s=open(R+'/app/src/main/java/com/sonhoang/pikpakreader/AutoSub.java',encoding='utf8').read()
 def fn(head):
     i=s.index('    '+head); return s[i:s.index('\n    }\n',i)+7]
-code=''.join(fn(h) for h in ('private boolean noHole()','private String srtOf(','private String srtName(','private String savedBy()','String saveNow()','private String engineName()','private static String srtTime(','private static String clock(','static String subLabel('))
+code=''.join(fn(h) for h in ('private boolean noHole()','private String srtOf(','private String srtName(','private String savedBy()','String saveNow()','private String engineName()','private static String srtTime(','private static String clock(','static String subLabel(','static String langName('))
 T='''import java.util.*; import java.nio.charset.StandardCharsets;
 class LocalSubs { static final String PART=".dang-do.", SHOWN="Phu de"; static String base(String t){return t;} static boolean inDownload(Object c){return true;} }
 public class T {
  static class Line { long start,end; String text,vi; String tr(String l){return vi;} }
- Object ctx; List<Line> lines=new ArrayList<>(); List<long[]> done=new ArrayList<>(); String lang="vi",title="ABC-123",pick="",cacheAsr="",alt=null; boolean para,viet,tinyPick,cues,srtSaved,readerEnded;
+ Object ctx; List<Line> lines=new ArrayList<>(); List<long[]> done=new ArrayList<>(); String lang="vi",title="ABC-123",pick="",cacheAsr="",subsTag="",alt=null; boolean para,viet,tinyPick,cues,srtSaved,readerEnded;
  Map<String,String> out=new TreeMap<>(); String writeSrt(String n,byte[] d){out.put(n,new String(d,StandardCharsets.UTF_8));return n;}
  void add(long a,long b,String t,String v){Line l=new Line();l.start=a;l.end=b;l.text=t;l.vi=v;lines.add(l);}
 CODE
@@ -25,6 +25,10 @@ CODE
   t.out.clear(); t.done.clear(); t.done.add(new long[]{60000,70000}); t.saveNow(); ok("nghe từ giữa phim là dở", t.out.containsKey("ABC-123.dang-do.tinyasr.goc.srt"));
   t.out.clear(); t.pick="nano"; t.tinyPick=false; t.cacheAsr=""; t.lang=""; t.saveNow(); ok("Cohere, tiếng gốc", t.out.keySet().equals(Collections.singleton("ABC-123.dang-do.coherenano.goc.srt")));
   ok("tên hiện", subLabel("ABC-123.dang-do.tinyasr.goc.srt").equals("Đang dở · TinyASR · tiếng gốc")&&subLabel("a.ai.tinyasr.vi.srt").equals("Phụ đề AI · TinyASR · tiếng Việt")&&subLabel("a.ai.vi.srt").equals("Phụ đề AI · tiếng Việt"));
+  t.out.clear(); t.cues=true; t.lang="vi"; for(Line l:t.lines)l.vi="x"; t.subsTag="tujaabcd"; t.saveNow(); t.subsTag="tuenbcde"; t.saveNow();
+  System.out.println(t.out.keySet()+" "+subLabel("ABC-123.dich.tujaabcd.vi.srt"));
+  ok("dịch hai phụ đề là hai file", t.out.keySet().equals(new TreeSet<>(Arrays.asList("ABC-123.dich.tujaabcd.vi.srt","ABC-123.dich.tuenbcde.vi.srt"))));
+  ok("tên hiện của bản dịch", subLabel("ABC-123.dich.tujaabcd.vi.srt").equals("Dịch từ phụ đề tiếng Nhật · tiếng Việt · bản abcd")&&subLabel("a.dich.sensevoice.vi.srt").equals("Dịch phụ đề có sẵn · tiếng Việt")&&subLabel("a.dang-do.tuxxabcd.en.srt").startsWith("Đang dở · Dịch phụ đề có sẵn"));
   System.out.println("SAI: "+bad); if(bad>0)System.exit(1);
  }}'''.replace('CODE',code)
 d=tempfile.mkdtemp(); open(d+'/T.java','w',encoding='utf8').write(T)

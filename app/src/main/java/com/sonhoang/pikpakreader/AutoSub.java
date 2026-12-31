@@ -140,6 +140,8 @@ final class AutoSub implements SubEngine {
     private final Map<String, String> headers;
     private final AudioAhead.Link link;
     private final File cacheFile;
+    /** Translating a subtitle: which one, for the name of the .srt ({@link SubFile#tag}). */
+    private final String subsTag;
     private final Handler main = new Handler(Looper.getMainLooper());
 
     /** Reading the file ahead of the picture (else: live from the player). */
@@ -165,7 +167,7 @@ final class AutoSub implements SubEngine {
     private Thread asrThread, trThread;
     private OfflineRecognizer rec;
     private Vad vad;
-    private String loadError;
+    private volatile String loadError;
     private long vadBase = -1, expectMs = -1;
     private final float[] win = new float[512];
     private int winLen;
@@ -177,6 +179,9 @@ final class AutoSub implements SubEngine {
     /** Lines waiting for Gemini, in order (guarded by this). */
     private volatile boolean trOn;
     private volatile String trNote = "";
+    /** Calls to the translator that failed in a row: from {@link #TR_STUCK} on the film no longer waits for it. */
+    private volatile int trFails;
+    private static final int TR_STUCK = 3;
 
     // ---- lines and the parts of the film already heard (guarded by this)
     private static final class Line {
@@ -191,6 +196,8 @@ final class AutoSub implements SubEngine {
     private final List<Line> lines = new ArrayList<>();
     private final List<long[]> done = new ArrayList<>();   // [start, end] ms, sorted, merged
     private long[] curRange;
+    /** Up to here every line said was written down; after it the voice detector may still hold a sentence. */
+    private volatile long sureMs = -1;
     private boolean dirty, srtSaved;
     private long savedAt;
 
@@ -255,6 +262,7 @@ final class AutoSub implements SubEngine {
         this.movieKey = movieKey;
         this.nameKey = NameList.key(movieKey, url);
         this.title = title;
+        this.subsTag = subs == null ? "" : SubFile.tag(subs);
         this.posMs = Math.max(0, startMs);
         String u = url == null ? "" : url.toLowerCase(Locale.ROOT);
         this.lead = link != null || u.startsWith("http") ? SERVER_LEAD_MS : Long.MAX_VALUE;
@@ -477,7 +485,10 @@ final class AutoSub implements SubEngine {
                 }
                 if (end) {
                     readerEnded = true;
-                    queue.offer(EOS);
+                    // the queue is often full here (reading is faster than hearing): wait for room, or the end is never told
+                    try {
+                        while (!closed && !queue.offer(EOS, 300, TimeUnit.MILLISECONDS)) { }
+                    } catch (InterruptedException ignored) { }   // another reader took over
                 }
             }
         };
@@ -1108,6 +1119,7 @@ final class AutoSub implements SubEngine {
             vadBase = c.pos;
             winLen = 0;
             fed = 0;
+            sureMs = c.pos;
             synchronized (this) { curRange = new long[]{c.pos, c.pos}; }
         }
         for (int i = 0; i < c.n; i++) {
@@ -1121,6 +1133,8 @@ final class AutoSub implements SubEngine {
         }
         expectMs = c.pos + c.n * 1000L / RATE;
         synchronized (this) { if (curRange != null) curRange[1] = expectMs; }
+        // the detector tells of a voice a moment (under 0.3 s) after it began, and of its end after 0.5 s of silence
+        if (!closed && !vad.isSpeechDetected()) sureMs = Math.max(sureMs, vadBase + fed * 1000L / RATE - 400);
     }
 
     private void endOfSound() {
@@ -1190,6 +1204,7 @@ final class AutoSub implements SubEngine {
                 continue;
             }
             hearLine(heard, st, en, smp.length);
+            if (!closed) sureMs = Math.max(sureMs, en);
         }
     }
 
@@ -1536,6 +1551,7 @@ final class AutoSub implements SubEngine {
                 }
                 if (most < BATCH) most = Math.min(BATCH, most * 2);
                 fails = 0;
+                trFails = 0;
                 trNote = "";
                 maybeSrt();
             } catch (LocalMt.Fatal e) {
@@ -1564,6 +1580,7 @@ final class AutoSub implements SubEngine {
                     main.post(() -> ui.note(m + " · phụ đề hiện tiếng gốc"));
                     return;
                 }
+                trFails++;
                 trNote = e.getMessage();
                 sleep(Math.max(5000, e.retryMs));
             } catch (Exception e) {
@@ -1573,6 +1590,7 @@ final class AutoSub implements SubEngine {
                     continue;
                 }
                 fails++;
+                trFails++;
                 trNote = e.getMessage() != null ? e.getMessage() : "lỗi mạng";
                 if (fails == 3) {
                     final String m = trNote;
@@ -1704,21 +1722,25 @@ final class AutoSub implements SubEngine {
         if (cues) heardEnd = Long.MAX_VALUE;
         if (heardEnd <= p) return 0;
         long until = heardEnd;
-        if (!lang.isEmpty()) for (Line l : lines)
+        if (waitsTr()) for (Line l : lines)
             if (l.end > p && l.start < until && l.tr(lang) == null) until = Math.max(p, l.start);
         return until == Long.MAX_VALUE ? Long.MAX_VALUE : Math.max(0, until - p);
     }
 
+    /** Translations are still coming: with the translator off or stuck the spoken lines are all there will be. */
+    private boolean waitsTr() { return !lang.isEmpty() && trOn && trFails < TR_STUCK; }
+
     private synchronized int readyLines(long p, long upTo) {
         int n = 0;
-        for (Line l : lines) if (l.start >= p && l.start < upTo && (lang.isEmpty() || l.tr(lang) != null)) n++;
+        for (Line l : lines) if (l.start >= p && l.start < upTo && (!waitsTr() || l.tr(lang) != null)) n++;
         return n;
     }
 
     /** Pauses the film until about a minute of lines is ready, after the start or a jump (only when reading ahead). */
     private void waitCheck(long p) {
         if (!waitArmed && !waiting) return;
-        if (closed || !ahead || !Prefs.aiWait(ctx)) { releaseWait(true); return; }
+        // no model to hear with: no line will ever come
+        if (closed || !ahead || loadError != null || !Prefs.aiWait(ctx)) { releaseWait(true); return; }
         long dur = reader == null ? 0 : reader.durationMs;
         long need = dur > 0 ? Math.min(WAIT_FOR_MS, Math.max(0, dur - p - 2000)) : WAIT_FOR_MS;
         long ready = readyAhead(p);
@@ -1899,8 +1921,10 @@ final class AutoSub implements SubEngine {
                 if (!dirty && cacheFile.isFile()) return;
                 JSONArray rs = new JSONArray();
                 for (long[] d : done) rs.put(new JSONArray().put(d[0]).put(d[1]));
-                if (curRange != null && curRange[1] - curRange[0] > 1000)
-                    rs.put(new JSONArray().put(curRange[0]).put(curRange[1]));
+                // a sentence cut off by closing is heard again next time, not left out for good
+                long sure = curRange == null ? 0 : Math.min(curRange[1], sureMs);
+                if (curRange != null && sure - curRange[0] > 1000)
+                    rs.put(new JSONArray().put(curRange[0]).put(sure));
                 JSONArray ls = new JSONArray();
                 for (Line l : lines) {
                     JSONObject o = new JSONObject().put("s", l.start).put("e", l.end).put("t", l.text).put("l", l.spoken);
@@ -1961,11 +1985,12 @@ final class AutoSub implements SubEngine {
 
     /**
      * The model is in the name, so the subtitle list tells SenseVoice's file from Parakeet's and Zipformer's (files
-     * from before 19/12/2026 have no model in the name: their label names no model). {@code part}: a film not done yet.
+     * from before 19/12/2026 have no model in the name: their label names no model). A translated subtitle has the one it
+     * came from there, so translating another one does not write over it. {@code part}: a film not done yet.
      */
     private String srtName(String to, boolean part) {
         return LocalSubs.base(title).replaceAll("[\\\\/:*?\"<>|]", "_") + (part ? LocalSubs.PART : cues ? ".dich." : ".ai.")
-                + savedBy().toLowerCase(Locale.ROOT).replaceAll("[^a-z0-9]", "") + "."
+                + (cues ? subsTag : savedBy().toLowerCase(Locale.ROOT).replaceAll("[^a-z0-9]", "")) + "."
                 + (viet ? "vi" : to.isEmpty() ? "goc" : to) + ".srt";
     }
 
@@ -2092,14 +2117,20 @@ final class AutoSub implements SubEngine {
     static String subLabel(String name) {
         if (name == null) return null;
         java.util.regex.Matcher m = java.util.regex.Pattern
-                .compile("(?i)^(.*)\\.(ai|dich|dang-do)\\.(?:(sensevoice|parakeet|zipformer|qwen3asr|coherenano|haasja|moonshine|tinyasr)\\.)?(vi|en|goc)\\.srt$").matcher(name);
+                .compile("(?i)^(.*)\\.(ai|dich|dang-do)\\.(?:(sensevoice|parakeet|zipformer|qwen3asr|coherenano|haasja|moonshine|tinyasr|tu(?:ja|ko|zh|vi|en|xx)[a-p]{4})\\.)?(vi|en|goc)\\.srt$").matcher(name);
         if (!m.find()) return name;
         String l = m.group(4).toLowerCase(Locale.ROOT);
         String lang = l.equals("vi") ? "tiếng Việt" : l.equals("en") ? "tiếng Anh" : "tiếng gốc";
+        String g = m.group(3) == null ? "" : m.group(3).toLowerCase(Locale.ROOT);
+        if (g.matches("tu[a-z]{6}")) {
+            String from = g.substring(2, 4);
+            return (m.group(2).equalsIgnoreCase("dang-do") ? "Đang dở · " : "")
+                    + ("xx".equals(from) ? "Dịch phụ đề có sẵn" : "vi".equals(from) ? "Dịch từ phụ đề tiếng Việt" : "Dịch từ phụ đề " + langName(from))
+                    + " · " + lang + " · bản " + g.substring(4);
+        }
         if (m.group(2).equalsIgnoreCase("dich")) return "Dịch phụ đề có sẵn · " + lang;
         // an old file (no model in its name) may be SenseVoice's or Zipformer's: name neither
         if (m.group(3) == null) return "Phụ đề AI · " + lang;
-        String g = m.group(3).toLowerCase(Locale.ROOT);
         String model = g.equals("sensevoice") ? "SenseVoice" : g.equals("parakeet") ? "Parakeet" : g.equals("qwen3asr") ? "Qwen3-ASR" : g.equals("coherenano") ? "Cohere Nano"
                 : g.equals("haasja") ? "Haas-ja" : g.equals("moonshine") ? "Moonshine" : g.equals("tinyasr") ? "TinyASR" : "Zipformer";
         return (m.group(2).equalsIgnoreCase("dang-do") ? "Đang dở · " : "Phụ đề AI · ") + model + " · " + lang;

@@ -75,7 +75,10 @@ final class AiSubtitle implements SubEngine {
 
     private volatile WebSocket ws;
     private volatile boolean open, started, paused, closed;
+    /** Main thread: losses in a row without a word from the server; the film is stopped; reconnect when it plays on. */
     private int retries;
+    private boolean held, lost;
+    private volatile long openedAt;
     private long lastSendAt;
     /** Last known video position, kept by the main thread for the audio thread. */
     private volatile long posMs;
@@ -133,11 +136,15 @@ final class AiSubtitle implements SubEngine {
     @Override public void setPosition(long ms) { posMs = ms; }
 
     @Override public void pause() {
+        held = true;
         if (started && !paused && open) { sendType("pause"); paused = true; }
     }
 
     @Override public void resume() {
-        if (paused && open) { sendType("resume"); paused = false; }
+        held = false;
+        if (paused && open) sendType("resume");
+        paused = false;         // also when the connection went away meanwhile: the new one starts afresh
+        if (lost) { lost = false; reconnect(); }
     }
 
     /** After a seek: drop what was shown and tell the server. */
@@ -168,8 +175,8 @@ final class AiSubtitle implements SubEngine {
 
     private final WebSocketListener listener = new WebSocketListener() {
         @Override public void onOpen(@NonNull WebSocket w, @NonNull Response r) {
+            openedAt = System.currentTimeMillis();
             open = true;
-            retries = 0;
         }
 
         @Override public void onMessage(@NonNull WebSocket w, @NonNull String text) {
@@ -180,30 +187,54 @@ final class AiSubtitle implements SubEngine {
         }
 
         @Override public void onClosing(@NonNull WebSocket w, int code, @NonNull String reason) {
-            open = false;
-            started = false;
             w.close(1000, null);
+            main.post(() -> dropped(w, "máy chủ đóng kết nối"));
         }
 
         @Override public void onFailure(@NonNull WebSocket w, @NonNull Throwable t, Response r) {
-            open = false;
-            started = false;
-            if (closed) return;
             int status = r != null ? r.code() : 0;
-            if (status == 401 || status == 403) {
-                note("PikPak từ chối Phụ đề AI (" + status + ")");
-                return;
-            }
-            if (retries++ < 5) main.postDelayed(AiSubtitle.this::reconnect, 1500L * retries);
-            else note("Mất kết nối Phụ đề AI: " + t.getMessage());
+            String why = t.getMessage();
+            main.post(() -> {
+                if ((status == 401 || status == 403) && w == ws && !closed) {
+                    forget();
+                    note("PikPak từ chối Phụ đề AI (" + status + ")");
+                } else dropped(w, why);
+            });
         }
     };
 
+    private void forget() {
+        ws = null;
+        open = false;
+        started = false;
+        paused = false;
+    }
+
+    /** The connection is gone, broken or closed by the server: a new one, a few times in a row. Main thread. */
+    private void dropped(WebSocket w, String why) {
+        if (closed || w != ws) return;      // told already, or an older one
+        if (open && System.currentTimeMillis() - openedAt > 60_000) retries = 0;
+        forget();
+        again(why);
+    }
+
+    private void again(String why) {
+        if (closed) return;
+        if (held) { lost = true; return; }      // nothing to hear while the film stands
+        if (retries++ < 5) main.postDelayed(this::reconnect, 1500L * retries);
+        else note("Mất kết nối Phụ đề AI: " + why + ". Tắt rồi bật lại Phụ đề AI để thử tiếp");
+    }
+
     private void reconnect() {
         if (closed) return;
+        if (held) { lost = true; return; }
         App.bg(() -> new Object[]{api.aiSubtitleNode(gcid), api.accessToken()},
                 r -> { if (!closed) connect((JSONObject) r[0], (String) r[1]); },
-                e -> note("Không nối lại được Phụ đề AI: " + App.errorText(e)));
+                e -> {
+                    // PikPak said no (no Premium, no minutes left): asking again changes nothing
+                    if (e instanceof PikPakApi.ApiException) { if (!closed) note("Không nối lại được Phụ đề AI: " + App.errorText(e)); }
+                    else again(App.errorText(e));
+                });
     }
 
     private void sendType(String type) {
@@ -309,13 +340,19 @@ final class AiSubtitle implements SubEngine {
         if ("error".equals(type) || (j.has("error") && !"tokens".equals(type))) {
             String key = j.optString("error", ""), desc = j.optString("error_description", "");
             note(errorText(key, desc));
+            retries = Math.max(retries, 4);      // if it closes now: one more try, not the same message five times
             if ("quota_exceeded".equals(key) || key.startsWith("vip")) close();
             return;
         }
-        if ("stop".equals(type)) { open = false; started = false; return; }
+        if ("stop".equals(type)) {
+            WebSocket w = ws;
+            if (w != null) { dropped(w, "máy chủ dừng"); w.close(1000, null); }
+            return;
+        }
         if (!"tokens".equals(type)) return;
         JSONArray toks = j.optJSONArray("tokens");
         if (toks == null || toks.length() == 0) return;
+        retries = 0;
         boolean translate = !DETECT.equals(target);
         StringBuilder fin = new StringBuilder(), non = new StringBuilder();
         long fs = Long.MAX_VALUE, fe = -1, ns = Long.MAX_VALUE;

@@ -1,12 +1,12 @@
 # HANDOFF – readerPM
 
-Tài liệu bàn giao cho phiên làm việc sau. Viết ngày 16/12/2026, cập nhật lần cuối **31/12/2026 20:20 trên nhánh `dev`** (đọc mục 0 trước). Ban đầu viết đối chiếu giữa phiên build cũ trên claude.ai ("Ứng dụng APK đọc file PikPak", 266 lượt, đọc hết từ lượt 0 đến 265) và mã nguồn trong repo lúc này.
+Tài liệu bàn giao cho phiên làm việc sau. Viết ngày 16/12/2026, cập nhật lần cuối **31/12/2026 20:59 trên nhánh `dev`** (đọc mục 0 trước). Ban đầu viết đối chiếu giữa phiên build cũ trên claude.ai ("Ứng dụng APK đọc file PikPak", 266 lượt, đọc hết từ lượt 0 đến 265) và mã nguồn trong repo lúc này.
 
 > Không có token, mật khẩu hay khoá nào trong file này. Chỉ ghi **tên** secret.
 
 ---
 
-## 0. Bắt đầu ở đây (cập nhật 31/12/2026 20:20) – đọc trước nhất
+## 0. Bắt đầu ở đây (cập nhật 31/12/2026 20:59) – đọc trước nhất
 
 ### ▶ Nhánh (từ 31/12/2026, Sơn chốt, theo kiểu readestPM)
 
@@ -23,9 +23,10 @@ Tài liệu bàn giao cho phiên làm việc sau. Viết ngày 16/12/2026, cập
 - `dev` tách từ `claude/project-thread-4u05yu` (cùng lịch sử). Tên đó ở các mục cũ nay là `dev`. `test/android` có từ lần dựng thử đầu tiên sau 31/12.
 - **Sơn tự xoá trên GitHub** (phiên Claude bị chặn xoá): `claude/project-thread-28civd`, `claude/project-thread-uvudqd`, `tdlib-build` (đã nằm trọn trong `dev`), `thu-cohere-nano`, `thu-do-mo-hinh` (bài đo tạm, đã ghi kết quả). `claude/project-thread-4u05yu`: xoá sau khi `test/android` ra được bản thử đầu tiên. Dựng lại TDLib thì chạy tay workflow "Build TDLib".
 
-### ▶ Trạng thái mới nhất (31/12/2026 20:20) – đọc cái này trước
+### ▶ Trạng thái mới nhất (31/12/2026 20:59) – đọc cái này trước
+- **31/12 20:59: rà mã phần phụ đề, thấy 22 lỗi; đã sửa lỗi 1–9 trên `dev` (mục 15cv), CHƯA DỰNG, chưa thử trên máy.** Lỗi 10–22 chưa sửa, danh sách ở 15cv, chờ Sơn chọn. Mã app mới sau 4.9.2 chỉ có phần này. Bài thử thêm, chạy trước khi dựng: `python3 tools/tests/subfile/run.py`, `python3 tools/tests/wait/run.py`, `bash tools/tests/aisub/run.sh`.
 - **31/12 20:35: Sơn chuyển việc sang Claude Code.** `CLAUDE.md` là file Sơn tự viết (cách đưa mã từ `dev` sang `test/android` và `main` mà file đó bảo hỏi: đã chốt, ở mục "Nhánh" ngay trên). Kiểm trước khi dựng: `python3 tools/tests/regex/check.py`, `bash tools/tests/websub/run.sh`, `LC_ALL=C.UTF-8 python3 tools/tests/savesub/run.py`, `node tools/tests/capture/run.js`; có Android SDK thì thêm `gradle :app:compileReleaseJavaWithJavac`. Kiểm sau khi dựng: `bash tools/check_apk.sh test X.Y.Z "chuỗi mới"` (`latest` cho bản chính). Phiên tự tạo nhánh `claude/...` thì đưa mã về `dev`: nhánh đó không dựng được bản thử. **Việc còn mở:** (1) lần dựng đầu qua `test/android`; (2) Sơn thử 6 mục của 4.9.2: màn mô hình mới và cập nhật BKAI, chữ sát đáy khi thanh tua hiện rồi ẩn, menu AI nằm ngang, tai nghe và cuộc gọi, lặp đoạn A–B, phụ đề của trang; (3) chờ Sơn chọn: gom hàng nút trình phát vào ⋯, Whisper turbo qua Groq (15cr); (4) PikPak iPhone có dùng Soniox không: chờ Sơn quay một phim đoạn 1:05–2:10, để tiếng gốc, ở PikPak iPhone và ở readerPM.
-- **31/12 20:20: đổi nhánh theo bảng trên.** Phần dựng app đã sửa nhưng chưa chạy lần nào với `test/android`: lần dựng thử tới phải xem APK có lên tag `test` không. Chưa có mã app mới nào sau 4.9.2.
+- **31/12 20:20: đổi nhánh theo bảng trên.** Phần dựng app đã sửa nhưng chưa chạy lần nào với `test/android`: lần dựng thử tới phải xem APK có lên tag `test` không. Lúc đó chưa có mã app mới nào sau 4.9.2 (nay có 15cv).
 - **31/12 17:40: ĐÃ PHÁT HÀNH 4.9.2/58** (`main` = `efe6a6d`, run `52949098776`; bản thử cùng mã: run `52948833152`), arm64 97.543.529 B, cùng chứng chỉ. Lần dựng đầu (`98088aa`) hỏng: sót một chỗ gọi `modelRow` ở trang Dịch phụ đề; javac không có SDK ở đây không báo được lỗi thiếu tham số khi kiểu Android chưa biết.
 - **31/12 17:30: Sơn nói "Build 4.9.2".** Bản 4.9.2/58 gồm mọi thứ từ sau 4.9.1: 15cb–15ct. Các mục Sơn chưa thử: tai nghe và cuộc gọi, lặp đoạn, phụ đề của trang, chữ sát đáy, menu nằm ngang, màn mô hình mới.
 - **31/12 13:40: đã đo Whisper và BKAI (15cr), chưa đổi app.** BKAI hơn mô hình tiếng Việt đang dùng ở cả 6 bộ thử: Sơn chọn đổi, **đã đưa lên qua nút "Cập nhật" (15cs)**. Whisper để sau.
@@ -1431,6 +1432,28 @@ Cùng 6 bộ và cách chấm ở 15cr, TinyASR dựng như trong app (`tools/te
 | Nói về nghề, lẫn tiếng Anh | 34,0 | 38,1 | 27,6 | kém 3,9–9,0 |
 
 BKAI đúng nhất. TinyASR nhẹ hơn (43 MB so với 80 MB), có dấu câu và chữ hoa; nói chuyện thì sót chữ (dài 0,89–0,95 so với lời chuẩn), như ở tiếng Nhật. App giữ như cũ: chọn TinyASR thì phim tiếng Việt vẫn nghe bằng TinyASR.
+
+### 15cv. Rà mã phần phụ đề (31/12/2026, Sơn: "Sửa lỗi 1 đến 9"). ĐÃ VIẾT, CHƯA DỰNG
+
+**Đã sửa:**
+1. Phim bị giữ mãi ở "Chuẩn bị phụ đề": thôi chờ bản dịch khi bộ dịch tắt (hết lượt, khoá hỏng, Hy-MT3 không mở được) hoặc hỏng 3 lần liền (mất mạng); phát luôn khi mô hình nghe không mở được (`AutoSub.waitsTr`, `waitCheck`).
+2. PikPak đóng kết nối hoặc báo `stop`: tự nối lại (`AiSubtitle.dropped`, `again`), 5 lần liền không ra chữ thì báo và thôi. Đang dừng phim thì đợi phát tiếp mới nối.
+3. Mất kết nối lúc dừng phim: phát tiếp là có tiếng gửi đi ngay, không kẹt `paused`.
+4. Dịch phụ đề có sẵn: tên file có thêm nguồn, `<phim>.dich.tu<tiếng><4 chữ>.vi.srt` (`SubFile.tag`), hiện là "Dịch từ phụ đề tiếng Nhật · tiếng Việt · bản abcd". Chỉ dùng chữ cái để `JavCode` không tưởng là mã phim. File cũ `.dich.sensevoice.` vẫn đọc được.
+5. Thoát phim giữa câu: chỉ ghi "đã nghe" tới chỗ chắc chắn (`sureMs`), lần sau nghe lại câu dở. Câu đã mất từ trước không tự về.
+6. Tín hiệu hết phim đợi hàng chờ có chỗ, không rơi nữa.
+7. `LineCut`: chữ có dấu cách chỉ cắt ở dấu cách sau dấu câu; số "1,500,000", "3.5" và "..." "?!" giữ nguyên (cả câu tiếng Nhật).
+8. `SubFile.decode`: thêm Shift-JIS, EUC-JP, Windows-1258/1252, UTF-16 không có dấu đầu, UTF-8 hỏng vài chữ. Chưa đoán được Big5, EUC-KR, TCVN3, VNI.
+9. `.ass`: bỏ đoạn vẽ hình giữa `{\p1}` và `{\p0}`.
+
+**Còn lại, chờ Sơn chọn (đọc mã thấy, chưa thử trên máy):**
+- Vừa: (10) `SubFile.sources` "Phim 1" nhận cả "Phim 10"; (11) `AutoSub.textAt` hai câu cùng lúc chỉ hiện một; (12) `WebSub.keep` hai phụ đề cùng tiếng đè nhau; (13) `LocalSubs.free` đè file Sơn tự chép vào khi trùng tên; (14) `AutoSub.maybeSrt` lưu hỏng thì không báo, không thử lại.
+- Nhẹ: (15) `SubFile.clean` không đổi `&quot;` `&#39;`; (16) .srt thiếu dòng trống thì số thứ tự dính vào lời; (17) `WebSub.merge` mảnh đầu hỏng thì lệch giờ; (18) đổi tên file thì mất chỉnh sớm/muộn; (19) "Không hiện phụ đề" không tắt phụ đề AI; (20) chỉnh sớm/muộn không tác dụng với phụ đề AI của PikPak.
+- Còn nghi: (21) VLC quên chỉnh sớm/muộn của phụ đề trong phim khi mở lại; (22) Hy-MT3 thử lại mãi một câu không dịch được (nay không còn giữ phim, nhưng câu sau vẫn kẹt).
+
+**Kiểm:** bài thử mới `subfile`, `wait`, `aisub` (websocket thật trên máy, tải thư viện từ Maven Central); thêm ca vào `linecut`, `savesub`; `websub`, `regex`, `capture` vẫn đạt. javac với android-all: 4 file sửa không có lỗi mới so với trước. Chưa biên dịch bằng Android SDK.
+
+**Sơn thử sau khi dựng:** phụ đề AI PikPak dừng lâu rồi phát tiếp; dịch hai phụ đề khác nhau của một phim ra hai file; mở file Nhật Shift-JIS; phim tiếng Anh hay Việt nghe trên máy xem chỗ ngắt câu; thoát giữa câu rồi mở lại; tắt mạng lúc "Chuẩn bị phụ đề" xem phim có tự phát.
 
 ## 16. PlayerM: trình phát cho máy tính (Windows), dự án mới (19/12/2026, đang bàn, chưa có mã)
 - **Sơn chốt (12:29–12:32):** làm một trình phát cho máy tính có (a) phụ đề AI theo các mô hình như readerPM, (b) phát phim từ NAS SMB, (c) phát phim PikPak, đăng nhập bằng ô nhỏ trong menu **Sửa** của trình phát. Máy của Sơn chạy **Windows**. Tách **repo mới** (Sơn tạo, gợi ý tên `PrimoGin/PlayerM`, private). Tên app: **PlayerM**.

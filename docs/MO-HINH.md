@@ -21,6 +21,9 @@ Cập nhật file này mỗi khi đổi mô hình. Việc hẹn giờ "Dò bản
 ## Đã biết, bỏ qua
 - Kanaria v1.0 (Parakeet Inc, tiếng Nhật): ngang Haas-ja v1.0, nhanh hơn, nhưng sherpa-onnx chưa chạy được. Nhắc lại khi sherpa-onnx hỗ trợ.
 - SenseVoice 2025-09-09, Parakeet Redux: có trong sherpa-onnx, chưa đo, chưa có lý do đổi.
+- **BKAI `bkai-gipformer-rs`** (tra 31/12/2026): chỉ tiếng Việt, Zipformer 68,6M, int8 79 MB (có bản ONNX), chữ thường không dấu câu, CC BY-NC (chỉ dùng phi thương mại). Trung bình 10 bộ thử WER 12,25 % theo BKAI. Cùng họ và cùng cỡ với Zipformer tiếng Việt đang dùng, nhưng bảng của họ chưa thấy có bản đó: phải đo hai bên rồi mới đổi. Chưa thử với sherpa-onnx.
+- **Whisper large-v3 / turbo** (tra 31/12/2026): sherpa-onnx chạy được, nhưng int8 khoảng 1,8 GB / 1 GB, luôn tính cửa sổ 30 giây, hay bịa chữ ở đoạn im. Không đưa vào máy. Có thể gọi qua Groq (khoá đã có trong app): chưa làm, chờ Sơn chọn.
+- **Qwen3-ASR 1.7B:** app dùng bản 0.6B. Bản lớn đúng hơn nhưng nén 8 bit khoảng 2,5 GB: quá nặng cho điện thoại.
 - llama.cpp ra bản liên tục: chỉ đổi khi mô hình dịch mới cần.
 
 ## Đưa bản mới tới app

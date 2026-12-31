@@ -9,9 +9,10 @@ Tài liệu bàn giao cho phiên làm việc sau. Viết ngày 16/12/2026, cập
 ## 0. Bắt đầu ở đây (cập nhật 26/12/2026 12:55) – đọc trước nhất
 
 ### ▶ Trạng thái mới nhất (26/12/2026 18:40) – đọc cái này trước
+- **31/12 17:40: ĐÃ PHÁT HÀNH 4.9.2/58** (`main` = `efe6a6d`, run `52949098776`; bản thử cùng mã: run `52948833152`), arm64 97.543.529 B, cùng chứng chỉ. Lần dựng đầu (`98088aa`) hỏng: sót một chỗ gọi `modelRow` ở trang Dịch phụ đề; javac không có SDK ở đây không báo được lỗi thiếu tham số khi kiểu Android chưa biết.
 - **31/12 17:30: Sơn nói "Build 4.9.2".** Bản 4.9.2/58 gồm mọi thứ từ sau 4.9.1: 15cb–15ct. Các mục Sơn chưa thử: tai nghe và cuộc gọi, lặp đoạn, phụ đề của trang, chữ sát đáy, menu nằm ngang, màn mô hình mới.
 - **31/12 13:40: đã đo Whisper và BKAI (15cr), chưa đổi app.** BKAI hơn mô hình tiếng Việt đang dùng ở cả 6 bộ thử: Sơn chọn đổi, **đã đưa lên qua nút "Cập nhật" (15cs)**. Whisper để sau.
-- **31/12 trưa, bản thử hiện tại (tag `test`):** run `52903323218`, commit `be64ddc`, arm64 97.541.749 B, cùng chứng chỉ; số bản vẫn 4.9.1/57. Thêm 15cq. **Chờ Sơn thử:** chữ sát đáy, menu AI nằm ngang, ngắt câu ở đoạn nghe mới, tai nghe và cuộc gọi, lặp đoạn, phụ đề của trang. Chưa vào `main`.
+- **31/12 11:45 Bản thử trước:** run `52903323218`, commit `be64ddc`, arm64 97.541.749 B, cùng chứng chỉ; số bản vẫn 4.9.1/57. Thêm 15cq. **Chờ Sơn thử:** chữ sát đáy, menu AI nằm ngang, ngắt câu ở đoạn nghe mới, tai nghe và cuộc gọi, lặp đoạn, phụ đề của trang. Chưa vào `main`.
 - **31/12 trưa: Sơn thử được một phần, kết quả ở 15cp.** Haas-ja v1.5 chạy tốt. 4 lỗi giao diện và phụ đề đã sửa ở 15cq.
 - **31/12 09:59 Bản thử trước:** run `52890137421`, commit `64f2883`, arm64 97.539.169 B, cùng chứng chỉ; số bản vẫn 4.9.1/57 (tải cài tay). Gồm 15cn và 15co (giao diện gọn). **Chờ Sơn thử:** hình các trang mới, Haas-ja v1.5 trên phim ở 15cj, tai nghe và cuộc gọi, lặp đoạn, phụ đề của trang. Chưa vào `main`.
 - **30/12 22:34 Bản thử trước:** run `52781230941`, commit `bb467d9`, arm64 97.534.301 B, cùng chứng chỉ; số bản vẫn 4.9.1/57 (tải cài tay). Thêm 15cm. File mô hình v1.5 trên kho đã tải lại: đúng sha256, chạy được bằng sherpa 2.0.4 trên Linux. **Sơn thử sáng 31/12:** cập nhật Haas-ja và nghe lại phim ở 15cj rồi so với Cohere; còn tai nghe và cuộc gọi, lặp đoạn, phụ đề của trang. Chưa vào `main`.

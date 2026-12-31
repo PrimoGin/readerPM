@@ -9,7 +9,7 @@ Tài liệu bàn giao cho phiên làm việc sau. Viết ngày 16/12/2026, cập
 ## 0. Bắt đầu ở đây (cập nhật 26/12/2026 12:55) – đọc trước nhất
 
 ### ▶ Trạng thái mới nhất (26/12/2026 18:40) – đọc cái này trước
-- **31/12 16:55: 15ct đã viết, chưa dựng** (màn mô hình theo iOS). Chờ Sơn thử nốt bản `be64ddc` rồi nói "build".
+- **31/12 17:30: Sơn nói "Build 4.9.2".** Bản 4.9.2/58 gồm mọi thứ từ sau 4.9.1: 15cb–15ct. Các mục Sơn chưa thử: tai nghe và cuộc gọi, lặp đoạn, phụ đề của trang, chữ sát đáy, menu nằm ngang, màn mô hình mới.
 - **31/12 13:40: đã đo Whisper và BKAI (15cr), chưa đổi app.** BKAI hơn mô hình tiếng Việt đang dùng ở cả 6 bộ thử: Sơn chọn đổi, **đã đưa lên qua nút "Cập nhật" (15cs)**. Whisper để sau.
 - **31/12 trưa, bản thử hiện tại (tag `test`):** run `52903323218`, commit `be64ddc`, arm64 97.541.749 B, cùng chứng chỉ; số bản vẫn 4.9.1/57. Thêm 15cq. **Chờ Sơn thử:** chữ sát đáy, menu AI nằm ngang, ngắt câu ở đoạn nghe mới, tai nghe và cuộc gọi, lặp đoạn, phụ đề của trang. Chưa vào `main`.
 - **31/12 trưa: Sơn thử được một phần, kết quả ở 15cp.** Haas-ja v1.5 chạy tốt. 4 lỗi giao diện và phụ đề đã sửa ở 15cq.
@@ -615,7 +615,7 @@ Sơn nhờ rà soát cả app ("Rà soát lại xem cần làm gì và thêm gì
 2. **Lấy mã:** repo `PrimoGin/readerPM` (công khai từ 25/12), nhánh **`claude/project-thread-4u05yu`** (từ 18/12/2026; trước đó là `28civd`, nay đã nằm trong `main`). Chat thường có thể không có quyền repo; khi đó Sơn tải zip nhánh này từ GitHub và gửi file cần sửa, hoặc dùng Claude Code gắn repo.
 3. **Sửa mã:** mọi commit thêm `[skip ci]` nếu chưa muốn build (mỗi push đều kích hoạt build).
 4. **Build thử (khi Sơn nói "build"):** push lên nhánh `claude/…` không có `[skip ci]`, hoặc chạy tay workflow "Build APK" (Actions > Build APK > Run workflow, chọn nhánh). Bản thử lên **tag `test`** (pre-release) của `readerPM-Public-APK`; app không tự mời cập nhật lên bản thử, Sơn tải APK trong trang release đó và cài đè.
-5. **Phát hành chính thức (bản kế tiếp, chỉ khi Sơn bảo gộp/phát hành):** tăng versionCode/versionName trong `app/build.gradle` (đang 57/"4.9.1", Sơn chọn số bản kế), gộp nhánh `claude/project-thread-4u05yu` vào `main` rồi push: workflow xoá APK cũ trong `latest`, đăng release `latest` ở cả hai repo bằng secret `PUBLIC_REPO_TOKEN`, app trên máy Sơn sẽ mời cập nhật. Ghi chú phát hành viết dạng gạch đầu dòng.
+5. **Phát hành chính thức (bản kế tiếp, chỉ khi Sơn bảo gộp/phát hành):** tăng versionCode/versionName trong `app/build.gradle` (đang 58/"4.9.2", Sơn chọn số bản kế), gộp nhánh `claude/project-thread-4u05yu` vào `main` rồi push: workflow xoá APK cũ trong `latest`, đăng release `latest` ở cả hai repo bằng secret `PUBLIC_REPO_TOKEN`, app trên máy Sơn sẽ mời cập nhật. Ghi chú phát hành viết dạng gạch đầu dòng.
 6. **Soát lỗi không cần build:** đã quen dùng `javac` với jar `android-all` (Robolectric) cộng vài lớp androidx giả lập; JS chạy `node --check` và thử trong jsdom. Lỗi ở các file khác do thiếu stub là bình thường. Từ phụ đề AI: thêm `classes.jar` của sherpa-onnx 2.0.3 (lấy trong file `.aar` ở release GitHub của k2-fsa), jar OkHttp, và lớp `TdApi`/`Client` của TDLib vào classpath; so số lỗi từng file với lần trước, chỉ lỗi thiếu stub (media3, libvlc, androidx) là chấp nhận được. Sau khi dựng: tải APK ở tag `test`, kiểm cỡ, chứng chỉ (đọc APK Signing Block, SHA-256 chứng chỉ đầu phải là `c7506ac4…a676`) và tìm chuỗi code mới trong `classes*.dex`.
 7. **Ghi lại** mỗi đợt việc vào HANDOFF này (mục mới dưới mục 13 hoặc mục 8), kèm commit và run id khi build.
 

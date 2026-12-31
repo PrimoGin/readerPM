@@ -96,7 +96,9 @@ public final class LocalSubs {
                 Files.copy(f.toPath(), t.toPath(), StandardCopyOption.REPLACE_EXISTING);
                 //noinspection ResultOfMethodCallIgnored
                 t.setLastModified(f.lastModified());
-                if (note != null) notes(c).edit().putString(t.getName(), note).apply();
+                SharedPreferences.Editor e = notes(c).edit().putString(AS + t.getName(), stamp(t));
+                if (note != null) e.putString(t.getName(), note);
+                e.apply();
             }
             //noinspection ResultOfMethodCallIgnored
             f.delete();
@@ -149,17 +151,40 @@ public final class LocalSubs {
         return n.equals(t) || n.startsWith(t + " ") && !n.substring(t.length() + 1).matches("\\d{1,2}( .*)?");
     }
 
-    /** {@code name}, or with a number behind it when another film's file has that name. */
+    /** {@code name}, or with a number behind it when another film's file, or one Sơn put there, has that name. */
     private static File free(Context c, File d, String name, String note) {
         File f = new File(d, name);
-        String was = notes(c).getString(name, null);
-        if (!f.exists() || was == null || note == null || was.equals(note) || JavCode.find(name) != null) return f;
+        if (mayWrite(c, f, note)) return f;
         int dot = name.lastIndexOf('.');
-        for (int i = 2; i < 100; i++) {
+        for (int i = 2; i < 1000; i++) {
             f = new File(d, name.substring(0, dot) + " (" + i + ")" + name.substring(dot));
-            if (!f.exists() || note.equals(notes(c).getString(f.getName(), null))) return f;
+            if (mayWrite(c, f, note)) return f;
         }
-        return f;
+        return new File(d, name.substring(0, dot) + " (" + System.currentTimeMillis() + ")" + name.substring(dot));
+    }
+
+    private static boolean mayWrite(Context c, File f, String note) {
+        if (!f.exists()) return true;
+        String was = notes(c).getString(f.getName(), null);
+        return ours(c, f) && (was == null || note == null || was.equals(note) || JavCode.find(f.getName()) != null);
+    }
+
+    /** With a "/" in front of the file's name (no name has one): the file as the app wrote it, or {@link #HAND}. */
+    private static final String AS = "/", HAND = "hand";
+
+    private static String stamp(File f) { return f.length() + ":" + f.lastModified(); }
+
+    /** The app wrote this file and nobody changed it since: it may be written again. */
+    private static boolean ours(Context c, File f) {
+        String s = notes(c).getString(AS + f.getName(), null);
+        if (s != null) return s.equals(stamp(f));
+        // from before 31/12/2026, or before the app was installed again: a note, or a name only the app gives
+        return notes(c).getString(f.getName(), null) != null || !AutoSub.subLabel(f.getName()).equals(f.getName());
+    }
+
+    private static boolean same(File f, byte[] data) {
+        try { return f.length() == data.length && java.util.Arrays.equals(Files.readAllBytes(f.toPath()), data); }
+        catch (IOException | RuntimeException e) { return false; }
     }
 
     // ------------------------------------------------------------------ files
@@ -211,7 +236,7 @@ public final class LocalSubs {
     static void tie(Context c, String name, String movieKey, String title) {
         String note = note(movieKey, title);
         if (note == null || JavCode.find(name) != null || notes(c).getString(name, null) != null) return;
-        notes(c).edit().putString(name, note).apply();
+        notes(c).edit().putString(name, note).putString(AS + name, HAND).apply();
     }
 
     private static PikPakApi.PFile file(File f) {
@@ -269,9 +294,16 @@ public final class LocalSubs {
         String code = codeOf(movieKey, title);
         if (code != null && !code.equals(JavCode.find(name))) name = code + " " + name;
         String note = note(movieKey, title);
-        File f = free(c, dir(c), name, note);
-        try (FileOutputStream out = new FileOutputStream(f)) { out.write(data); }
-        if (note != null) notes(c).edit().putString(f.getName(), note).apply();
+        File f = new File(dir(c), name);
+        if (!ours(c, f) && same(f, data)) {     // already there, put by hand: no second copy
+            tie(c, name, movieKey, title);
+            return file(f);
+        }
+        f = free(c, dir(c), name, note);
+        AppDirs.writeAtomic(f, data);           // a full phone leaves the old file whole
+        SharedPreferences.Editor e = notes(c).edit().putString(AS + f.getName(), stamp(f));
+        if (note != null) e.putString(f.getName(), note);
+        e.apply();
         return file(f);
     }
 
@@ -283,14 +315,15 @@ public final class LocalSubs {
         File t = new File(f.getParentFile(), name);
         if (name.startsWith(".") || t.exists() || !f.renameTo(t)) return null;
         String was = notes(c).getString(f.getName(), null);
-        SharedPreferences.Editor e = notes(c).edit().remove(f.getName());
+        SharedPreferences.Editor e = notes(c).edit().remove(f.getName()).remove(AS + f.getName()).putString(AS + name, HAND);
         if (was != null) e.putString(name, was);
         e.apply();
+        SubLook.renamed(c, f.getName(), name);
         return t;
     }
 
     static void delete(Context c, File f) {
-        if (f.delete()) notes(c).edit().remove(f.getName()).apply();
+        if (f.delete()) notes(c).edit().remove(f.getName()).remove(AS + f.getName()).apply();
     }
 
     static void deleteAll(Context c, String movieKey, String title) {
@@ -298,7 +331,7 @@ public final class LocalSubs {
         for (PikPakApi.PFile p : list(c, movieKey, title, true)) {
             //noinspection ResultOfMethodCallIgnored
             new File(p.id.substring(PREFIX.length())).delete();
-            e.remove(p.name);
+            e.remove(p.name).remove(AS + p.name);
         }
         e.apply();
     }

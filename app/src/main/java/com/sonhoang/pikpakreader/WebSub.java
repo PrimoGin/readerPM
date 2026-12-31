@@ -174,7 +174,18 @@ final class WebSub {
     private static String join(HlsGrab.Net net, String list, String base) throws IOException {
         if (list.contains("METHOD=AES") || list.contains("METHOD=SAMPLE")) throw new IOException("phụ đề của phim này bị khoá");
         List<String> parts = new ArrayList<>();
-        for (String l : list.split("\r?\n")) if (!l.trim().isEmpty() && !l.startsWith("#")) parts.add(HlsGrab.resolve(base, l.trim()));
+        List<Long> starts = new ArrayList<>();
+        double at = 0, len = 0;
+        for (String l : list.split("\r?\n")) {
+            if (l.startsWith("#EXTINF:")) {
+                try { len = Double.parseDouble(l.substring(8).split(",")[0].trim()); } catch (RuntimeException e) { len = 0; }
+            }
+            if (l.trim().isEmpty() || l.startsWith("#")) continue;
+            parts.add(HlsGrab.resolve(base, l.trim()));
+            starts.add(Math.round(at * 1000));
+            at += len;
+            len = 0;
+        }
         if (parts.isEmpty() || parts.size() > 4000) throw new IOException("danh sách phụ đề trống");
         ExecutorService pool = Executors.newFixedThreadPool(8);
         try {
@@ -193,7 +204,7 @@ final class WebSub {
                 texts.add(t);
             }
             if (!any) throw new IOException("máy chủ không đưa phụ đề");
-            return srt(merge(texts));
+            return srt(merge(texts, starts));
         } finally {
             pool.shutdownNow();
         }
@@ -202,28 +213,49 @@ final class WebSub {
     private static final Pattern TICKS = Pattern.compile("MPEGTS:(\\d+)"), LOCAL = Pattern.compile("LOCAL:([\\d:.]+)");
 
     /** Every piece may count time by itself (X-TIMESTAMP-MAP): the first one is the zero. Lines cut between two pieces come once. */
-    static List<SubFile.Cue> merge(List<String> pieces) {
+    static List<SubFile.Cue> merge(List<String> pieces) { return merge(pieces, null); }
+
+    /** @param starts where each piece begins in the film, ms, as the list says (null: not known) */
+    static List<SubFile.Cue> merge(List<String> pieces, List<Long> starts) {
         Long first = null;
+        for (int i = 0; i < pieces.size() && first == null; i++) {
+            first = zero(pieces.get(i));
+            if (first == null || i == 0 || starts == null) continue;
+            // the first ones are missing: where the film begins is worked out from this one, when each counts for itself
+            boolean each = false, known = false;
+            for (int k = i + 1; k < pieces.size() && !known; k++) {
+                Long z = zero(pieces.get(k));
+                long span = starts.get(k) - starts.get(i);
+                if (z == null || span <= 0) continue;
+                known = true;
+                each = (z - first) * 2 > span;
+            }
+            if (!known) {
+                List<SubFile.Cue> c = SubFile.parse(pieces.get(i));
+                each = !c.isEmpty() && c.get(c.size() - 1).start < starts.get(i);
+            }
+            if (each) first -= starts.get(i);
+        }
         Set<String> seen = new HashSet<>();
         List<SubFile.Cue> out = new ArrayList<>();
         for (String p : pieces) {
-            long shift = 0;
-            int at = p.indexOf("X-TIMESTAMP-MAP");
-            if (at >= 0) {
-                int end = p.indexOf('\n', at);
-                String line = p.substring(at, end < 0 ? p.length() : end);
-                Matcher m = TICKS.matcher(line), l = LOCAL.matcher(line);
-                if (m.find() && l.find() && SubFile.time(l.group(1)) >= 0) {
-                    long zero = Long.parseLong(m.group(1)) / 90 - SubFile.time(l.group(1));
-                    if (first == null) first = zero;
-                    shift = zero - first;
-                }
-            }
+            Long zero = zero(p);
+            long shift = zero == null ? 0 : zero - first;
             for (SubFile.Cue c : SubFile.parse(p))
                 if (seen.add(c.start + shift + "|" + (c.end + shift) + "|" + c.text)) out.add(new SubFile.Cue(c.start + shift, c.end + shift, c.text));
         }
         out.sort((a, b) -> Long.compare(a.start, b.start));
         return out;
+    }
+
+    /** What a piece's own 0:00 is on the stream's clock, ms (its X-TIMESTAMP-MAP); null when it does not say. */
+    private static Long zero(String p) {
+        int at = p.indexOf("X-TIMESTAMP-MAP");
+        if (at < 0) return null;
+        int end = p.indexOf('\n', at);
+        String line = p.substring(at, end < 0 ? p.length() : end);
+        Matcher m = TICKS.matcher(line), l = LOCAL.matcher(line);
+        return m.find() && l.find() && SubFile.time(l.group(1)) >= 0 ? Long.parseLong(m.group(1)) / 90 - SubFile.time(l.group(1)) : null;
     }
 
     static String srt(List<SubFile.Cue> cues) {
@@ -243,6 +275,7 @@ final class WebSub {
     /** The film is being downloaded: its page's subtitles go into the subtitle folder under its name. Blocks; how many. */
     static int keep(Context c, Collection<WebSub> subs, String film) {
         int n = 0;
+        Set<String> used = new HashSet<>();
         for (WebSub s : subs) {
             if (n >= 4) break;
             try {
@@ -250,8 +283,13 @@ final class WebSub {
                 if (SubFile.parse(t).isEmpty()) continue;
                 String code = s.lang.replaceAll("[^a-z].*$", "");
                 String tail = !code.isEmpty() ? code : s.rank() == 0 ? "vi" : s.rank() == 1 ? "en" : s.title();
+                // two in one language ("English", "English SDH"): the page's name for it, else a number, tells them apart
+                if (used.contains(tail) && !s.name.isEmpty()) tail += "." + (s.name.length() > 40 ? s.name.substring(0, 40) : s.name).trim();
+                String one = tail;
+                for (int k = 2; used.contains(tail); k++) tail = one + " " + k;
                 LocalSubs.save(c, null, film, film + "." + tail + (t.contains("[Events]") ? ".ass" : t.startsWith("WEBVTT") ? ".vtt" : ".srt"),
                         t.getBytes(StandardCharsets.UTF_8));
+                used.add(tail);
                 n++;
             } catch (Exception ignored) { }
         }

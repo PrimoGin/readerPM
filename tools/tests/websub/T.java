@@ -12,6 +12,13 @@ public class T {
         List<SubFile.Cue> m = WebSub.merge(Arrays.asList(p1, p2, ""));
         chk("mẩu sau tính giờ riêng được dời đúng 6 giây", m.size() == 4 && m.get(3).start == 8000 && m.get(3).text.equals("ba"));
         chk("câu lặp ở chỗ nối chỉ giữ một", WebSub.merge(Arrays.asList(p1, p1)).size() == 2);
+        List<Long> at = Arrays.asList(0L, 6000L, 12000L);
+        String p3 = p2.replace("1440000", "1980000").replace("ba", "bốn");
+        chk("mẩu đầu hỏng: giờ vẫn đúng", WebSub.merge(Arrays.asList("", p2, p3), at).get(1).start == 8000 && WebSub.merge(Arrays.asList("", p2, p3), at).get(3).start == 14000);
+        chk("chỉ còn một mẩu: giờ vẫn đúng", WebSub.merge(Arrays.asList("", p2, ""), at).get(1).start == 8000);
+        String q2 = "WEBVTT\nX-TIMESTAMP-MAP=MPEGTS:900000,LOCAL:00:00:00.000\n\n00:08.000 --> 00:09.000\nx", q3 = q2.replace("00:08", "00:14").replace("00:09", "00:15");
+        chk("mẩu ghi giờ cả phim thì không dời", WebSub.merge(Arrays.asList("", q2, q3), at).get(0).start == 8000 && WebSub.merge(Arrays.asList("", q2, ""), at).get(0).start == 8000);
+        chk("đủ mẩu đầu thì như cũ", WebSub.merge(Arrays.asList(p1, p2, ""), at).get(3).start == 8000);
         chk("ghi ra SRT rồi đọc lại y như cũ", SubFile.parse(WebSub.srt(m)).get(3).start == 8000);
         // --- danh sách của một trang
         WebSub.Page g = new WebSub.Page();
@@ -41,6 +48,13 @@ public class T {
         try { k.words(null); } catch (java.io.IOException e) { why = e.getMessage(); }
         chk("phụ đề bị khoá thì nói rõ", why.contains("bị khoá"));
         chk("tải phim thì cất phụ đề theo tên phim", WebSub.keep(null, Arrays.asList(h, k), "Phim A") == 1 && LocalSubs.saved.get(0).equals("Phim A.vi.srt"));
+        LocalSubs.saved.clear(); List<WebSub> two = new ArrayList<>();
+        for (String[] x : new String[][]{{"English", "en"}, {"English SDH", "en"}, {"", "en"}, {"Việt", "vi"}}) { WebSub w = new WebSub("page:" + x[0], x[0], x[1]); w.text = p1; two.add(w); }
+        WebSub.keep(null, two, "Phim A"); System.out.println(LocalSubs.saved);
+        chk("hai phụ đề cùng tiếng ra hai tên", new HashSet<>(LocalSubs.saved).size() == 4 && LocalSubs.saved.get(0).equals("Phim A.en.vtt") && LocalSubs.saved.get(1).equals("Phim A.en.English SDH.vtt"));
+        h.text = null; s.removeContext("/"); s.createContext("/", x -> { String u = x.getRequestURI().getPath(), t = u.endsWith("m3u8") ? "#EXTM3U\n#EXTINF:6.0,\nmat.vtt\n#EXTINF:6.0,\n2.vtt\n#EXTINF:6,a\n3.vtt\n" : u.endsWith("2.vtt") ? p2 : u.endsWith("3.vtt") ? p3 : null;
+            byte[] b = t == null ? new byte[0] : t.getBytes("UTF-8"); x.sendResponseHeaders(t == null ? 404 : 200, b.length == 0 ? -1 : b.length); if (b.length > 0) x.getResponseBody().write(b); x.close(); });
+        chk("luồng HLS hỏng mẩu đầu: đúng giờ", SubFile.parse(h.words(null)).get(1).start == 8000);
         s.stop(0);
         // --- dấu cách
         chk("PikPak: này, + người", AiSubtitle.gap("này,", "người").equals(" ") && AiSubtitle.gap("đây", "ấy").equals(" "));

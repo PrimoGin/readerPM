@@ -137,6 +137,21 @@ final class SubLook {
         } catch (Exception ignored) { }
     }
 
+    /** A subtitle file has another name now: its offsets go with it, in every film. */
+    static void renamed(Context c, String was, String name) {
+        try {
+            JSONObject all = new JSONObject(sp(c).getString("offsets", "{}"));
+            java.util.List<String> keys = new java.util.ArrayList<>();
+            for (Iterator<String> it = all.keys(); it.hasNext(); ) {
+                String k = it.next();
+                if (k.endsWith(key("", "file:" + was))) keys.add(k);
+            }
+            if (keys.isEmpty()) return;
+            for (String k : keys) all.put(k.substring(0, k.length() - was.length()) + name, all.remove(k));
+            sp(c).edit().putString("offsets", all.toString()).apply();
+        } catch (Exception ignored) { }
+    }
+
     /** "Đúng giờ gốc", "Muộn 1,5 giây". */
     static String words(long ms) {
         if (ms == 0) return "Đúng giờ gốc";
@@ -188,7 +203,7 @@ final class SubLook {
         Context c = tv.getContext();
         if (tv instanceof SubText) ((SubText) tv).style();
         tv.setTextSize(baseSp * size(c) / 100f);
-        tv.setMaxLines(both(c) ? 5 : 3);
+        tv.setMaxLines(both(c) ? 6 : 5);
         ViewGroup.LayoutParams lp = tv.getLayoutParams();
         if (lp instanceof ViewGroup.MarginLayoutParams) {
             View parent = (View) tv.getParent();

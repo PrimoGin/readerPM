@@ -135,6 +135,11 @@ final class AiSubtitle implements SubEngine {
     /** Main thread, every tick and on seeks. */
     @Override public void setPosition(long ms) { posMs = ms; }
 
+    private long offsetMs;
+
+    /** Earlier only as far as the words have come from PikPak; nothing to move while its times are not the film's ({@link #liveMode}). */
+    @Override public void setOffset(long ms) { offsetMs = ms; render(); }
+
     @Override public void pause() {
         held = true;
         if (started && !paused && open) { sendType("pause"); paused = true; }
@@ -438,7 +443,7 @@ final class AiSubtitle implements SubEngine {
             ui.show(t);
             return;
         }
-        long p = posMs;
+        long p = posMs - offsetMs;
         Line cur = null;
         for (int i = lines.size() - 1; i >= 0; i--) {
             Line l = lines.get(i);

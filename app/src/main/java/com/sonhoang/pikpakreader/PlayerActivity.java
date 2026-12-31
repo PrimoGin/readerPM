@@ -763,6 +763,7 @@ public class PlayerActivity extends AppCompatActivity {
             a.setPosition(player.getCurrentPosition());
             if (!player.isPlaying()) a.pause();
             ai = a;
+            a.setOffset(SubLook.offset(this, aiKey()));
             a.connect((org.json.JSONObject) r[1], (String) r[2]);
             String q = a.quotaText();
             Toast.makeText(this, "Đã bật Phụ đề AI" + (q.isEmpty() ? "" : "\n" + q), Toast.LENGTH_LONG).show();
@@ -923,11 +924,17 @@ public class PlayerActivity extends AppCompatActivity {
     }
 
     private final SubAdjust.Host adjust = new SubAdjust.Host() {
-        @Override public String offsetKey() { return !(ai instanceof AutoSub) && deck.on() ? deck.offsetKey() : aiKey(); }
+        /** What the open sheet moves: the AI's words, or the file. */
+        private boolean movesAi;
+
+        @Override public String offsetKey() {
+            movesAi = ai instanceof AutoSub || ai != null && aiShown || !deck.on();
+            return movesAi ? aiKey() : deck.offsetKey();
+        }
 
         @Override public void offsetChanged(long ms) {
-            if (ai instanceof AutoSub) ((AutoSub) ai).setOffset(ms);
-            else if (deck.on()) deck.setOffset(ms);
+            if (!movesAi) deck.setOffset(ms);
+            else if (ai != null) ai.setOffset(ms);
         }
 
         @Override public void lookChanged() { applyLook(); deck.look(); }
@@ -936,6 +943,7 @@ public class PlayerActivity extends AppCompatActivity {
 
         @Override public String offsetNote() {
             if (deck.compares()) return "Áp cho bản A đang so sánh.";
+            if (ai instanceof AiSubtitle && movesAi) return "Áp cho phụ đề AI của PikPak. Sớm hơn thì chỉ được tới chỗ PikPak đã gửi chữ về.";
             if (deck.on() || ai instanceof AutoSub) return "Áp cho phụ đề đang hiện.";
             return "Áp cho file phụ đề và phụ đề AI. ExoPlayer chưa dời giờ được phụ đề có sẵn trong phim: "
                     + "cần thì xem bằng VLC.";

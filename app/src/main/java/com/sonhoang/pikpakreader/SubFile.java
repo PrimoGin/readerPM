@@ -86,13 +86,14 @@ final class SubFile {
         if (video != null) {
             // subtitle files beside the video, named after it ("Phim.srt", "Phim.en.srt")
             File dir = video.getParentFile();
-            String base = stripExt(video.getName()).toLowerCase(Locale.ROOT);
             File[] fs = dir == null ? null : dir.listFiles();
             if (fs != null) {
+                List<String> films = new ArrayList<>();
+                for (File f : fs) if (DownloadMeta.isVideoName(f.getName())) films.add(f.getName());
                 java.util.Arrays.sort(fs, (a, b) -> a.getName().compareToIgnoreCase(b.getName()));
                 for (File f : fs) {
                     String n = f.getName();
-                    if (!f.isFile() || !isSub(n) || !n.toLowerCase(Locale.ROOT).startsWith(base)) continue;
+                    if (!f.isFile() || !isSub(n) || !beside(n, video.getName(), films)) continue;
                     String u = Uri.fromFile(f).toString();
                     if (!seen.add(key(u, n))) continue;
                     out.add(new Source("f:" + n, n, "Cạnh file phim", u, -1));
@@ -117,6 +118,19 @@ final class SubFile {
         String n = name.toLowerCase(Locale.ROOT);
         for (String e : EXT) if (n.endsWith(e)) return true;
         return false;
+    }
+
+    /** Whether subtitle {@code sub} is named after {@code video}: "Phim 1.vi.srt" is for "Phim 1.mkv", "Phim 10.srt" is not. */
+    static boolean beside(String sub, String video, List<String> films) {
+        if (!named(sub, video)) return false;
+        // "Phim" and "Phim 2" in one folder: "Phim 2.srt" is for the longer name
+        for (String o : films) if (stripExt(o).length() > stripExt(video).length() && named(sub, o)) return false;
+        return true;
+    }
+
+    private static boolean named(String sub, String video) {
+        String s = stripExt(sub).toLowerCase(Locale.ROOT), v = stripExt(video).toLowerCase(Locale.ROOT);
+        return s.startsWith(v) && (s.length() == v.length() || !Character.isLetterOrDigit(s.codePointAt(v.length())));
     }
 
     private static String stripExt(String n) {
@@ -370,14 +384,18 @@ final class SubFile {
             Matcher m = TIME.matcher(ls[i]);
             if (!m.find()) continue;
             long s = time(m.group(1)), e = time(m.group(2));
-            StringBuilder b = new StringBuilder();
+            List<String> said = new ArrayList<>();
             int j = i + 1;
             for (; j < ls.length && !ls[j].trim().isEmpty(); j++) {
-                if (TIME.matcher(ls[j]).find()) break;
-                b.append(b.length() == 0 ? "" : " ").append(ls[j].trim());
+                if (TIME.matcher(ls[j]).find()) {
+                    // no empty line between two: the last row here is the next one's number, not words
+                    if (!said.isEmpty() && said.get(said.size() - 1).matches("\\d+")) said.remove(said.size() - 1);
+                    break;
+                }
+                said.add(ls[j].trim());
             }
             i = j - 1;
-            String x = clean(b.toString());
+            String x = clean(String.join(" ", said));
             if (s >= 0 && e > s && !x.isEmpty()) out.add(new Cue(s, e, x));
         }
         return out;
@@ -458,7 +476,30 @@ final class SubFile {
     // Android refuses a pattern with a bare "}" (desktop Java takes it): tools/tests/regex/check.py looks for them
     /** Drops tags (<i>, <font …>, {\an8}) and extra spaces. */
     private static String clean(String s) {
-        return s.replaceAll("<[^>]{0,200}>", "").replaceAll("\\{\\\\[^}]*\\}", "").replace("&nbsp;", " ")
-                .replace("&amp;", "&").replace("&lt;", "<").replace("&gt;", ">").replaceAll("\\s+", " ").trim();
+        return letters(s.replaceAll("<[^>]{0,200}>", "").replaceAll("\\{\\\\[^}]*\\}", "")).replaceAll("\\s+", " ").trim();
+    }
+
+    private static final Pattern LETTER = Pattern.compile("&(#\\d{1,7}|#[xX][0-9a-fA-F]{1,6}|[a-zA-Z]{2,6});");
+    private static final String[] LETTERS = {"amp", "&", "lt", "<", "gt", ">", "quot", "\"", "apos", "'", "nbsp", " ", "lrm", "", "rlm", "",
+            "hellip", "…", "ndash", "–", "mdash", "—", "lsquo", "‘", "rsquo", "’", "ldquo", "“", "rdquo", "”"};
+
+    /** Letters written the way of web pages: &quot; &#39; &#x27; … An unknown one stays as it is. */
+    private static String letters(String s) {
+        if (s.indexOf('&') < 0) return s;
+        Matcher m = LETTER.matcher(s);
+        StringBuilder b = new StringBuilder();
+        int from = 0;
+        while (m.find()) {
+            String n = m.group(1), t = null;
+            if (n.charAt(0) == '#') {
+                boolean hex = n.charAt(1) == 'x' || n.charAt(1) == 'X';
+                int c = Integer.parseInt(n.substring(hex ? 2 : 1), hex ? 16 : 10);
+                if (c == 160) t = " ";
+                else if (c >= 32 && c <= 0x10FFFF && (c < 0xD800 || c > 0xDFFF)) t = new String(Character.toChars(c));
+            } else for (int i = 0; i < LETTERS.length; i += 2) if (LETTERS[i].equals(n)) t = LETTERS[i + 1];
+            b.append(s, from, m.start()).append(t == null ? m.group() : t);
+            from = m.end();
+        }
+        return b.append(s, from, s.length()).toString();
     }
 }

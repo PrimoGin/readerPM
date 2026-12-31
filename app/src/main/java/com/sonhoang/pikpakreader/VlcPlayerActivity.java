@@ -567,7 +567,6 @@ public class VlcPlayerActivity extends AppCompatActivity {
                     mp.setSpuTrack(spuWanted);
                     spuWanted = -2;
                 }
-                if (mp != null) mp.setSpuDelay(SubLook.offset(this, spuKey()) * 1000);
                 syncSpu();
                 handler.postDelayed(this::syncSpu, 600);       // VLC picks the film's own a moment later
                 handler.postDelayed(this::syncSpu, 2000);
@@ -916,12 +915,25 @@ public class VlcPlayerActivity extends AppCompatActivity {
     private void syncSpu() {
         if (mp == null) return;
         int cur = mp.getSpuTrack();
-        if (deck.on() || aiWords) {
+        if (spuNone) {
+            if (cur != -1) mp.setSpuTrack(-1);
+        } else if (deck.on() || aiWords) {
             if (cur != -1) { spuHidden = cur; mp.setSpuTrack(-1); }
         } else if (spuHidden >= 0) {
             if (cur == -1) mp.setSpuTrack(spuHidden);
             spuHidden = -2;
         }
+        spuTime();
+    }
+
+    /** "Không hiện phụ đề": the film's own stays away too, also when VLC opens the film again and picks one. */
+    private boolean spuNone;
+
+    /** The kept offset of the film's own subtitle, once VLC has picked one (at "Playing" it often has not yet). */
+    private void spuTime() {
+        if (mp == null || mp.getSpuTrack() == -1) return;
+        long us = SubLook.offset(this, spuKey()) * 1000;
+        if (mp.getSpuDelay() != us) mp.setSpuDelay(us);
     }
 
     private final SubDeck.Host deckHost = new SubDeck.Host() {
@@ -948,9 +960,13 @@ public class VlcPlayerActivity extends AppCompatActivity {
 
         @Override public void useTrack(SubDeck.Track t) {
             spuHidden = -2;
+            spuNone = t == null;
+            spuWanted = -2;
             if (mp == null) return;
-            mp.setSpuTrack(t == null ? -1 : (Integer) t.ref);
-            mp.setSpuDelay(SubLook.offset(VlcPlayerActivity.this, spuKey()) * 1000);
+            int id = t == null ? -1 : (Integer) t.ref;
+            mp.setSpuTrack(id);
+            if (t != null && !mp.isPlaying()) spuWanted = id;       // the film is being opened again (the AI just stopped)
+            spuTime();
         }
 
         @Override public void filesOn(boolean on) { syncSpu(); }
@@ -1163,6 +1179,7 @@ public class VlcPlayerActivity extends AppCompatActivity {
                     media != null && media.matches("[0-9A-Fa-f]{40}") ? media.toUpperCase(Locale.ROOT) : gcid, target);
             a.setPosition(aiPos);
             ai = a;
+            a.setOffset(SubLook.offset(this, aiKey()));
             if (pipe != null) pipe.attach(a);
             a.connect((org.json.JSONObject) r[1], (String) r[2]);
             String q = a.quotaText();
@@ -1283,11 +1300,18 @@ public class VlcPlayerActivity extends AppCompatActivity {
     };
 
     private final SubAdjust.Host adjust = new SubAdjust.Host() {
-        @Override public String offsetKey() { return ai instanceof AutoSub ? aiKey() : deck.on() ? deck.offsetKey() : spuKey(); }
+        /** What the open sheet moves: 0 the AI's words, 1 a file, 2 the subtitle inside the film. */
+        private int moves;
+
+        @Override public String offsetKey() {
+            boolean words = ai instanceof AutoSub || ai != null && (aiWords || !deck.on() && (mp == null || mp.getSpuTrack() == -1));
+            moves = words ? 0 : deck.on() ? 1 : 2;
+            return moves == 0 ? aiKey() : moves == 1 ? deck.offsetKey() : spuKey();
+        }
 
         @Override public void offsetChanged(long ms) {
-            if (ai instanceof AutoSub) ((AutoSub) ai).setOffset(ms);
-            else if (deck.on()) deck.setOffset(ms);
+            if (moves == 0) { if (ai != null) ai.setOffset(ms); }
+            else if (moves == 1) deck.setOffset(ms);
             else if (mp != null) mp.setSpuDelay(ms * 1000);
         }
 
@@ -1302,7 +1326,7 @@ public class VlcPlayerActivity extends AppCompatActivity {
         @Override public AutoSub translator() { return ai instanceof AutoSub ? (AutoSub) ai : null; }
 
         @Override public String offsetNote() {
-            return ai instanceof AutoSub ? "Áp cho phụ đề AI đang hiện." : deck.compares() ? "Áp cho bản A đang so sánh." : "Áp cho phụ đề đang bật.";
+            return moves == 0 ? ai instanceof AiSubtitle ? "Áp cho phụ đề AI của PikPak. Sớm hơn thì chỉ được tới chỗ PikPak đã gửi chữ về." : "Áp cho phụ đề AI đang hiện." : deck.compares() ? "Áp cho bản A đang so sánh." : "Áp cho phụ đề đang bật.";
         }
 
         @Override public String lookNote() {

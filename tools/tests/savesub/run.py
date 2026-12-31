@@ -25,6 +25,7 @@ CODE
   t.out.clear(); t.done.clear(); t.done.add(new long[]{60000,70000}); t.saveNow(); ok("nghe từ giữa phim là dở", t.out.containsKey("ABC-123.dang-do.tinyasr.goc.srt"));
   t.out.clear(); t.pick="nano"; t.tinyPick=false; t.cacheAsr=""; t.lang=""; t.saveNow(); ok("Cohere, tiếng gốc", t.out.keySet().equals(Collections.singleton("ABC-123.dang-do.coherenano.goc.srt")));
   ok("tên hiện", subLabel("ABC-123.dang-do.tinyasr.goc.srt").equals("Đang dở · TinyASR · tiếng gốc")&&subLabel("a.ai.tinyasr.vi.srt").equals("Phụ đề AI · TinyASR · tiếng Việt")&&subLabel("a.ai.vi.srt").equals("Phụ đề AI · tiếng Việt"));
+  ok("bản có số",subLabel("a.ai.tinyasr.vi (2).srt").equals("Phụ đề AI · TinyASR · tiếng Việt (2)")&&subLabel("a (2).srt").equals("a (2).srt"));
   t.out.clear(); t.cues=true; t.lang="vi"; for(Line l:t.lines)l.vi="x"; t.subsTag="tujaabcd"; t.saveNow(); t.subsTag="tuenbcde"; t.saveNow();
   System.out.println(t.out.keySet()+" "+subLabel("ABC-123.dich.tujaabcd.vi.srt"));
   ok("dịch hai phụ đề là hai file", t.out.keySet().equals(new TreeSet<>(Arrays.asList("ABC-123.dich.tujaabcd.vi.srt","ABC-123.dich.tuenbcde.vi.srt"))));

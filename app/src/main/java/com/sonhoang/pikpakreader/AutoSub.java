@@ -199,6 +199,11 @@ final class AutoSub implements SubEngine {
     /** Up to here every line said was written down; after it the voice detector may still hold a sentence. */
     private volatile long sureMs = -1;
     private boolean dirty, srtSaved;
+    /** All the sound read was also heard (the reader is done long before). */
+    private volatile boolean heardAll;
+    /** The .srt could not be written: how often, and when to try again. */
+    private int srtFails;
+    private long srtNext;
     private long savedAt;
 
     // ---- ExoPlayer tap (playback thread)
@@ -349,6 +354,7 @@ final class AutoSub implements SubEngine {
         lines.sort((a, b) -> Long.compare(a.start, b.start));
         done.add(new long[]{0, last});
         readerEnded = true;
+        heardAll = true;
         dirty = true;
     }
 
@@ -458,6 +464,7 @@ final class AutoSub implements SubEngine {
         readerStart = fromMs;
         readerAt = fromMs;
         readerEnded = false;
+        heardAll = false;
         AudioAhead.Out out = new AudioAhead.Out() {
             @Override public long chunk(short[] pcm, int n, long pos) {
                 if (closed) return AudioAhead.STOP;
@@ -1138,10 +1145,15 @@ final class AutoSub implements SubEngine {
     }
 
     private void endOfSound() {
-        if (rec == null && tiny == null && ear == null) return;
+        if (rec == null && tiny == null && ear == null) {
+            // nothing was left to hear: the .srt may still be missing
+            if (loadError == null && readerEnded) { heardAll = true; maybeSrt(); }
+            return;
+        }
         finishSegments(true);
         settle(true);
         endRange();
+        heardAll = readerEnded;
         maybeSrt();
         // reading started part-way into a file: go back and hear the part before, so the whole film gets done
         if (ahead && readerEnded && !closed && lead == Long.MAX_VALUE) {
@@ -1490,7 +1502,7 @@ final class AutoSub implements SubEngine {
     }
 
     /** Words later (positive) or earlier, in ms. Main thread. */
-    void setOffset(long ms) { offsetMs = ms; }
+    @Override public void setOffset(long ms) { offsetMs = ms; }
 
     /** Whether lines are being translated (a translation to show beside the original). */
     boolean translates() { return !lang.isEmpty(); }
@@ -1530,11 +1542,9 @@ final class AutoSub implements SubEngine {
             List<Gemini.Item> context = new ArrayList<>();
             synchronized (this) {
                 pick(batch, context);
-                if (batch.isEmpty()) {
-                    try { wait(700); } catch (InterruptedException e) { return; }
-                    continue;
-                }
+                if (batch.isEmpty()) try { wait(700); } catch (InterruptedException e) { return; }
             }
+            if (batch.isEmpty()) { maybeSrt(); continue; }
             List<String> texts = new ArrayList<>(), spoken = new ArrayList<>();
             for (Line l : batch) { texts.add(l.text); spoken.add(l.spoken); }
             try {
@@ -1781,28 +1791,33 @@ final class AutoSub implements SubEngine {
 
     /** {what to show, the original under it or null}: the original only with a translation, when Sơn wants both. */
     private synchronized String[] linesAt(long p) {
-        String shown = textAt(p);
-        if (shown.isEmpty() || lang.isEmpty() || !SubLook.both(ctx)) return new String[]{shown, null};
-        for (int i = lines.size() - 1; i >= 0; i--) {
-            Line l = lines.get(i);
-            if (l.start > p + 150) continue;
-            String tr = l.tr(lang);
-            return new String[]{shown, tr != null && !tr.isEmpty() && shown.equals(tr) ? l.text : null};
+        StringBuilder shown = new StringBuilder(), said = new StringBuilder();
+        java.util.Set<String> seen = new java.util.HashSet<>();
+        boolean any = false;
+        for (Line l : at(p)) {
+            String tr = lang.isEmpty() ? null : l.tr(lang);
+            boolean has = tr != null && !tr.isEmpty();
+            if (!seen.add(has ? tr : l.text)) continue;
+            any |= has;
+            shown.append(shown.length() == 0 ? "" : "\n").append(has ? tr : l.text);
+            said.append(said.length() == 0 ? "" : "\n").append(l.text);
         }
-        return new String[]{shown, null};
+        return new String[]{shown.toString(), any && SubLook.both(ctx) ? said.toString() : null};
     }
 
-    private synchronized String textAt(long p) {
-        for (int i = lines.size() - 1; i >= 0; i--) {
-            Line l = lines.get(i);
-            if (l.start > p + 150) continue;
-            long until = Math.max(l.end + 800, l.shownAt >= 0 ? l.shownAt + 2500 : 0);
-            if (i + 1 < lines.size()) until = Math.min(until, Math.max(l.end, lines.get(i + 1).start));
-            if (p > until) return "";
-            String tr = lang.isEmpty() ? null : l.tr(lang);
-            return tr != null && !tr.isEmpty() ? tr : l.text;
-        }
-        return "";
+    /** The lines to show at {@code p}, in order. A film heard has one at a time; a subtitle file may have two people talk at once. */
+    private synchronized List<Line> at(long p) {
+        List<Line> out = new ArrayList<>();
+        int i = lines.size() - 1;
+        while (i >= 0 && lines.get(i).start > p + 150) i--;
+        if (i < 0) return out;
+        Line l = lines.get(i);
+        // (not one that ends just as the next begins: the two would flash together)
+        if (cues) for (int k = Math.max(0, i - 30); k < i; k++) if (lines.get(k).end > Math.max(p, l.start + 200)) out.add(lines.get(k));
+        long until = Math.max(l.end + 800, l.shownAt >= 0 ? l.shownAt + 2500 : 0);
+        if (i + 1 < lines.size()) until = Math.min(until, Math.max(l.end, lines.get(i + 1).start));
+        if (p <= until) out.add(l);
+        return out;
     }
 
     // ------------------------------------------------------------------ ExoPlayer tap
@@ -1949,7 +1964,8 @@ final class AutoSub implements SubEngine {
         String srt;
         String name;
         synchronized (this) {
-            if (srtSaved || !readerEnded || lines.isEmpty()) return;
+            if (closed || srtSaved || !heardAll || lines.isEmpty()) return;
+            if (srtFails >= 5 || srtFails > 0 && android.os.SystemClock.elapsedRealtime() < srtNext) return;
             if (!noHole()) return;
             if (!lang.isEmpty()) for (Line l : lines) if (l.tr(lang) == null) return;
             srt = srtOf(lang);
@@ -1958,8 +1974,23 @@ final class AutoSub implements SubEngine {
             name = srtName(lang, false);
         }
         String where = writeSrt(name, srt.getBytes(StandardCharsets.UTF_8));
+        boolean told;
+        synchronized (this) {
+            told = srtFails > 0;
+            if (where != null) srtFails = 0;
+            else {
+                // not kept as saved: tried again in half a minute, and when the film is opened another day
+                srtSaved = false;
+                dirty = true;
+                srtFails++;
+                srtNext = android.os.SystemClock.elapsedRealtime() + 30_000;
+            }
+        }
         save();
-        if (where != null) main.post(() -> ui.note("Đã lưu phụ đề cả phim: " + where));
+        if (where != null) { main.post(() -> ui.note("Đã lưu phụ đề cả phim: " + where)); return; }
+        if (closed) return;
+        if (!told) main.post(() -> ui.note("Chưa ghi được file phụ đề cả phim vào máy (có thể máy hết chỗ), app sẽ tự thử lại"));
+        main.postDelayed(() -> new Thread(this::maybeSrt, "autosub-srt").start(), 31_000);
     }
 
     /** Heard from the start to the end, in one or more parts with no big hole. Holds the lock. */
@@ -2117,8 +2148,9 @@ final class AutoSub implements SubEngine {
     static String subLabel(String name) {
         if (name == null) return null;
         java.util.regex.Matcher m = java.util.regex.Pattern
-                .compile("(?i)^(.*)\\.(ai|dich|dang-do)\\.(?:(sensevoice|parakeet|zipformer|qwen3asr|coherenano|haasja|moonshine|tinyasr|tu(?:ja|ko|zh|vi|en|xx)[a-p]{4})\\.)?(vi|en|goc)\\.srt$").matcher(name);
+                .compile("(?i)^(.*)\\.(ai|dich|dang-do)\\.(?:(sensevoice|parakeet|zipformer|qwen3asr|coherenano|haasja|moonshine|tinyasr|tu(?:ja|ko|zh|vi|en|xx)[a-p]{4})\\.)?(vi|en|goc)( \\(\\d+\\))?\\.srt$").matcher(name);
         if (!m.find()) return name;
+        if (m.group(5) != null) return subLabel(name.substring(0, m.start(5)) + ".srt") + m.group(5);
         String l = m.group(4).toLowerCase(Locale.ROOT);
         String lang = l.equals("vi") ? "tiếng Việt" : l.equals("en") ? "tiếng Anh" : "tiếng gốc";
         String g = m.group(3) == null ? "" : m.group(3).toLowerCase(Locale.ROOT);

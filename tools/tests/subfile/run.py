@@ -4,6 +4,9 @@ R=os.path.join(os.path.dirname(os.path.abspath(__file__)),'../../..')
 P=R+'/app/src/main/java/com/sonhoang/pikpakreader/'
 s=open(P+'SubFile.java',encoding='utf8').read()
 code=s[s.index('    /**\n     * The words of a subtitle file in whatever writing'):s.rindex('}')]
+def fn(h):
+    i=s.index('    '+h); return s[i:s.index('\n    }\n',i)+7]
+code+=''.join(fn(h) for h in ('static boolean beside(','private static boolean named(','private static String stripExt('))
 T='''import java.nio.charset.*; import java.util.*; import java.util.regex.*; import com.sonhoang.pikpakreader.*;
 public class T { static final class Cue { final long start,end; final String text; Cue(long s,long e,String t){start=s;end=e;text=t;} }
 CODE
@@ -32,6 +35,12 @@ CODE
   ok("tên nguồn theo tiếng",a.startsWith("tuja")&&e.startsWith("tuen")&&tag(c("你在说什么？")).startsWith("tuzh")&&tag(c("Được rồi, đi thôi")).startsWith("tuvi")&&tag(c("Hola amigo")).startsWith("tuxx"));
   ok("hai nguồn hai tên, cùng nguồn cùng tên",!a.equals(a2)&&a.equals(tag(c("それは本当ですか？","はい"))));
   ok("đúng khuôn, không thành mã phim",a.matches("tu(ja|ko|zh|vi|en|xx)[a-p]{4}")&&JavCode.find("Phim hay.dich."+a+".vi.srt")==null&&"ABC-123".equals(JavCode.find("ABC-123.dich."+a+".vi.srt")));
+  List<Cue> q=parse("1\\n00:00:01,000 --> 00:00:02,000\\nmột\\n2\\n00:00:03,000 --> 00:00:04,000\\nhai\\nba\\n3\\n00:00:05,000 --> 00:00:06,000\\n1945\\n\\n4\\n00:00:07,000 --> 00:00:08,000\\nhết");
+  ok("thiếu dòng trống: số thứ tự không dính vào lời",q.size()==4&&q.get(0).text.equals("một")&&q.get(1).text.equals("hai ba")&&q.get(2).text.equals("1945"));
+  ok("ký hiệu trang web",c("&quot;Đi&quot; &amp; v&#7873; &#x27;nhà&#39;&nbsp;nhé&hellip; <i>R&D</i> &lt;3 &abc; &#0; &amp;lt;").get(0).text.equals("\\"Đi\\" & về 'nhà' nhé… R&D <3 &abc; &#0; &lt;"));
+  List<String> v=Arrays.asList("Phim 1.mkv","Phim 10.mkv","Phim.mkv");
+  ok("Phim 1 không nhận Phim 10",beside("Phim 1.srt","Phim 1.mkv",v)&&beside("Phim 1.vi.srt","Phim 1.mkv",v)&&!beside("Phim 10.srt","Phim 1.mkv",v)&&beside("phim 10 [vi].srt","Phim 10.mkv",v));
+  ok("Phim không nhận Phim 1",beside("Phim.en.srt","Phim.mkv",v)&&!beside("Phim 1.srt","Phim.mkv",v)&&beside("Phim 1.srt","Phim.mkv",Arrays.asList("Phim.mkv")));
   System.out.println("SAI: "+bad); if(bad>0)System.exit(1);
  }}'''.replace('CODE',code)
 d=tempfile.mkdtemp(); open(d+'/T.java','w',encoding='utf8').write(T)

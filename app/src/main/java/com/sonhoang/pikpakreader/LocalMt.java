@@ -125,7 +125,14 @@ final class LocalMt {
                     // on its own, with the surest words
                     String r = run(h, NameList.terms(names, src, zh) + prompt(src, target, zh, false, ""), 32 + src.length() * 3, 0f);
                     checkStop(stop);
-                    if (r == null) throw new IOException("Hy-MT3 không dịch được câu này");
+                    if (r == null) {
+                        // the model still answers a plain line: this one is too much for it, and would be for ever
+                        boolean works = run(h, prompt("Hello, how are you?", target, false, false, ""), 32, 0f) != null;
+                        checkStop(stop);
+                        if (!works) throw new IOException("Hy-MT3 không dịch được câu này");
+                        out[i] = "";
+                        continue;
+                    }
                     String t = clean(r.replace('\n', ' '));
                     out[i] = bad(src, t) ? "" : t;
                 }

@@ -272,7 +272,7 @@ final class SubDeck {
             sh.add(R.drawable.ic_cc, l[0], it.failed ? "Không đọc được" : l[1].isEmpty() ? null : l[1], mark, false, () -> tap(it));
         }
         sh.group();
-        boolean any = a != null;
+        boolean any = a != null || host.aiWords();
         for (Track t : inside) {
             any |= t.on;
             sh.add(R.drawable.ic_subtitles, t.label, "Có sẵn trong phim", t.on && a == null ? "✓" : null, false, () -> {
@@ -284,6 +284,7 @@ final class SubDeck {
         }
         sh.add(R.drawable.ic_block, "Không hiện phụ đề", null, any ? null : "✓", false, () -> {
             a = b = null;
+            host.chosen();
             changed();
             host.useTrack(null);
         });

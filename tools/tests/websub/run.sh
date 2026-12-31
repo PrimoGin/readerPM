@@ -9,7 +9,7 @@ W=sys.argv[1]; J='app/src/main/java/com/sonhoang/pikpakreader/'; o=W+'/com/sonho
 def cut(s,head):    # tới dòng đóng ngoặc thụt lề 4 cách (kiểu viết của app)
     i=s.index(head); return s[i:s.index('\n    }',i)+6]+'\n'
 f=open(J+'SubFile.java').read()
-parts=[cut(f,'static final class Cue'),re.search(r'private static final Pattern TIME = .*?;\n',f,re.S)[0],re.search(r'private static final Pattern DRAW = .*?;\n',f)[0]]+[cut(f,h) for h in ('static List<Cue> parse(String','private static List<Cue> parseSrt','private static List<Cue> parseAss','private static String words(','static long time(String','private static String clean(')]
+parts=[cut(f,'static final class Cue'),re.search(r'private static final Pattern TIME = .*?;\n',f,re.S)[0],re.search(r'private static final Pattern DRAW = .*?;\n',f)[0],re.search(r'private static final Pattern LETTER = .*?;\n',f)[0],re.search(r'private static final String\[\] LETTERS = .*?;\n',f,re.S)[0]]+[cut(f,h) for h in ('static List<Cue> parse(String','private static List<Cue> parseSrt','private static List<Cue> parseAss','private static String words(','static long time(String','private static String clean(','private static String letters(')]
 open(o+'SubFile.java','w').write('package com.sonhoang.pikpakreader;import java.util.*;import java.util.regex.*;final class SubFile{'+'\n'.join(parts)+' static String decode(byte[] b){return new String(b,java.nio.charset.StandardCharsets.UTF_8);}}')
 a=open(J+'AiSubtitle.java').read()
 open(o+'AiSubtitle.java','w').write('package com.sonhoang.pikpakreader;final class AiSubtitle{'+cut(a,'static String gap(')+cut(a,'private static boolean unspaced(')+'}')

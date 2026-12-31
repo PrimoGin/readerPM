@@ -19,6 +19,8 @@ interface SubEngine {
     void resume();
     /** The user jumped to {@code ms}. Main thread. */
     void seeked(long ms);
+    /** Words later (positive) or earlier, in ms. Main thread. */
+    void setOffset(long ms);
     void close();
     /** A line for the menu header (quota, progress), or "". */
     String statusText();

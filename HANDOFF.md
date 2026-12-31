@@ -36,7 +36,7 @@ Tài liệu bàn giao cho phiên làm việc sau. Viết ngày 16/12/2026, cập
 - **30/12 18:46 Bản thử trước:** run `52743000029`, commit `d381376`, arm64 97.498.961 B, cùng chứng chỉ; số bản vẫn 4.9.1/57 (tải cài tay). Thêm nút "Lưu phụ đề hiện có" (15ci). Sơn đã gửi file, kết quả ở 15cj: TinyASR nghe sót hơn nửa số chữ; chờ Sơn chọn cách sửa. Chưa vào `main`.
 - **30/12 16:30 Bản thử trước:** run `52721319647`, commit `2d5c7d8`, arm64 97.498.101 B, cùng chứng chỉ; số bản vẫn 4.9.1/57 (tải cài tay). Thêm: gỡ màn hình khoá (15cg), câu tiếng Nhật dài hơn cho TinyASR và Nano (15ch). Đã mở APK: không còn `PlayService`. **Chờ Sơn thử:** nghe lại phim Nhật bằng TinyASR, tai nghe và cuộc gọi, lặp đoạn, phụ đề của trang. Chưa vào `main`.
 - **30/12 14:26 Bản thử trước:** run `52702426707`, commit `3c6c090` (Sơn 14:22: "Ok build"), arm64 97.529.529 B, cùng chứng chỉ; số bản vẫn 4.9.1/57 (tải cài tay). Gồm **15cd, 15cf** (mục 1–7 của 15cb, nút x, TinyASR chạy riêng). Đã mở APK: có `libreaderpm_tinyasr.so` (980.080 B, đủ 7 hàm, căn 16 KB), dịch vụ và màn mới trong manifest. 7 file mô hình `tinyasr-*` tải được từ kho của Sơn, đúng cỡ và SHA-256. **CHƯA thử trên máy**, chờ Sơn thử theo danh sách đã gửi; chưa vào `main`.
-- **Bản chính (tag `latest`): 4.9.1** (versionCode 57), `main` = `e928784`, phát hành 28/12/2026 (Sơn 10:19: "Build 4.9.1 đi em"), run `52216295762` (bản thử cùng commit: `52216023479`). Gồm 15bq → 15bz. APK arm64 96.960.534 B, cùng chứng chỉ, có ở `latest` cả hai repo.
+- **Bản chính trước: 4.9.1** (versionCode 57), `main` = `e928784`, phát hành 28/12/2026 (Sơn 10:19: "Build 4.9.1 đi em"), run `52216295762` (bản thử cùng commit: `52216023479`). Gồm 15bq → 15bz. APK arm64 96.960.534 B, cùng chứng chỉ, có ở `latest` cả hai repo.
 - **Chưa có phản hồi trên máy cho 4.9.1:** giờ chữ trên VLC (app tự vẽ, 15by), so sánh hai bản, dịch phụ đề đang xem (15bv), phụ đề AI phim Nhật (15bs), VLC sang tập kế (15bs), thư mục phụ đề bấm là mở (15bz, chưa dựng thử riêng).
 - **28/12 Bản thử hiện tại (tag `test`):** run `52213315576`, commit `4ed7495`, arm64 96.956.854 B, cùng chứng chỉ; số bản vẫn 4.9/56 (tải cài tay). Thêm 15bx, 15by. Chờ Sơn thử; phát hành 4.9.1/57 khi Sơn nói.
 - **28/12 09:20 Bản thử trước:** run `52207470770`, commit `0a0242d`, arm64 96.941.366 B, cùng chứng chỉ; số bản vẫn 4.9/56 (tải cài tay). Thêm 15bv, 15bw. Chờ Sơn thử dịch lúc đang xem; phát hành 4.9.1/57 khi Sơn nói.
@@ -109,7 +109,7 @@ Mục này viết để một chat Claude mới (claude.ai, không có bộ nh�
 - **Bản thử mới nhất (tag `test`, pre-release trên repo public `PrimoGin/readerPM-Public-APK`):** run `51939675155`, commit `b96d880` (26/12 18:16, 96.607.559 byte, 15ap → 15bo); trước đó `56ce564`, `1e3d68c`, `1096fa9`, `e2d3865`, `54b04af`, `fe437f4`, `fd81351`, `62161a2`, `3d90c90`, `723317b` (25/12 20:16), `43959e5`, `3f3f90b`, `cb782c3`. Chứng chỉ phải là SHA-256 `c7506ac4b341d6f2e858e56e09cdb2d4c0b76cc1335640d8775efb762896a676`. Trong release `test` còn sót file `readerPM-armeabi-v7a.apk` cũ ngày 17/12 (không dùng).
 - **Mọi mục 15a → 15av đã dựng** (bản thử hoặc phát hành); 15am → 15av chỉ ở bản thử. 15aw, 15ax: dựng ở `43959e5`; 15ay ở `723317b`; chỉ ở bản thử. 15az, 15ba, 15bb ở `3d90c90`; 15bc, 15bd ở `62161a2`; chỉ ở bản thử. 15be, 15bf ở `fd81351`. 15bg, 15bh, 15bi ở `fe437f4`; 15bj ở `54b04af`; 15bk ở `e2d3865`; 15bl ở `1096fa9`; 15bm ở `1e3d68c`; 15bn ở `56ce564`; 15bo ở `b96d880`; 15bp không dựng thử riêng, vào thẳng **4.9** (`2d781a8`).
 
-**Các lần dựng bản thử trên nhánh này** (đều lên tag `test`, cùng chứng chỉ):
+**Các lần dựng bản thử trên nhánh `claude/project-thread-4u05yu` cũ** (đều lên tag `test`, cùng chứng chỉ):
 
 | Run | Commit | Nội dung | APK arm64 |
 |---|---|---|---|
@@ -182,7 +182,7 @@ Mục này viết để một chat Claude mới (claude.ai, không có bộ nh�
 | Moonshine ja/ko (tiny), zh/vi (base) (15am) | `asr-models` | `moonshine-{ja,ko,zh,vi}-*` + `moonshine-LICENSE.txt` | Moonshine Community License, không thương mại (Sơn dùng riêng) |
 | DPDFNet2 16 kHz, lọc tiếng (15am) | `asr-models` | `dpdfnet2.onnx` + LICENSE | Apache-2.0 |
 
-CI (bước "Mô hình nhận giọng lên release asr-models" và "Bộ dịch Hy-MT3 lên release mt-models" trong `build.yml`) chỉ chạy khi dựng (push không có `[skip ci]`), tải từ nguồn gốc, kiểm sha256 rồi đưa lên phần còn thiếu bằng secret `PUBLIC_REPO_TOKEN`. Các release này không phải `latest`. Trên máy, mô hình nằm ở `Android/data/com.sonhoang.pikpakreader/files/models/<sensevoice|vi|parakeet|mt>` (Sơn chọn giữ trong thư mục riêng của app).
+CI (bước "Mô hình nhận giọng lên release asr-models" và "Bộ dịch Hy-MT3 lên release mt-models" trong `build.yml`) chỉ chạy khi dựng (`test/android` hoặc `main`), tải từ nguồn gốc, kiểm sha256 rồi đưa lên phần còn thiếu bằng secret `PUBLIC_REPO_TOKEN`. Các release này không phải `latest`. Trên máy, mô hình nằm ở `Android/data/com.sonhoang.pikpakreader/files/models/<sensevoice|vi|parakeet|mt>` (Sơn chọn giữ trong thư mục riêng của app).
 
 **Phụ đề AI hiện có gì (tóm tắt, chi tiết ở 15j–15am; sau 15q còn có: phim web đọc trước qua ffmpeg (15u, 15v), Chờ phụ đề (15w), Groq là bộ dịch chọn được (15ag); bản thử có thêm Qwen3-ASR, Haas-ja, Moonshine, lọc tiếng DPDFNet (15am))**
 - Cài đặt → Xem phim → **Phụ đề**: 4 trang con: Phụ đề AI của PikPak; Phụ đề AI trên máy (tải/xoá SenseVoice, Zipformer, Parakeet Ultra); Dịch phụ đề (chọn Gemini hoặc Hy-MT3 trên máy, khoá Gemini, thử khoá, lượt gọi); Thư mục mô hình.
@@ -203,14 +203,14 @@ CI (bước "Mô hình nhận giọng lên release asr-models" và "Bộ dịch 
 8. Dọn tên nội bộ cũ (`Theme.PikPakReader`, giao diện JS "PikPakReader", `rootProject.name`): Sơn chưa chọn, để nguyên. Package id không bao giờ đổi.
 9. Việc của Sơn: xoá secret `GEMINI_TEST_KEY` và khoá Gemini tạm; xoá nhánh `thu-cohere-nano` nếu muốn; bật xác thực 2 lớp GitHub trước **29/01/2027**.
 
-**Quy tắc của Sơn (nhắc lại, chi tiết mục 1):** viết tiếng Việt; bàn trước mọi câu hỏi, **chỉ dựng khi Sơn nói "build"**; mọi commit chưa muốn dựng phải có `[skip ci]` (push không có nó là dựng và đăng lên tag `test`); `latest` giữ bản đang phát hành (nay 4.9.1) và không đụng `main` cho tới khi Sơn bảo gộp/phát hành; không đổi package id `com.sonhoang.pikpakreader` hay khoá ký `app/pikpak-reader.jks`; không ghi token, mật khẩu, khoá API vào file; ghi mỗi đợt việc vào HANDOFF này kèm commit và run.
+**Quy tắc của Sơn (nhắc lại, chi tiết mục 1):** viết tiếng Việt; bàn trước mọi câu hỏi, **chỉ dựng khi Sơn nói "build"**; làm trên nhánh `dev` (đẩy lên không dựng), chỉ đẩy sang `test/android` khi Sơn nói "build"; `latest` giữ bản đang phát hành (nay 4.9.2) và không đụng `main` cho tới khi Sơn bảo gộp/phát hành; không đổi package id `com.sonhoang.pikpakreader` hay khoá ký `app/pikpak-reader.jks`; không ghi token, mật khẩu, khoá API vào file; ghi mỗi đợt việc vào HANDOFF này kèm commit và run.
 
 ---
 
 ## 0b. Tóm tắt cũ ngày 17/12/2026 (trước khi phát hành 4.6.6; đã cũ, giữ để tra)
 
 - **Bản chính thức** (tag `latest`, app cập nhật từ đây): **4.6.6** (versionCode 48), phát hành ngày 17/12/2026 khi Sơn nói "build". `main` đã gộp toàn bộ nhánh `claude/project-thread-28civd`; chỉ còn bản arm64 (bỏ `armeabi-v7a`). Bản trước là 4.6.4 (4.6.5 không phát hành riêng). Chi tiết: mục 9.
-- **Toàn bộ việc mới nằm trên nhánh `claude/project-thread-28civd`**, chưa gộp vào `main`. Nhánh này chứa mọi thứ của nhánh `claude/project-thread-n7mggk` (4.6.5, mục 8) cộng thêm trình duyệt WebView (mục 13). **Muốn làm tiếp thì làm trên `claude/project-thread-28civd`**; nhánh `n7mggk` đã cũ hơn, không cần nữa.
+- **Toàn bộ việc mới nằm trên nhánh `claude/project-thread-28civd`**, chưa gộp vào `main`. Nhánh này chứa mọi thứ của nhánh `claude/project-thread-n7mggk` (4.6.5, mục 8) cộng thêm trình duyệt WebView (mục 13). (Chuyện cũ 17/12: nay làm trên `dev`, xem đầu mục 0.)
 - **Bản thử** mới nhất: tag `test` (pre-release) trên repo public `PrimoGin/readerPM-Public-APK`, run `49988011233` ngày 17/12/2026, đủ mọi việc tới §13h, APK arm64 54 MB. Bản này **văng khi mở trình duyệt** (lỗi nút "i", đã sửa ở §13g).
 - **Bản thử mới (run `50018065499`, 17/12/2026, commit `2208c12`):** có sửa lỗi văng nút "i" (§13g) và đợt rà soát ổn định + giao diện (§13i). Đã lên tag `test`, Sơn chưa thử.
 - **Bản thử mới nhất (run `50028805045`, commit `44406c4`):** thêm §13j tự nhận biết banner quảng cáo mà danh sách lọc chưa có. Đã lên tag `test`; Sơn thử ngày 17/12/2026: banner cờ bạc đã hết.
@@ -226,7 +226,7 @@ CI (bước "Mô hình nhận giọng lên release asr-models" và "Bộ dịch 
 
 - **Viết tiếng Việt.** Sơn gọi tắt các bước, ví dụ "làm từ 1-5", "BUILD".
 - **Bàn bạc trước, chỉ build khi Sơn nói "build"/"BUILD".** Câu gốc: "hãy bàn bạc trước khi nào build thì tôi sẽ báo". Có thay đổi lớn về giao diện thì dựng **minh hoạ (file HTML)** cho Sơn xem trước.
-- **Mỗi lần push là một lần build**, ở mọi nhánh (xem mục 5). Muốn đẩy code mà không build thì commit message phải có `[skip ci]`.
+- **Chỉ `test/android` và `main` mới dựng khi push** (từ 31/12/2026, xem đầu mục 0). Đẩy lên `dev` không dựng.
 - Không đụng nhánh `main` khi chưa có "build". Push lên `main` = build + phát hành bản mới cho máy của Sơn.
 - Sơn chưa chạy được thử phần lớn tính năng; mỗi bản chỉ được xác nhận là **biên dịch thành công**. Khi báo kết quả luôn nói rõ "chưa thử trên máy".
 - Sơn gửi log lỗi từ app (Cài đặt → Log lỗi gần nhất). Log là nguồn sửa lỗi chính.
@@ -281,13 +281,13 @@ Thư mục trên máy:
 
 ## 5. Build và phát hành
 
-- **`.github/workflows/build.yml` ("Build APK")** chạy **mỗi lần push lên bất kỳ nhánh nào**, và chạy tay được (workflow_dispatch).
+- **`.github/workflows/build.yml` ("Build APK")** chạy khi push lên **`test/android`** (và nhánh `test/…` khác) hoặc **`main`**, không chạy ở `dev`, và chạy tay được (workflow_dispatch).
   1. Tải `tdlib-android.zip` từ release tag `tdlib` của chính repo private, chép thư viện `.so` và lớp Java TDLib vào app.
   2. `gradle assembleRelease`, đổi tên file thành `readerPM-<abi>.apk` (từ 4.6.5; trước đó `PikPakReader-<abi>.apk`).
-  3. **Nhánh `claude/…`:** đăng bản thử vào release tag `test` (pre-release) của repo public; app không đọc tag này.
+  3. **Nhánh `test/android`:** đăng bản thử vào release tag `test` (pre-release) của repo public; app không đọc tag này.
   4. **Chỉ trên `main`:** xoá APK cũ trong release `latest` của hai repo, rồi tạo release tag `latest` tên `readerPM <phiên bản>` ở repo private, rồi đăng cùng APK lên repo public (tag `latest`) bằng secret **`PUBLIC_REPO_TOKEN`**.
 - **`.github/workflows/ffmpeg.yml` (chỉ ở nhánh `ffmpeg-build`):** dựng ffmpeg rút gọn vào release `ffmpeg`; `build.yml` lấy từ đó (mục 15).
-- **`.github/workflows/tdlib.yml`:** dựng TDLib (chạy tay hoặc push nhánh `tdlib-build`). Bản đang dùng là TDLib 1.8.72, chỉ cần dựng lại khi muốn nâng TDLib.
+- **`.github/workflows/tdlib.yml`:** dựng TDLib (chỉ chạy tay). Bản đang dùng là TDLib 1.8.72, chỉ cần dựng lại khi muốn nâng TDLib.
 - **Secret `PUBLIC_REPO_TOKEN`:** là fine-grained token tên **"PikPak public release"**, không hết hạn, chỉ có quyền Contents: Read and write trên repo public. GitHub không cho xem lại giá trị; nếu cần thì Regenerate rồi dán lại vào secret. Không bao giờ yêu cầu Sơn gửi token vào chat.
 - App đọc bản mới từ release `latest` của repo public (`Updater`), so sánh versionCode. Mỗi bản mới phải **tăng versionCode và versionName**, và ghi chú phát hành nên viết dạng gạch đầu dòng để thẻ cập nhật hiển thị đẹp.
 - GitHub yêu cầu tài khoản Sơn **bật xác thực 2 lớp trước 29/01/2027**, nếu không thao tác có thể bị hạn chế.

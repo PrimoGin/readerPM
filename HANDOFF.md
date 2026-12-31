@@ -1,12 +1,12 @@
 # HANDOFF – readerPM
 
-Tài liệu bàn giao cho phiên làm việc sau. Viết ngày 16/12/2026, cập nhật lần cuối **31/12/2026 21:17 trên nhánh `dev`** (đọc mục 0 trước). Ban đầu viết đối chiếu giữa phiên build cũ trên claude.ai ("Ứng dụng APK đọc file PikPak", 266 lượt, đọc hết từ lượt 0 đến 265) và mã nguồn trong repo lúc này.
+Tài liệu bàn giao cho phiên làm việc sau. Viết ngày 16/12/2026, cập nhật lần cuối **31/12/2026 21:27 trên nhánh `dev`** (đọc mục 0 trước). Ban đầu viết đối chiếu giữa phiên build cũ trên claude.ai ("Ứng dụng APK đọc file PikPak", 266 lượt, đọc hết từ lượt 0 đến 265) và mã nguồn trong repo lúc này.
 
 > Không có token, mật khẩu hay khoá nào trong file này. Chỉ ghi **tên** secret.
 
 ---
 
-## 0. Bắt đầu ở đây (cập nhật 31/12/2026 21:17) – đọc trước nhất
+## 0. Bắt đầu ở đây (cập nhật 31/12/2026 21:27) – đọc trước nhất
 
 ### ▶ Nhánh (từ 31/12/2026, Sơn chốt, theo kiểu readestPM)
 
@@ -20,10 +20,12 @@ Tài liệu bàn giao cho phiên làm việc sau. Viết ngày 16/12/2026, cập
 - **Bản thử:** commit trên `dev`, rồi `git push origin dev:test/android`. **Bản chính:** tăng số bản trên `dev`, đẩy `dev:test/android`, kiểm APK, rồi đẩy đúng commit đó vào `main` (`git push origin <sha>:refs/heads/main`). Luôn đi thẳng (fast-forward), không sửa trực tiếp trên `test/android` hay `main`.
 - **Không cần `[skip ci]` trên `dev` nữa.** Commit cuối đem đi dựng mà có `[skip ci]` thì GitHub KHÔNG dựng: khi dựng, tạo một commit không có chữ đó. Lời commit cuối chính là ghi chú phát hành.
 - Đưa mô hình lên kho mà không dựng app: mục 15cs, `ref=dev`.
-- `dev` tách từ `claude/project-thread-4u05yu` (cùng lịch sử). Tên đó ở các mục cũ nay là `dev`. `test/android` có từ lần dựng thử đầu tiên sau 31/12.
-- **Sơn tự xoá trên GitHub** (phiên Claude bị chặn xoá): `claude/project-thread-28civd`, `claude/project-thread-uvudqd`, `tdlib-build` (đã nằm trọn trong `dev`), `thu-cohere-nano`, `thu-do-mo-hinh` (bài đo tạm, đã ghi kết quả). `claude/project-thread-4u05yu`: xoá sau khi `test/android` ra được bản thử đầu tiên. Dựng lại TDLib thì chạy tay workflow "Build TDLib".
+- **Trên GitHub chỉ còn 4 nhánh trong bảng** (kiểm ngày 31/12/2026). Sơn đã xoá hết nhánh cũ: `claude/project-thread-4u05yu`, `claude/project-thread-28civd`, `claude/project-thread-uvudqd`, `tdlib-build`, `thu-cohere-nano`, `thu-do-mo-hinh`. Các mục cũ còn nhắc tên chúng là chuyện đã qua; `claude/project-thread-4u05yu` nay là `dev` (cùng lịch sử).
+- `test/android` đã chạy đúng: bản thử đầu tiên là commit `6d7338c`, run `52979738125`, APK lên tag `test`.
+- Dựng lại TDLib: chạy tay workflow "Build TDLib".
 
-### ▶ Trạng thái mới nhất (31/12/2026 21:17) – đọc cái này trước
+### ▶ Trạng thái mới nhất (31/12/2026 21:27) – đọc cái này trước
+- **31/12/2026 21:27: Sơn đã xoá hết nhánh cũ**, mục "Nhánh" ở trên đã sửa cho khớp. Không đổi mã app, không dựng.
 - **31/12/2026 21:17: ĐÃ DỰNG BẢN THỬ qua `test/android`, lần đầu theo nhánh mới, chạy đúng.** Run `52979738125`, commit `6d7338c`, tag `test`, arm64 97.549.589 B, cùng chứng chỉ, số bản vẫn 4.9.2/58, có mã mới. Bản chính (`latest`, `main`) không đụng tới. **Chờ Sơn thử:** danh sách cuối mục 15cv, và 6 mục của 4.9.2.
 - **31/12/2026 21:10: rà mã phần phụ đề, đã sửa đủ 22 lỗi trên `dev` (mục 15cv), chưa thử trên máy.** Mã app mới sau 4.9.2 chỉ có phần này. Sơn nói "Build thử": đã dựng, xem dòng trên. Bài thử thêm, chạy trước khi dựng: `python3 tools/tests/{subfile,wait,localmt}/run.py`, `bash tools/tests/aisub/run.sh`, rồi `bash tools/tests/localsubs/run.sh`.
 - **31/12 20:35: Sơn chuyển việc sang Claude Code.** `CLAUDE.md` là file Sơn tự viết (cách đưa mã từ `dev` sang `test/android` và `main` mà file đó bảo hỏi: đã chốt, ở mục "Nhánh" ngay trên). Kiểm trước khi dựng: `python3 tools/tests/regex/check.py`, `bash tools/tests/websub/run.sh`, `LC_ALL=C.UTF-8 python3 tools/tests/savesub/run.py`, `node tools/tests/capture/run.js`; có Android SDK thì thêm `gradle :app:compileReleaseJavaWithJavac`. Kiểm sau khi dựng: `bash tools/check_apk.sh test X.Y.Z "chuỗi mới"` (`latest` cho bản chính). Phiên tự tạo nhánh `claude/...` thì đưa mã về `dev`: nhánh đó không dựng được bản thử. **Việc còn mở:** (1) lần dựng đầu qua `test/android`: xong; (2) Sơn thử 6 mục của 4.9.2: màn mô hình mới và cập nhật BKAI, chữ sát đáy khi thanh tua hiện rồi ẩn, menu AI nằm ngang, tai nghe và cuộc gọi, lặp đoạn A–B, phụ đề của trang; (3) chờ Sơn chọn: gom hàng nút trình phát vào ⋯, Whisper turbo qua Groq (15cr); (4) PikPak iPhone có dùng Soniox không: chờ Sơn quay một phim đoạn 1:05–2:10, để tiếng gốc, ở PikPak iPhone và ở readerPM.
@@ -204,7 +206,7 @@ CI (bước "Mô hình nhận giọng lên release asr-models" và "Bộ dịch 
 6. **Để sau:** lọc nhạc nền GTCRN (đã có DPDFNet ở 15am, chỉ làm nếu vẫn nghe kém). Không thêm Dolphin, không cần Zipformer Nhật/Hàn. mở lại trang cho việc tải có tiếng tách riêng; lọc giọng thì thầm WhisperSeg (15br, đo riêng trước); NAS tự sang tập kế.
 7. Gộp nhánh vào `main` và phát hành bản mới (sau 4.9): **chỉ khi Sơn nói rõ** (cách làm ở mục 14).
 8. Dọn tên nội bộ cũ (`Theme.PikPakReader`, giao diện JS "PikPakReader", `rootProject.name`): Sơn chưa chọn, để nguyên. Package id không bao giờ đổi.
-9. Việc của Sơn: xoá secret `GEMINI_TEST_KEY` và khoá Gemini tạm; xoá nhánh `thu-cohere-nano` nếu muốn; bật xác thực 2 lớp GitHub trước **29/01/2027**.
+9. Việc của Sơn: xoá secret `GEMINI_TEST_KEY` và khoá Gemini tạm; bật xác thực 2 lớp GitHub trước **29/01/2027**.
 
 **Quy tắc của Sơn (nhắc lại, chi tiết mục 1):** viết tiếng Việt; bàn trước mọi câu hỏi, **chỉ dựng khi Sơn nói "build"**; làm trên nhánh `dev` (đẩy lên không dựng), chỉ đẩy sang `test/android` khi Sơn nói "build"; `latest` giữ bản đang phát hành (nay 4.9.2) và không đụng `main` cho tới khi Sơn bảo gộp/phát hành; không đổi package id `com.sonhoang.pikpakreader` hay khoá ký `app/pikpak-reader.jks`; không ghi token, mật khẩu, khoá API vào file; ghi mỗi đợt việc vào HANDOFF này kèm commit và run.
 

@@ -121,6 +121,9 @@ public final class AppDirs {
         try (java.io.FileOutputStream o = new java.io.FileOutputStream(tmp)) {
             o.write(data);
             o.getFD().sync();
+        } catch (java.io.IOException e) {
+            tmp.delete();       // a full phone: no half file left behind
+            throw e;
         }
         replace(tmp, f);
     }

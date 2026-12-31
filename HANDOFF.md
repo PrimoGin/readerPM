@@ -1,12 +1,12 @@
 # HANDOFF – readerPM
 
-Tài liệu bàn giao cho phiên làm việc sau. Viết ngày 16/12/2026, cập nhật lần cuối **31/12/2026 21:27 trên nhánh `dev`** (đọc mục 0 trước). Ban đầu viết đối chiếu giữa phiên build cũ trên claude.ai ("Ứng dụng APK đọc file PikPak", 266 lượt, đọc hết từ lượt 0 đến 265) và mã nguồn trong repo lúc này.
+Tài liệu bàn giao cho phiên làm việc sau. Viết ngày 16/12/2026, cập nhật lần cuối **31/12/2026 21:28 trên nhánh `dev`** (đọc mục 0 trước). Ban đầu viết đối chiếu giữa phiên build cũ trên claude.ai ("Ứng dụng APK đọc file PikPak", 266 lượt, đọc hết từ lượt 0 đến 265) và mã nguồn trong repo lúc này.
 
 > Không có token, mật khẩu hay khoá nào trong file này. Chỉ ghi **tên** secret.
 
 ---
 
-## 0. Bắt đầu ở đây (cập nhật 31/12/2026 21:27) – đọc trước nhất
+## 0. Bắt đầu ở đây (cập nhật 31/12/2026 21:28) – đọc trước nhất
 
 ### ▶ Nhánh (từ 31/12/2026, Sơn chốt, theo kiểu readestPM)
 
@@ -24,7 +24,8 @@ Tài liệu bàn giao cho phiên làm việc sau. Viết ngày 16/12/2026, cập
 - `test/android` đã chạy đúng: bản thử đầu tiên là commit `6d7338c`, run `52979738125`, APK lên tag `test`.
 - Dựng lại TDLib: chạy tay workflow "Build TDLib".
 
-### ▶ Trạng thái mới nhất (31/12/2026 21:27) – đọc cái này trước
+### ▶ Trạng thái mới nhất (31/12/2026 21:28) – đọc cái này trước
+- **31/12/2026 21:28: Sơn báo đã xoá secret `GEMINI_TEST_KEY`, khoá Gemini tạm và đã bật xác thực 2 lớp GitHub.** Đã gạch khỏi việc còn mở.
 - **31/12/2026 21:27: Sơn đã xoá hết nhánh cũ**, mục "Nhánh" ở trên đã sửa cho khớp. Không đổi mã app, không dựng.
 - **31/12/2026 21:17: ĐÃ DỰNG BẢN THỬ qua `test/android`, lần đầu theo nhánh mới, chạy đúng.** Run `52979738125`, commit `6d7338c`, tag `test`, arm64 97.549.589 B, cùng chứng chỉ, số bản vẫn 4.9.2/58, có mã mới. Bản chính (`latest`, `main`) không đụng tới. **Chờ Sơn thử:** danh sách cuối mục 15cv, và 6 mục của 4.9.2.
 - **31/12/2026 21:10: rà mã phần phụ đề, đã sửa đủ 22 lỗi trên `dev` (mục 15cv), chưa thử trên máy.** Mã app mới sau 4.9.2 chỉ có phần này. Sơn nói "Build thử": đã dựng, xem dòng trên. Bài thử thêm, chạy trước khi dựng: `python3 tools/tests/{subfile,wait,localmt}/run.py`, `bash tools/tests/aisub/run.sh`, rồi `bash tools/tests/localsubs/run.sh`.
@@ -99,7 +100,7 @@ Tài liệu bàn giao cho phiên làm việc sau. Viết ngày 16/12/2026, cập
 - **Giới hạn đã biết:** ExoPlayer không dời giờ được phụ đề có sẵn trong phim; VLC đổi cỡ chữ phụ đề có sẵn phải tự mở lại phim (1,5 giây); Hy-MT3 chưa dùng bảng tên riêng; mở lại trang chưa làm cho việc tải có tiếng tách riêng (`url2`). Việc tải đã báo "Lưu lỗi" ở bản `cb782c3` phải tải lại từ đầu (bản cũ đã xoá phần đã tải); việc còn đang chờ thử lại thì tải tiếp được.
 - **Chờ Sơn thử bản thử mới:** tải lại phim đang dừng **từ trang** (để app chép được header trang gửi; việc tải cũ không có), để chạy hết các vòng hỏi lại (~6 phút sau khi các mảnh khác xong), rồi chạm vào dòng → "Sao chép nhật ký" gửi lại; "Chỉnh phụ đề" trên VLC và ExoPlayer; bật dịch xem tiếng gốc dưới bản dịch, thêm thử bảng tên riêng.
 - **Repo `PrimoGin/readerPM` đang CÔNG KHAI** (Sơn chuyển 25/12 ~18:22 để GitHub Actions chạy miễn phí; lần đầu bị chặn vì thanh toán). Ai cũng đọc được HANDOFF và mã: không ghi chuyện riêng của Sơn, không ghi khoá, mật khẩu, token.
-- Nhắc Sơn xoá secret `GEMINI_TEST_KEY` và khoá Gemini tạm nếu chưa xoá.
+- ~~Nhắc Sơn xoá secret `GEMINI_TEST_KEY` và khoá Gemini tạm nếu chưa xoá.~~ **Xong, Sơn báo 31/12/2026.**
 - **Bản iPhone** ở repo `PrimoGin/readerPM-iOS` và phiên riêng; phiên này chỉ làm Android. Handoff chung về dịch và nghe AI: `docs/HANDOFF-dich-va-nghe-AI.md`. Việc ngày 28/12 cần đưa sang iOS: `docs/HANDOFF-iOS-28-12.md`.
 - **Ranh giới đã chốt với Sơn (20/12):** không gắn Torrentio, kho Stremio hay bộ tìm torrent; không đăng nhập TorBox bằng phiên web để lách API trả phí.
 - Lịch sử từng đợt (15am → 15as, các bản thử 21/12 → 24/12, danh sách gom 20/12) nằm ở mục 15 và bảng các lần dựng dưới đây.
@@ -206,7 +207,7 @@ CI (bước "Mô hình nhận giọng lên release asr-models" và "Bộ dịch 
 6. **Để sau:** lọc nhạc nền GTCRN (đã có DPDFNet ở 15am, chỉ làm nếu vẫn nghe kém). Không thêm Dolphin, không cần Zipformer Nhật/Hàn. mở lại trang cho việc tải có tiếng tách riêng; lọc giọng thì thầm WhisperSeg (15br, đo riêng trước); NAS tự sang tập kế.
 7. Gộp nhánh vào `main` và phát hành bản mới (sau 4.9): **chỉ khi Sơn nói rõ** (cách làm ở mục 14).
 8. Dọn tên nội bộ cũ (`Theme.PikPakReader`, giao diện JS "PikPakReader", `rootProject.name`): Sơn chưa chọn, để nguyên. Package id không bao giờ đổi.
-9. Việc của Sơn: xoá secret `GEMINI_TEST_KEY` và khoá Gemini tạm; bật xác thực 2 lớp GitHub trước **29/01/2027**.
+9. ~~Việc của Sơn: xoá secret `GEMINI_TEST_KEY` và khoá Gemini tạm; bật xác thực 2 lớp GitHub trước 29/01/2027.~~ **Xong, Sơn báo 31/12/2026.**
 
 **Quy tắc của Sơn (nhắc lại, chi tiết mục 1):** viết tiếng Việt; bàn trước mọi câu hỏi, **chỉ dựng khi Sơn nói "build"**; làm trên nhánh `dev` (đẩy lên không dựng), chỉ đẩy sang `test/android` khi Sơn nói "build"; `latest` giữ bản đang phát hành (nay 4.9.2) và không đụng `main` cho tới khi Sơn bảo gộp/phát hành; không đổi package id `com.sonhoang.pikpakreader` hay khoá ký `app/pikpak-reader.jks`; không ghi token, mật khẩu, khoá API vào file; ghi mỗi đợt việc vào HANDOFF này kèm commit và run.
 
@@ -295,7 +296,7 @@ Thư mục trên máy:
 - **`.github/workflows/tdlib.yml`:** dựng TDLib (chỉ chạy tay). Bản đang dùng là TDLib 1.8.72, chỉ cần dựng lại khi muốn nâng TDLib.
 - **Secret `PUBLIC_REPO_TOKEN`:** là fine-grained token tên **"PikPak public release"**, không hết hạn, chỉ có quyền Contents: Read and write trên repo public. GitHub không cho xem lại giá trị; nếu cần thì Regenerate rồi dán lại vào secret. Không bao giờ yêu cầu Sơn gửi token vào chat.
 - App đọc bản mới từ release `latest` của repo public (`Updater`), so sánh versionCode. Mỗi bản mới phải **tăng versionCode và versionName**, và ghi chú phát hành nên viết dạng gạch đầu dòng để thẻ cập nhật hiển thị đẹp.
-- GitHub yêu cầu tài khoản Sơn **bật xác thực 2 lớp trước 29/01/2027**, nếu không thao tác có thể bị hạn chế.
+- GitHub yêu cầu tài khoản Sơn **bật xác thực 2 lớp trước 29/01/2027**, nếu không thao tác có thể bị hạn chế. **Xong, Sơn báo 31/12/2026.**
 
 ## 6. Máy thử của Sơn
 
@@ -383,7 +384,7 @@ Phiên bản trên nhánh: **4.6.5, versionCode 47**. Các commit có `[skip ci]
 - Kết quả Sơn thử bản `test` mới nhất (§13h): chặn quảng cáo có sạch hơn không, trang nào bị vỡ.
 - Kết quả Sơn thử bản `test` run `50018065499` (§13g, §13i). Cần xem: thanh dưới trình duyệt có giật không, dòng "Cho chạy nền" mở được hộp xin phép trên 卓易通 không, màu Telegram ở cả 3 bộ màu sáng/tối.
 
-**Việc của Sơn:** bật xác thực 2 lớp GitHub trước **29/01/2027**.
+~~Việc của Sơn: bật xác thực 2 lớp GitHub trước 29/01/2027.~~ **Xong, Sơn báo 31/12/2026.**
 
 ## 10. Việc chưa làm và ý tưởng để ngỏ
 
@@ -394,7 +395,7 @@ Phiên bản trên nhánh: **4.6.5, versionCode 47**. Các commit có `[skip ci]
 - **Telegram:** video chưa có trang chi tiết như phim PikPak/NAS (Sơn bỏ việc này ngày 16/12/2026); chưa lấy metadata theo mã phim trong chú thích.
 - **Thư viện:** chưa có dòng "Xin chào Sơn", mục "Phim mới thêm", ảnh ngang cho "Tiếp tục xem".
 - **Kính mờ:** thanh tiêu đề phía trên chưa thành kính; trong Duyệt web thanh đáy không trong suốt thật (bản Gecko không chụp được trang; với WebView chưa làm lại).
-- **Bảo mật:** chưa bật 2FA GitHub (hạn 29/01/2027).
+- **Bảo mật:** đã bật 2FA GitHub (Sơn báo 31/12/2026).
 - **Dọn nhánh** `gecko-162`, `probe`: đã xem, an toàn, Sơn tự xoá (mục 9).
 
 Đã **từ chối** trong phiên cũ và giữ nguyên trong repo (không làm nếu Sơn không bàn lại):

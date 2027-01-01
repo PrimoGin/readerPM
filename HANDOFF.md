@@ -1,12 +1,12 @@
 # HANDOFF – readerPM
 
-Tài liệu bàn giao cho phiên làm việc sau. Viết ngày 16/12/2026, cập nhật lần cuối **01/01/2027 20:14 trên nhánh `dev`** (đọc mục 0 trước). Ban đầu viết đối chiếu giữa phiên build cũ trên claude.ai ("Ứng dụng APK đọc file PikPak", 266 lượt, đọc hết từ lượt 0 đến 265) và mã nguồn trong repo lúc này.
+Tài liệu bàn giao cho phiên làm việc sau. Viết ngày 16/12/2026, cập nhật lần cuối **01/01/2027 20:21 trên nhánh `dev`** (đọc mục 0 trước). Ban đầu viết đối chiếu giữa phiên build cũ trên claude.ai ("Ứng dụng APK đọc file PikPak", 266 lượt, đọc hết từ lượt 0 đến 265) và mã nguồn trong repo lúc này.
 
 > Không có token, mật khẩu hay khoá nào trong file này. Chỉ ghi **tên** secret.
 
 ---
 
-## 0. Bắt đầu ở đây (cập nhật 01/01/2027 20:14) – đọc trước nhất
+## 0. Bắt đầu ở đây (cập nhật 01/01/2027 20:21) – đọc trước nhất
 
 ### ▶ Nhánh (từ 31/12/2026, Sơn chốt, theo kiểu readestPM)
 
@@ -24,8 +24,8 @@ Tài liệu bàn giao cho phiên làm việc sau. Viết ngày 16/12/2026, cập
 - `test/android` đã chạy đúng: bản thử đầu tiên là commit `6d7338c`, run `52979738125`, APK lên tag `test`.
 - Dựng lại TDLib: chạy tay workflow "Build TDLib".
 
-### ▶ Trạng thái mới nhất (01/01/2027 20:14) – đọc cái này trước
-- **01/01/2027 19:57: Sơn thử bản thử `6d7338c`, báo phim trong Tải xuống không mở được bằng VLC.** Đã rà đường phát phim trên máy, ra 16 lỗi, **chưa sửa, Sơn hẹn 02/01/2027 sửa một thể**: mục 15cw (cuối mục: ý "Tạo phụ đề cả phim" đang bàn).
+### ▶ Trạng thái mới nhất (01/01/2027 20:21) – đọc cái này trước
+- **01/01/2027 19:57: Sơn thử bản thử `6d7338c`, báo phim trong Tải xuống không mở được bằng VLC.** Đã rà đường phát phim trên máy, ra 16 lỗi, **chưa sửa, Sơn hẹn 02/01/2027 sửa một thể**: mục 15cw. **Việc đầu tiên của phiên sau: "Kế hoạch ngày 02/01/2027" ở cuối mục 15cw** (mô phỏng cho Sơn duyệt, sửa 16 lỗi, "Tạo phụ đề cả phim").
 - **31/12/2026 21:28: Sơn báo đã xoá secret `GEMINI_TEST_KEY`, khoá Gemini tạm và đã bật xác thực 2 lớp GitHub.** Đã gạch khỏi việc còn mở.
 - **31/12/2026 21:27: Sơn đã xoá hết nhánh cũ**, mục "Nhánh" ở trên đã sửa cho khớp. Không đổi mã app, không dựng.
 - **31/12/2026 21:17: ĐÃ DỰNG BẢN THỬ qua `test/android`, lần đầu theo nhánh mới, chạy đúng.** Run `52979738125`, commit `6d7338c`, tag `test`, arm64 97.549.589 B, cùng chứng chỉ, số bản vẫn 4.9.2/58, có mã mới. Bản chính (`latest`, `main`) không đụng tới. **Chờ Sơn thử:** danh sách cuối mục 15cv, và 6 mục của 4.9.2.
@@ -1469,7 +1469,7 @@ BKAI đúng nhất. TinyASR nhẹ hơn (43 MB so với 80 MB), có dấu câu v�
 
 **Sơn thử sau khi dựng:** phụ đề AI PikPak dừng lâu rồi phát tiếp; dịch hai phụ đề khác nhau của một phim ra hai file; mở file Nhật Shift-JIS; phim tiếng Anh hay Việt nghe trên máy xem chỗ ngắt câu; thoát giữa câu rồi mở lại; tắt mạng lúc "Chuẩn bị phụ đề" xem phim có tự phát; chỉnh muộn 2 giây phụ đề trong phim (VLC), thoát, mở lại; bật phụ đề AI rồi chọn "Không hiện phụ đề"; chỉnh muộn phụ đề AI PikPak; sửa tay một file .srt rồi cho app lưu lại.
 
-### 15cw. Rà đường phát phim trên máy (01/01/2027 19:57). CHƯA SỬA, chờ Sơn chọn
+### 15cw. Rà đường phát phim trên máy (01/01/2027 19:57). CHƯA SỬA, Sơn hẹn 02/01/2027 sửa cả 16
 
 Sơn: phim MP4 3,7 GB trong Tải xuống báo `ERROR_CODE_DECODING_FAILED` ở ExoPlayer, đặt VLC mặc định không ăn, không có mục chọn VLC. Mở qua "Mở bằng app khác" → "Xem bằng readerPM" thì VLC phát được (Sơn đã thử). Đọc mã, chưa chạy lại trên máy:
 
@@ -1490,7 +1490,24 @@ Sơn: phim MP4 3,7 GB trong Tải xuống báo `ERROR_CODE_DECODING_FAILED` ở 
 15. Nhạc trong Tải xuống: menu giữ không có "Phát trong app" (`f.video()` thay vì `f.playable()`).
 16. `LocalFilesActivity.load`: bấm nhanh hai thư mục, thư mục đọc chậm về sau đè lên, đường dẫn và danh sách lệch nhau.
 
-**Ý thêm, đang bàn, chưa chốt (01/01/2027 20:14): "Tạo phụ đề cả phim"** khi giữ vào phim trong Tải xuống. Sơn muốn tách hai việc để đỡ nóng máy: máy CHỈ nghe và xuất .srt tiếng gốc, xong mới gửi .srt cho Gemini/Groq dịch, không chạy song song. Có sẵn trong trình phát: AI → Thêm → "Chỉ hiện tiếng gốc" (`AutoSub.ORIGINAL`), "Dịch phụ đề đang xem" (`SUB_VI`), AI → "Dịch bằng" (Gemini/Groq/Hy-MT3). Thiếu: chạy cả phim không cần mở trình phát, và nút dịch một file .srt trong Thư mục trên máy/thư mục phụ đề. Mô phỏng trước khi viết. Tốc độ nghe trên điện thoại chưa đo.
+**Kế hoạch ngày 02/01/2027 (Sơn chốt 01/01/2027 20:21: "ok ghi hết vào handoff để mai làm nhé")**
+
+Thứ tự làm, tất cả trên `dev`, gom một lần dựng, **chỉ dựng khi Sơn nói "build thử"**:
+1. Làm mô phỏng cho Sơn duyệt TRƯỚC khi viết (tham khảo lucian-uxui): (a) mục "Phát bằng…" ở menu giữ vào file; (b) nút file trước/sau ở VLC; (c) "Tạo phụ đề cả phim": bảng chọn, thông báo tiến độ, thông báo xong; (d) "Dịch bằng…" khi giữ vào file .srt.
+2. Sửa 16 lỗi ở trên. Lỗi không đụng giao diện thì sửa được ngay, không phải chờ duyệt mô phỏng.
+3. Viết phần "Tạo phụ đề cả phim" theo mô phỏng đã duyệt.
+4. Chạy lại các bài thử, rà mã, cập nhật file này, chờ Sơn nói dựng.
+
+**"Tạo phụ đề cả phim"** (Sơn: máy không nghe và dịch cùng lúc, để đỡ nóng):
+- Giữ vào phim trong Tải xuống (và Thư mục trên máy) → chọn bộ nghe → máy CHỈ nghe, chạy nền, xuất .srt tiếng gốc. Không mở trình phát.
+- Thông báo có phần trăm, thời gian còn lại, nút dừng; dùng `DownloadService.hold/release`. Bị hệ thống dừng thì lần sau nghe tiếp từ phần đã có (`AutoSub` đã giữ `done` trong cache).
+- Nghe xong: thông báo có nút "Dịch bằng Gemini" / "Dịch bằng Groq". Sơn bấm mới gửi, app KHÔNG tự dịch.
+- Giữ vào file .srt trong thư mục phụ đề: thêm "Dịch bằng…", dịch nguyên file, không mở phim. Dùng lại `SubCat.online` + `cloud` (đang dịch nguyên file tải từ SubtitleCat). Bản dịch ra file riêng, không đè file gốc; đặt tên theo kiểu `.dich.` của `AutoSub.srtName`.
+- Máy nóng thì nghỉ rồi nghe tiếp: xem `PowerManager.getCurrentThermalStatus` có chạy trong 卓易通 không. Chưa biết.
+- Chưa biết: 卓易通 có dừng app khi tắt màn hình không; tốc độ nghe thật trên điện thoại. Ước chừng cho phim 2 giờ 30 phút, suy từ RTF trên x86 nhân 1,5–3, CHƯA ĐO: SenseVoice 10–20 phút, Nano và Haas-ja 20–40 phút, Qwen3 1–2 tiếng, Parakeet chưa có số. Cách Sơn đo: bật nghe, dừng phim, ghi số "đã nghe" trong menu AI, 5 phút sau ghi lại.
+- Đã có trong trình phát, giữ nguyên: AI → Thêm → "Chỉ hiện tiếng gốc" (`AutoSub.ORIGINAL`, nghe hết phim tự lưu .srt gốc, kể cả khi đang dừng phim), "Dịch phụ đề đang xem" (`SUB_VI`), AI → "Dịch bằng". Hy-MT3 chỉ dịch trước 10 phút nên không hợp để dịch cả phim lúc dừng.
+
+**Còn chờ Sơn:** kết quả 11 mục thử của bản `6d7338c` (cuối mục 15cv) và 6 mục của 4.9.2. Lỗi báo thêm thì gom vào đợt này.
 
 ## 16. PlayerM: trình phát cho máy tính (Windows), dự án mới (19/12/2026, đang bàn, chưa có mã)
 - **Sơn chốt (12:29–12:32):** làm một trình phát cho máy tính có (a) phụ đề AI theo các mô hình như readerPM, (b) phát phim từ NAS SMB, (c) phát phim PikPak, đăng nhập bằng ô nhỏ trong menu **Sửa** của trình phát. Máy của Sơn chạy **Windows**. Tách **repo mới** (Sơn tạo, gợi ý tên `PrimoGin/PlayerM`, private). Tên app: **PlayerM**.

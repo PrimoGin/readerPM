@@ -1,12 +1,12 @@
 # HANDOFF – readerPM
 
-Tài liệu bàn giao cho phiên làm việc sau. Viết ngày 16/12/2026, cập nhật lần cuối **31/12/2026 21:28 trên nhánh `dev`** (đọc mục 0 trước). Ban đầu viết đối chiếu giữa phiên build cũ trên claude.ai ("Ứng dụng APK đọc file PikPak", 266 lượt, đọc hết từ lượt 0 đến 265) và mã nguồn trong repo lúc này.
+Tài liệu bàn giao cho phiên làm việc sau. Viết ngày 16/12/2026, cập nhật lần cuối **01/01/2027 19:57 trên nhánh `dev`** (đọc mục 0 trước). Ban đầu viết đối chiếu giữa phiên build cũ trên claude.ai ("Ứng dụng APK đọc file PikPak", 266 lượt, đọc hết từ lượt 0 đến 265) và mã nguồn trong repo lúc này.
 
 > Không có token, mật khẩu hay khoá nào trong file này. Chỉ ghi **tên** secret.
 
 ---
 
-## 0. Bắt đầu ở đây (cập nhật 31/12/2026 21:28) – đọc trước nhất
+## 0. Bắt đầu ở đây (cập nhật 01/01/2027 19:57) – đọc trước nhất
 
 ### ▶ Nhánh (từ 31/12/2026, Sơn chốt, theo kiểu readestPM)
 
@@ -24,7 +24,8 @@ Tài liệu bàn giao cho phiên làm việc sau. Viết ngày 16/12/2026, cập
 - `test/android` đã chạy đúng: bản thử đầu tiên là commit `6d7338c`, run `52979738125`, APK lên tag `test`.
 - Dựng lại TDLib: chạy tay workflow "Build TDLib".
 
-### ▶ Trạng thái mới nhất (31/12/2026 21:28) – đọc cái này trước
+### ▶ Trạng thái mới nhất (01/01/2027 19:57) – đọc cái này trước
+- **01/01/2027 19:57: Sơn thử bản thử `6d7338c`, báo phim trong Tải xuống không mở được bằng VLC.** Đã rà đường phát phim trên máy, ra 16 lỗi, **chưa sửa, chờ Sơn chọn**: mục 15cw.
 - **31/12/2026 21:28: Sơn báo đã xoá secret `GEMINI_TEST_KEY`, khoá Gemini tạm và đã bật xác thực 2 lớp GitHub.** Đã gạch khỏi việc còn mở.
 - **31/12/2026 21:27: Sơn đã xoá hết nhánh cũ**, mục "Nhánh" ở trên đã sửa cho khớp. Không đổi mã app, không dựng.
 - **31/12/2026 21:17: ĐÃ DỰNG BẢN THỬ qua `test/android`, lần đầu theo nhánh mới, chạy đúng.** Run `52979738125`, commit `6d7338c`, tag `test`, arm64 97.549.589 B, cùng chứng chỉ, số bản vẫn 4.9.2/58, có mã mới. Bản chính (`latest`, `main`) không đụng tới. **Chờ Sơn thử:** danh sách cuối mục 15cv, và 6 mục của 4.9.2.
@@ -1467,6 +1468,27 @@ BKAI đúng nhất. TinyASR nhẹ hơn (43 MB so với 80 MB), có dấu câu v�
 **Kiểm:** bài thử mới `subfile`, `wait`, `localsubs`, `localmt`, `aisub` (websocket thật trên máy, tải thư viện từ Maven Central); thêm ca vào `linecut`, `savesub`; `websub`, `regex`, `capture` vẫn đạt. javac với android-all (và libvlc 3.7.6): không có lỗi mới so với trước. Lỗi 19, 21 và phần nối vào hai trình phát chưa có bài thử tự chạy. Đã biên dịch đủ ở lần dựng thử.
 
 **Sơn thử sau khi dựng:** phụ đề AI PikPak dừng lâu rồi phát tiếp; dịch hai phụ đề khác nhau của một phim ra hai file; mở file Nhật Shift-JIS; phim tiếng Anh hay Việt nghe trên máy xem chỗ ngắt câu; thoát giữa câu rồi mở lại; tắt mạng lúc "Chuẩn bị phụ đề" xem phim có tự phát; chỉnh muộn 2 giây phụ đề trong phim (VLC), thoát, mở lại; bật phụ đề AI rồi chọn "Không hiện phụ đề"; chỉnh muộn phụ đề AI PikPak; sửa tay một file .srt rồi cho app lưu lại.
+
+### 15cw. Rà đường phát phim trên máy (01/01/2027 19:57). CHƯA SỬA, chờ Sơn chọn
+
+Sơn: phim MP4 3,7 GB trong Tải xuống báo `ERROR_CODE_DECODING_FAILED` ở ExoPlayer, đặt VLC mặc định không ăn, không có mục chọn VLC. Mở qua "Mở bằng app khác" → "Xem bằng readerPM" thì VLC phát được (Sơn đã thử). Đọc mã, chưa chạy lại trên máy:
+
+1. `DlFolder.open` luôn mở `PlayerActivity`, không đọc `Prefs.player`. Khi sửa: VLC chưa có `queueUrls` (file trước/sau), và địa chỉ `content://` phải đi như `OpenVideoActivity` (đường dẫn thật, không có thì `LocalServer`), giữ khoá chỗ đang xem.
+2. Menu giữ file (`OfflineActivity.fileMenu`, `LocalFilesActivity.hold`) không có "Phát bằng…".
+3. `PlayerActivity.onPlayerError` không tự sang VLC. Tránh hai trình phát đẩy qua lại nhau.
+4. Phim "Tải tạm" (`playOffline`, `playTemp`) chỉ có ExoPlayer: địa chỉ giả, VLC không đọc được kho tạm. Cần đưa kho tạm qua `LocalServer`.
+5. ExoPlayer: bấm Home lúc đếm ngược "Bản tiếp theo" thì `handler`/`playNext` vẫn `start()` khi màn đã dừng, phim phát tiếng ở nền. Cùng kiểu: kết quả `HlsProxy.wrap` về sau `onStop`, cả hai trình phát.
+6. VLC `EndReached` không xem đang ở đâu: nếu mất mạng giữa phim mà VLC báo hết phim thì bị ghi "đã xem", mất chỗ đang xem. (Nghi, chưa tái hiện.)
+7. ExoPlayer `playNext` không ghi `url`/`fileId`/`name` mới vào Intent: thu nhỏ ở bản 2 thì chỗ đang xem ghi vào bản 1.
+8. `playQueue` không ghi `queueIndex`: thu nhỏ rồi mở to lại thì nút trước/sau nhảy sai file.
+9. `MiniPlayer` dùng ExoPlayer trơn, không kho tạm, không Referer/cookie: phim Tải tạm và phim web cần Referer bật lại toàn màn hình ngay.
+10. Một phim hai khoá chỗ đang xem: `local:content://…` (Tải xuống) và `local:file://…` (mở từ app khác, Thư mục trên máy).
+11. ExoPlayer tạo lại (tắt màn hình, ra khỏi app) thì tốc độ về 1x, nút vẫn ghi số cũ.
+12. VLC mở lại phim (tắt màn hình, bật/tắt phụ đề AI) thì tiếng và phụ đề trong phim đã chọn về mặc định.
+13. Đang dừng phim, ra ngoài rồi quay lại thì phim tự phát (cả hai).
+14. Hẹn giờ tắt ở ExoPlayer: hết giờ nút vẫn ghi số phút; không chặn đếm ngược "Bản tiếp theo".
+15. Nhạc trong Tải xuống: menu giữ không có "Phát trong app" (`f.video()` thay vì `f.playable()`).
+16. `LocalFilesActivity.load`: bấm nhanh hai thư mục, thư mục đọc chậm về sau đè lên, đường dẫn và danh sách lệch nhau.
 
 ## 16. PlayerM: trình phát cho máy tính (Windows), dự án mới (19/12/2026, đang bàn, chưa có mã)
 - **Sơn chốt (12:29–12:32):** làm một trình phát cho máy tính có (a) phụ đề AI theo các mô hình như readerPM, (b) phát phim từ NAS SMB, (c) phát phim PikPak, đăng nhập bằng ô nhỏ trong menu **Sửa** của trình phát. Máy của Sơn chạy **Windows**. Tách **repo mới** (Sơn tạo, gợi ý tên `PrimoGin/PlayerM`, private). Tên app: **PlayerM**.

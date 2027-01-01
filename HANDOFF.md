@@ -1,12 +1,12 @@
 # HANDOFF – readerPM
 
-Tài liệu bàn giao cho phiên làm việc sau. Viết ngày 16/12/2026, cập nhật lần cuối **01/01/2027 19:57 trên nhánh `dev`** (đọc mục 0 trước). Ban đầu viết đối chiếu giữa phiên build cũ trên claude.ai ("Ứng dụng APK đọc file PikPak", 266 lượt, đọc hết từ lượt 0 đến 265) và mã nguồn trong repo lúc này.
+Tài liệu bàn giao cho phiên làm việc sau. Viết ngày 16/12/2026, cập nhật lần cuối **01/01/2027 20:14 trên nhánh `dev`** (đọc mục 0 trước). Ban đầu viết đối chiếu giữa phiên build cũ trên claude.ai ("Ứng dụng APK đọc file PikPak", 266 lượt, đọc hết từ lượt 0 đến 265) và mã nguồn trong repo lúc này.
 
 > Không có token, mật khẩu hay khoá nào trong file này. Chỉ ghi **tên** secret.
 
 ---
 
-## 0. Bắt đầu ở đây (cập nhật 01/01/2027 19:57) – đọc trước nhất
+## 0. Bắt đầu ở đây (cập nhật 01/01/2027 20:14) – đọc trước nhất
 
 ### ▶ Nhánh (từ 31/12/2026, Sơn chốt, theo kiểu readestPM)
 
@@ -24,8 +24,8 @@ Tài liệu bàn giao cho phiên làm việc sau. Viết ngày 16/12/2026, cập
 - `test/android` đã chạy đúng: bản thử đầu tiên là commit `6d7338c`, run `52979738125`, APK lên tag `test`.
 - Dựng lại TDLib: chạy tay workflow "Build TDLib".
 
-### ▶ Trạng thái mới nhất (01/01/2027 19:57) – đọc cái này trước
-- **01/01/2027 19:57: Sơn thử bản thử `6d7338c`, báo phim trong Tải xuống không mở được bằng VLC.** Đã rà đường phát phim trên máy, ra 16 lỗi, **chưa sửa, chờ Sơn chọn**: mục 15cw.
+### ▶ Trạng thái mới nhất (01/01/2027 20:14) – đọc cái này trước
+- **01/01/2027 19:57: Sơn thử bản thử `6d7338c`, báo phim trong Tải xuống không mở được bằng VLC.** Đã rà đường phát phim trên máy, ra 16 lỗi, **chưa sửa, Sơn hẹn 02/01/2027 sửa một thể**: mục 15cw (cuối mục: ý "Tạo phụ đề cả phim" đang bàn).
 - **31/12/2026 21:28: Sơn báo đã xoá secret `GEMINI_TEST_KEY`, khoá Gemini tạm và đã bật xác thực 2 lớp GitHub.** Đã gạch khỏi việc còn mở.
 - **31/12/2026 21:27: Sơn đã xoá hết nhánh cũ**, mục "Nhánh" ở trên đã sửa cho khớp. Không đổi mã app, không dựng.
 - **31/12/2026 21:17: ĐÃ DỰNG BẢN THỬ qua `test/android`, lần đầu theo nhánh mới, chạy đúng.** Run `52979738125`, commit `6d7338c`, tag `test`, arm64 97.549.589 B, cùng chứng chỉ, số bản vẫn 4.9.2/58, có mã mới. Bản chính (`latest`, `main`) không đụng tới. **Chờ Sơn thử:** danh sách cuối mục 15cv, và 6 mục của 4.9.2.
@@ -1489,6 +1489,8 @@ Sơn: phim MP4 3,7 GB trong Tải xuống báo `ERROR_CODE_DECODING_FAILED` ở 
 14. Hẹn giờ tắt ở ExoPlayer: hết giờ nút vẫn ghi số phút; không chặn đếm ngược "Bản tiếp theo".
 15. Nhạc trong Tải xuống: menu giữ không có "Phát trong app" (`f.video()` thay vì `f.playable()`).
 16. `LocalFilesActivity.load`: bấm nhanh hai thư mục, thư mục đọc chậm về sau đè lên, đường dẫn và danh sách lệch nhau.
+
+**Ý thêm, đang bàn, chưa chốt (01/01/2027 20:14): "Tạo phụ đề cả phim"** khi giữ vào phim trong Tải xuống. Sơn muốn tách hai việc để đỡ nóng máy: máy CHỈ nghe và xuất .srt tiếng gốc, xong mới gửi .srt cho Gemini/Groq dịch, không chạy song song. Có sẵn trong trình phát: AI → Thêm → "Chỉ hiện tiếng gốc" (`AutoSub.ORIGINAL`), "Dịch phụ đề đang xem" (`SUB_VI`), AI → "Dịch bằng" (Gemini/Groq/Hy-MT3). Thiếu: chạy cả phim không cần mở trình phát, và nút dịch một file .srt trong Thư mục trên máy/thư mục phụ đề. Mô phỏng trước khi viết. Tốc độ nghe trên điện thoại chưa đo.
 
 ## 16. PlayerM: trình phát cho máy tính (Windows), dự án mới (19/12/2026, đang bàn, chưa có mã)
 - **Sơn chốt (12:29–12:32):** làm một trình phát cho máy tính có (a) phụ đề AI theo các mô hình như readerPM, (b) phát phim từ NAS SMB, (c) phát phim PikPak, đăng nhập bằng ô nhỏ trong menu **Sửa** của trình phát. Máy của Sơn chạy **Windows**. Tách **repo mới** (Sơn tạo, gợi ý tên `PrimoGin/PlayerM`, private). Tên app: **PlayerM**.

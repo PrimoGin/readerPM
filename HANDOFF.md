@@ -1,12 +1,12 @@
 # HANDOFF – readerPM
 
-Tài liệu bàn giao cho phiên làm việc sau. Viết ngày 16/12/2026, cập nhật lần cuối **01/01/2027 20:21 trên nhánh `dev`** (đọc mục 0 trước). Ban đầu viết đối chiếu giữa phiên build cũ trên claude.ai ("Ứng dụng APK đọc file PikPak", 266 lượt, đọc hết từ lượt 0 đến 265) và mã nguồn trong repo lúc này.
+Tài liệu bàn giao cho phiên làm việc sau. Viết ngày 16/12/2026, cập nhật lần cuối **01/01/2027 20:29 trên nhánh `dev`** (đọc mục 0 trước). Ban đầu viết đối chiếu giữa phiên build cũ trên claude.ai ("Ứng dụng APK đọc file PikPak", 266 lượt, đọc hết từ lượt 0 đến 265) và mã nguồn trong repo lúc này.
 
 > Không có token, mật khẩu hay khoá nào trong file này. Chỉ ghi **tên** secret.
 
 ---
 
-## 0. Bắt đầu ở đây (cập nhật 01/01/2027 20:21) – đọc trước nhất
+## 0. Bắt đầu ở đây (cập nhật 01/01/2027 20:29) – đọc trước nhất
 
 ### ▶ Nhánh (từ 31/12/2026, Sơn chốt, theo kiểu readestPM)
 
@@ -24,8 +24,8 @@ Tài liệu bàn giao cho phiên làm việc sau. Viết ngày 16/12/2026, cập
 - `test/android` đã chạy đúng: bản thử đầu tiên là commit `6d7338c`, run `52979738125`, APK lên tag `test`.
 - Dựng lại TDLib: chạy tay workflow "Build TDLib".
 
-### ▶ Trạng thái mới nhất (01/01/2027 20:21) – đọc cái này trước
-- **01/01/2027 19:57: Sơn thử bản thử `6d7338c`, báo phim trong Tải xuống không mở được bằng VLC.** Đã rà đường phát phim trên máy, ra 16 lỗi, **chưa sửa, Sơn hẹn 02/01/2027 sửa một thể**: mục 15cw. **Việc đầu tiên của phiên sau: "Kế hoạch ngày 02/01/2027" ở cuối mục 15cw** (mô phỏng cho Sơn duyệt, sửa 16 lỗi, "Tạo phụ đề cả phim").
+### ▶ Trạng thái mới nhất (01/01/2027 20:29) – đọc cái này trước
+- **01/01/2027 19:57: Sơn thử bản thử `6d7338c`, báo phim trong Tải xuống không mở được bằng VLC.** Đã rà đường phát phim trên máy, ra 16 lỗi, **chưa sửa, Sơn hẹn 02/01/2027 sửa một thể**: mục 15cw. **Việc đầu tiên của phiên sau: "Kế hoạch ngày 02/01/2027" ở cuối mục 15cw** (mô phỏng cho Sơn duyệt, sửa 16 lỗi, nhật ký và tự cứu lỗi ExoPlayer, "Tạo phụ đề cả phim").
 - **31/12/2026 21:28: Sơn báo đã xoá secret `GEMINI_TEST_KEY`, khoá Gemini tạm và đã bật xác thực 2 lớp GitHub.** Đã gạch khỏi việc còn mở.
 - **31/12/2026 21:27: Sơn đã xoá hết nhánh cũ**, mục "Nhánh" ở trên đã sửa cho khớp. Không đổi mã app, không dựng.
 - **31/12/2026 21:17: ĐÃ DỰNG BẢN THỬ qua `test/android`, lần đầu theo nhánh mới, chạy đúng.** Run `52979738125`, commit `6d7338c`, tag `test`, arm64 97.549.589 B, cùng chứng chỉ, số bản vẫn 4.9.2/58, có mã mới. Bản chính (`latest`, `main`) không đụng tới. **Chờ Sơn thử:** danh sách cuối mục 15cv, và 6 mục của 4.9.2.
@@ -1493,7 +1493,7 @@ Sơn: phim MP4 3,7 GB trong Tải xuống báo `ERROR_CODE_DECODING_FAILED` ở 
 **Kế hoạch ngày 02/01/2027 (Sơn chốt 01/01/2027 20:21: "ok ghi hết vào handoff để mai làm nhé")**
 
 Thứ tự làm, tất cả trên `dev`, gom một lần dựng, **chỉ dựng khi Sơn nói "build thử"**:
-1. Làm mô phỏng cho Sơn duyệt TRƯỚC khi viết (tham khảo lucian-uxui): (a) mục "Phát bằng…" ở menu giữ vào file; (b) nút file trước/sau ở VLC; (c) "Tạo phụ đề cả phim": bảng chọn, thông báo tiến độ, thông báo xong; (d) "Dịch bằng…" khi giữ vào file .srt.
+1. Làm mô phỏng cho Sơn duyệt TRƯỚC khi viết (tham khảo lucian-uxui): (a) mục "Phát bằng…" ở menu giữ vào file; (b) nút file trước/sau ở VLC; (c) "Tạo phụ đề cả phim": bảng chọn, thông báo tiến độ, thông báo xong; (d) "Dịch bằng…" khi giữ vào file .srt; (e) dòng "Nhật ký lỗi phát" trong Cài đặt.
 2. Sửa 16 lỗi ở trên. Lỗi không đụng giao diện thì sửa được ngay, không phải chờ duyệt mô phỏng.
 3. Viết phần "Tạo phụ đề cả phim" theo mô phỏng đã duyệt.
 4. Chạy lại các bài thử, rà mã, cập nhật file này, chờ Sơn nói dựng.
@@ -1506,6 +1506,13 @@ Thứ tự làm, tất cả trên `dev`, gom một lần dựng, **chỉ dựng 
 - Máy nóng thì nghỉ rồi nghe tiếp: xem `PowerManager.getCurrentThermalStatus` có chạy trong 卓易通 không. Chưa biết.
 - Chưa biết: 卓易通 có dừng app khi tắt màn hình không; tốc độ nghe thật trên điện thoại. Ước chừng cho phim 2 giờ 30 phút, suy từ RTF trên x86 nhân 1,5–3, CHƯA ĐO: SenseVoice 10–20 phút, Nano và Haas-ja 20–40 phút, Qwen3 1–2 tiếng, Parakeet chưa có số. Cách Sơn đo: bật nghe, dừng phim, ghi số "đã nghe" trong menu AI, 5 phút sau ghi lại.
 - Đã có trong trình phát, giữ nguyên: AI → Thêm → "Chỉ hiện tiếng gốc" (`AutoSub.ORIGINAL`, nghe hết phim tự lưu .srt gốc, kể cả khi đang dừng phim), "Dịch phụ đề đang xem" (`SUB_VI`), AI → "Dịch bằng". Hy-MT3 chỉ dịch trước 10 phút nên không hợp để dịch cả phim lúc dừng.
+
+**Lỗi ExoPlayer: nhật ký và tự cứu** (Sơn 01/01/2027 20:29: "Thêm vào kế hoạch"; làm cùng lỗi 3):
+- `ERROR_CODE_DECODING_FAILED` (4003) là bộ giải mã đã nhận phim rồi hỏng khi đang chạy, không phải thiếu codec (4005) hay không khởi động được (4001). Nguyên nhân chưa rõ: file lỗi một đoạn, bộ giải mã của máy kén, hoặc 卓易通.
+- Nhật ký lỗi phát: mã lỗi, hình hay tiếng (`ExoPlaybackException.rendererName/rendererFormat`), tên bộ giải mã (`AnalyticsListener`), kiểu nén, độ phân giải, phút bị lỗi, lỗi gốc. Để trong Cài đặt cạnh "Nhật ký mạng", có nút sao chép, giữ gọn như `NetLog`/`DlLog`. KHÔNG ghi link phim, token. Dòng mới trong Cài đặt: đưa vào mô phỏng.
+- Tự cứu: lỗi giải mã → thử lại MỘT lần cùng chỗ bằng bộ giải mã phần mềm của máy (`MediaCodecSelector` xếp bộ phần mềm lên trước) → vẫn lỗi thì sang VLC đúng chỗ đang xem. `setEnableDecoderFallback` chỉ cứu lúc khởi động bộ giải mã, không đủ cho lỗi này. Không đẩy qua lại giữa hai trình phát.
+- Không gắn thêm bộ codec cho ExoPlayer (app nặng thêm, VLC đã lo).
+- Chờ Sơn thử: mở phim đó bằng ExoPlayer, tua tới phút 10 và 60. Chỗ khác xem được thì nghi file lỗi quanh phút 42; chỗ nào cũng lỗi thì do bộ giải mã của máy hoặc 卓易通.
 
 **Còn chờ Sơn:** kết quả 11 mục thử của bản `6d7338c` (cuối mục 15cv) và 6 mục của 4.9.2. Lỗi báo thêm thì gom vào đợt này.
 

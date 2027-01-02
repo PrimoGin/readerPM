@@ -41,6 +41,20 @@ public class PlayerActivity extends AppCompatActivity {
     /** Files of the same phone folder (local playback): the player's next / previous buttons walk them. */
     private ArrayList<String> qUrls, qNames;
     private int qIdx = -1;
+    /** The screen is shown: a film opens only then (an answer from PikPak may come after Sơn left). */
+    private boolean started;
+    /** Kept over a film opened again (back from another app, another link): playing or paused, speed, chosen tracks. */
+    private boolean wantPlay = true;
+    private float speed = 1f;
+    private androidx.media3.common.TrackSelectionParameters tracks;
+    /** The list {@link HlsProxy} serves as {@link #url}, for a player that takes over. */
+    private String listUrl;
+    /** The film's picture and sound failed in the phone's own decoders: Android's software ones from now on. */
+    private boolean softly;
+    /** Decoders in use, for "Nhật ký lỗi phát". */
+    private String videoDecoder = "", audioDecoder = "";
+    private PlayerGestures gestures;
+    private android.widget.TextView sleepBtn, nextCard;
 
     @Override
     protected void onCreate(Bundle savedInstanceState) {
@@ -55,7 +69,7 @@ public class PlayerActivity extends AppCompatActivity {
         if (Fragma.part(this, Fragma.PLAYER)) fragmaControls();
         android.widget.FrameLayout root = new android.widget.FrameLayout(this);
         // brightness / volume drags and the speed ring
-        PlayerGestures gestures = new PlayerGestures(this, () -> player, view);
+        gestures = new PlayerGestures(this, () -> player, view);
         gestures.addView(view, 0, new android.widget.FrameLayout.LayoutParams(-1, -1));
         root.addView(gestures, new android.widget.FrameLayout.LayoutParams(-1, -1));
         if (getIntent().getBooleanExtra("web", false)) {
@@ -73,7 +87,7 @@ public class PlayerActivity extends AppCompatActivity {
             root.addView(link, lp);
             link.setOnClickListener(v -> {
                 if (player != null) player.pause();
-                PlayerLauncher.linkMenu(this, url, getIntent().getStringExtra("name"),
+                PlayerLauncher.linkMenu(this, listUrl != null ? listUrl : url, getIntent().getStringExtra("name"),
                         getIntent().getStringExtra("referer"), getIntent().getStringExtra("ua"),
                         getIntent().getStringExtra("cookie"));
             });
@@ -97,7 +111,9 @@ public class PlayerActivity extends AppCompatActivity {
         tools.addView(mini, new android.widget.LinearLayout.LayoutParams(mp * 4, mp * 4));
         mini.setOnClickListener(v -> {
             long pos = player != null ? player.getCurrentPosition() : resumeAt;
-            MiniPlayer.start(this, new android.content.Intent(getIntent()).putExtra("url", url), pos);
+            MiniPlayer.start(this, new android.content.Intent(getIntent()).putExtra("url", listUrl != null ? listUrl : url)
+                    .putExtra("queueIndex", qIdx), listUrl != null ? url : null, pos, speed());
+            toMini = true;
             finish();
             overridePendingTransition(0, 0);
         });
@@ -123,6 +139,7 @@ public class PlayerActivity extends AppCompatActivity {
         turn.setOnClickListener(v -> gestures.flash(rotate.flip()));
         tools.addView(turn, toolLp(mp));
         android.widget.TextView sleep = toolText("", mp);
+        sleepBtn = sleep;
         Ui.lead(sleep, R.drawable.ic_timer, 0xFFFFFFFF, 18, "");
         sleep.setContentDescription("Hẹn giờ tắt");
         sleep.setOnClickListener(v -> {
@@ -222,6 +239,10 @@ public class PlayerActivity extends AppCompatActivity {
             if (player.isPlaying()) player.pause(); else player.play();
         });
 
+        if (savedInstanceState != null) {       // the film on the screen may not be the one this was opened with
+            for (String k : NOW) if (savedInstanceState.containsKey(k)) getIntent().putExtra(k, savedInstanceState.getString(k));
+            for (String k : NEXT) if (savedInstanceState.containsKey(k)) getIntent().putStringArrayListExtra(k, savedInstanceState.getStringArrayList(k));
+        }
         url = getIntent().getStringExtra("url");
         fallback = getIntent().getStringExtra("fallback");
         fileId = getIntent().getStringExtra("fileId");
@@ -236,7 +257,10 @@ public class PlayerActivity extends AppCompatActivity {
             resumeAt = savedInstanceState.getLong("pos", resumeAt);
             url = savedInstanceState.getString("url", url);
             triedFallback = savedInstanceState.getBoolean("fb", false);
-        }
+            wantPlay = savedInstanceState.getBoolean("play", true);
+            this.speed = savedInstanceState.getFloat("speed", 1f);
+        } else this.speed = getIntent().getFloatExtra("rate", 1f);
+        ((android.widget.TextView) speed).setText(PlayerGestures.label(this.speed));
         qUrls = getIntent().getStringArrayListExtra("queueUrls");
         qNames = getIntent().getStringArrayListExtra("queueNames");
         qIdx = savedInstanceState != null ? savedInstanceState.getInt("qIdx", -1) : getIntent().getIntExtra("queueIndex", -1);
@@ -265,8 +289,38 @@ public class PlayerActivity extends AppCompatActivity {
 
     private int fitMode, sleepIdx;
     private final android.os.Handler handler = new android.os.Handler(android.os.Looper.getMainLooper());
-    private final Runnable sleepStop = () -> { if (player != null) player.pause(); };
+    private final Runnable sleepStop = () -> {
+        if (player != null) player.pause();
+        wantPlay = false;
+        sleepIdx = 0;
+        if (sleepBtn != null) Ui.lead(sleepBtn, R.drawable.ic_timer, 0xFFFFFFFF, 18, "");
+        dropNext();
+        if (gestures != null) gestures.flash("Đã dừng theo hẹn giờ");
+    };
     private boolean nextShown;
+    /** Counts the answers waited for from PikPak for the next film: an older one is not used. */
+    private int nextAsk;
+
+    /** The card "Bản tiếp theo…" and its countdown go away. */
+    private void dropNext() {
+        nextAsk++;
+        if (nextCard == null) return;
+        if (nextCard.getParent() != null) ((android.view.ViewGroup) nextCard.getParent()).removeView(nextCard);
+        nextCard = null;
+    }
+
+    private float speed() { return player == null || gestures == null ? speed : gestures.speed(); }
+
+    /** Chosen for the film before, not for this one. */
+    private void newFilm() {
+        tracks = null;
+        softly = false;
+        listUrl = null;
+        wrapped = false;
+        wantPlay = true;
+        triedFallback = false;
+        getIntent().removeExtra(FROM_VLC);
+    }
 
     private android.widget.LinearLayout.LayoutParams toolLp(int mp) {
         android.widget.LinearLayout.LayoutParams lp = new android.widget.LinearLayout.LayoutParams(-2, mp * 4);
@@ -295,7 +349,9 @@ public class PlayerActivity extends AppCompatActivity {
         nextShown = true;
         String id = ids.get(0), name = names != null && !names.isEmpty() ? names.get(0) : "";
         float d = getResources().getDisplayMetrics().density;
+        dropNext();
         android.widget.TextView card = new android.widget.TextView(this);
+        nextCard = card;
         card.setTextColor(0xFFFFFFFF);
         card.setTextSize(14);
         card.setTypeface(null, android.graphics.Typeface.BOLD);
@@ -310,7 +366,7 @@ public class PlayerActivity extends AppCompatActivity {
         int[] left = {5};
         Runnable[] tick = new Runnable[1];
         tick[0] = () -> {
-            if (card.getParent() == null) return;
+            if (card.getParent() == null || nextCard != card) return;
             if (left[0] <= 0) { card.setVisibility(View.GONE); playNext(id, name, ids, names); return; }
             Ui.lead(card, R.drawable.ic_play_fill, 0xFFFFFFFF, 16, "Bản tiếp theo sau " + left[0] + " giây\n" + name + "\nChạm để phát ngay · vuốt đi để bỏ");
             left[0]--;
@@ -334,21 +390,25 @@ public class PlayerActivity extends AppCompatActivity {
 
     private void playNext(String id, String name, java.util.ArrayList<String> ids, java.util.ArrayList<String> names) {
         PikPakApi.Share sh = (PikPakApi.Share) getIntent().getSerializableExtra("share");
+        int ask = ++nextAsk;
         App.bg(() -> sh == null ? App.api(this).getFile(id) : App.api(this).shareFile(sh, id), f -> {
-            if (isFinishing()) return;
+            if (isFinishing() || ask != nextAsk) return;
             String link = f.bestLink(true);
             if (link == null || link.isEmpty()) { Toast.makeText(this, "PikPak chưa cấp link cho bản tiếp theo", Toast.LENGTH_LONG).show(); return; }
             ids.remove(0);
             if (names != null && !names.isEmpty()) names.remove(0);
-            getIntent().putStringArrayListExtra("nextIds", ids).putStringArrayListExtra("nextNames", names);
+            dropNext();
             nextShown = false;
             release();
+            newFilm();
             url = link;
             fallback = f.bestLink(false);
             fileId = f.id;
-            getIntent().putExtra("orig", f.originalLink());
+            String title = Library.stripExt(f.name);
+            getIntent().putExtra("url", url).putExtra("fallback", fallback).putExtra("fileId", fileId).putExtra("name", title)
+                    .putExtra("orig", f.originalLink())
+                    .putStringArrayListExtra("nextIds", ids).putStringArrayListExtra("nextNames", names);
             resumeAt = Prefs.resumeMs(this, f.id);
-            triedFallback = false;
             start();
             Toast.makeText(this, name, Toast.LENGTH_SHORT).show();
         }, e -> Toast.makeText(this, "Không mở được bản tiếp theo: " + App.errorText(e), Toast.LENGTH_LONG).show());
@@ -357,11 +417,12 @@ public class PlayerActivity extends AppCompatActivity {
     /** Switch to file {@code i} of the folder queue. */
     private void playQueue(int i) {
         if (qUrls == null || i < 0 || i >= qUrls.size()) return;
+        dropNext();
         release();
+        newFilm();
         qIdx = i;
         url = qUrls.get(i);
         fallback = null;
-        triedFallback = false;
         fileId = "local:" + url;
         catSub = null;
         if (subUrls != null) {   // found for the file before, not for this one
@@ -372,7 +433,8 @@ public class PlayerActivity extends AppCompatActivity {
         }
         resumeAt = Prefs.resumeMs(this, fileId);
         String n = qNames != null && i < qNames.size() ? qNames.get(i) : null;
-        getIntent().putExtra("url", url).putExtra("fileId", fileId).putExtra("name", n);
+        getIntent().putExtra("url", url).putExtra("fileId", fileId).putExtra("name", n).putExtra("queueIndex", qIdx)
+                .removeExtra("fallback");
         LocalSubs.forPlayer(this, getIntent(), movieKey, n);
         subUrls = getIntent().getStringArrayListExtra("subUrls");
         subNames = getIntent().getStringArrayListExtra("subNames");
@@ -429,7 +491,7 @@ public class PlayerActivity extends AppCompatActivity {
     private boolean wrapping, wrapped;
 
     private void start() {
-        if (player != null || url == null || wrapping) return;
+        if (player != null || url == null || wrapping || !started) return;
         // a list taken from the page (kept on the phone): its pieces go through HlsProxy, which asks for them as the
         // page does and through the packet-splitting proxy when it is on (straight: "connection failed", Sơn 26/12)
         if (!wrapped && WebBrowserActivity.pageList(url)) {
@@ -440,44 +502,28 @@ public class PlayerActivity extends AppCompatActivity {
                 wrapping = false;
                 wrapped = true;
                 if (isFinishing() || isDestroyed()) return;
-                if (local != null) url = local;
+                if (!list.equals(url)) { wrapped = false; start(); return; }        // another film in the meantime
+                if (local != null) { listUrl = list; url = local; }
                 start();
             }, e -> {
                 wrapping = false;
-                wrapped = true;
+                wrapped = list.equals(url);
                 if (!isFinishing() && !isDestroyed()) start();
             });
             return;
         }
-        DefaultHttpDataSource.Factory http = new DefaultHttpDataSource.Factory()
-                .setUserAgent(PikPakApi.USER_AGENT)
-                .setAllowCrossProtocolRedirects(true)
-                .setConnectTimeoutMs(20000)
-                .setReadTimeoutMs(30000);
-        String ua = getIntent().getStringExtra("ua");
-        if (ua != null && !ua.isEmpty()) http.setUserAgent(ua);
-        java.util.Map<String, String> hdr = new java.util.HashMap<>();
-        String ref = getIntent().getStringExtra("referer");
-        if (ref != null && !ref.isEmpty()) {
-            hdr.put("Referer", ref);
-            Uri r = Uri.parse(ref);
-            if (r.getScheme() != null && r.getHost() != null) hdr.put("Origin", r.getScheme() + "://" + r.getHost());
-        }
-        String ck = getIntent().getStringExtra("cookie");
-        if (ck != null && !ck.isEmpty()) hdr.put("Cookie", ck);
-        if (!hdr.isEmpty()) http.setDefaultRequestProperties(hdr);
-        // PikPak files go through the on-phone cache (keyed by file id); web streams don't
-        androidx.media3.datasource.DataSource.Factory source = null;
-        if (fileId != null && !url.startsWith("file:") && !getIntent().getBooleanExtra("noCache", false))
-            source = MediaCache.factory(this, http);
-        if (source == null) source = new androidx.media3.datasource.DefaultDataSource.Factory(this, http);
+        videoDecoder = audioDecoder = "";
         player = new ExoPlayer.Builder(this, aiRenderers())
-                .setMediaSourceFactory(new DefaultMediaSourceFactory(this).setDataSourceFactory(source))
+                .setMediaSourceFactory(new DefaultMediaSourceFactory(this).setDataSourceFactory(source(this, getIntent(), url, fileId)))
                 .setLoadControl(loadControl())
                 .setSeekBackIncrementMs(10_000)
                 .setSeekForwardIncrementMs(10_000)
                 .build();
         view.setPlayer(qUrls != null ? new QueuePlayer(player) : player);
+        player.addAnalyticsListener(new androidx.media3.exoplayer.analytics.AnalyticsListener() {
+            @Override public void onVideoDecoderInitialized(@NonNull EventTime t, @NonNull String name, long at, long took) { videoDecoder = name; }
+            @Override public void onAudioDecoderInitialized(@NonNull EventTime t, @NonNull String name, long at, long took) { audioDecoder = name; }
+        });
         player.addListener(new Player.Listener() {
             @Override
             public void onIsPlayingChanged(boolean playing) {
@@ -487,7 +533,10 @@ public class PlayerActivity extends AppCompatActivity {
                 keysChanged();
             }
 
-            @Override public void onPlayWhenReadyChanged(boolean yes, int reason) { keysChanged(); }
+            @Override public void onPlayWhenReadyChanged(boolean yes, int reason) {
+                if (yes) aiHeld = false;
+                keysChanged();
+            }
 
             @Override public void onPlaybackParametersChanged(@NonNull androidx.media3.common.PlaybackParameters p) { keysChanged(); }
 
@@ -518,30 +567,10 @@ public class PlayerActivity extends AppCompatActivity {
             }
 
             @Override
-            public void onPlayerError(@NonNull PlaybackException error) {
-                if (!triedFallback && fallback != null && !fallback.isEmpty() && !fallback.equals(url)) {
-                    triedFallback = true;
-                    resumeAt = player.getCurrentPosition();
-                    url = fallback;
-                    release();
-                    start();
-                    return;
-                }
-                Toast.makeText(PlayerActivity.this,
-                        "ExoPlayer không phát được (" + error.getErrorCodeName()
-                                + ").\nThử \"Phát bằng…\" → VLC.",
-                        Toast.LENGTH_LONG).show();
-            }
+            public void onPlayerError(@NonNull PlaybackException error) { failed(error); }
         });
 
-        MediaItem.Builder item = new MediaItem.Builder().setUri(Uri.parse(url));
-        // cache key: original file = file id (same as "Tải tạm"); PikPak's transcoded stream gets its own key
-        if (fileId != null) {
-            String orig = getIntent().getStringExtra("orig");
-            item.setCustomCacheKey(url.equals(orig) ? fileId : fileId + "#m");
-        }
-        if (url.contains(".m3u8")) item.setMimeType(MimeTypes.APPLICATION_M3U8);
-        else if (url.contains(".mpd")) item.setMimeType(MimeTypes.APPLICATION_MPD);
+        MediaItem.Builder item = item(getIntent(), url, fileId);
         if (subUrls != null && !subUrls.isEmpty()) {
             List<MediaItem.SubtitleConfiguration> subs = new ArrayList<>();
             for (int i = 0; i < subUrls.size(); i++) {
@@ -556,12 +585,126 @@ public class PlayerActivity extends AppCompatActivity {
             item.setSubtitleConfigurations(subs);
         }
         player.setMediaItem(item.build());
-        textOff(deck.on());
+        boolean none = tracks != null && tracks.disabledTrackTypes.contains(C.TRACK_TYPE_TEXT);     // also "Không hiện phụ đề"
+        if (tracks != null) player.setTrackSelectionParameters(tracks);
+        textOff(none || deck.on());
+        if (speed != 1f) player.setPlaybackParameters(new androidx.media3.common.PlaybackParameters(speed));
         if (resumeAt > 0) player.seekTo(resumeAt);
         if (keys == null) keys = new MediaKeys(this, keysHost);
-        player.setPlayWhenReady(true);
+        aiHeld = false;
+        player.setPlayWhenReady(wantPlay);
         player.prepare();
         if (aiTarget != null) startAi();
+    }
+
+    /** How this film's bytes are read: with its page's headers, and a PikPak film through the cache on the phone. Also for {@link MiniPlayer}. */
+    static androidx.media3.datasource.DataSource.Factory source(android.content.Context c, android.content.Intent i, String url, String fileId) {
+        DefaultHttpDataSource.Factory http = new DefaultHttpDataSource.Factory()
+                .setUserAgent(PikPakApi.USER_AGENT)
+                .setAllowCrossProtocolRedirects(true)
+                .setConnectTimeoutMs(20000)
+                .setReadTimeoutMs(30000);
+        String ua = i.getStringExtra("ua");
+        if (ua != null && !ua.isEmpty()) http.setUserAgent(ua);
+        java.util.Map<String, String> hdr = new java.util.HashMap<>();
+        String ref = i.getStringExtra("referer");
+        if (ref != null && !ref.isEmpty()) {
+            hdr.put("Referer", ref);
+            Uri r = Uri.parse(ref);
+            if (r.getScheme() != null && r.getHost() != null) hdr.put("Origin", r.getScheme() + "://" + r.getHost());
+        }
+        String ck = i.getStringExtra("cookie");
+        if (ck != null && !ck.isEmpty()) hdr.put("Cookie", ck);
+        if (!hdr.isEmpty()) http.setDefaultRequestProperties(hdr);
+        // PikPak files go through the on-phone cache (keyed by file id); web streams don't
+        androidx.media3.datasource.DataSource.Factory source = null;
+        if (fileId != null && !url.startsWith("file:") && !i.getBooleanExtra("noCache", false))
+            source = MediaCache.factory(c, http);
+        if (source == null) source = new androidx.media3.datasource.DefaultDataSource.Factory(c, http);
+        return source;
+    }
+
+    static MediaItem.Builder item(android.content.Intent i, String url, String fileId) {
+        MediaItem.Builder item = new MediaItem.Builder().setUri(Uri.parse(url));
+        // cache key: original file = file id (same as "Tải tạm"); PikPak's transcoded stream gets its own key
+        if (fileId != null) {
+            String orig = i.getStringExtra("orig");
+            item.setCustomCacheKey(url.equals(orig) ? fileId : fileId + "#m");
+        }
+        if (url.contains(".m3u8")) item.setMimeType(MimeTypes.APPLICATION_M3U8);
+        else if (url.contains(".mpd")) item.setMimeType(MimeTypes.APPLICATION_MPD);
+        return item;
+    }
+
+    // ------------------------------------------------------------------ a film that does not play
+
+    /** Put in the intent of the player that takes over, so two players never hand a film back and forth. */
+    static final String FROM_VLC = "fromVlc", FROM_EXO = "fromExo";
+
+    /** The other link, then Android's software decoders at the same place, then VLC (Sơn 2/1/2027); each once. */
+    @OptIn(markerClass = UnstableApi.class)
+    private void failed(PlaybackException error) {
+        if (player == null) return;
+        resumeAt = Math.max(0, player.getCurrentPosition());
+        int code = error.errorCode;
+        boolean io = code >= 2000 && code < 3000, decoding = code >= 4000 && code < 5000;
+        boolean big = false;
+        String part = "", format = "", decoder = "";
+        if (error instanceof androidx.media3.exoplayer.ExoPlaybackException) {
+            androidx.media3.exoplayer.ExoPlaybackException e = (androidx.media3.exoplayer.ExoPlaybackException) error;
+            androidx.media3.common.Format f = e.rendererFormat;
+            if (e.type == androidx.media3.exoplayer.ExoPlaybackException.TYPE_RENDERER) {
+                boolean video = e.rendererName != null && e.rendererName.contains("Video") || f != null && MimeTypes.isVideo(f.sampleMimeType);
+                part = video ? "hình" : "tiếng";
+                decoder = video ? videoDecoder : audioDecoder;
+            }
+            if (f != null) {
+                big = (long) f.width * f.height > 2_500_000L;
+                format = f.sampleMimeType + (f.codecs == null ? "" : " " + f.codecs)
+                        + (f.width > 0 ? " " + f.width + "x" + f.height : "") + (f.frameRate > 0 ? " " + Math.round(f.frameRate) + "hình/s" : "")
+                        + (f.channelCount > 0 ? " " + f.channelCount + " kênh " + f.sampleRate + "Hz" : "");
+            }
+        }
+        StringBuilder line = new StringBuilder("ExoPlayer: ").append(error.getErrorCodeName()).append(" (").append(code).append(")");
+        for (String s : new String[]{part, format, decoder.isEmpty() ? "" : "bộ giải mã " + decoder, "phút " + MovieActivity.time(resumeAt),
+                PlayLog.from(listUrl != null ? listUrl : url), softly ? "đã dùng bộ giải mã phần mềm" : "", PlayLog.why(error)})
+            if (!s.isEmpty()) line.append(" · ").append(s);
+        String what = line.toString();
+        boolean other = !triedFallback && fallback != null && !fallback.isEmpty() && !fallback.equals(url);
+        // software decoders keep up with Full HD; anything bigger goes straight to VLC
+        boolean soft = !other && decoding && !softly && !big;
+        boolean vlc = !other && !soft && !io && !getIntent().getBooleanExtra(FROM_VLC, false);
+        android.content.Context app = getApplicationContext();
+        String then = other ? "thử link khác" : soft ? "thử bộ giải mã phần mềm" : vlc ? "chuyển sang VLC" : "dừng";
+        App.bg(() -> { PlayLog.add(app, what + " → " + then); return null; }, x -> { }, x -> { });
+        if (other || soft) {
+            if (other) { triedFallback = true; url = fallback; listUrl = null; wrapped = false; }
+            else {
+                softly = true;
+                Toast.makeText(this, "Bộ giải mã của máy bị lỗi, đang thử bộ giải mã phần mềm", Toast.LENGTH_SHORT).show();
+            }
+            long at = resumeAt;
+            release();
+            resumeAt = at;
+            start();
+            return;
+        }
+        if (vlc && started) { toVlc(); return; }
+        Toast.makeText(this, "ExoPlayer không phát được (" + error.getErrorCodeName() + ").\n"
+                + (io ? "Lỗi đọc phim: xem lại mạng, hoặc file còn trên máy không." : "VLC cũng đã thử. Anh mở bằng app khác nhé."), Toast.LENGTH_LONG).show();
+    }
+
+    private void toVlc() {
+        android.content.Intent i = new android.content.Intent(getIntent()).setClass(this, VlcPlayerActivity.class)
+                .putExtra("url", listUrl != null ? listUrl : url).putExtra("resume", resumeAt).putExtra("queueIndex", qIdx)
+                .putExtra("rate", speed()).putExtra(FROM_EXO, true);
+        // VLC takes PikPak's original file rather than the ready-to-play stream
+        if (triedFallback) i.removeExtra("fallback");
+        if (aiTarget != null) i.putExtra("ai", aiTarget); else i.removeExtra("ai");
+        Toast.makeText(this, "ExoPlayer không phát được phim này, chuyển sang VLC", Toast.LENGTH_LONG).show();
+        startActivity(i);
+        finish();
+        overridePendingTransition(0, 0);
     }
 
     // ------------------------------------------------------------------ AI subtitles (PikPak Premium, or on the phone)
@@ -591,7 +734,7 @@ public class PlayerActivity extends AppCompatActivity {
 
     /** Default renderers, with a tap on the audio for the AI subtitles (passes the sound through unchanged). */
     private androidx.media3.exoplayer.RenderersFactory aiRenderers() {
-        return new androidx.media3.exoplayer.DefaultRenderersFactory(this) {
+        androidx.media3.exoplayer.DefaultRenderersFactory r = new androidx.media3.exoplayer.DefaultRenderersFactory(this) {
             @Override
             protected androidx.media3.exoplayer.audio.AudioSink buildAudioSink(@NonNull android.content.Context c,
                     boolean enableFloatOutput, boolean enableAudioTrackPlaybackParams) {
@@ -603,6 +746,14 @@ public class PlayerActivity extends AppCompatActivity {
                         .build();
             }
         };
+        r.setEnableDecoderFallback(true);       // a decoder that will not open: the phone's next one
+        if (softly) r.setMediaCodecSelector((mime, secure, tunnel) -> {
+            List<androidx.media3.exoplayer.mediacodec.MediaCodecInfo> all = new ArrayList<>(
+                    androidx.media3.exoplayer.mediacodec.MediaCodecSelector.DEFAULT.getDecoderInfos(mime, secure, tunnel));
+            all.sort((a, b) -> Boolean.compare(b.softwareOnly, a.softwareOnly));
+            return all;
+        });
+        return r;
     }
 
     /** PikPak file ids are plain letters and digits; local, NAS, Telegram and web ids aren't. */
@@ -848,7 +999,10 @@ public class PlayerActivity extends AppCompatActivity {
         // a PikPak film: read the sound ahead from PikPak's smallest copy, so lines go to Gemini 50 at a time
         AudioAhead.Link link = isPikPakId(fileId) ? AutoSubUi.pikpakSound(this, fileId,
                 (PikPakApi.Share) getIntent().getSerializableExtra("share")) : null;
-        AutoSub a = new AutoSub(this, aiView, aiTarget, url, link, hdr, key, movieKey,
+        // the whole film is on the phone ("Tải tạm"): heard from there, no network needed
+        String heard = MediaCache.offline(url) && MediaCache.whole(this, url) ? served() : null;
+        if (heard != null) link = null;
+        AutoSub a = new AutoSub(this, aiView, aiTarget, heard != null ? heard : url, link, hdr, key, movieKey,
                 getIntent().getStringExtra("name"), player.getCurrentPosition(), true);
         int[] fm = aiFmt;
         if (fm != null) a.audioSink().flush(fm[0], fm[1], fm[2]);
@@ -857,6 +1011,18 @@ public class PlayerActivity extends AppCompatActivity {
         a.setOffset(SubLook.offset(this, aiKey()));
         Toast.makeText(this, a.isAhead() ? "Đã bật phụ đề trên máy · đọc trước tiếng phim"
                 : "Đã bật phụ đề trên máy · câu hiện sau lời nói một chút", Toast.LENGTH_LONG).show();
+    }
+
+    private String served, servedOf;
+
+    /** The film in the cache through the app's own server, for the ears; null when that fails. */
+    private String served() {
+        if (served != null && url.equals(servedOf)) return served;
+        LocalServer.drop(served);
+        served = null;
+        servedOf = url;
+        try { served = MediaCache.serve(this, url); } catch (java.io.IOException ignored) { }
+        return served;
     }
 
     /** What the player's own buttons take at the bottom now. */
@@ -950,6 +1116,9 @@ public class PlayerActivity extends AppCompatActivity {
         }
     };
 
+    /** The film waits for its AI subtitles ("Chờ phụ đề"), not because Sơn paused it. */
+    private boolean aiHeld;
+
     private final AiSubtitle.View aiView = new AiSubtitle.View() {
         @Override public void show(String text) { show(text, null); }
 
@@ -966,7 +1135,15 @@ public class PlayerActivity extends AppCompatActivity {
         @Override public void note(String msg) { Toast.makeText(PlayerActivity.this, msg, Toast.LENGTH_LONG).show(); }
 
         @Override public void hold(boolean pause) {
-            if (pause) { if (player != null) player.pause(); } else { if (player != null) player.play(); }
+            if (player == null) return;
+            if (pause) {
+                if (!player.getPlayWhenReady()) return;     // Sơn paused it himself: it stays so
+                aiHeld = true;
+                player.pause();
+            } else if (aiHeld) {
+                aiHeld = false;
+                player.play();
+            }
         }
 
         @Override public android.view.ViewGroup overlay() {
@@ -996,6 +1173,12 @@ public class PlayerActivity extends AppCompatActivity {
 
     private void release() {
         if (loop != null) loop.clear();
+        if (player != null) {
+            // a call took the sound and the screen: the film goes on after it
+            wantPlay = player.getPlayWhenReady() || aiHeld || keys != null && keys.goesOn();
+            speed = speed();
+            tracks = player.getTrackSelectionParameters();
+        }
         stopAi();
         if (player != null) {
             resumeAt = player.getCurrentPosition();
@@ -1007,16 +1190,22 @@ public class PlayerActivity extends AppCompatActivity {
         }
     }
 
-    @Override protected void onStart() { super.onStart(); start(); deck.start(); }
+    @Override protected void onStart() { super.onStart(); started = true; start(); deck.start(); }
 
     @Override protected void onStop() {
         super.onStop();
+        started = false;
+        if (nextCard != null) { dropNext(); nextShown = false; }       // counts again when Sơn comes back
         deck.stop();
         release();
         if (keys != null) { keys.close(); keys = null; }        // the headphones' buttons are another app's now
         // the small window was closed: end playback instead of leaving a hidden player around
         if (Pip.active(this)) finish();
     }
+
+    /** The small window goes on with the film: what serves it stays. */
+    private boolean toMini;
+    private static final String[] NOW = {"url", "fallback", "fileId", "name", "orig"}, NEXT = {"nextIds", "nextNames"};
 
     private android.content.BroadcastReceiver pipReceiver;
     private View linkView;
@@ -1047,7 +1236,8 @@ public class PlayerActivity extends AppCompatActivity {
     protected void onDestroy() {
         handler.removeCallbacksAndMessages(null);
         if (keys != null) { keys.close(); keys = null; }
-        if (wrapped) HlsProxy.stop();   // the film went through HlsProxy: no more pieces fetched ahead
+        if (listUrl != null && !toMini) HlsProxy.stop(url);   // the film went through HlsProxy: no more pieces fetched ahead
+        LocalServer.drop(served);
         Pip.stop(this, pipReceiver);
         super.onDestroy();
     }
@@ -1056,8 +1246,12 @@ public class PlayerActivity extends AppCompatActivity {
     protected void onSaveInstanceState(@NonNull Bundle out) {
         super.onSaveInstanceState(out);
         out.putLong("pos", player != null ? player.getCurrentPosition() : resumeAt);
-        out.putString("url", url);
+        for (String k : NOW) out.putString(k, getIntent().getStringExtra(k));
+        for (String k : NEXT) out.putStringArrayList(k, getIntent().getStringArrayListExtra(k));
+        out.putString("url", listUrl != null ? listUrl : url);
         out.putBoolean("fb", triedFallback);
+        out.putBoolean("play", player != null ? player.getPlayWhenReady() || aiHeld : wantPlay);
+        out.putFloat("speed", speed());
         out.putInt("qIdx", qIdx);
     }
 

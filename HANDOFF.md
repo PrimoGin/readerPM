@@ -1,12 +1,12 @@
 # HANDOFF – readerPM
 
-Tài liệu bàn giao cho phiên làm việc sau. Viết ngày 16/12/2026, cập nhật lần cuối **01/01/2027 20:29 trên nhánh `dev`** (đọc mục 0 trước). Ban đầu viết đối chiếu giữa phiên build cũ trên claude.ai ("Ứng dụng APK đọc file PikPak", 266 lượt, đọc hết từ lượt 0 đến 265) và mã nguồn trong repo lúc này.
+Tài liệu bàn giao cho phiên làm việc sau. Viết ngày 16/12/2026, cập nhật lần cuối **02/01/2027 21:37 trên nhánh `dev`** (đọc mục 0 trước). Ban đầu viết đối chiếu giữa phiên build cũ trên claude.ai ("Ứng dụng APK đọc file PikPak", 266 lượt, đọc hết từ lượt 0 đến 265) và mã nguồn trong repo lúc này.
 
 > Không có token, mật khẩu hay khoá nào trong file này. Chỉ ghi **tên** secret.
 
 ---
 
-## 0. Bắt đầu ở đây (cập nhật 01/01/2027 20:29) – đọc trước nhất
+## 0. Bắt đầu ở đây (cập nhật 02/01/2027 21:37) – đọc trước nhất
 
 ### ▶ Nhánh (từ 31/12/2026, Sơn chốt, theo kiểu readestPM)
 
@@ -24,8 +24,9 @@ Tài liệu bàn giao cho phiên làm việc sau. Viết ngày 16/12/2026, cập
 - `test/android` đã chạy đúng: bản thử đầu tiên là commit `6d7338c`, run `52979738125`, APK lên tag `test`.
 - Dựng lại TDLib: chạy tay workflow "Build TDLib".
 
-### ▶ Trạng thái mới nhất (01/01/2027 20:29) – đọc cái này trước
-- **01/01/2027 19:57: Sơn thử bản thử `6d7338c`, báo phim trong Tải xuống không mở được bằng VLC.** Đã rà đường phát phim trên máy, ra 16 lỗi, **chưa sửa, Sơn hẹn 02/01/2027 sửa một thể**: mục 15cw. **Việc đầu tiên của phiên sau: "Kế hoạch ngày 02/01/2027" ở cuối mục 15cw** (mô phỏng cho Sơn duyệt, sửa 16 lỗi, nhật ký và tự cứu lỗi ExoPlayer, "Tạo phụ đề cả phim").
+### ▶ Trạng thái mới nhất (02/01/2027 21:37) – đọc cái này trước
+- **02/01/2027 21:37: Sơn nói "Dựng rồi build đi em": đã viết xong cả kế hoạch 15cw trên `dev`** (16 lỗi phát phim, nhật ký và tự cứu lỗi ExoPlayer, "Tạo phụ đề cả phim", "Dịch bằng…"), bỏ bước mô phỏng theo lời Sơn. Mô tả và danh sách thử: mục 15cx. **Chưa thử trên máy.** Đang dựng bản thử.
+- **01/01/2027 19:57: Sơn thử bản thử `6d7338c`, báo phim trong Tải xuống không mở được bằng VLC.** Đã rà đường phát phim trên máy, ra 16 lỗi: mục 15cw.
 - **31/12/2026 21:28: Sơn báo đã xoá secret `GEMINI_TEST_KEY`, khoá Gemini tạm và đã bật xác thực 2 lớp GitHub.** Đã gạch khỏi việc còn mở.
 - **31/12/2026 21:27: Sơn đã xoá hết nhánh cũ**, mục "Nhánh" ở trên đã sửa cho khớp. Không đổi mã app, không dựng.
 - **31/12/2026 21:17: ĐÃ DỰNG BẢN THỬ qua `test/android`, lần đầu theo nhánh mới, chạy đúng.** Run `52979738125`, commit `6d7338c`, tag `test`, arm64 97.549.589 B, cùng chứng chỉ, số bản vẫn 4.9.2/58, có mã mới. Bản chính (`latest`, `main`) không đụng tới. **Chờ Sơn thử:** danh sách cuối mục 15cv, và 6 mục của 4.9.2.
@@ -1469,7 +1470,7 @@ BKAI đúng nhất. TinyASR nhẹ hơn (43 MB so với 80 MB), có dấu câu v�
 
 **Sơn thử sau khi dựng:** phụ đề AI PikPak dừng lâu rồi phát tiếp; dịch hai phụ đề khác nhau của một phim ra hai file; mở file Nhật Shift-JIS; phim tiếng Anh hay Việt nghe trên máy xem chỗ ngắt câu; thoát giữa câu rồi mở lại; tắt mạng lúc "Chuẩn bị phụ đề" xem phim có tự phát; chỉnh muộn 2 giây phụ đề trong phim (VLC), thoát, mở lại; bật phụ đề AI rồi chọn "Không hiện phụ đề"; chỉnh muộn phụ đề AI PikPak; sửa tay một file .srt rồi cho app lưu lại.
 
-### 15cw. Rà đường phát phim trên máy (01/01/2027 19:57). CHƯA SỬA, Sơn hẹn 02/01/2027 sửa cả 16
+### 15cw. Rà đường phát phim trên máy (01/01/2027 19:57). ĐÃ SỬA 02/01/2027, xem 15cx
 
 Sơn: phim MP4 3,7 GB trong Tải xuống báo `ERROR_CODE_DECODING_FAILED` ở ExoPlayer, đặt VLC mặc định không ăn, không có mục chọn VLC. Mở qua "Mở bằng app khác" → "Xem bằng readerPM" thì VLC phát được (Sơn đã thử). Đọc mã, chưa chạy lại trên máy:
 
@@ -1515,6 +1516,37 @@ Thứ tự làm, tất cả trên `dev`, gom một lần dựng, **chỉ dựng 
 - Chờ Sơn thử: mở phim đó bằng ExoPlayer, tua tới phút 10 và 60. Chỗ khác xem được thì nghi file lỗi quanh phút 42; chỗ nào cũng lỗi thì do bộ giải mã của máy hoặc 卓易通.
 
 **Còn chờ Sơn:** kết quả 11 mục thử của bản `6d7338c` (cuối mục 15cv) và 6 mục của 4.9.2. Lỗi báo thêm thì gom vào đợt này.
+
+### 15cx. Sửa 16 lỗi phát phim, nhật ký lỗi, "Tạo phụ đề cả phim", "Dịch bằng…" (02/01/2027 21:37)
+
+Viết xong, **chưa thử trên máy**. Không làm mô phỏng trước (Sơn nói dựng luôn), nên mọi chỗ giao diện mới dưới đây còn chờ Sơn ưng.
+
+**Cách làm, theo số lỗi ở 15cw:**
+- 1, 2, 10, 15: `DlFolder.F` có `path` (đường dẫn thật khi app đọc được), `url()`, `key()` = `local:` + `url()`. Mọi nơi dùng `f.key()`, không tự ghép `"local:" + f.uri`. Chỗ đang xem và phần đã nghe dưới khoá cũ được chuyển sang (`Prefs.moveResume`, `AutoSub.adopt`). `DlFolder.choose` = "Phát bằng…". VLC có `queueUrls`, nút file trước/sau, hết phim sang file kế. `content://` cho VLC đi qua `LocalServer.content`.
+- 3: `PlayerActivity.failed`: link khác → bộ giải mã phần mềm một lần (bỏ qua khi hình lớn hơn khoảng 1080p) → VLC cùng chỗ. Lỗi mạng (2xxx) không sang VLC. `FROM_VLC`/`FROM_EXO` trong intent chặn đẩy qua lại.
+- 4: `MediaCache.serve` đưa kho tạm qua `LocalServer` cho VLC, app ngoài và máy nghe. Phim tạm chưa tải đủ ở màn phim vẫn dùng ExoPlayer (VLC không tự tải phần thiếu).
+- 5: cờ `started`, không mở phim khi màn đã dừng. 6: VLC chỉ coi là hết phim khi còn dưới 30 giây hoặc 2%; ngắt giữa chừng thì mở lại một lần, ngắt nữa thì giữ chỗ và báo.
+- 7, 8: intent luôn là phim đang phát. 9: `MiniPlayer` đọc phim như `PlayerActivity` (`source`, `item`), giữ tốc độ. 11, 12, 13: giữ tốc độ, tiếng, phụ đề, trạng thái dừng khi mở lại. 14: hết giờ hẹn thì nút về trống và bỏ đếm ngược. 16: số thứ tự lần đọc thư mục.
+- VLC mở lại lúc đang dừng: phát câm tới khung hình đầu rồi dừng (VLC không hiện hình khi chưa phát).
+
+**Mới:**
+- `PlayLog` ("Nhật ký lỗi phát", Cài đặt, dưới "Nhật ký mạng"). Lọc link, đường dẫn, tên máy chủ bằng `PlayLog.clean`.
+- `WholeSub` ("Tạo phụ đề cả phim"): giữ vào phim trong Tải xuống (cả Tải tạm đủ 100%) và Thư mục trên máy. Từng phim một, chỉ nghe. Nhường khi trình phát đang nghe (`AutoSub.playerHears`), nghỉ khi máy báo nóng mức 3 trở lên (Android 10+). Máy nghe chọn ở đây là lựa chọn chung với menu AI. Hàng chờ không giữ qua lần đóng app, phần đã nghe thì giữ. Xong: thông báo ghi số câu và **thời gian nghe thật**, có nút dịch.
+- `SubTranslate` ("Dịch bằng…"): giữ vào file trong Thư mục phụ đề, hoặc nút trên thông báo. Ra file `.dich.<dấu>.vi.srt`. Câu cả hai không dịch được thì dùng Google và báo số câu.
+- Nút "Dừng phụ đề" trên thông báo chạy nền dừng cả nghe và dịch.
+
+**Bài thử:** thêm `python3 tools/tests/wholesub/run.py`. Đã chạy qua: wholesub, subfile, wait, localmt, savesub, regex, websub 27/27, aisub, localsubs, capture 9/9, linecut. Các bài này không chạy trình phát.
+
+**Sơn thử, theo thứ tự:**
+1. Cài đặt để VLC mặc định, mở phim MP4 3,7 GB trong Tải xuống: phải vào VLC.
+2. Giữ vào phim đó → "Phát bằng…" → ExoPlayer: lỗi thì tự thử bộ phần mềm rồi sang VLC đúng phút. Sau đó mở Cài đặt → "Nhật ký lỗi phát", sao chép gửi lại.
+3. VLC: nút file trước/sau; hết phim có sang file kế không.
+4. Giữ vào một phim NGẮN → "Tạo phụ đề cả phim"; xem thông báo, tắt màn hình vài phút xem có chạy tiếp trong 卓易通 không; ghi lại thời gian nghe.
+5. Bấm "Dịch bằng Gemini" trên thông báo; rồi giữ vào file .srt trong Thư mục phụ đề → "Dịch bằng…" → Groq.
+6. Mở lại phim: phụ đề vừa tạo có tự hiện không.
+7. Dừng phim, ra ngoài, quay lại: vẫn dừng; đặt tốc độ, đổi tiếng: còn nguyên. Thử cả hai trình phát.
+8. Phim Tải tạm đủ 100%: phát bằng VLC, rồi thu nhỏ bằng ExoPlayer.
+9. Hẹn giờ tắt ở ExoPlayer.
 
 ## 16. PlayerM: trình phát cho máy tính (Windows), dự án mới (19/12/2026, đang bàn, chưa có mã)
 - **Sơn chốt (12:29–12:32):** làm một trình phát cho máy tính có (a) phụ đề AI theo các mô hình như readerPM, (b) phát phim từ NAS SMB, (c) phát phim PikPak, đăng nhập bằng ô nhỏ trong menu **Sửa** của trình phát. Máy của Sơn chạy **Windows**. Tách **repo mới** (Sơn tạo, gợi ý tên `PrimoGin/PlayerM`, private). Tên app: **PlayerM**.

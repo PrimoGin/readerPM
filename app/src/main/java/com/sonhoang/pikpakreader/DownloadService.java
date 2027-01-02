@@ -75,7 +75,9 @@ public class DownloadService extends Service {
     private static final int FG_ID = 4201;
     private static final String SP = "downloads";
     private static final int MAX_TRIES = 8;
-    private static final String ACTION_STOP_ALL = "stop_all";
+    private static final String ACTION_STOP_ALL = "stop_all", ACTION_STOP_SUBS = "stop_subs";
+    /** "Dịch bằng…" on the notification of a finished subtitle: extras "sub" (the file) and "groq". */
+    static final String ACTION_TRANSLATE = "translate_sub";
 
     /** "" a file; "hls" an HLS stream (url, url2 = its separate sound); "av" picture url + sound url2 joined. */
     static final String KIND_FILE = "", KIND_HLS = "hls", KIND_AV = "av";
@@ -561,6 +563,14 @@ public class DownloadService extends Service {
             pauseAll();
             Island.show("Đã dừng hết, bấm Tiếp tục trong Đang tải để tải tiếp", true);
         }
+        if (intent != null && ACTION_STOP_SUBS.equals(intent.getAction())) {
+            WholeSub.stopAll();
+            SubTranslate.stopAll();
+        }
+        if (intent != null && ACTION_TRANSLATE.equals(intent.getAction()) && intent.getStringExtra("sub") != null) {
+            getSystemService(NotificationManager.class).cancel(intent.getIntExtra("note", 0));
+            SubTranslate.start(this, new File(intent.getStringExtra("sub")), intent.getBooleanExtra("groq", false));
+        }
         acquireLocks();
         wakeUp();
         return START_NOT_STICKY;
@@ -719,12 +729,12 @@ public class DownloadService extends Service {
                 .setOngoing(true)
                 .setContentIntent(panelIntent());
         if (cnt[0] + cnt[1] > 0) {
-            Intent stop = new Intent(this, DownloadService.class).setAction(ACTION_STOP_ALL);
-            PendingIntent pi = Build.VERSION.SDK_INT >= 26
-                    ? PendingIntent.getForegroundService(this, 9, stop, PendingIntent.FLAG_IMMUTABLE | PendingIntent.FLAG_UPDATE_CURRENT)
-                    : PendingIntent.getService(this, 9, stop, PendingIntent.FLAG_IMMUTABLE | PendingIntent.FLAG_UPDATE_CURRENT);
-            nb.addAction(android.R.drawable.ic_media_pause, "Dừng hết", pi);
+            nb.addAction(android.R.drawable.ic_media_pause, "Dừng hết",
+                    command(this, 9, new Intent(this, DownloadService.class).setAction(ACTION_STOP_ALL)));
         }
+        if (WholeSub.busy() || SubTranslate.busy())
+            nb.addAction(android.R.drawable.ic_menu_close_clear_cancel, "Dừng phụ đề",
+                    command(this, 10, new Intent(this, DownloadService.class).setAction(ACTION_STOP_SUBS)));
         if (lines.isEmpty()) {
             nb.setContentTitle(waiting > 0 ? "Đang chờ tải " + waiting + " file" : "Đang chuẩn bị…");
             nb.setProgress(100, 0, true);
@@ -747,6 +757,12 @@ public class DownloadService extends Service {
             if (waiting > 0) nb.setSubText("Chờ tải: " + waiting);
         }
         return nb.build();
+    }
+
+    /** A button of a notification that tells this service to do something. */
+    static PendingIntent command(Context c, int id, Intent i) {
+        int flags = PendingIntent.FLAG_IMMUTABLE | PendingIntent.FLAG_UPDATE_CURRENT;
+        return Build.VERSION.SDK_INT >= 26 ? PendingIntent.getForegroundService(c, id, i, flags) : PendingIntent.getService(c, id, i, flags);
     }
 
     private PendingIntent panelIntent() {

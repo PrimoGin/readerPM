@@ -57,6 +57,25 @@ public class VlcPlayerActivity extends AppCompatActivity {
     /** A page's list being set up through HlsProxy: start() waits for it. */
     private boolean wrapping;
     private String webUrl;
+    /** What VLC really opens for a film it cannot read by itself (content://…, "Tải tạm"): the app's own server. */
+    private String served, servedOf;
+    /** Files of the same phone folder, as in {@link PlayerActivity}. */
+    private ArrayList<String> qUrls, qNames;
+    private int qIdx = -1;
+    private View prevBtn, nextBtn;
+    /** The screen is shown: a film opens only then (an answer may come after Sơn left). */
+    private boolean started;
+    /** Kept over a film opened again (back from another app, a new size of the words): playing or paused, the sound chosen. */
+    private boolean wantPlay = true;
+    private int audioPicked = -2, spuPicked = -2;
+    /** Opened again while paused: VLC only shows a picture once it plays, so it plays silently up to the first one. */
+    private boolean pauseSoon;
+    /** The film waits for its AI subtitles ("Chờ phụ đề"), not because Sơn paused it. */
+    private boolean aiHeld;
+    /** Where the film last ended too early (a stream cut off), so it is opened again only once there. */
+    private long cutAt = -1;
+    /** The small window goes on with the film: what serves it stays. */
+    private boolean toMini;
     private int scaleIndex = 0, speedIndex = 0;
     private SpeedRing speedRing;
     private long length = 0;
@@ -133,6 +152,9 @@ public class VlcPlayerActivity extends AppCompatActivity {
         wl.rightMargin = dp * 24;
         ((android.view.ViewGroup) controls).addView(swapBtn, wl);
 
+        if (savedInstanceState != null)        // the file on the screen may not be the one this was opened with
+            for (String k : new String[]{"url", "fileId", "name"})
+                if (savedInstanceState.containsKey(k)) getIntent().putExtra(k, savedInstanceState.getString(k));
         url = getIntent().getStringExtra("url");
         fallback = getIntent().getStringExtra("fallback");
         fileId = getIntent().getStringExtra("fileId");
@@ -148,16 +170,24 @@ public class VlcPlayerActivity extends AppCompatActivity {
             url = savedInstanceState.getString("url", url);
             triedFallback = savedInstanceState.getBoolean("fb", false);
             scaleIndex = savedInstanceState.getInt("scale", 0);
+            speedIndex = Math.floorMod(savedInstanceState.getInt("speed", 0), SPEEDS.length);
+            wantPlay = savedInstanceState.getBoolean("play", true);
         } else {
             // the next episode carries on as the one before (playNext)
             aiTarget = getIntent().getStringExtra("ai");
             scaleIndex = Math.floorMod(getIntent().getIntExtra("scale", 0), SCALES.length);
             speedIndex = Math.floorMod(getIntent().getIntExtra("speed", 0), SPEEDS.length);
             sleepAt = getIntent().getLongExtra("sleepAt", 0);
-            if (speedIndex != 0) speedBtn.setText(PlayerGestures.label(SPEEDS[speedIndex]));
-            if (sleepAt > System.currentTimeMillis())
-                ((TextView) findViewById(R.id.btnSleep)).setText((sleepAt - System.currentTimeMillis() + 59_999) / 60_000 + "'");
+            float rate = getIntent().getFloatExtra("rate", 0);          // from ExoPlayer or the small window
+            for (int k = 0; k < SPEEDS.length; k++) if (Math.abs(SPEEDS[k] - rate) < 0.01f) speedIndex = k;
         }
+        if (speedIndex != 0) speedBtn.setText(PlayerGestures.label(SPEEDS[speedIndex]));
+        if (sleepAt > System.currentTimeMillis())
+            ((TextView) findViewById(R.id.btnSleep)).setText((sleepAt - System.currentTimeMillis() + 59_999) / 60_000 + "'");
+        qUrls = getIntent().getStringArrayListExtra("queueUrls");
+        qNames = getIntent().getStringArrayListExtra("queueNames");
+        qIdx = savedInstanceState != null ? savedInstanceState.getInt("qIdx", -1) : getIntent().getIntExtra("queueIndex", -1);
+        if (qUrls == null || qUrls.size() < 2 || qIdx < 0 || qIdx >= qUrls.size()) { qUrls = null; qIdx = -1; }
         title.setText(name == null ? "" : name);
         loop = new AbLoop(this, new AbLoop.Host() {
             @Override public long at() { return deckHost.position(); }
@@ -173,9 +203,15 @@ public class VlcPlayerActivity extends AppCompatActivity {
         playPause.setOnClickListener(v -> togglePlay());
         findViewById(R.id.rew).setOnClickListener(v -> seekBy(-10_000));
         findViewById(R.id.fwd).setOnClickListener(v -> seekBy(10_000));
+        prevBtn = findViewById(R.id.prevFile);
+        nextBtn = findViewById(R.id.nextFile);
+        prevBtn.setOnClickListener(v -> playQueue(qIdx - 1));
+        nextBtn.setOnClickListener(v -> playQueue(qIdx + 1));
+        queueButtons();
         fragma = Fragma.part(this, Fragma.PLAYER);
         if (fragma) {
             FragmaPlayer.style(this, findViewById(R.id.rew), playPause, findViewById(R.id.fwd), seek);
+            FragmaPlayer.style(this, prevBtn, null, nextBtn, null);
             FragmaPlayer.glassRow(this, (View) playPause.getParent());
         }
         findViewById(R.id.btnSub).setOnClickListener(v -> { deck.show(); scheduleHide(); });
@@ -184,7 +220,7 @@ public class VlcPlayerActivity extends AppCompatActivity {
             linkBtn.setVisibility(View.VISIBLE);
             linkBtn.setOnClickListener(v -> {
                 if (mp != null && mp.isPlaying()) mp.pause();
-                PlayerLauncher.linkMenu(this, url, name, getIntent().getStringExtra("referer"),
+                PlayerLauncher.linkMenu(this, webUrl != null ? webUrl : url, name, getIntent().getStringExtra("referer"),
                         getIntent().getStringExtra("ua"), getIntent().getStringExtra("cookie"));
             });
         }
@@ -256,7 +292,9 @@ public class VlcPlayerActivity extends AppCompatActivity {
         findViewById(R.id.btnMini).setOnClickListener(v -> {
             long pos = mp != null ? mp.getTime() : resumeAt;
             if (url == null) return;
-            MiniPlayer.start(this, new android.content.Intent(getIntent()).putExtra("url", url), pos);
+            MiniPlayer.start(this, new android.content.Intent(getIntent()).putExtra("url", webUrl != null ? webUrl : url)
+                    .putExtra("queueIndex", qIdx), webUrl != null && !webUrl.equals(url) ? url : null, pos, SPEEDS[speedIndex]);
+            toMini = true;
             finish();
             overridePendingTransition(0, 0);
         });
@@ -293,6 +331,7 @@ public class VlcPlayerActivity extends AppCompatActivity {
     private TextView nextCard;
     private final Runnable sleepStop = () -> {
         if (mp != null && mp.isPlaying()) mp.pause();
+        wantPlay = false;
         sleepIndex = 0;
         sleepAt = 0;
         if (nextCard != null) { finish(); return; }
@@ -382,6 +421,7 @@ public class VlcPlayerActivity extends AppCompatActivity {
     @Override
     protected void onStart() {
         super.onStart();
+        started = true;
         start();
         deck.start();
     }
@@ -389,7 +429,9 @@ public class VlcPlayerActivity extends AppCompatActivity {
     @Override
     protected void onStop() {
         super.onStop();
+        started = false;
         deck.stop();
+        keepState();
         stopAi();
         release();
         if (keys != null) { keys.close(); keys = null; }        // the headphones' buttons are another app's now
@@ -447,13 +489,95 @@ public class VlcPlayerActivity extends AppCompatActivity {
     protected void onDestroy() {
         if (keys != null) { keys.close(); keys = null; }
         handler.removeCallbacks(sleepStop);
-        if (webUrl != null) HlsProxy.stop();   // the film went through HlsProxy: no more pieces fetched ahead
+        if (webUrl != null && !toMini) HlsProxy.stop(url);   // the film went through HlsProxy: no more pieces fetched ahead
+        LocalServer.drop(served);
         Pip.stop(this, pipReceiver);
         super.onDestroy();
     }
 
+    /** The film's state for opening it again. Before {@link #stopAi}, which plays a film that waits for its words. */
+    private void keepState() {
+        if (mp == null) return;
+        // (nothing but a pause counts: a film still opening, cut off or at its end was meant to play)
+        wantPlay = mp.getPlayerState() != PAUSED && !pauseSoon || aiHeld || keys != null && keys.goesOn();
+    }
+
+    /** libvlc_Paused */
+    private static final int PAUSED = 4;
+
+    /** File {@code i} of the folder, in this same player. */
+    private void playQueue(int i) {
+        if (qUrls == null || i < 0 || i >= qUrls.size()) return;
+        stopAi();
+        release();
+        qIdx = i;
+        url = qUrls.get(i);
+        name = qNames != null && i < qNames.size() ? qNames.get(i) : null;
+        fileId = "local:" + url;
+        fallback = null;
+        webUrl = null;
+        triedFallback = triedProxy = false;
+        wantPlay = true;
+        audioPicked = spuPicked = spuWanted = -2;
+        spuNone = false;
+        aiLive = false;
+        cutAt = -1;
+        length = 0;
+        catSub = null;
+        chaptersRead = false;
+        if (chapters != null) { ((android.view.ViewGroup) controls).removeView(chapters); chapters = null; }
+        resumeAt = Prefs.resumeMs(this, fileId);
+        getIntent().putExtra("url", url).putExtra("fileId", fileId).putExtra("name", name).putExtra("queueIndex", i);
+        for (String k : new String[]{"fallback", "subUrls", "subNames", PlayerActivity.FROM_EXO}) getIntent().removeExtra(k);
+        LocalSubs.forPlayer(this, getIntent(), movieKey, name);
+        subUrls = getIntent().getStringArrayListExtra("subUrls");
+        deck.set(subUrls, getIntent().getStringArrayListExtra("subNames"));
+        title.setText(name == null ? "" : name);
+        pos.setText(MovieActivity.time(0));
+        dur.setText(MovieActivity.time(0));
+        seek.setProgress(0);
+        queueButtons();
+        start();
+    }
+
+    private void queueButtons() {
+        for (View b : new View[]{prevBtn, nextBtn}) {
+            boolean on = qUrls != null && (b == prevBtn ? qIdx > 0 : qIdx + 1 < qUrls.size());
+            b.setVisibility(qUrls == null ? View.GONE : View.VISIBLE);
+            b.setEnabled(on);
+            b.setAlpha(on ? 1f : 0.35f);
+        }
+    }
+
+    /** VLC reads neither Android's addresses nor the app's cache: those come through the app's own server. */
+    private boolean needsServer() {
+        return (url.startsWith("content:") || MediaCache.offline(url)) && !url.equals(servedOf);
+    }
+
     private void start() {
-        if (mp != null || url == null || wrapping) return;
+        if (mp != null || url == null || wrapping || !started) return;
+        if (needsServer()) {
+            wrapping = true;
+            loading.setVisibility(View.VISIBLE);
+            LocalServer.drop(served);
+            served = null;
+            String of = url, file = name == null || name.isEmpty() ? "video" : name;
+            App.bg(() -> MediaCache.offline(of) ? MediaCache.serve(this, of) : LocalServer.content(this, Uri.parse(of), file), u -> {
+                wrapping = false;
+                served = u;
+                servedOf = of;
+                if (isFinishing() || isDestroyed()) { LocalServer.drop(u); return; }
+                start();
+            }, e -> {
+                wrapping = false;
+                if (isFinishing() || isDestroyed()) return;
+                loading.setVisibility(View.GONE);
+                if (!of.equals(url)) { start(); return; }
+                Toast.makeText(this, "Không mở được phim: " + App.errorText(e), Toast.LENGTH_LONG).show();
+            });
+            return;
+        }
+        String open = url.equals(servedOf) && served != null ? served : url;
         played = false;
         spuHidden = -2;
         timeAt = resumeAt;
@@ -475,10 +599,15 @@ public class VlcPlayerActivity extends AppCompatActivity {
             App.bg(() -> HlsProxy.wrap(this, webUrl, ref, ua, ck), local -> {
                 wrapping = false;
                 if (isFinishing() || isDestroyed()) return;
+                if (!started) { triedProxy = false; url = webUrl; webUrl = null; resumeAt = at; return; }     // again when Sơn is back
                 if (local == null) { toExo(at); return; }
                 url = local;
                 start();
-            }, e -> { wrapping = false; toExo(at); });
+            }, e -> {
+                wrapping = false;
+                if (!started) { triedProxy = false; url = webUrl; webUrl = null; resumeAt = at; return; }
+                toExo(at);
+            });
             return;
         }
         ArrayList<String> opts = new ArrayList<>();
@@ -494,7 +623,7 @@ public class VlcPlayerActivity extends AppCompatActivity {
         mp = new MediaPlayer(libVLC);
         mp.attachViews(videoLayout, null, true, false);
 
-        Media media = new Media(libVLC, Uri.parse(url));
+        Media media = new Media(libVLC, Uri.parse(open));
         media.setHWDecoderEnabled(true, false);
         String ua = getIntent().getStringExtra("ua");
         media.addOption(":http-user-agent=" + (ua != null && !ua.isEmpty() ? ua : PikPakApi.USER_AGENT));
@@ -534,6 +663,9 @@ public class VlcPlayerActivity extends AppCompatActivity {
         if (keys == null) keys = new MediaKeys(this, keysHost);
         mp.setEventListener(this::onEvent);
         mp.setVideoScale(SCALES[scaleIndex]);
+        aiHeld = false;
+        pauseSoon = !wantPlay;
+        mp.setVolume(pauseSoon ? 0 : 100);
         mp.play();
         loading.setVisibility(View.VISIBLE);
         scheduleHide();
@@ -567,9 +699,10 @@ public class VlcPlayerActivity extends AppCompatActivity {
                     mp.setSpuTrack(spuWanted);
                     spuWanted = -2;
                 }
-                syncSpu();
-                handler.postDelayed(this::syncSpu, 600);       // VLC picks the film's own a moment later
-                handler.postDelayed(this::syncSpu, 2000);
+                keepTracks();
+                handler.postDelayed(this::keepTracks, 600);       // VLC picks the film's own a moment later
+                handler.postDelayed(this::keepTracks, 2000);
+                if (pauseSoon) mp.setVolume(0);         // (not kept from before the sound was opened)
                 if (ai != null) ai.resume();
                 if (pipe != null && !aiWatchPosted) { aiWatchPosted = true; handler.postDelayed(aiWatch, 12_000); }
                 if (!seekedToResume) {
@@ -602,7 +735,12 @@ public class VlcPlayerActivity extends AppCompatActivity {
                 timeAt = t;
                 timeWhen = android.os.SystemClock.elapsedRealtime();
                 if (t > 0) played = true;
-                if (length <= 0) {
+                if (pauseSoon && t > 0 && seekedToResume && mp != null) {
+                    pauseSoon = false;
+                    mp.pause();
+                    mp.setVolume(100);
+                }
+                if (length <= 0 && mp != null) {
                     length = mp.getLength();
                     if (length > 0) dur.setText(MovieActivity.time(length));
                 }
@@ -630,8 +768,31 @@ public class VlcPlayerActivity extends AppCompatActivity {
                     });
                     break;
                 }
+                // a stream cut off (network, a link that ran out) ends in VLC without an error, like a film watched through
+                if (length > 0 && timeAt < length - Math.max(30_000, length / 50)) {
+                    long at = timeAt;
+                    boolean again = cutAt < 0 || Math.abs(at - cutAt) > 10_000;
+                    cutAt = at;
+                    boolean file = url != null && (url.startsWith("file:") || url.startsWith("content:"));
+                    if (fileId != null) Prefs.saveResume(this, fileId, movieKey, at, length);
+                    if (again) {
+                        handler.post(() -> { release(); resumeAt = at; start(); });
+                        break;
+                    }
+                    if (!file) {
+                        App.bg(() -> { PlayLog.add(getApplicationContext(), "VLC: phim ngắt ở phút " + MovieActivity.time(at) + " / "
+                                + MovieActivity.time(length) + " · " + PlayLog.from(webUrl != null ? webUrl : url)); return null; }, x -> { }, x -> { });
+                        resumeAt = at;
+                        Toast.makeText(this, "Phim bị ngắt ở phút " + MovieActivity.time(at) + ". Xem lại mạng rồi mở lại, app đã nhớ chỗ này.", Toast.LENGTH_LONG).show();
+                        fileId = null;          // the place is kept above
+                        finish();
+                        break;
+                    }
+                    // a file on the phone shorter than it says: this is its real end
+                }
                 if (fileId != null) Prefs.saveResume(this, fileId, movieKey, length, length);
                 resumeAt = 0;
+                if (qUrls != null && qIdx + 1 < qUrls.size()) { handler.post(() -> playQueue(qIdx + 1)); break; }
                 if (!offerNext()) finish();
                 break;
             case MediaPlayer.Event.EncounteredError:
@@ -648,7 +809,7 @@ public class VlcPlayerActivity extends AppCompatActivity {
 
     private final MediaKeys.Host keysHost = new MediaKeys.Host() {
         @Override public boolean playing() { return mp != null && mp.isPlaying(); }
-        @Override public void play() { if (mp != null && !mp.isPlaying()) mp.play(); }
+        @Override public void play() { if (mp != null && !mp.isPlaying()) { aiHeld = false; mp.play(); } }
         @Override public void pause() { if (mp != null && mp.isPlaying()) mp.pause(); }
         @Override public void seek(long ms) { if (mp != null) { jumpTo(ms); keysChanged(); } }
         @Override public long at() { return mp == null ? resumeAt : Math.max(0, deckHost.position()); }
@@ -664,6 +825,7 @@ public class VlcPlayerActivity extends AppCompatActivity {
 
     /** VLC cannot read the film: the other link, then HlsProxy, then ExoPlayer. */
     private void failed() {
+        if (mp == null) return;
         if (pipe != null) { aiFailed(); return; }
         if (!triedFallback && fallback != null && !fallback.isEmpty() && !fallback.equals(url)) {
             triedFallback = true;
@@ -679,12 +841,17 @@ public class VlcPlayerActivity extends AppCompatActivity {
                     ck = getIntent().getStringExtra("cookie");
             App.bg(() -> HlsProxy.wrap(this, webUrl, ref, ua, ck), local -> {
                 if (isFinishing() || isDestroyed()) return;
+                if (!started) { triedProxy = false; url = webUrl; webUrl = null; resumeAt = at; return; }     // again when Sơn is back
                 if (local == null) { toExo(at); return; }
                 url = local;
                 resumeAt = at;
                 release();
+                resumeAt = at;
                 start();
-            }, e -> toExo(at));
+            }, e -> {
+                if (!started) { triedProxy = false; url = webUrl; webUrl = null; resumeAt = at; return; }
+                toExo(at);
+            });
         } else {
             toExo(mp.getTime() > 0 ? mp.getTime() : resumeAt);
         }
@@ -775,15 +942,24 @@ public class VlcPlayerActivity extends AppCompatActivity {
     private void toExo(long at) {
         String u = webUrl != null ? webUrl : url;
         if (isFinishing() || isDestroyed()) return;
-        if (u == null || !u.startsWith("http") || u.startsWith("http://127.0.0.1") && !WebBrowserActivity.pageList(u)) {
+        // ExoPlayer could not play it either: it came from there
+        boolean exoToo = getIntent().getBooleanExtra(PlayerActivity.FROM_EXO, false);
+        boolean stay = exoToo || u == null || !u.startsWith("http") || MediaCache.offline(u) || u.startsWith("http://127.0.0.1") && !WebBrowserActivity.pageList(u);
+        android.content.Context app = getApplicationContext();
+        App.bg(() -> { PlayLog.add(app, "VLC: không mở được · phút " + MovieActivity.time(Math.max(0, at)) + " · " + PlayLog.from(u)
+                + (stay ? " → dừng" : " → chuyển sang ExoPlayer")); return null; }, x -> { }, x -> { });
+        if (stay) {
             loading.setVisibility(View.GONE);
-            Toast.makeText(this, "VLC không phát được link này. Thử ExoPlayer hoặc app khác.", Toast.LENGTH_LONG).show();
+            Toast.makeText(this, exoToo ? "Cả ExoPlayer và VLC đều không phát được phim này. Lý do nằm ở Cài đặt › Nhật ký lỗi phát."
+                    : "VLC không phát được phim này. Thử ExoPlayer hoặc app khác.", Toast.LENGTH_LONG).show();
             return;
         }
         android.content.Intent i = new android.content.Intent(getIntent());
         i.setClass(this, PlayerActivity.class);
         i.putExtra("url", u);
         i.putExtra("resume", at);
+        i.putExtra("rate", SPEEDS[speedIndex]);
+        i.putExtra(PlayerActivity.FROM_VLC, true);
         Toast.makeText(this, "VLC không đọc được, chuyển sang ExoPlayer", Toast.LENGTH_SHORT).show();
         startActivity(i);
         finish();
@@ -791,6 +967,8 @@ public class VlcPlayerActivity extends AppCompatActivity {
 
     private void release() {
         if (loop != null) loop.clear();
+        if (started) keepState();       // (leaving the screen: kept already, before the AI was stopped)
+        pauseSoon = false;
         handler.removeCallbacksAndMessages(null);
         if (pipe != null) { pipe.close(); pipe = null; }
         if (mp != null) {
@@ -821,9 +999,15 @@ public class VlcPlayerActivity extends AppCompatActivity {
     protected void onSaveInstanceState(@NonNull Bundle out) {
         super.onSaveInstanceState(out);
         out.putLong("pos", mp != null ? mp.getTime() : resumeAt);
-        out.putString("url", url);
+        out.putString("url", webUrl != null ? webUrl : url);
+        out.putString("fileId", fileId);
+        out.putString("name", name);
         out.putBoolean("fb", triedFallback);
         out.putInt("scale", scaleIndex);
+        out.putInt("speed", speedIndex);
+        out.putInt("qIdx", qIdx);
+        if (mp != null) keepState();
+        out.putBoolean("play", wantPlay);
     }
 
     @Override
@@ -848,8 +1032,9 @@ public class VlcPlayerActivity extends AppCompatActivity {
 
     private void togglePlay() {
         if (mp == null) return;
+        if (pauseSoon) { pauseSoon = false; mp.setVolume(100); scheduleHide(); return; }
         if (mp.isPlaying()) mp.pause();
-        else mp.play();
+        else { aiHeld = false; mp.play(); }
         scheduleHide();
     }
 
@@ -926,6 +1111,14 @@ public class VlcPlayerActivity extends AppCompatActivity {
         spuTime();
     }
 
+    /** The sound and the subtitle Sơn chose in this film, also after VLC opened it again; then {@link #syncSpu}. */
+    private void keepTracks() {
+        if (mp == null) return;
+        if (audioPicked != -2 && mp.getAudioTrack() != audioPicked) mp.setAudioTrack(audioPicked);
+        if (spuPicked != -2 && !spuNone && !deck.on() && !aiWords && mp.getSpuTrack() != spuPicked) mp.setSpuTrack(spuPicked);
+        syncSpu();
+    }
+
     /** "Không hiện phụ đề": the film's own stays away too, also when VLC opens the film again and picks one. */
     private boolean spuNone;
 
@@ -964,6 +1157,7 @@ public class VlcPlayerActivity extends AppCompatActivity {
             spuWanted = -2;
             if (mp == null) return;
             int id = t == null ? -1 : (Integer) t.ref;
+            spuPicked = t == null ? -2 : id;
             mp.setSpuTrack(id);
             if (t != null && !mp.isPlaying()) spuWanted = id;       // the film is being opened again (the AI just stopped)
             spuTime();
@@ -1048,7 +1242,7 @@ public class VlcPlayerActivity extends AppCompatActivity {
         if (mp == null) return;
         MediaPlayer.TrackDescription[] tracks = mp.getAudioTracks();
         if (tracks == null || tracks.length == 0) return;
-        pickTrack("Âm thanh", tracks, mp.getAudioTrack(), id -> mp.setAudioTrack(id));
+        pickTrack("Âm thanh", tracks, mp.getAudioTrack(), id -> { audioPicked = id; if (mp != null) mp.setAudioTrack(id); });
     }
 
     private interface TrackSet { void set(int id); }
@@ -1251,7 +1445,10 @@ public class VlcPlayerActivity extends AppCompatActivity {
         // a PikPak film: read the sound ahead from PikPak's smallest copy, so lines go to Gemini 50 at a time
         AudioAhead.Link link = isPikPakId(fileId) ? AutoSubUi.pikpakSound(this, fileId,
                 (PikPakApi.Share) getIntent().getSerializableExtra("share")) : null;
-        AutoSub a = new AutoSub(this, aiView, aiTarget, url, link, hdr, key, movieKey, name, aiPos, !aiLive);
+        // the whole film is on the phone ("Tải tạm"): heard from there, no network needed
+        String heard = MediaCache.offline(url) && served != null && url.equals(servedOf) && MediaCache.whole(this, url) ? served : null;
+        if (heard != null) link = null;
+        AutoSub a = new AutoSub(this, aiView, aiTarget, heard != null ? heard : url, link, hdr, key, movieKey, name, aiPos, !aiLive);
         // a film with two sound tracks (dubbed and original): read ahead the one being played
         a.preferAudio(alang, vlcAudioIndex());
         a.setOnLive(() -> {
@@ -1347,7 +1544,15 @@ public class VlcPlayerActivity extends AppCompatActivity {
         @Override public void note(String msg) { Toast.makeText(VlcPlayerActivity.this, msg, Toast.LENGTH_LONG).show(); }
 
         @Override public void hold(boolean pause) {
-            if (pause) { if (mp != null && mp.isPlaying()) mp.pause(); } else { if (mp != null && !mp.isPlaying()) mp.play(); }
+            if (mp == null) return;
+            if (pause) {
+                // (a film still opening is not paused by this; it is not Sơn's pause either)
+                aiHeld = !pauseSoon && mp.getPlayerState() != PAUSED;
+                if (mp.isPlaying() && aiHeld) mp.pause();
+            } else if (aiHeld) {
+                aiHeld = false;
+                if (!mp.isPlaying()) mp.play();
+            }
         }
 
         @Override public android.view.ViewGroup overlay() {
@@ -1391,7 +1596,10 @@ public class VlcPlayerActivity extends AppCompatActivity {
         // VLC got PikPak's original file first; ExoPlayer prefers PikPak's ready-to-play stream
         if (fallback != null && !fallback.isEmpty()) i.putExtra("url", fallback).putExtra("fallback", url);
         else i.putExtra("url", url);
-        i.putExtra("resume", Math.max(0, t));
+        i.putExtra("resume", Math.max(0, t)).putExtra("rate", SPEEDS[speedIndex]);
+        if (webUrl != null && !webUrl.equals(url)) i.putExtra("url", webUrl);       // ExoPlayer sets its own HlsProxy up
+        i.removeExtra(PlayerActivity.FROM_EXO);
+        i.removeExtra(PlayerActivity.FROM_VLC);
         if (aiTarget != null) i.putExtra("ai", aiTarget);
         else i.removeExtra("ai");
         stopAi();

@@ -286,6 +286,8 @@ public class SettingsActivity extends AppCompatActivity {
                 () -> SettingsDialog.lastCrash(this)));
         Ui.addRow(this, g, Ui.row(this, R.drawable.ic_info, "Nhật ký mạng",
                 "Trình duyệt, tách gói và trình phát đã gọi máy chủ nào, kết quả ra sao", null, false, () -> NetLog.show(this)));
+        Ui.addRow(this, g, Ui.row(this, R.drawable.ic_play_circle, "Nhật ký lỗi phát",
+                "Phim không phát được vì sao, bộ giải mã nào, ở phút mấy", null, false, () -> PlayLog.show(this)));
         Ui.addRow(this, g, Ui.row(this, R.drawable.ic_globe, "WebView của máy",
                 WebBrowserActivity.webviewVersion(this), null, false, null));
     }

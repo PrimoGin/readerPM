@@ -10,11 +10,7 @@ import android.provider.OpenableColumns;
 import android.widget.Toast;
 
 import java.io.File;
-import java.io.FileInputStream;
 import java.io.IOException;
-import java.io.InputStream;
-import java.nio.ByteBuffer;
-import java.nio.channels.FileChannel;
 
 /**
  * "Mở bằng readerPM" on a video in the phone's file manager (Sơn 30/12/2026, as on the iPhone). Shows nothing itself:
@@ -50,7 +46,7 @@ public class OpenVideoActivity extends Activity {
 
     private Film open(Uri u) throws Exception {
         Film f = new Film();
-        File file = path(u);
+        File file = DlFolder.realFile(this, u);
         if (file != null && file.canRead()) {
             f.url = Uri.fromFile(file).toString();
             f.name = file.getName();
@@ -76,45 +72,7 @@ public class OpenVideoActivity extends Activity {
         if (real > 0) size = real;
         f.name = name;
         f.key = "open:" + name + ":" + size;
-        f.url = LocalServer.url(source(fd, name, size));
+        f.url = LocalServer.url(new LocalServer.Open(fd, name, size));
         return f;
-    }
-
-    /** The file's real place, when the address says it. */
-    private File path(Uri u) {
-        if ("file".equals(u.getScheme())) return u.getPath() == null ? null : new File(u.getPath());
-        try (Cursor c = getContentResolver().query(u, new String[]{"_data"}, null, null, null)) {
-            if (c != null && c.moveToFirst() && c.getString(0) != null) return new File(c.getString(0));
-        } catch (Exception ignored) { }
-        return null;
-    }
-
-    private static LocalServer.Source source(ParcelFileDescriptor fd, String name, long size) {
-        final FileChannel ch = new FileInputStream(fd.getFileDescriptor()).getChannel();
-        return new LocalServer.Source() {
-            /** Kept so the open file is not closed behind our back. */
-            private final ParcelFileDescriptor held = fd;
-
-            @Override public long size() { return size; }
-            @Override public String name() { return name; }
-
-            /** Reads by place: several readers (the picture, the AI's ears) do not disturb one another. */
-            @Override public InputStream open(long offset) {
-                return new InputStream() {
-                    long at = offset;
-                    @Override public int read() throws IOException {
-                        byte[] one = new byte[1];
-                        return read(one, 0, 1) < 0 ? -1 : one[0] & 0xff;
-                    }
-                    @Override public int read(byte[] b, int off, int len) throws IOException {
-                        if (len == 0) return 0;
-                        if (!held.getFileDescriptor().valid()) throw new IOException("file đã đóng");
-                        int n = ch.read(ByteBuffer.wrap(b, off, len), at);
-                        if (n > 0) at += n;
-                        return n;
-                    }
-                };
-            }
-        };
     }
 }

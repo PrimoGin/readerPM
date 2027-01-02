@@ -54,15 +54,20 @@ final class HlsProxy {
         volatile int at;
         /** The player was closed: nothing more is fetched. */
         volatile boolean closed;
+        /** What {@link #wrap} gave the player. */
+        volatile String address;
     }
 
     /** The film being served now (one at a time). */
     private static volatile Film current;
 
-    /** The player closed: the film's pieces are no longer fetched (one still on its way finishes alone). */
-    static void stop() {
+    /**
+     * The player of {@code address} (from {@link #wrap}) closed: the film's pieces are no longer fetched (one still on
+     * its way finishes alone). A film another player opened in the meantime goes on.
+     */
+    static void stop(String address) {
         Film f = current;
-        if (f != null) f.closed = true;
+        if (f != null && address != null && address.equals(f.address)) f.closed = true;
     }
 
     /**
@@ -91,7 +96,8 @@ final class HlsProxy {
         NetLog.add("trình phát: mở danh sách " + HlsGrab.safe(url) + " " + (System.currentTimeMillis() - t0) + " ms"
                 + (f.net.routes() > 1 ? " (tách gói đang bật)" : " (đi thẳng)"));
         if (!got[0].contains("#EXTM3U") && !got[0].contains("#EXTINF")) return null;
-        return LocalServer.url(new Playlist(f, url, got));
+        f.address = LocalServer.url(new Playlist(f, url, got));
+        return f.address;
     }
 
     /**

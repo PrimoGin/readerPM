@@ -163,25 +163,41 @@ public final class PlayerLauncher {
     }
 
     /**
-     * Play a video kept on the phone by "Tải tạm" without asking PikPak (works with no signal).
-     * The URL is a placeholder: ExoPlayer reads everything from the cache by file id.
+     * Play a video kept on the phone by "Tải tạm" without asking PikPak (works with no signal). The URL is a
+     * placeholder ({@link MediaCache#offlineUrl}): ExoPlayer reads everything from the cache by file id, VLC and
+     * other apps get it through the app's own server.
+     *
+     * @param player null: the one chosen in Settings
      */
-    public static void playOffline(android.content.Context c, String fileId, String fileName, String title,
-                                   String movieKey, PikPakApi.PFile sub) {
+    public static void playOffline(Activity c, String fileId, String fileName, String title,
+                                   String movieKey, PikPakApi.PFile sub, String player) {
+        String p = player != null ? player : Prefs.player(c);
+        if (Prefs.PLAYER_ASK.equals(p)) {
+            choosePlayer(c, chosen -> playOffline(c, fileId, fileName, title, movieKey, sub, chosen));
+            return;
+        }
+        String fake = MediaCache.offlineUrl(fileId, fileName);
+        if (!Prefs.PLAYER_VLC.equals(p) && !Prefs.PLAYER_EXO.equals(p)) {
+            App.bg(() -> MediaCache.serve(c, fake), url -> {
+                try { c.startActivity(externalIntent(c, url, p, title)); }
+                catch (Exception e) { Ui.snack(c, "Không mở được app này, chọn trình phát khác nhé"); }
+            }, e -> Ui.snack(c, "Không mở được phim: " + App.errorText(e)));
+            return;
+        }
         ArrayList<String> su = new ArrayList<>(), sn = new ArrayList<>();
         if (sub != null && LocalSubs.isLocal(sub)) { su.add(sub.webContentLink); sn.add(sub.name); }
         else if (sub == null && movieKey != null) {
             List<PikPakApi.PFile> local = LocalSubs.list(c, movieKey);
             if (!local.isEmpty()) { su.add(local.get(0).webContentLink); sn.add(local.get(0).name); }
         }
-        String fake = "https://offline.pikpak.local/" + fileId + "/" + Uri.encode(fileName == null ? "video" : fileName);
-        c.startActivity(new Intent(c, PlayerActivity.class)
+        c.startActivity(new Intent(c, Prefs.PLAYER_VLC.equals(p) ? VlcPlayerActivity.class : PlayerActivity.class)
                 .putExtra("url", fake)
                 .putExtra("orig", fake)
                 .putExtra("name", title)
                 .putExtra("fileId", fileId)
                 .putExtra("movieKey", movieKey)
                 .putExtra("resume", Prefs.resumeMs(c, fileId))
+                .putExtra("subsOff", sub != null && NO_SUB.equals(sub.id))
                 .putStringArrayListExtra("subUrls", su)
                 .putStringArrayListExtra("subNames", sn));
     }

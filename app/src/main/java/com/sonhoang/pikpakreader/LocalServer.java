@@ -63,6 +63,64 @@ public final class LocalServer {
         return "http://127.0.0.1:" + port() + "/" + token + "/" + name;
     }
 
+    /** The player that asked for this address is closed: what it read from is let go. */
+    static void drop(String url) {
+        if (url == null || !url.startsWith("http://127.0.0.1:")) return;
+        String[] seg = url.split("/");
+        Source s = seg.length > 3 ? SOURCES.remove(seg[3]) : null;
+        if (s instanceof java.io.Closeable) try { ((java.io.Closeable) s).close(); } catch (IOException ignored) { }
+    }
+
+    /** A file only Android's address is known of (content://…), for players that cannot open such an address (VLC). Blocks. */
+    static String content(android.content.Context c, android.net.Uri u, String name) throws IOException {
+        android.os.ParcelFileDescriptor fd = c.getContentResolver().openFileDescriptor(u, "r");
+        if (fd == null) throw new IOException("không mở được file");
+        long size = fd.getStatSize();
+        if (size < 0) {
+            fd.close();
+            throw new IOException("file chỉ đọc được từng đoạn, không tua được");
+        }
+        return url(new Open(fd, name, size));
+    }
+
+    /** An open file. */
+    static final class Open implements Source, java.io.Closeable {
+        /** Kept so the open file is not closed behind our back. */
+        private final android.os.ParcelFileDescriptor held;
+        private final java.nio.channels.FileChannel ch;
+        private final String name;
+        private final long size;
+
+        Open(android.os.ParcelFileDescriptor fd, String name, long size) {
+            held = fd;
+            ch = new java.io.FileInputStream(fd.getFileDescriptor()).getChannel();
+            this.name = name;
+            this.size = size;
+        }
+
+        @Override public long size() { return size; }
+        @Override public String name() { return name; }
+        @Override public void close() throws IOException { held.close(); }
+
+        /** Reads by place: several readers (the picture, the AI's ears) do not disturb one another. */
+        @Override public InputStream open(long offset) {
+            return new InputStream() {
+                long at = offset;
+                @Override public int read() throws IOException {
+                    byte[] one = new byte[1];
+                    return read(one, 0, 1) < 0 ? -1 : one[0] & 0xff;
+                }
+                @Override public int read(byte[] b, int off, int len) throws IOException {
+                    if (len == 0) return 0;
+                    if (!held.getFileDescriptor().valid()) throw new IOException("file đã đóng");
+                    int n = ch.read(java.nio.ByteBuffer.wrap(b, off, len), at);
+                    if (n > 0) at += n;
+                    return n;
+                }
+            };
+        }
+    }
+
     public static Source nasFile(Nas n, String path, long knownSize) {
         return new Source() {
             long size = knownSize;

@@ -21,11 +21,11 @@ import android.widget.TextView;
 
 import androidx.annotation.NonNull;
 import androidx.annotation.Nullable;
-import androidx.media3.common.MediaItem;
 import androidx.media3.common.PlaybackException;
 import androidx.media3.common.Player;
 import androidx.media3.exoplayer.ExoPlayer;
 
+@androidx.annotation.OptIn(markerClass = androidx.media3.common.util.UnstableApi.class)
 public final class MiniPlayer {
 
     private MiniPlayer() { }
@@ -43,26 +43,41 @@ public final class MiniPlayer {
 
     public static boolean active() { return exo != null; }
 
-    /** Called by a full-screen player: keep playing {@code from}'s video small, at {@code posMs}. */
-    public static void start(Activity from, Intent intent, long posMs) {
+    /** {@link HlsProxy}'s address the small player reads, null when it reads the film itself. */
+    private static String proxied;
+
+    /**
+     * Called by a full-screen player: keep playing {@code from}'s video small, at {@code posMs}.
+     * @param readyUrl the film as {@link HlsProxy} serves it now, or null for the intent's own address
+     */
+    public static void start(Activity from, Intent intent, String readyUrl, long posMs, float speed) {
         stop(from);
-        String url = intent.getStringExtra("url");
+        proxied = readyUrl;
+        String url = readyUrl != null ? readyUrl : intent.getStringExtra("url");
         if (url == null) return;
-        original = new Intent(intent);
+        original = new Intent(intent).putExtra("rate", speed);
         playerClass = from.getClass();
         fileId = intent.getStringExtra("fileId");
         movieKey = intent.getStringExtra("movieKey");
-        exo = new ExoPlayer.Builder(from.getApplicationContext()).build();
+        // read as in the big player: the page's headers, the cache on the phone (also a film kept by "Tải tạm")
+        android.content.Context app = from.getApplicationContext();
+        exo = new ExoPlayer.Builder(app).setMediaSourceFactory(new androidx.media3.exoplayer.source.DefaultMediaSourceFactory(app)
+                .setDataSourceFactory(PlayerActivity.source(app, intent, url, fileId))).build();
         // a call or pulled-out headphones pause it, as in the big players
         exo.setAudioAttributes(new androidx.media3.common.AudioAttributes.Builder().setUsage(androidx.media3.common.C.USAGE_MEDIA)
                 .setContentType(androidx.media3.common.C.AUDIO_CONTENT_TYPE_MOVIE).build(), true);
         exo.setHandleAudioBecomingNoisy(true);
-        exo.setMediaItem(MediaItem.fromUri(url));
+        exo.setMediaItem(PlayerActivity.item(intent, url, fileId).build());
+        if (speed != 1f) exo.setPlaybackParameters(new androidx.media3.common.PlaybackParameters(speed));
         if (posMs > 0) exo.seekTo(posMs);
         exo.setPlayWhenReady(true);
         exo.addListener(new Player.Listener() {
             @Override public void onPlayerError(@NonNull PlaybackException error) {
                 // the small player is ExoPlayer; a file only VLC can play goes back to full screen
+                android.content.Context c = App.MAIN_CONTEXT;
+                String line = "cửa sổ nhỏ: " + error.getErrorCodeName() + " (" + error.errorCode + ") · " + PlayLog.from(url) + " · " + PlayLog.why(error);
+                App.bg(() -> { PlayLog.add(c, line); return null; }, x -> { }, x -> { });
+                android.widget.Toast.makeText(c, "Cửa sổ nhỏ không phát được phim này, mở lại toàn màn hình", android.widget.Toast.LENGTH_SHORT).show();
                 expand(null);
             }
             @Override public void onIsPlayingChanged(boolean playing) { if (window != null) window.paintPlay(); }
@@ -103,6 +118,8 @@ public final class MiniPlayer {
             exo.release();
             exo = null;
         }
+        HlsProxy.stop(proxied);
+        proxied = null;
         App.MAIN.removeCallbacks(tick);
         if (window != null) { window.remove(); window = null; }
     }

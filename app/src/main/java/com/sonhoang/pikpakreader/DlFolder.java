@@ -36,6 +36,17 @@ final class DlFolder {
         /** For the phone-folder browser: a folder, and its document id inside a picked folder. */
         boolean dir;
         String docId;
+        /** Where the file really is, when the app may read it there; null: only through {@link #uri}. */
+        String path;
+
+        /** What a player opens: the real file when it can be read (VLC takes nothing else), else Android's address. */
+        String url() { return path != null ? Uri.fromFile(new File(path)).toString() : String.valueOf(uri); }
+
+        /**
+         * What the film is known by (its place, the lines heard): the same however the file was reached ("Tải xuống",
+         * "Thư mục trên máy", "Mở bằng readerPM").
+         */
+        String key() { return "local:" + url(); }
 
         boolean audio() {
             String n = name.toLowerCase(Locale.ROOT);
@@ -56,6 +67,48 @@ final class DlFolder {
             int d = name.lastIndexOf('.');
             return d < 0 ? "" : name.substring(d + 1).toUpperCase(Locale.ROOT);
         }
+    }
+
+    /** The real file behind an address, readable or not; null when the address does not say. */
+    static File realFile(Context c, Uri u) {
+        if (u == null) return null;
+        if ("file".equals(u.getScheme())) return u.getPath() == null ? null : real(u.getPath());
+        if (!"content".equals(u.getScheme())) return null;
+        try {
+            if (DocumentsContract.isDocumentUri(c, u)) {
+                String id = DocumentsContract.getDocumentId(u);
+                if ("com.android.externalstorage.documents".equals(u.getAuthority())) return storage(id);
+                if (id != null && id.startsWith("raw:")) return real(id.substring(4));
+            }
+        } catch (Exception ignored) { }
+        try (Cursor q = c.getContentResolver().query(u, new String[]{"_data"}, null, null, null)) {
+            if (q != null && q.moveToFirst() && q.getString(0) != null) return real(q.getString(0));
+        } catch (Exception ignored) { }
+        return null;
+    }
+
+    /** "primary:Download/x.mp4" of Android's folder picker. */
+    private static File storage(String docId) {
+        int i = docId == null ? -1 : docId.indexOf(':');
+        if (i <= 0) return null;
+        String vol = docId.substring(0, i), rest = docId.substring(i + 1);
+        if ("primary".equals(vol)) return new File(Environment.getExternalStorageDirectory(), rest);
+        return vol.matches("[0-9A-Fa-f]{4}-[0-9A-Fa-f]{4}") ? new File("/storage/" + vol, rest) : null;
+    }
+
+    /** One name for the phone's storage, which has several. */
+    private static File real(String path) {
+        String root = Environment.getExternalStorageDirectory().getAbsolutePath();
+        for (String other : new String[]{"/sdcard/", "/mnt/sdcard/", "/storage/self/primary/"})
+            if (path.startsWith(other)) return new File(root, path.substring(other.length()));
+        return new File(path);
+    }
+
+    /** Notes where the file really is. Its place kept under Android's address (before 2/1/2027) comes along. */
+    static void locate(Context c, F f, File real) {
+        if (f.dir || real == null || !f.playable() || !real.canRead()) return;
+        f.path = real.getPath();
+        Prefs.moveResume(c, "local:" + f.uri, f.key());
     }
 
     /**
@@ -83,6 +136,7 @@ final class DlFolder {
                         f.size = q.getLong(2);
                         f.modified = q.getLong(3);
                         f.mime = mime;
+                        locate(c, f, realFile(c, f.uri));
                         out.add(f);
                     }
                 }
@@ -90,7 +144,7 @@ final class DlFolder {
                 String dir = Environment.DIRECTORY_DOWNLOADS + "/PikPak/";
                 try (Cursor q = cr.query(MediaStore.Downloads.EXTERNAL_CONTENT_URI, new String[]{MediaStore.Downloads._ID,
                         MediaStore.Downloads.DISPLAY_NAME, MediaStore.Downloads.SIZE, MediaStore.Downloads.DATE_MODIFIED,
-                        MediaStore.Downloads.MIME_TYPE},
+                        MediaStore.Downloads.MIME_TYPE, "_data"},
                         MediaStore.Downloads.RELATIVE_PATH + "=? AND " + MediaStore.Downloads.IS_PENDING + "=0",
                         new String[]{dir}, null)) {
                     while (q != null && q.moveToNext()) {
@@ -100,6 +154,7 @@ final class DlFolder {
                         f.size = q.getLong(2);
                         f.modified = q.getLong(3) * 1000;
                         f.mime = q.getString(4) == null ? "" : q.getString(4);
+                        if (q.getString(5) != null) locate(c, f, real(q.getString(5)));
                         out.add(f);
                     }
                 }
@@ -115,6 +170,7 @@ final class DlFolder {
                     String ext = MimeTypeMap.getFileExtensionFromUrl(Uri.encode(f.name)).toLowerCase(Locale.ROOT);
                     String m = MimeTypeMap.getSingleton().getMimeTypeFromExtension(ext);
                     f.mime = m == null ? "" : m;
+                    f.path = x.getPath();
                     out.add(f);
                 }
             }
@@ -130,37 +186,60 @@ final class DlFolder {
 
     /** Plays {@code f}; with {@code folder}, the player's next / previous walk its other video and music files in that order. */
     static void open(Activity a, F f, java.util.List<F> folder) {
-        if (f.playable()) {
-            String key = "local:" + f.uri;
-            Intent i = new Intent(a, PlayerActivity.class)
-                    .putExtra("url", f.uri.toString())
-                    .putExtra("name", Library.stripExt(f.name))
-                    .putExtra("fileId", key)
-                    .putExtra("resume", Prefs.resumeMs(a, key))
-                    .putExtra("noCache", true);
-            if (folder != null) {
-                java.util.ArrayList<String> urls = new java.util.ArrayList<>(), names = new java.util.ArrayList<>();
-                int at = -1;
-                for (F g : folder) {
-                    if (g == null || !g.playable() || g.uri == null) continue;
-                    if (g == f || g.uri.equals(f.uri)) at = urls.size();
-                    urls.add(g.uri.toString());
-                    names.add(Library.stripExt(g.name));
-                }
-                // keep the intent small in very big folders: 200 files either side of this one
-                if (at >= 0 && urls.size() > 401) {
-                    int from = Math.max(0, Math.min(at - 200, urls.size() - 401)), to = from + 401;
-                    urls = new java.util.ArrayList<>(urls.subList(from, to));
-                    names = new java.util.ArrayList<>(names.subList(from, to));
-                    at -= from;
-                }
-                if (at >= 0 && urls.size() > 1)
-                    i.putStringArrayListExtra("queueUrls", urls).putStringArrayListExtra("queueNames", names).putExtra("queueIndex", at);
+        if (f.playable()) playIn(a, f, folder, Prefs.player(a));
+        else openWith(a, f);
+    }
+
+    /** "Phát bằng…": asks which player, for this once. */
+    static void choose(Activity a, F f, java.util.List<F> folder) {
+        PlayerLauncher.choosePlayer(a, p -> playIn(a, f, folder, p));
+    }
+
+    /** @param player as in Settings: VLC, ExoPlayer, ask, or another app's package */
+    private static void playIn(Activity a, F f, java.util.List<F> folder, String player) {
+        if (Prefs.PLAYER_ASK.equals(player)) { choose(a, f, folder); return; }
+        String key = f.key();
+        long resume = Prefs.resumeMs(a, key);
+        if (!Prefs.PLAYER_VLC.equals(player) && !Prefs.PLAYER_EXO.equals(player)) {
+            Uri u = shareable(a, f);
+            Intent i = new Intent(Intent.ACTION_VIEW).setDataAndType(u, f.mime.isEmpty() ? "video/*" : f.mime).setPackage(player)
+                    .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION).putExtra("title", Library.stripExt(f.name));
+            if (player.startsWith("org.videolan.vlc")) i.putExtra("position", resume);
+            else i.putExtra("position", (int) resume);
+            try {
+                a.startActivity(i);
+            } catch (Exception e) {
+                Ui.snack(a, "Không mở được app này, chọn trình phát khác nhé");
             }
-            a.startActivity(i);
             return;
         }
-        openWith(a, f);
+        if (f.path != null) AutoSub.adopt(a, "local:" + f.uri, key);
+        Intent i = new Intent(a, Prefs.PLAYER_VLC.equals(player) ? VlcPlayerActivity.class : PlayerActivity.class)
+                .putExtra("url", f.url())
+                .putExtra("name", Library.stripExt(f.name))
+                .putExtra("fileId", key)
+                .putExtra("resume", resume)
+                .putExtra("noCache", true);
+        if (folder != null) {
+            java.util.ArrayList<String> urls = new java.util.ArrayList<>(), names = new java.util.ArrayList<>();
+            int at = -1;
+            for (F g : folder) {
+                if (g == null || !g.playable() || g.uri == null) continue;
+                if (g == f || g.uri.equals(f.uri)) at = urls.size();
+                urls.add(g.url());
+                names.add(Library.stripExt(g.name));
+            }
+            // keep the intent small in very big folders: 200 files either side of this one
+            if (at >= 0 && urls.size() > 401) {
+                int from = Math.max(0, Math.min(at - 200, urls.size() - 401)), to = from + 401;
+                urls = new java.util.ArrayList<>(urls.subList(from, to));
+                names = new java.util.ArrayList<>(names.subList(from, to));
+                at -= from;
+            }
+            if (at >= 0 && urls.size() > 1)
+                i.putStringArrayListExtra("queueUrls", urls).putStringArrayListExtra("queueNames", names).putExtra("queueIndex", at);
+        }
+        a.startActivity(i);
     }
 
     static void openWith(Activity a, F f) {

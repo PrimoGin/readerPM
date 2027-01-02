@@ -350,10 +350,16 @@ public final class SubCat {
     /** The translator Sơn chose for subtitles, or the other one when it has no calls left. */
     private static String[] cloud(Context c, String nameKey, String src, List<Gemini.Item> context, List<String> lines)
             throws java.io.IOException {
+        return cloud(c, LocalMt.groqChosen(c), nameKey, src, context, lines);
+    }
+
+    /** As above, asking Groq ({@code wantGroq}) or Gemini first whatever Sơn chose for films. */
+    static String[] cloud(Context c, boolean wantGroq, String nameKey, String src, List<Gemini.Item> context, List<String> lines)
+            throws java.io.IOException {
         Gemini.NAMES.set(NameList.needed(NameList.load(c, nameKey), lines));
         try {
             boolean groq = Groq.ready(c), gem = Gemini.hasKey(c) && !Gemini.outToday(c);
-            boolean first = groq && (LocalMt.groqChosen(c) || !gem);
+            boolean first = groq && (wantGroq || !gem);
             try {
                 return first ? Groq.translate(c, context, lines, "vi", src) : Gemini.translate(c, context, lines, "vi", src);
             } catch (Gemini.Refused e) {

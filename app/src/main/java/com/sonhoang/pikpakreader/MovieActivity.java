@@ -646,11 +646,11 @@ public class MovieActivity extends BaseActivity {
         });
     }
 
-    /** Play with ExoPlayer through the cache. Fully cached files play without asking PikPak (works offline). */
+    /** Through the cache: ExoPlayer, or the chosen player once the whole film is on the phone (no need to ask PikPak then). */
     private void playTemp(PikPakApi.PFile v, boolean offline) {
         localOpen = v;
         if (offline) {
-            PlayerLauncher.playOffline(this, v.id, v.name, entry.name(), entry.key, chosenSub);
+            PlayerLauncher.playOffline(this, v.id, v.name, entry.name(), entry.key, chosenSub, null);
             return;
         }
         PlayerLauncher.play(this, entry, v, Prefs.PLAYER_EXO, chosenSub);

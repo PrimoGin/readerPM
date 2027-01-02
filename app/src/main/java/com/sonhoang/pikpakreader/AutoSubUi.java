@@ -208,7 +208,7 @@ final class AutoSubUi {
 
     private static void noKey(Activity a) { noKey(a, "Gemini"); }
 
-    private static void noKey(Activity a, String which) {
+    static void noKey(Activity a, String which) {
         new androidx.appcompat.app.AlertDialog.Builder(a)
                 .setTitle("Chưa có khoá " + which)
                 .setMessage("Groq".equals(which)

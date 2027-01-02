@@ -102,6 +102,9 @@ final class MediaKeys {
         return t == null || t.isEmpty() ? "Đang xem phim" : t;
     }
 
+    /** Paused by a call or a voice message, to go on after it. */
+    boolean goesOn() { return backAfter; }
+
     void close() {
         if (closed) return;
         closed = true;

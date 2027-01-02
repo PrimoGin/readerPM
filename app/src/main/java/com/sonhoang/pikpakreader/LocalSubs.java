@@ -299,7 +299,22 @@ public final class LocalSubs {
             tie(c, name, movieKey, title);
             return file(f);
         }
-        f = free(c, dir(c), name, note);
+        return write(c, name, note, data);
+    }
+
+    /** A file made from {@code src} (its translation): for the same film. Never in the place of {@code src}. */
+    static File saveLike(Context c, File src, String name, byte[] data) throws IOException {
+        return new File(dir(c), write(c, name, notes(c).getString(src.getName(), null), data).name);
+    }
+
+    /** The library's key of the film {@code f} was saved for, or null. */
+    static String filmOf(Context c, File f) {
+        String n = notes(c).getString(f.getName(), "");
+        return n.startsWith("k:") ? n.substring(2) : null;
+    }
+
+    private static PikPakApi.PFile write(Context c, String name, String note, byte[] data) throws IOException {
+        File f = free(c, dir(c), name, note);
         AppDirs.writeAtomic(f, data);           // a full phone leaves the old file whole
         SharedPreferences.Editor e = notes(c).edit().putString(AS + f.getName(), stamp(f));
         if (note != null) e.putString(f.getName(), note);

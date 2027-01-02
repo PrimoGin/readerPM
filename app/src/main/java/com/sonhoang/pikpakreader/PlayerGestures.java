@@ -257,6 +257,12 @@ public final class PlayerGestures extends FrameLayout {
         try { audio.setStreamVolume(AudioManager.STREAM_MUSIC, Math.round(v * max), 0); } catch (Exception ignored) { }
     }
 
+    /** The speed chosen, also while a finger holds the film at 2x. */
+    float speed() {
+        Player p = ref.get();
+        return holding || p == null ? heldSpeed : p.getPlaybackParameters().speed;
+    }
+
     /** The next speed on the ring; returns its label. */
     public String nextSpeed() {
         Player p = ref.get();

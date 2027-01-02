@@ -225,6 +225,8 @@ public class LocalFilesActivity extends BaseActivity {
 
     /** The start list when the whole storage can't be read: the permission, picked folders, "add a folder". */
     private void showHome() {
+        asked++;
+        progress.setVisibility(View.GONE);
         dir = null;
         tree = null;
         docs.clear();
@@ -309,16 +311,21 @@ public class LocalFilesActivity extends BaseActivity {
         return false;
     }
 
+    /** Counts the folders asked for: a slow one that answers after another was opened is not shown. */
+    private int asked;
+
     private void load(App.Task<List<DlFolder.F>> task) {
+        int mine = ++asked;
         progress.setVisibility(View.VISIBLE);
         App.bg(task, fs -> {
-            if (isFinishing()) return;
+            if (isFinishing() || mine != asked) return;
             progress.setVisibility(View.GONE);
             rows.clear();
             rows.addAll(fs);
             show(fs.isEmpty() ? "Thư mục trống" : null);
             list.scrollToPosition(0);
         }, e -> {
+            if (isFinishing() || mine != asked) return;
             progress.setVisibility(View.GONE);
             rows.clear();
             show("Không đọc được thư mục này");
@@ -350,6 +357,7 @@ public class LocalFilesActivity extends BaseActivity {
             if (!f.dir) {
                 f.size = k.length();
                 f.mime = mimeOf(f.name);
+                if (f.playable()) f.path = k.getPath();
             }
             out.add(f);
         }
@@ -377,6 +385,7 @@ public class LocalFilesActivity extends BaseActivity {
                 f.size = c.isNull(3) ? 0 : c.getLong(3);
                 f.modified = c.isNull(4) ? 0 : c.getLong(4);
                 f.uri = DocumentsContract.buildDocumentUriUsingTree(t, f.docId);
+                if (f.playable()) DlFolder.locate(this, f, DlFolder.realFile(this, f.uri));
                 out.add(f);
             }
         }
@@ -455,8 +464,10 @@ public class LocalFilesActivity extends BaseActivity {
 
     private void subSheet(DlFolder.F f) {
         File file = new File(f.uri.getPath());
-        new Ui.Sheet(this).header(SubDeck.label(f.name)[0], f.name, null, 0)
-                .add(R.drawable.ic_subtitles, "Xem chữ", "Đọc thử trong app", null, false, () -> readSub(f))
+        Ui.Sheet s = new Ui.Sheet(this).header(SubDeck.label(f.name)[0], f.name, null, 0)
+                .add(R.drawable.ic_subtitles, "Xem chữ", "Đọc thử trong app", null, false, () -> readSub(f));
+        SubTranslate.row(this, s, file);
+        s
                 .add(R.drawable.ic_edit, "Đổi tên", "Có mã phim trong tên thì phim đó tự lấy", null, false, () -> renameSub(file))
                 .add(R.drawable.ic_share, "Gửi", null, null, false, () -> DlFolder.share(this, f))
                 .add(R.drawable.ic_link, "Mở bằng app khác", null, null, false, () -> DlFolder.openWith(this, f))
@@ -466,6 +477,11 @@ public class LocalFilesActivity extends BaseActivity {
                         .setPositiveButton("Xoá", (d, w) -> { LocalSubs.delete(this, file); openDir(dir); })
                         .setNegativeButton("Huỷ", null).show())
                 .show();
+    }
+
+    /** A file was added to the subtitle folder while it is on the screen. */
+    void subsChanged() {
+        if (fixedRoot != null && dir != null && dir.equals(LocalSubs.dir(this))) openDir(dir);
     }
 
     private void readSub(DlFolder.F f) {
@@ -518,7 +534,11 @@ public class LocalFilesActivity extends BaseActivity {
         }
         if (f.dir || f.mime.startsWith("action/")) return;
         Ui.Sheet s = new Ui.Sheet(this).title(f.name);
-        if (f.playable()) s.add(R.drawable.ic_play_fill, "Phát trong app", () -> DlFolder.open(this, f, new ArrayList<>(rows)));
+        if (f.playable()) {
+            s.add(R.drawable.ic_play_fill, "Phát trong app", () -> DlFolder.open(this, f, new ArrayList<>(rows)));
+            s.add(R.drawable.ic_play_circle, "Phát bằng…", () -> DlFolder.choose(this, f, new ArrayList<>(rows)));
+            WholeSub.row(this, s, f.key(), f.url(), null, Library.stripExt(f.name), "local:" + f.uri);
+        }
         s.add(R.drawable.ic_link, "Mở bằng app khác", () -> DlFolder.openWith(this, f));
         s.add(R.drawable.ic_share, "Gửi", () -> DlFolder.share(this, f));
         s.show();
@@ -550,7 +570,7 @@ public class LocalFilesActivity extends BaseActivity {
                 icon = f.video() ? R.drawable.ic_play_circle : f.audio() ? R.drawable.ic_audio : R.drawable.ic_paperclip;
                 sub = App.humanSize(f.size) + (f.modified > 0 ? " · " + android.text.format.DateFormat
                         .format("dd/MM/yyyy HH:mm", f.modified) : "");
-                float p = f.playable() ? Prefs.progress(LocalFilesActivity.this, "local:" + f.uri) : 0;
+                float p = f.playable() ? Prefs.progress(LocalFilesActivity.this, f.key()) : 0;
                 if (p > 0.02f) sub += " · đã xem " + Math.round(p * 100) + "%";
             }
             h.sub.setText(sub);

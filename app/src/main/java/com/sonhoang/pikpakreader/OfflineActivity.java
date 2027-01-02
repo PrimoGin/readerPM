@@ -146,7 +146,11 @@ public class OfflineActivity extends AppCompatActivity {
     /** Tap and hold on a file of the download folder. */
     private void fileMenu(DlFolder.F f) {
         Ui.Sheet sheet = new Ui.Sheet(this).header(f.name, App.humanSize(f.size) + " · " + DownloadService.folderName(this), null, 0);
-        if (f.video()) sheet.add(R.drawable.ic_play_fill, "Phát trong app", () -> DlFolder.open(this, f, new java.util.ArrayList<>(files)));
+        if (f.playable()) {
+            sheet.add(R.drawable.ic_play_fill, "Phát trong app", () -> DlFolder.open(this, f, new java.util.ArrayList<>(files)));
+            sheet.add(R.drawable.ic_play_circle, "Phát bằng…", () -> DlFolder.choose(this, f, new java.util.ArrayList<>(files)));
+            WholeSub.row(this, sheet, f.key(), f.url(), null, Library.stripExt(f.name), "local:" + f.uri);
+        }
         sheet.add(R.drawable.ic_link, "Mở bằng app khác", () -> DlFolder.openWith(this, f));
         sheet.add(R.drawable.ic_share, "Gửi", () -> DlFolder.share(this, f));
         sheet.group().hold(R.drawable.ic_delete, "xoá khỏi máy", () -> deleteFile(f));
@@ -165,7 +169,15 @@ public class OfflineActivity extends AppCompatActivity {
                 });
     }
 
-    private void open(JSONObject o) {
+    private void open(JSONObject o) { open(o, false); }
+
+    /** @param ask "Phát bằng…": which player, for this once */
+    private void open(JSONObject o, boolean ask) {
+        if (ask) PlayerLauncher.choosePlayer(this, p -> open(o, p));
+        else open(o, null);
+    }
+
+    private void open(JSONObject o, String player) {
         String id = o.optString("id");
         long size = o.optLong("size");
         long have = MediaCache.cachedBytes(this, id, size);
@@ -174,7 +186,7 @@ public class OfflineActivity extends AppCompatActivity {
         if (title.isEmpty()) title = Library.stripExt(o.optString("name"));
         final String t = title;
         if (full) {
-            PlayerLauncher.playOffline(this, id, o.optString("name"), t, o.optString("key"), null);
+            PlayerLauncher.playOffline(this, id, o.optString("name"), t, o.optString("key"), null, player);
             return;
         }
         new AlertDialog.Builder(this)
@@ -183,7 +195,7 @@ public class OfflineActivity extends AppCompatActivity {
                         + App.humanSize(have) + "). Xem bây giờ thì phần chưa tải cần có mạng.\n"
                         + "Muốn tải tiếp: mở phim trong Thư viện và bấm nút Tải tạm.")
                 .setPositiveButton("Xem phần đã có", (d, w) ->
-                        PlayerLauncher.playOffline(this, id, o.optString("name"), t, o.optString("key"), null))
+                        PlayerLauncher.playOffline(this, id, o.optString("name"), t, o.optString("key"), null, player))
                 .setNegativeButton("Đóng", null)
                 .show();
     }
@@ -205,6 +217,9 @@ public class OfflineActivity extends AppCompatActivity {
                 App.humanSize(size) + (full ? " · xem được offline" : ""),
                 cover.isEmpty() ? o.optString("thumb") : cover, cover.isEmpty() ? ImageLoader.FULL : ImageLoader.POSTER);
         sheet.add(R.drawable.ic_play_fill, "Phát", () -> open(o));
+        sheet.add(R.drawable.ic_play_circle, "Phát bằng…", () -> open(o, true));
+        if (full) WholeSub.row(this, sheet, id, MediaCache.offlineUrl(id, o.optString("name")), o.optString("key"),
+                code.isEmpty() ? Library.stripExt(o.optString("name")) : code, null);
         if (full) sheet.add("💾  Lưu ra thư mục " + DownloadService.folderName(this), () -> {
             DownloadService.enqueueCached(this, id, o.optString("name"), size);
             Ui.snack(this, "Đang lưu ra " + DownloadService.folderName(this), "Xem tiến độ", () -> Transfers.show(this));
@@ -340,7 +355,7 @@ public class OfflineActivity extends AppCompatActivity {
                     .format("dd/MM HH:mm", f.modified) : ""));
             h.badge.setText(ext.isEmpty() ? "FILE" : ext);
             h.badge.setVisibility(View.VISIBLE);
-            String key = "local:" + f.uri;
+            String key = f.key();
             h.watched.setVisibility(View.GONE);
             float p = Prefs.progress(OfflineActivity.this, key);
             h.progress.setVisibility(p > 0 ? View.VISIBLE : View.GONE);

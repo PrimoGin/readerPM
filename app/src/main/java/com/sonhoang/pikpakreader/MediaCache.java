@@ -72,6 +72,53 @@ public final class MediaCache {
         return sc.getCachedBytes(fileId, 0, size > 0 ? size : Long.MAX_VALUE);
     }
 
+    /** In place of a web address, for a film played from this cache alone: "https://offline.pikpak.local/id/name". */
+    static final String OFFLINE = "https://offline.pikpak.local/";
+
+    static String offlineUrl(String fileId, String name) {
+        return OFFLINE + fileId + "/" + Uri.encode(name == null || name.isEmpty() ? "video" : name);
+    }
+
+    static boolean offline(String url) { return url != null && url.startsWith(OFFLINE); }
+
+    /** The whole film of an {@link #offlineUrl} is on the phone. */
+    static boolean whole(Context c, String offlineUrl) {
+        List<String> p = Uri.parse(offlineUrl).getPathSegments();
+        if (p.isEmpty()) return false;
+        long size = length(c, p.get(0));
+        return size > 0 && cachedBytes(c, p.get(0), size) >= size;
+    }
+
+    /** The film's full length as its server told it, or -1. */
+    private static long length(Context c, String id) {
+        SimpleCache sc = get(c);
+        return sc == null ? -1 : androidx.media3.datasource.cache.ContentMetadata.getContentLength(sc.getContentMetadata(id));
+    }
+
+    /**
+     * The same film through the app's own server: VLC, other apps and the AI's ears cannot read this cache.
+     * Only what is on the phone; the rest of a film not fully kept is not asked for.
+     */
+    static String serve(Context ctx, String offlineUrl) throws java.io.IOException {
+        final Context c = ctx.getApplicationContext();
+        List<String> p = Uri.parse(offlineUrl).getPathSegments();
+        final SimpleCache sc = get(c);
+        if (sc == null || p.isEmpty()) throw new java.io.IOException("bộ nhớ đệm đang tắt");
+        final String id = p.get(0), name = p.size() > 1 ? p.get(1) : "video";
+        long len = length(c, id);
+        final long size = len > 0 ? len : sc.getCachedLength(id, 0, Long.MAX_VALUE);
+        if (size <= 0) throw new java.io.IOException("phim này không còn trong bộ nhớ đệm");
+        return LocalServer.url(new LocalServer.Source() {
+            @Override public long size() { return size; }
+            @Override public String name() { return name; }
+            @Override public java.io.InputStream open(long offset) {
+                CacheDataSource src = new CacheDataSource.Factory().setCache(sc).setCacheWriteDataSinkFactory(null).createDataSource();
+                return new androidx.media3.datasource.DataSourceInputStream(src,
+                        new DataSpec.Builder().setUri(Uri.parse(offlineUrl)).setKey(id).setPosition(offset).setLength(size - offset).build());
+            }
+        });
+    }
+
     public static long totalBytes(Context c) {
         SimpleCache sc = get(c);
         return sc == null ? SettingsDialog.size(dir(c)) : sc.getCacheSpace();

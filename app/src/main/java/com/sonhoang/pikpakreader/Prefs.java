@@ -214,6 +214,16 @@ public final class Prefs {
         e.apply();
     }
 
+    /** The same film under another key from now on: its place goes along (a place kept there already stays). */
+    static void moveResume(Context c, String from, String to) {
+        SharedPreferences p = sp(c);
+        if (from == null || from.equals(to) || !p.contains("pos_" + from)) return;
+        SharedPreferences.Editor e = p.edit();
+        if (!p.contains("pos_" + to))
+            e.putLong("pos_" + to, p.getLong("pos_" + from, 0)).putLong("len_" + to, p.getLong("len_" + from, 0));
+        e.remove("pos_" + from).remove("len_" + from).apply();
+    }
+
     public static void clearResume(Context c, String fileId) {
         sp(c).edit().remove("pos_" + fileId).remove("len_" + fileId).apply();
     }

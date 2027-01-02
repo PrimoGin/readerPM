@@ -118,6 +118,70 @@ final class AutoSub implements SubEngine {
     /** Hy-MT3 is behind the picture this long without a break: the rest goes to Gemini, when there is a key. */
     private static final long LAG_SWITCH_MS = 30_000L;
 
+    // ---- the whole film with nobody watching ({@link #whole})
+    /** How it ended: still working, the .srt is saved, no speech, a part was not read (the rest is saved), the phone did not take the file. */
+    static final int WORKING = 0, SAVED = 1, SILENT = 2, HOLES = 3, NOT_WRITTEN = 4;
+    private final boolean whole;
+    private volatile int over = WORKING;
+    /** The file {@link #over} speaks of. */
+    private volatile File savedFile;
+    /** Listening stops for a while (the phone is hot). */
+    volatile boolean rest;
+    /** Players listening now: only one film is heard at a time. */
+    private static final java.util.concurrent.atomic.AtomicInteger HEARING = new java.util.concurrent.atomic.AtomicInteger();
+
+    static boolean playerHears() { return HEARING.get() > 0; }
+
+    int over() { return over; }
+
+    File savedFile() { return savedFile; }
+
+    /** Why it cannot go on (no model, the film cannot be read), or null. */
+    String broken() { return loadError != null ? loadError : !ahead ? liveWhy != null ? liveWhy : "không đọc được tiếng phim" : null; }
+
+    /** {ms heard, the film's length (0 not known yet), lines}. */
+    long[] heard() {
+        AudioAhead r = reader;
+        long ms = 0;
+        synchronized (this) {
+            for (long[] d : done) ms += d[1] - d[0];
+            if (curRange != null) ms += curRange[1] - curRange[0];
+            return new long[]{ms, r == null ? 0 : r.durationMs, lines.size()};
+        }
+    }
+
+    String engine() { return savedBy(); }
+
+    /** All the sound read was heard: the parts left out first, then the .srt. Recognition thread. */
+    private void wholeEnd() {
+        if (closed || !ahead || !readerEnded) return;
+        AudioAhead r = reader;
+        long hole = firstHole(r == null ? 0 : r.durationMs);
+        if (hole >= 0 && hole != lastHole) {
+            lastHole = hole;
+            startReader(hole);
+            return;
+        }
+        heardAll = true;
+        boolean none, full;
+        synchronized (this) { none = lines.isEmpty(); full = noHole(); }
+        if (none) { save(); over = SILENT; return; }
+        if (full) maybeSrt(); else saveNow();
+        over = savedFile == null ? NOT_WRITTEN : full ? SAVED : HOLES;
+    }
+
+    /** What was heard of a film under {@code from} is kept under {@code to} from now on (the same file, known by another address before). */
+    static void adopt(Context c, String from, String to) {
+        if (from == null || from.equals(to)) return;
+        File dir = AppDirs.keep(c, "autosub");
+        for (String p : new String[]{"", "parakeet:", "vi-zipformer:", "tiny2:", "tiny-vi:", "qwen3:", "nano:", "haas" + ModelPack.HAAS.version(c) + ":"}) {
+            File was = new File(dir, sha1(p + from) + ".json"), now = new File(dir, sha1(p + to) + ".json");
+            //noinspection ResultOfMethodCallIgnored
+            if (was.isFile() && !now.exists()) was.renameTo(now);
+        }
+        if (paraFilm(c, from)) { setParaFilm(c, from, false); setParaFilm(c, to, true); }
+    }
+
     private final Context ctx;
     private final AiSubtitle.View ui;
     private final String lang;              // "" = keep the spoken language, else "vi" / "en"
@@ -234,7 +298,15 @@ final class AutoSub implements SubEngine {
      */
     AutoSub(Context c, AiSubtitle.View ui, String target, String url, AudioAhead.Link link, Map<String, String> headers,
             String key, String movieKey, String title, long startMs, boolean allowAhead) {
-        this(c, ui, target, url, link, headers, key, movieKey, title, startMs, allowAhead, null);
+        this(c, ui, target, url, link, headers, key, movieKey, title, startMs, allowAhead, null, false);
+    }
+
+    /**
+     * "Tạo phụ đề cả phim" ({@link WholeSub}): hears a film on the phone from end to end with nobody watching, as
+     * spoken or with the Vietnamese model. Its lines are the ones the players show for this film.
+     */
+    static AutoSub whole(Context c, AiSubtitle.View ui, String target, String url, String key, String movieKey, String title) {
+        return new AutoSub(c, ui, target, url, null, null, key, movieKey, title, 0, true, null, true);
     }
 
     /**
@@ -247,14 +319,16 @@ final class AutoSub implements SubEngine {
      */
     AutoSub(Context c, AiSubtitle.View ui, String target, List<SubFile.Cue> subs, String url, String key,
             String movieKey, String title, long startMs) {
-        this(c, ui, target, url, null, null, key, movieKey, title, startMs, false, subs);
+        this(c, ui, target, url, null, null, key, movieKey, title, startMs, false, subs, false);
     }
 
     private AutoSub(Context c, AiSubtitle.View ui, String target, String url, AudioAhead.Link link,
                     Map<String, String> headers, String key, String movieKey, String title, long startMs,
-                    boolean allowAhead, List<SubFile.Cue> subs) {
+                    boolean allowAhead, List<SubFile.Cue> subs, boolean whole) {
         this.ctx = c.getApplicationContext();
         this.cues = subs != null;
+        this.whole = whole;
+        if (!whole && !cues) HEARING.incrementAndGet();
         this.link = link;
         this.ui = ui;
         this.lang = TO_VI.equals(target) || SUB_VI.equals(target) ? "vi"
@@ -270,7 +344,7 @@ final class AutoSub implements SubEngine {
         this.subsTag = subs == null ? "" : SubFile.tag(subs);
         this.posMs = Math.max(0, startMs);
         String u = url == null ? "" : url.toLowerCase(Locale.ROOT);
-        this.lead = link != null || u.startsWith("http") ? SERVER_LEAD_MS : Long.MAX_VALUE;
+        this.lead = whole ? Long.MAX_VALUE : link != null || u.startsWith("http") ? SERVER_LEAD_MS : Long.MAX_VALUE;
         String k = filmKey(url, key);
         // Sơn asked for this film to be heard again by Parakeet ("Nghe lại bằng Parakeet"): its own lines and .srt,
         // so what SenseVoice heard (and its .srt) stays to compare with
@@ -293,6 +367,7 @@ final class AutoSub implements SubEngine {
                     : u.contains(".m3u8") && !Ffmpeg.available(ctx) ? "bản này thiếu ffmpeg" : "link này không đọc trước được";
         }
         load();
+        if (whole) srtSaved = false;        // asked for: written again also when the file was made before (and maybe deleted)
         if ("haas".equals(pick)) heardLang = "ja";
         long from = posMs;
         if (forcedPara) {
@@ -411,6 +486,7 @@ final class AutoSub implements SubEngine {
         releaseWait(false);
         if (card != null) card.remove();
         closed = true;
+        if (!whole && !cues) HEARING.decrementAndGet();
         main.removeCallbacksAndMessages(null);
         if (reader != null) reader.stop();
         queue.clear();
@@ -538,6 +614,7 @@ final class AutoSub implements SubEngine {
                     queue.clear();
                     continue;
                 }
+                while (rest && !closed) Thread.sleep(500);
                 take(c);
                 if (System.currentTimeMillis() - lastSave > 30_000) {
                     lastSave = System.currentTimeMillis();
@@ -1147,12 +1224,14 @@ final class AutoSub implements SubEngine {
     private void endOfSound() {
         if (rec == null && tiny == null && ear == null) {
             // nothing was left to hear: the .srt may still be missing
+            if (whole) { if (loadError == null) wholeEnd(); return; }
             if (loadError == null && readerEnded) { heardAll = true; maybeSrt(); }
             return;
         }
         finishSegments(true);
         settle(true);
         endRange();
+        if (whole) { wholeEnd(); return; }
         heardAll = readerEnded;
         maybeSrt();
         // reading started part-way into a file: go back and hear the part before, so the whole film gets done
@@ -2074,7 +2153,9 @@ final class AutoSub implements SubEngine {
 
     private String writeSrt(String name, byte[] data) {
         try {
-            return (LocalSubs.inDownload(ctx) ? LocalSubs.SHOWN + "/" : "") + LocalSubs.save(ctx, movieKey, title, name, data).name;
+            String as = LocalSubs.save(ctx, movieKey, title, name, data).name;
+            savedFile = new File(LocalSubs.dir(ctx), as);
+            return (LocalSubs.inDownload(ctx) ? LocalSubs.SHOWN + "/" : "") + as;
         } catch (Exception e) {
             return null;
         }

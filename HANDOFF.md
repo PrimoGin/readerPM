@@ -25,7 +25,7 @@ Tài liệu bàn giao cho phiên làm việc sau. Viết ngày 16/12/2026, cập
 - Dựng lại TDLib: chạy tay workflow "Build TDLib".
 
 ### ▶ Trạng thái mới nhất (02/01/2027 21:37) – đọc cái này trước
-- **02/01/2027 21:37: Sơn nói "Dựng rồi build đi em": đã viết xong cả kế hoạch 15cw trên `dev`** (16 lỗi phát phim, nhật ký và tự cứu lỗi ExoPlayer, "Tạo phụ đề cả phim", "Dịch bằng…"), bỏ bước mô phỏng theo lời Sơn. Mô tả và danh sách thử: mục 15cx. **Chưa thử trên máy.** Đang dựng bản thử.
+- **02/01/2027 21:37: Sơn nói "Dựng rồi build đi em": đã viết xong cả kế hoạch 15cw trên `dev`** (16 lỗi phát phim, nhật ký và tự cứu lỗi ExoPlayer, "Tạo phụ đề cả phim", "Dịch bằng…"), bỏ bước mô phỏng theo lời Sơn. Mô tả và danh sách thử: mục 15cx. **Chưa thử trên máy.** **ĐÃ DỰNG BẢN THỬ:** run `53311690844`, commit `fdb1029`, tag `test`, arm64 97.596.877 B, cùng chứng chỉ, số bản vẫn 4.9.2/58 (tải cài tay), APK có đủ chuỗi mới. `main` không đụng tới. **Chờ Sơn thử** danh sách cuối mục 15cx.
 - **01/01/2027 19:57: Sơn thử bản thử `6d7338c`, báo phim trong Tải xuống không mở được bằng VLC.** Đã rà đường phát phim trên máy, ra 16 lỗi: mục 15cw.
 - **31/12/2026 21:28: Sơn báo đã xoá secret `GEMINI_TEST_KEY`, khoá Gemini tạm và đã bật xác thực 2 lớp GitHub.** Đã gạch khỏi việc còn mở.
 - **31/12/2026 21:27: Sơn đã xoá hết nhánh cũ**, mục "Nhánh" ở trên đã sửa cho khớp. Không đổi mã app, không dựng.
